@@ -1,0 +1,101 @@
+body .xm-tab-sticky.xm-tab-filters {
+  .ant-tabs-extra-content {
+    width: 100%;
+
+    .xm-btn-add-filter,
+    .xm-btn-add-rule {
+      margin: 0.5em 0.5em 0.5em 0;
+      width: calc(100% - 0.5em);
+    }
+  }
+
+  &>.ant-tabs-nav {
+    padding-left: 0;
+    margin-left: 0;
+
+    .ant-tabs-tab {
+      display: flex;
+      padding-left: 1em;
+      padding-right: 0.5em;
+      margin-top: 0;
+
+      &>div:first-child {
+        width: 100%;
+      }
+
+      .xm-filter-label {
+        display: flex;
+        align-items: flex-end;
+
+        &.error {
+          color: #ff4d4f;
+        }
+
+        &>span:first-child {
+          margin-right: auto;
+        }
+
+        .xm-new-filter {
+          font-style: italic;
+          font-weight: 500;
+        }
+
+        .xm-btn {
+          padding: 0;
+
+          &.first {
+            margin-left: 1em;
+          }
+        }
+
+        .xm-icon-container {
+          .ant-spin {
+            position: absolute;
+            top: -1px !important; // original is inline
+            left: -1px !important; // original is inline
+          }
+        }
+      }
+    }
+  }
+
+  &.rules>.ant-tabs-nav {
+    min-width: 10em;
+    margin-right: 0.5em;
+  }
+
+  .ant-tabs-content-holder {
+    min-height: 386px;
+
+    .xm-basic-form-item .ant-form-item-control-input {
+      margin-left: auto;
+
+      .ant-form-item-control-input-content {
+        min-width: 28em;
+      }
+    }
+  }
+}
+
+.xm-filter-modal {
+  .ant-card {
+    margin-bottom: 1em;
+
+    .xm-form-item-last {
+      margin-bottom: 0;
+    }
+  }
+
+  .xm-card-label-and-share .ant-card-body {
+    display: flex;
+    gap: 1em;
+
+    .xm-form-item-last {
+      flex: 1;
+    }
+
+    .xm-form-item-share {
+      min-width: 10em;
+    }
+  }
+}

@@ -1,0 +1,29 @@
+body {
+
+  //TODO: move to users/groups
+  .xm-custom {
+    &-container {
+      display: flex;
+      flex-direction: column;
+      max-height: 80vh;
+      overflow: auto;
+    }
+
+    &-menu {
+      background-color: var(--ant-color-bg-container); //#fff;
+
+      .ant-menu-item {
+        color: var(--ant-color-text); // #000;
+      }
+
+      .ant-menu-item.ant-menu-item-selected {
+        background-color: var(--xm-bg-color-base); // #f0f5f8 !important;
+      }
+
+      .ant-menu-item:hover {
+        background-color: var(--ant-color-bg-base); // #f0f5f877;
+        color: var(--xm-color-tertiary);
+      }
+    }
+  }
+}

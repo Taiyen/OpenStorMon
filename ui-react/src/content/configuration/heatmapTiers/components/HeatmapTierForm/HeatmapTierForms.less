@@ -1,0 +1,120 @@
+.xm-heatmap-modal {
+  width: "1000px";
+}
+
+.xm-heatmap-hex {
+  display: none !important;
+}
+
+.xm-heatmap-loading {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 320px;
+}
+
+.xm-heatmap-input {
+  width: 86% !important;
+}
+
+.xm-heatmap-input-limit {
+  width: 115px;
+}
+
+.xm-heatmap-button-cancel {
+  margin-left: "12px";
+}
+
+.xm-heatmap-divider {
+  margin: 8px 0;
+}
+
+.xm-heatmap-hint {
+  display: block;
+  text-align: center;
+  font-size: 12px;
+  margin-bottom: 12px;
+}
+
+.xm-heatmap-section-title {
+  display: block;
+  text-align: center;
+  margin-bottom: 12px;
+}
+
+.xm-heatmap-interval-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-bottom: 7px;
+
+  .ant-space-item {
+    display: flex;
+    align-items: center;
+  }
+
+  .ant-form-item {
+    margin-bottom: 0;
+  }
+
+  .ant-form-item-label>label {
+    height: auto;
+  }
+}
+
+.xm-heatmap-remove-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+
+  .xm-heatmap-remove-button {
+    padding: 0;
+    line-height: 1;
+    transform: translateY(-3px);
+  }
+}
+
+.xm-heatmap-add-item {
+  margin: 0 auto;
+  max-width: 170px;
+
+  .ant-form-item-control-input-content>span {
+    display: block;
+  }
+}
+
+.xm-heatmap-footer {
+  .ant-form-item-control-input-content {
+    text-align: right;
+  }
+
+  margin-right: 27px;
+  margin-bottom: 0;
+}
+
+.xm-heatmap-block-color {
+  display: flex;
+  gap: 16px;
+  margin: 4px 0 24px 0;
+
+  >div {
+    flex: 1 1 50%;
+    min-width: 0;
+  }
+
+  // antd 6 renders addonBefore as .ant-space-addon.ant-input-number-addon
+  .ant-space-addon.ant-input-number-addon {
+    padding-inline: 0;
+    background: none;
+    border: none;
+    box-shadow: none;
+  }
+
+  // legacy class kept for safety
+  .ant-input-number-group-addon {
+    padding: 0;
+    background: transparent;
+    border: none;
+  }
+}

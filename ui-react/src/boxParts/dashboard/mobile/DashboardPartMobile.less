@@ -1,0 +1,55 @@
+.dashboard-part-mobile {
+  display: flex;
+  flex-direction: column;
+  gap: 1em;
+  padding: 1em 0;
+
+  >.group {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+
+    >.label {
+      background-color: var(--xm-color-tertiary);
+      color: var(--ant-color-text-dark);
+      font-weight: bold;
+      padding: 0 0.5em;
+    }
+
+    >.items {
+      min-height: 50px;
+      background-color: var(--xm-bg-color-base);
+      display: flex;
+      flex-direction: column;
+
+      >.graph,
+      .table {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5em;
+        padding: 0.5em;
+        height: 250px;
+
+        .header {
+          position: relative;
+
+          .link {
+            position: absolute;
+            right: 0;
+            background-color: var(--xm-bg-color-base);
+            padding: 0 0.5em;
+          }
+        }
+
+        .xm-table-flex-col {
+          overflow: scroll;
+        }
+      }
+
+      .table {
+        height: auto;
+        max-height: 250px;
+      }
+    }
+  }
+}

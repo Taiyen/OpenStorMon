@@ -1,0 +1,13 @@
+numpy
+pandas
+psycopg2-binary
+SQLAlchemy==1.4.51
+sqlalchemy-timescaledb
+urllib3
+
+pydantic
+matplotlib
+
+uvicorn
+fastapi
+requests

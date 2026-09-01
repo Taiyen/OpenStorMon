@@ -1,0 +1,181 @@
+@no-active-on-btn: {
+  color: var(--ant-color-text-secondary); // black;
+  border-color: var(--ant-color-border);
+}
+
+@flex: {
+  display: flex;
+}
+
+@centerOnRow: {
+  display: flex;
+  flex-direction: row;
+}
+
+@centerOnColl: {
+  display: flex;
+  flex-direction: column;
+}
+
+.sg-container {
+  display: flex;
+  flex-direction: column;
+}
+
+.sg-btn-add {
+  align-self: flex-start;
+  margin: .5em 0;
+}
+
+.sg-btn:focus {
+  @no-active-on-btn();
+}
+
+.modal-header {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+}
+
+.form-input {
+  display: flex;
+
+  input {
+    margin-bottom: 1em;
+  }
+
+  .input-name {
+    margin-right: 1em;
+  }
+
+  .input-error {
+    border-color: var(--xm-color-error);
+  }
+}
+
+.xm-sg {
+  @centerOnColl();
+
+  .ant-table-expanded-row .ant-table-cell {
+    padding: .5em;
+  }
+
+  .xm-grid .ant-spin-container .ant-table .ant-table-container table {
+    min-width: 36em !important;
+  }
+}
+
+.storage-group-table {
+  .column-actions {
+    text-align: center;
+  }
+
+  .ant-btn-link:focus {
+    color: var(--xm-color-tertiary);
+  }
+}
+
+.form-footer {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+
+  .error-msg {
+    display: flex;
+    color: var(--xm-color-error);
+    align-items: center;
+  }
+}
+
+.decs-input {
+  width: 100%;
+}
+
+.tree-select {
+  width: 100%;
+
+  &:last-of-type {
+    margin-top: 16px;
+  }
+}
+
+.tree-select-title {
+  @centerOnRow();
+  width: 100%;
+
+  span:last-child {
+    flex: 1;
+  }
+
+  .tree-select-title-label {
+    padding-left: 0.5em;
+    flex: 1;
+
+    &:last-child .device-title-hw-type {
+      padding-left: .5em;
+      color: var(--ant-color-text-secondary); // rgba(0, 0, 0, 0.45);
+    }
+  }
+}
+
+.xm-preview-form .ant-card-body {
+  height: 19em;
+  padding: 0;
+  overflow-y: auto;
+  margin-top: 1px;
+}
+
+.xm-preview,
+.xm-preview-form {
+  margin-top: 1.5em;
+  margin-bottom: 0;
+
+  .ant-tree-switcher {
+    display: flex;
+    align-items: center;
+    width: auto;
+  }
+
+  // TODO: delete unused
+  .ant-tree-title:hover {
+    background-color: aqua;
+  }
+
+  .preview-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: default;
+
+    &:last-child .device-title-hw-type {
+      padding-left: .5em;
+      color: var(--ant-color-text-secondary); // rgba(0, 0, 0, 0.45);
+    }
+  }
+
+  .prewie-header {
+    display: flex;
+    justify-content: space-between;
+
+    .prewie-header-title {
+      display: flex;
+      align-items: center;
+    }
+
+    .prewie-header-btn:first-child {
+      margin-right: .5em;
+    }
+  }
+
+  .xm-preview-empty {
+    display: flex;
+    align-self: center;
+    justify-content: center;
+    flex-direction: column;
+  }
+}
+
+.delete-alert-title {
+  display: flex;
+  align-items: center;
+}

@@ -1,0 +1,47 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.js
+.yarn/*
+
+# testing
+/coverage
+
+# production
+/build
+config-overrides.js
+
+# sonarqube
+/.scannerwork
+
+# misc
+.DS_Store
+.dccache
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+.cracorc.ts
+
+# prettierrc
+.prettierrc
+
+# Perl
+.vstags
+
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+/tmp
+
+# until switched fully to yarn
+yarn.lock
+
+# Claude files
+.superpowers/
+docs/
+.claude/worktrees/
+

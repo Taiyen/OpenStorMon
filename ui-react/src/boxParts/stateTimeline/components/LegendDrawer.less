@@ -1,0 +1,75 @@
+.state-timeline-legend-drawer {
+  .ant-drawer-content-wrapper {
+    width: auto !important; // ant.design calc width by def
+    max-width: 40em;
+  }
+
+  .drive-legend-type {
+    background-color: var(--ant-color-bg-container);
+    padding: 0 1em;
+    border-radius: 6px;
+
+    .drive-legend-type-header-container {
+      padding-bottom: 1em;
+
+      .drive-legend-type-header {
+        font-weight: bold;
+        font-size: 1.1em;
+        color: var(--ant-color-text);
+      }
+
+      .drive-legend-type-header-desc {
+        margin-top: 0.5em;
+        color: var(--ant-color-text-secondary);
+        font-size: 0.9em;
+      }
+    }
+  }
+
+  .drive-legend-type:not(:last-child) {
+    margin-bottom: 1em;
+  }
+
+  .drive-state-wrapper {
+    .drive-state-container:not(:last-child) {
+      margin-bottom: 0.5em;
+    }
+
+    .drive-state-container {
+      display: flex;
+      align-items: center;
+      padding: 0.25em 0;
+      gap: 0;
+
+      .drive-state-color {
+        border: 1px solid var(--ant-color-border);
+        height: 1.2em;
+        width: 2.5em;
+        border-radius: 3px;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+        flex-shrink: 0;
+        margin-right: 0.5em;
+      }
+
+      .drive-state-label {
+        font-weight: 600;
+        color: var(--ant-color-text);
+        white-space: nowrap;
+        min-width: 55px;
+        margin-right: 0.5em;
+        text-transform: capitalize;
+      }
+
+      .drive-state-description {
+        color: var(--ant-color-text-secondary);
+        line-height: 1.4;
+        flex: 1;
+      }
+
+      .drive-state-percentage {
+        color: var(--ant-color-text-tertiary);
+        font-style: italic;
+      }
+    }
+  }
+}

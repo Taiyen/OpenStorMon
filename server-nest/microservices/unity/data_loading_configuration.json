@@ -1,0 +1,1891 @@
+{
+  "conf"                   : [
+    {
+      "description": "Loading device configuration data",
+      "cmd"        : "/sys/general show -detail",
+      "items"      : {
+        "product_serial_number": {
+          "rename": "serial"
+        }
+      },
+      "addItems"   : [
+        {
+          "name"    : "uid",
+          "callback": "get_hostcfg_id",
+          "params"  : [
+            "@product_serial_number"
+          ]
+        }
+      ],
+      "structure"  : "CONF,device,@uid"
+    },
+    {
+      "description": "Loading operating system version",
+      "cmd"        : "/sys/soft/ver -type installed show -filter Version",
+      "items"      : {},
+      "structure"  : "CONF,device,@uid",
+      "addItems"   : [
+        {
+          "name"    : "uid",
+          "callback": "get_hostcfg_id",
+          "params"  : [
+            "@version"
+          ]
+        }
+      ]
+    },
+    {
+      "description": "Loading configuration data for node",
+      "cmd"        : "/env/sp show -detail",
+      "items"      : {
+        "uuid"       : {
+          "rename": "uid"
+        },
+        "Memory size": {
+          "type"    : "int4",
+          "callback": "normalizeSize"
+        }
+      },
+      "uid"        : "node,@id",
+      "structure"  : "CONF,node,@uid",
+      "subsystem"  : "node",
+      "id_field"   : "id",
+      "uid_field"  : "uid"
+    },
+    {
+      "description": "Loading configuration data for pool",
+      "cmd"        : "/stor/config/pool show -detail",
+      "items"      : {
+        "subscription_percent": {
+          "rename"  : "capacity_oversubscr_percent",
+          "callback": "normalizePercent"
+        },
+        "subscription"        : {
+          "rename"  : "virtual_capacity_total",
+          "callback": "normalizeSize"
+        }
+      },
+      "addItems"   : [
+        {
+          "name"    : "capacity_used",
+          "callback": "number_subtract",
+          "params"  : [
+            "@capacity_total",
+            "@capacity_free"
+          ]
+        },
+        {
+          "name"    : "capacity_used_percent",
+          "callback": "calculate_used_percent",
+          "params"  : [
+            "@capacity_total",
+            "@capacity_used"
+          ]
+        },
+        {
+          "name"    : "virtual_capacity_total",
+          "callback": "calculate_capacity_oversubscr",
+          "params"  : [
+            "@capacity_total",
+            "@capacity_oversubscr_percent"
+          ]
+        },
+        {
+          "name"    : "capacity_oversubscr",
+          "callback": "number_subtract_negative_zero",
+          "params"  : [
+            "@virtual_capacity_total",
+            "@capacity_total"
+          ]
+        }
+      ],
+      "uid"        : "pool,@id",
+      "structure"  : "CONF,pool,@uid",
+      "subsystem"  : "pool",
+      "id_field"   : "id",
+      "uid_field"  : "uid"
+    },
+    {
+      "description": "Loading configuration data for drive",
+      "cmd"        : "/env/disk show -detail",
+      "items"      : {
+      },
+      "uid"        : "DISK,@id",
+      "structure"  : "CONF,drive,@uid",
+      "subsystem"  : "drive",
+      "id_field"   : "id",
+      "uid_field"  : "uid"
+    },
+    {
+      "description": "Loading configuration data for FC ports",
+      "cmd"        : "/net/port/fc show",
+      "items"      : {},
+      "uid"        : "FC,@id",
+      "structure"  : "CONF,fcport,@uid",
+      "subsystem"  : "fc",
+      "id_field"   : "id",
+      "uid_field"  : "uid"
+    },
+    {
+      "description": "Loading configuration data for ETH Ports",
+      "cmd"        : "/net/port/eth show",
+      "items"      : {},
+      "uid"        : "ethport,@id",
+      "structure"  : "CONF,ethport,@uid",
+      "subsystem"  : "ethport",
+      "id_field"   : "id",
+      "uid_field"  : "uid"
+    },
+    {
+      "description": "Loading configuration data for ISCSI Ports",
+      "cmd"        : "/net/iscsi/node show",
+      "items"      : {},
+      "uid"        : "iscsifeport,@id",
+      "structure"  : "CONF,iscsifeport,@uid",
+      "subsystem"  : "iscsifeport",
+      "id_field"   : "id",
+      "uid_field"  : "uid"
+    },
+    {
+      "description": "Loading configuration data for NAS",
+      "cmd"        : "/net/nas/server show",
+      "items"      : {
+        "storage_pool": {
+          "callback": "addPool2Nas"
+        }
+      },
+      "uid"        : "nas,@id",
+      "structure"  : "CONF,nas,@uid",
+      "subsystem"  : "nas",
+      "id_field"   : "id",
+      "uid_field"  : "uid"
+    },
+    {
+      "description": "Loading configuration data for Filesystems",
+      "cmd"        : "/stor/prov/fs show -output nvp",
+      "items"      : {},
+      "id"         : "file_system",
+      "uid"        : "fs,@file_system",
+      "structure"  : "CONF,fs,@uid",
+      "subsystem"  : "fs",
+      "id_field"   : "id",
+      "uid_field"  : "uid"
+    },
+    {
+      "description": "Loading configuration data for Hosts",
+      "cmd"        : "/remote/host show -detail",
+      "items"      : {},
+      "uid"        : "host,@id",
+      "structure"  : "CONF,host,@uid",
+      "subsystem"  : "host",
+      "id_field"   : "id",
+      "uid_field"  : "uid"
+    },
+    {
+      "description": "Loading configuration data for Volumes",
+      "cmd"        : "/stor/prov/luns/lun show -detail -output nvp",
+      "items"      : {
+        "protection_size_used": {
+          "rename"  : "snapshot_capacity_used",
+          "type"    : "int4",
+          "callback": "normalizeSize"
+        },
+        "sp_owner"            : {
+          "type"    : "string",
+          "callback": "lowerCase"
+        }
+      },
+      "addItems"   : [
+        {
+          "name"    : "capacity_free",
+          "callback": "number_subtract",
+          "params"  : [
+            "@capacity_total",
+            "@capacity_used"
+          ]
+        },
+        {
+          "name"    : "capacity_used_percent",
+          "callback": "calculate_used_percent",
+          "params"  : [
+            "@capacity_total",
+            "@capacity_used"
+          ]
+        }
+      ],
+      "uid"        : "volume,@id",
+      "structure"  : "CONF,volume,@uid",
+      "subsystem"  : "volume",
+      "id_field"   : "id",
+      "uid_field"  : "uid"
+    },
+    {
+      "description": "Loading configuration data for Vmware",
+      "cmd"        : "/stor/prov/vmware/vmfs show -detail -output nvp",
+      "items"      : {},
+      "addItems"   : [
+        {
+          "name"    : "capacity_free",
+          "callback": "number_subtract",
+          "params"  : [
+            "@capacity_total",
+            "@capacity_used"
+          ]
+        },
+        {
+          "name"    : "capacity_used_percent",
+          "callback": "calculate_used_percent",
+          "params"  : [
+            "@capacity_total",
+            "@capacity_used"
+          ]
+        }
+      ],
+      "uid"        : "volume,@lun",
+      "structure"  : "CONF,volume,@uid",
+      "subsystem"  : "volume",
+      "id_field"   : "id",
+      "uid_field"  : "uid"
+    },
+    {
+      "description": "Loading configuration data for NFS",
+      "cmd"        : "/stor/prov/vmware/nfs show -output nvp",
+      "items"      : {},
+      "uid"        : "fs,@id",
+      "structure"  : "CONF,fs,@uid",
+      "subsystem"  : "fs",
+      "id_field"   : "id",
+      "uid_field"  : "uid"
+    },
+    {
+      "description": "Loading device events",
+      "cmd"        : "/event/alert/hist show -detail -limit 500 -output nvp",
+      "items"      : {
+        "time"       : {
+          "callback": "date2timestamp"
+        },
+        "message"    : {
+          "callback": "remove_quotation_marks"
+        },
+        "description": {
+          "callback": "remove_quotation_marks"
+        }
+      },
+      "uid"        : "event,@id",
+      "structure"  : "CONF,events,@uid",
+      "subsystem"  : "events",
+      "id_field"   : "id",
+      "uid_field"  : "uid"
+    },
+    {
+      "description": "Loading configuration data for interfaces",
+      "cmd"        : "/net/if show -output nvp",
+      "items"      : {
+        "ip_address": {
+          "type"  : "string"
+        }
+      },
+      "uid"        : "interfaces,@id",
+      "structure"  : "CONF,interfaces,@uid",
+      "subsystem"  : "interfaces",
+      "id_field"   : "id",
+      "uid_field"  : "uid"
+    }
+  ],
+  "perf"                   : [
+    {
+      "description": "Loading volume performance data",
+      "cmd"        : ".storage.lun.",
+      "items"      : {
+        "total_call_counts_s": {
+          "rename": "io_rate",
+          "type"  : "float"
+        },
+        "response_time_usecs": {
+          "callback": "conver_usec2msec"
+        }
+      },
+      "uid"        : "volume,@lun",
+      "structure"  : "PERF,unity,volume,@sp,@uid,@timestamp",
+      "addItems"   : [
+        {
+          "name"    : "data_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@read",
+            "@write"
+          ]
+        },
+        {
+          "name"    : "block_size",
+          "callback": "number_divide",
+          "params"  : [
+            "@data_rate",
+            "@io_rate"
+          ]
+        },
+        {
+          "name"    : "block_size_r",
+          "callback": "number_divide",
+          "params"  : [
+            "@read",
+            "@read_io"
+          ]
+        },
+        {
+          "name"    : "block_size_w",
+          "callback": "number_divide",
+          "params"  : [
+            "@write",
+            "@write_io"
+          ]
+        }
+      ]
+    },
+    {
+      "description": "Loading filesystem performance data",
+      "cmd"        : ".storage.filesystem.",
+      "items"      : {
+        "internal_read_kb_s"       : {
+          "rename"     : "read",
+          "returnBytes": "KB",
+          "type"       : "float"
+        },
+        "internal_write_kb_s"      : {
+          "rename"     : "write",
+          "returnBytes": "KB",
+          "type"       : "float"
+        },
+        "internal_read_requests_s" : {
+          "rename": "read_io",
+          "type"  : "float"
+        },
+        "internal_write_requests_s": {
+          "rename": "write_io",
+          "type"  : "float"
+        }
+      },
+      "addItems"   : [
+        {
+          "name"    : "data_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@read",
+            "@write"
+          ]
+        },
+        {
+          "name"    : "io_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@read_io",
+            "@write_io"
+          ]
+        }
+      ],
+      "uid"        : "fs,@filesystem",
+      "structure"  : "PERF,unity,fs,@uid,@timestamp"
+    },
+    {
+      "description": "Loading disk performance data",
+      "cmd"        : ".physical.disk.",
+      "items"      : {
+        "reads_io_s"              : {
+          "rename": "read_io",
+          "type"  : "int4"
+        },
+        "writes_io_s"             : {
+          "rename": "write_io",
+          "type"  : "int4"
+        },
+        "total_calls_io_s"        : {
+          "rename": "io_rate",
+          "type"  : "float"
+        },
+        "average_response_time_us": {
+          "rename"  : "resp_t",
+          "callback": "conver_usec2msec",
+          "type"    : "int4"
+        }
+      },
+      "addItems"   : [
+        {
+          "name"    : "data_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@read",
+            "@write"
+          ]
+        }
+      ],
+      "uid"        : "DISK,@disk",
+      "structure"  : "PERF,unity,drive,@sp,@uid,@timestamp"
+    },
+    {
+      "description": "Loading FC port performance data",
+      "cmd"        : ".fibreChannel.fePort.",
+      "items"      : {
+        "read_requests_s" : {
+          "rename": "read_io",
+          "type"  : "int4"
+        },
+        "write_requests_s": {
+          "rename": "write_io",
+          "type"  : "int4"
+        }
+      },
+      "addItems"   : [
+        {
+          "name"    : "io_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@read_io",
+            "@write_io"
+          ]
+        },
+        {
+          "name"    : "data_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@read",
+            "@write"
+          ]
+        }
+      ],
+      "uid"        : "FC,@fc_front-end_port",
+      "structure"  : "PERF,unity,fcport,@uid,@timestamp"
+    },
+    {
+      "description": "Loading ETH port performance data",
+      "cmd"        : ".net.device.",
+      "items"      : {
+        "read_packets" : {
+          "rename": "read_packet",
+          "type"  : "int4"
+        },
+        "write_packets": {
+          "rename": "write_packet",
+          "type"  : "int4"
+        }
+      },
+      "addItems"   : [
+        {
+          "name"    : "data_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@read",
+            "@write"
+          ]
+        },
+        {
+          "name"    : "packet_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@read_packet",
+            "@write_packet"
+          ]
+        }
+      ],
+      "uid"        : "ethport,@device",
+      "structure"  : "PERF,unity,ethport,@uid,@timestamp"
+    },
+    {
+      "description": "Loading ISCSI port performance",
+      "cmd"        : ".iscsi.fePort.",
+      "items"      : {},
+      "addItems"   : [
+        {
+          "name"    : "data_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@read",
+            "@write"
+          ]
+        },
+        {
+          "name"    : "io_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@read_io",
+            "@write_io"
+          ]
+        }
+      ],
+      "uid"        : "iscsifeport,@iscsi_front-end_port",
+      "structure"  : "PERF,unity,iscsifeport,@uid,@timestamp"
+    },
+    {
+      "description": "Loading node (CPU) performance data",
+      "cmd"        : ".cpu.summary.utilization",
+      "items"      : {
+        "summary_cpu_util_%": {
+          "rename": "cpu_system",
+          "type"  : "int4"
+        }
+      },
+      "subsystem"  : "node",
+      "id_field"   : "sp",
+      "structure"  : "PERF,unity,node,@uid,@timestamp"
+    },
+    {
+      "description": "Loading node (blockCache) performance data",
+      "cmd"        : ".blockCache.global.summary.",
+      "items"      : {
+        "block_cache_write_hits_hits_s"    : {
+          "rename": "w_cache_hit_sec",
+          "type"  : "int4"
+        },
+        "block_cache_read_hits_hits_s"     : {
+          "rename": "r_cache_hit_sec",
+          "type"  : "int4"
+        },
+        "block_cache_read_misses_misses_s" : {
+          "rename": "r_cache_miss_sec",
+          "type"  : "int4"
+        },
+        "block_cache_write_misses_misses_s": {
+          "rename": "w_cache_miss_sec",
+          "type"  : "int4"
+        }
+      },
+      "subsystem"  : "node",
+      "id_field"   : "sp",
+      "structure"  : "PERF,unity,node,@uid,@timestamp"
+    },
+    {
+      "description": "Loading node (NET) performance data",
+      "cmd"        : ".net.basic.",
+      "items"      : {},
+      "subsystem"  : "node",
+      "id_field"   : "sp",
+      "structure"  : "PERF,unity,node,@uid,@timestamp"
+    },
+    {
+      "description": "Loading node (NFS) performance data",
+      "cmd"        : ".nfs.",
+      "items"      : {},
+      "subsystem"  : "node",
+      "id_field"   : "sp",
+      "structure"  : "PERF,unity,node,@uid,@timestamp"
+    },
+    {
+      "description": "Loading node (CIFS) performance data",
+      "cmd"        : ".cifs.global.basic.",
+      "items"      : {},
+      "subsystem"  : "node",
+      "id_field"   : "sp",
+      "structure"  : "PERF,unity,node,@uid,@timestamp"
+    }
+  ],
+  "availableMetrics"       : {
+    "description": "Loading available metrics",
+    "cmd"        : "/metrics/metric -availability historical show",
+    "id"         : "path",
+    "items"      : {
+      "path": {}
+    }
+  },
+  "globalMetricSettings"   : {
+    "timestamp"           : {
+      "type"    : "int4",
+      "callback": "date2timestamp_first_value"
+    },
+    "capacity"            : {
+      "rename"  : "capacity_total",
+      "type"    : "int8",
+      "callback": "normalizeSize"
+    },
+    "user_capacity"       : {
+      "rename"  : "user_capacity_allocated",
+      "type"    : "int8",
+      "callback": "normalizeSize"
+    },
+    "network_in_kb_s"     : {
+      "rename"     : "write",
+      "type"       : "int4",
+      "returnBytes": "KB"
+    },
+    "network_out_kb_s"    : {
+      "rename"     : "read",
+      "type"       : "int4",
+      "returnBytes": "KB"
+    },
+    "network_in_pkts_s"   : {
+      "rename"     : "write_packet",
+      "type"       : "int4",
+      "returnBytes": "KB"
+    },
+    "network_out_pkts_s"  : {
+      "rename"     : "read_packet",
+      "type"       : "int4",
+      "returnBytes": "KB"
+    },
+    "current_allocation"  : {
+      "rename"  : "capacity_used",
+      "type"    : "int8",
+      "callback": "normalizeSize"
+    },
+    "read_kb_s"           : {
+      "rename"     : "read",
+      "type"       : "int4",
+      "returnBytes": "KB"
+    },
+    "written_kb_s"        : {
+      "rename"     : "write",
+      "type"       : "int4",
+      "returnBytes": "KB"
+    },
+    "wwn"                 : {
+      "rename"  : "wwn",
+      "callback": "formatWWN"
+    },
+    "size"                : {
+      "rename"  : "capacity_total",
+      "type"    : "int8",
+      "callback": "normalizeSize"
+    },
+    "write_counts_s"      : {
+      "rename": "write_io",
+      "type"  : "float"
+    },
+    "read_counts_s"       : {
+      "rename": "read_io",
+      "type"  : "float"
+    },
+    "remaining_space"     : {
+      "rename"  : "capacity_free",
+      "type"    : "int8",
+      "callback": "normalizeSize"
+    },
+    "total_space"         : {
+      "rename"  : "capacity_total",
+      "type"    : "int8",
+      "callback": "normalizeSize"
+    },
+    "write_kb_s"          : {
+      "rename"     : "write",
+      "type"       : "int4",
+      "returnBytes": "KB"
+    },
+    "size_used"           : {
+      "rename"  : "capacity_used",
+      "type"    : "int8",
+      "callback": "normalizeSize"
+    },
+    "protection_size_used": {
+      "rename"  : "protection_size_used",
+      "type"    : "int8",
+      "callback": "normalizeSize"
+    },
+    "maximum_size"        : {
+      "rename"  : "maximum_size",
+      "type"    : "int8",
+      "callback": "normalizeSize"
+    },
+    "write_requests_s"    : {
+      "rename": "write_io",
+      "type"  : "int4"
+    },
+    "read_requests_s"     : {
+      "rename": "read_io",
+      "type"  : "int4"
+    },
+    "nfs_read_ops_s"      : {
+      "rename": "nfs_read_ops",
+      "type"  : "int4"
+    },
+    "nfs_write_ops_s"     : {
+      "rename": "nfs_write_ops",
+      "type"  : "int4"
+    },
+    "cifs_write_ops_s"    : {
+      "rename": "cifs_write_ops",
+      "type"  : "int4"
+    },
+    "cifs_write_kb_s"     : {
+      "rename"     : "cifs_write",
+      "type"       : "int4",
+      "returnBytes": "KB"
+    },
+    "cifs_read_kb_s"      : {
+      "rename"     : "cifs_read",
+      "type"       : "int4",
+      "returnBytes": "KB"
+    },
+    "nfs_read_kb_s"       : {
+      "rename"     : "nfs_read",
+      "type"       : "int4",
+      "returnBytes": "KB"
+    },
+    "nfs_write_kb_s"      : {
+      "rename"     : "nfs_write",
+      "type"       : "int4",
+      "returnBytes": "KB"
+    },
+    "id"                  : {
+      "type": "string"
+    },
+    "name"                : {
+      "type": "string"
+    },
+    "sp"                  : {
+      "type": "string"
+    }
+  },
+  "add_subsystem_to_parent": [
+    {
+      "description"          : "Add drives to pool",
+      "subsystem_path"       : "CONF,drive,@uid",
+      "parent_subsystem_path": "CONF,pool,@uid",
+      "target_field_name"    : "drives_uids",
+      "parent_subsystem_name": "pool",
+      "parent_id_field"      : "pool_id",
+      "uid_field"            : "uid",
+      "parent_uids_field"    : "pools"
+    },
+    {
+      "description"          : "Add filesystem to NAS",
+      "subsystem_path"       : "CONF,fs,@uid",
+      "parent_subsystem_path": "CONF,nas,@uid",
+      "target_field_name"    : "fs",
+      "parent_subsystem_name": "nas",
+      "parent_id_field"      : "server",
+      "uid_field"            : "uid",
+      "parent_uids_field"    : "nas"
+    },
+    {
+      "description"          : "Add filesystem to Pool",
+      "subsystem_path"       : "CONF,fs,@uid",
+      "parent_subsystem_path": "CONF,pool,@uid",
+      "target_field_name"    : "fs",
+      "parent_subsystem_name": "pool",
+      "parent_id_field"      : "storage_pool_id",
+      "uid_field"            : "uid",
+      "parent_uids_field"    : "pools"
+    },
+    {
+      "description"          : "Add volumes to Host 1/2",
+      "subsystem_path"       : "CONF,volume,@uid",
+      "parent_subsystem_path": "CONF,host,@uid",
+      "target_field_name"    : "volumes",
+      "parent_subsystem_name": "host",
+      "parent_id_field"      : "lun_access_hosts",
+      "uid_field"            : "uid",
+      "parent_uids_field"    : "hosts"
+    },
+    {
+      "description"          : "Add volumes to Host 2/2",
+      "subsystem_path"       : "CONF,volume,@uid",
+      "parent_subsystem_path": "CONF,host,@uid",
+      "target_field_name"    : "volumes",
+      "parent_subsystem_name": "host",
+      "parent_id_field"      : "virtual_disk_access_hosts",
+      "uid_field"            : "uid",
+      "parent_uids_field"    : "hosts"
+    },
+    {
+      "description"          : "Add volumes to Pool",
+      "subsystem_path"       : "CONF,volume,@uid",
+      "parent_subsystem_path": "CONF,pool,@uid",
+      "target_field_name"    : "volumes",
+      "parent_subsystem_name": "pool",
+      "parent_id_field"      : "storage_pool_id",
+      "uid_field"            : "uid",
+      "parent_uids_field"    : "pools"
+    },
+    {
+      "description"          : "Add FC port to node",
+      "subsystem_path"       : "CONF,fcport,@uid",
+      "parent_subsystem_path": "CONF,node,@uid",
+      "target_field_name"    : "fcport",
+      "parent_subsystem_name": "node",
+      "parent_id_field"      : "sp",
+      "uid_field"            : "uid",
+      "parent_uids_field"    : "nodes"
+    },
+    {
+      "description"          : "Add volumes to node",
+      "subsystem_path"       : "CONF,volume,@uid",
+      "parent_subsystem_path": "CONF,node,@uid",
+      "target_field_name"    : "volumes",
+      "parent_subsystem_name": "node",
+      "parent_id_field"      : "sp_owner",
+      "uid_field"            : "uid",
+      "parent_uids_field"    : "nodes"
+    }
+  ],
+  "after_conf"             : [
+    {
+      "description"     : "Create NASPOOL configuration data",
+      "function"        : "create_conf_naspool",
+      "nas_conf_path"   : "CONF,nas",
+      "target_conf_path": "CONF,naspool,@uid",
+      "pool_uid_field"  : "storage_pool",
+      "uid"             : "naspool,@storage_pool",
+      "pool_name_hash"  : "pools",
+      "pool_name_prefix": "naspool - ",
+      "subsystem"       : "naspool",
+      "name_field_name" : "name"
+    },
+    {
+      "description"            : "Create Device configuration data",
+      "function"               : "create_conf_device_pools_fs",
+      "target_conf_path"       : "CONF,device,@uid",
+      "pools_conf_path"        : "CONF,pool,@uid",
+      "fs_conf_path"           : "CONF,fs,@uid",
+      "interfaces_conf_path"   : "CONF,interfaces,@uid",
+      "target_pools_field_name": "pools",
+      "target_fs_field_name"   : "fs",
+      "source_ip_field_name"   : "ip_address",
+      "target_ip_field_name"   : "ip_address"
+    },
+    {
+      "description"      : "Create  node_name field in device configuration data",
+      "function"         : "create_device_node_name",
+      "target_conf_path" : "CONF,device,@uid",
+      "nodes_conf_path"  : "CONF,node,@uid",
+      "node_name_field"  : "name",
+      "target_field_name": "node_name"
+    }
+  ],
+  "aggregate"              : [
+    {
+      "description"       : "copy filesystem capacities",
+      "aggregate_function": "aggregate_copy_data",
+      "structure_source"  : "CONF,fs,@uid",
+      "structure_desc"    : "PERF,unity,fs,@uid,@timestamp",
+      "items"             : [
+        {
+          "from": "capacity_total",
+          "to"  : "capacity_total"
+        },
+        {
+          "from": "capacity_used",
+          "to"  : "capacity_used"
+        }
+      ]
+    },
+    {
+      "description"       : "Aggregate volume data from individual nodes",
+      "aggregate_function": "aggregate_uid_timestamp",
+      "structure_source"  : "PERF,unity,volume,*,@uid,@timestamp",
+      "structure_desc"    : "PERF,unity,volume,@uid,@timestamp",
+      "addItems"          : [
+        {
+          "name"    : "read",
+          "callback": "number_add",
+          "params"  : [
+            "@read"
+          ]
+        },
+        {
+          "name"    : "read_io",
+          "callback": "number_add",
+          "params"  : [
+            "@read_io"
+          ]
+        },
+        {
+          "name"    : "write",
+          "callback": "number_add",
+          "params"  : [
+            "@write"
+          ]
+        },
+        {
+          "name"    : "write_io",
+          "callback": "number_add",
+          "params"  : [
+            "@write_io"
+          ]
+        },
+        {
+          "name"    : "io_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@io_rate"
+          ]
+        },
+        {
+          "name"    : "resp_t",
+          "callback": "weighted_avg",
+          "params"  : [
+            "@response_time_usecs",
+            "@io_rate"
+          ]
+        }
+      ]
+    },
+    {
+      "description"       : "Copying volume capacities",
+      "aggregate_function": "aggregate_copy_data",
+      "structure_source"  : "CONF,volume,@uid",
+      "structure_desc"    : "PERF,unity,volume,@uid,@timestamp",
+      "items"             : [
+        {
+          "from": "capacity_total",
+          "to"  : "capacity_total"
+        },
+        {
+          "from": "capacity_used",
+          "to"  : "capacity_used"
+        },
+        {
+          "from": "capacity_free",
+          "to"  : "capacity_free"
+        },
+        {
+          "from": "capacity_used_percent",
+          "to"  : "capacity_used_percent"
+        }
+      ]
+    },
+    {
+      "description"       : "Aggregate disk data from individual nodes",
+      "aggregate_function": "aggregate_uid_timestamp",
+      "structure_source"  : "PERF,unity,drive,*,@uid,@timestamp",
+      "structure_desc"    : "PERF,unity,drive,@uid,@timestamp",
+      "addItems"          : [
+        {
+          "name"    : "read",
+          "callback": "number_add",
+          "params"  : [
+            "@read"
+          ]
+        },
+        {
+          "name"    : "read_io",
+          "callback": "number_add",
+          "params"  : [
+            "@read_io"
+          ]
+        },
+        {
+          "name"    : "write",
+          "callback": "number_add",
+          "params"  : [
+            "@write"
+          ]
+        },
+        {
+          "name"    : "write_io",
+          "callback": "number_add",
+          "params"  : [
+            "@write_io"
+          ]
+        },
+        {
+          "name"    : "io_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@io_rate"
+          ]
+        },
+        {
+          "name"    : "resp_t",
+          "callback": "weighted_avg",
+          "params"  : [
+            "@resp_t",
+            "@io_rate"
+          ]
+        },
+        {
+          "name"    : "data_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@data_rate"
+          ]
+        }
+      ]
+    },
+    {
+      "description"       : "Aggregate pool data from volumes",
+      "aggregate_function": "aggregate_system_from_subsystem",
+      "structure_source"  : "CONF,pool,*,volumes",
+      "structure_desc"    : "PERF,unity,pool,@uid,@timestamp",
+      "subsytem_perf_data": "PERF,unity,volume",
+      "addItems"          : [
+        {
+          "name"    : "read",
+          "callback": "number_add",
+          "params"  : [
+            "@read"
+          ]
+        },
+        {
+          "name"    : "write",
+          "callback": "number_add",
+          "params"  : [
+            "@write"
+          ]
+        },
+        {
+          "name"    : "data_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@data_rate"
+          ]
+        },
+        {
+          "name"    : "read_io",
+          "callback": "number_add",
+          "params"  : [
+            "@read_io"
+          ]
+        },
+        {
+          "name"    : "write_io",
+          "callback": "number_add",
+          "params"  : [
+            "@write_io"
+          ]
+        },
+        {
+          "name"    : "io_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@io_rate"
+          ]
+        },
+        {
+          "name"    : "resp_t",
+          "callback": "weighted_avg",
+          "params"  : [
+            "@resp_t",
+            "@io_rate"
+          ]
+        }
+      ]
+    },
+    {
+      "description"       : "Copying pool capacities",
+      "aggregate_function": "aggregate_copy_data",
+      "structure_source"  : "CONF,pool,@uid",
+      "structure_desc"    : "PERF,unity,pool",
+      "items"             : [
+        {
+          "from": "uid",
+          "to"  : "uid"
+        },
+        {
+          "from": "capacity_total",
+          "to"  : "capacity_total"
+        },
+        {
+          "from": "capacity_used",
+          "to"  : "capacity_used"
+        },
+        {
+          "from": "capacity_free",
+          "to"  : "capacity_free"
+        },
+        {
+          "from": "capacity_used_percent",
+          "to"  : "capacity_used_percent"
+        },
+        {
+          "from": "virtual_capacity_total",
+          "to"  : "virtual_capacity_total"
+        },
+        {
+          "from": "capacity_oversubscr",
+          "to"  : "capacity_oversubscr"
+        }
+      ]
+    },
+    {
+      "description"       : "Copying disk capacities",
+      "aggregate_function": "aggregate_copy_data",
+      "structure_source"  : "CONF,drive,@uid",
+      "structure_desc"    : "PERF,unity,drive,@uid,@timestamp",
+      "items"             : [
+        {
+          "from": "capacity_total",
+          "to"  : "capacity_total"
+        }
+      ]
+    },
+    {
+      "description"       : "Aggregating NAS data from assigned fss",
+      "aggregate_function": "aggregate_system_from_subsystem",
+      "structure_source"  : "CONF,nas,*,@fs",
+      "structure_desc"    : "PERF,unity,nas,@uid,@timestamp",
+      "subsytem_perf_data": "PERF,unity,fs",
+      "addItems"          : [
+        {
+          "name"    : "read",
+          "callback": "number_add",
+          "params"  : [
+            "@read"
+          ]
+        },
+        {
+          "name"    : "write",
+          "callback": "number_add",
+          "params"  : [
+            "@write"
+          ]
+        },
+        {
+          "name"    : "data_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@data_rate"
+          ]
+        },
+        {
+          "name"    : "read_io",
+          "callback": "number_add",
+          "params"  : [
+            "@read_io"
+          ]
+        },
+        {
+          "name"    : "write_io",
+          "callback": "number_add",
+          "params"  : [
+            "@write_io"
+          ]
+        },
+        {
+          "name"    : "io_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@io_rate"
+          ]
+        },
+        {
+          "name"    : "capacity_total",
+          "callback": "number_add",
+          "params"  : [
+            "@capacity_total"
+          ]
+        },
+        {
+          "name"    : "capacity_used",
+          "callback": "number_add",
+          "params"  : [
+            "@capacity_used"
+          ]
+        },
+        {
+          "name"    : "capacity_free",
+          "callback": "number_add",
+          "params"  : [
+            "@capacity_free"
+          ]
+        },
+        {
+          "name"    : "resp_t",
+          "callback": "weighted_avg",
+          "params"  : [
+            "@resp_t",
+            "@io_rate"
+          ]
+        }
+      ]
+    },
+    {
+      "description"       : "Aggregating NASPOOL data from a combination of NAS and POOL",
+      "aggregate_function": "aggregate_system_from_subsystem",
+      "structure_source"  : "CONF,naspool,*,@nas",
+      "structure_desc"    : "PERF,unity,naspool,@uid,@timestamp",
+      "subsytem_perf_data": "PERF,unity,nas",
+      "addItems"          : [
+        {
+          "name"    : "read",
+          "callback": "number_add",
+          "params"  : [
+            "@read"
+          ]
+        },
+        {
+          "name"    : "write",
+          "callback": "number_add",
+          "params"  : [
+            "@write"
+          ]
+        },
+        {
+          "name"    : "data_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@data_rate"
+          ]
+        },
+        {
+          "name"    : "read_io",
+          "callback": "number_add",
+          "params"  : [
+            "@read_io"
+          ]
+        },
+        {
+          "name"    : "write_io",
+          "callback": "number_add",
+          "params"  : [
+            "@write_io"
+          ]
+        },
+        {
+          "name"    : "io_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@io_rate"
+          ]
+        },
+        {
+          "name"    : "resp_t",
+          "callback": "weighted_avg",
+          "params"  : [
+            "@resp_t",
+            "@io_rate"
+          ]
+        },
+        {
+          "name"    : "capacity_total",
+          "callback": "number_add",
+          "params"  : [
+            "@capacity_total"
+          ]
+        },
+        {
+          "name"    : "capacity_used",
+          "callback": "number_add",
+          "params"  : [
+            "@capacity_used"
+          ]
+        },
+        {
+          "name"    : "capacity_free",
+          "callback": "number_add",
+          "params"  : [
+            "@capacity_free"
+          ]
+        }
+      ]
+    },
+    {
+      "description"       : "Aggregating HOST data from assigned volumes",
+      "aggregate_function": "aggregate_system_from_subsystem",
+      "structure_source"  : "CONF,host,*,@volumes",
+      "structure_desc"    : "PERF,unity,host,@uid,@timestamp",
+      "subsytem_perf_data": "PERF,unity,volume",
+      "addItems"          : [
+        {
+          "name"    : "read",
+          "callback": "number_add",
+          "params"  : [
+            "@read"
+          ]
+        },
+        {
+          "name"    : "write",
+          "callback": "number_add",
+          "params"  : [
+            "@write"
+          ]
+        },
+        {
+          "name"    : "data_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@data_rate"
+          ]
+        },
+        {
+          "name"    : "read_io",
+          "callback": "number_add",
+          "params"  : [
+            "@read_io"
+          ]
+        },
+        {
+          "name"    : "write_io",
+          "callback": "number_add",
+          "params"  : [
+            "@write_io"
+          ]
+        },
+        {
+          "name"    : "io_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@io_rate"
+          ]
+        },
+        {
+          "name"    : "resp_t",
+          "callback": "weighted_avg",
+          "params"  : [
+            "@resp_t",
+            "@io_rate"
+          ]
+        }
+      ]
+    },
+    {
+      "description"           : "Aggregation of data for devices from all pools",
+      "aggregate_function"    : "aggregate_devices_from_pool_fs",
+      "structure_pools_source": "CONF,device,*,pools",
+      "structure_fs_source"   : "CONF,device,*,fs",
+      "structure_desc"        : "PERF,unity,device,@uid,@timestamp",
+      "pools_perf_data"       : "PERF,unity,pool",
+      "fs_perf_data"          : "PERF,unity,fs",
+      "addItems"              : [
+        {
+          "name"    : "read",
+          "callback": "number_add",
+          "params"  : [
+            "@read"
+          ]
+        },
+        {
+          "name"    : "write",
+          "callback": "number_add",
+          "params"  : [
+            "@write"
+          ]
+        },
+        {
+          "name"    : "read_io",
+          "callback": "number_add",
+          "params"  : [
+            "@read_io"
+          ]
+        },
+        {
+          "name"    : "write_io",
+          "callback": "number_add",
+          "params"  : [
+            "@write_io"
+          ]
+        },
+        {
+          "name"    : "io_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@io_rate"
+          ]
+        },
+        {
+          "name"    : "resp_t",
+          "callback": "weighted_avg",
+          "params"  : [
+            "@resp_t",
+            "@io_rate"
+          ]
+        },
+        {
+          "name"    : "capacity_total",
+          "callback": "number_add",
+          "params"  : [
+            "@capacity_total"
+          ]
+        },
+        {
+          "name"    : "capacity_used",
+          "callback": "number_add",
+          "params"  : [
+            "@capacity_used"
+          ]
+        },
+        {
+          "name"    : "capacity_free",
+          "callback": "number_add",
+          "params"  : [
+            "@capacity_free"
+          ]
+        },
+        {
+          "name"    : "capacity_oversubscr",
+          "callback": "number_add",
+          "params"  : [
+            "@capacity_oversubscr"
+          ]
+        },
+        {
+          "name"    : "capacity_oversubscr_percent",
+          "callback": "calculate_capacity_oversubscr_percent",
+          "params"  : [
+            "@capacity_total",
+            "@capacity_oversubscr"
+          ]
+        }
+      ]
+    },
+    {
+      "description"        : "Adding events to a device",
+      "aggregate_function" : "add_events_to_device",
+      "structure_source"   : "CONF,events,@uid",
+      "structure_desc"     : "CONF,device,@uid",
+      "target_events_field": "events"
+    }
+  ],
+  "after_aggregate"        : [
+    {
+      "description"             : "Calculate the missing columns for the drive subsystem",
+      "after_aggregate_function": "after_aggregate_uid_timestamp",
+      "structure_source"        : "PERF,unity,drive,@uid,@timestamp",
+      "structure_desc"          : "PERF,unity,drive,@uid,@timestamp",
+      "addItems"                : [
+        {
+          "name"    : "data_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@read",
+            "@write"
+          ]
+        }
+      ]
+    },
+    {
+      "description"             : "Calculate the missing columns for the device subsystem",
+      "after_aggregate_function": "after_aggregate_uid_timestamp",
+      "structure_source"        : "PERF,unity,device,@uid,@timestamp",
+      "structure_desc"          : "PERF,unity,device,@uid,@timestamp",
+      "addItems"                : [
+        {
+          "name"    : "data_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@read",
+            "@write"
+          ]
+        },
+        {
+          "name"    : "capacity_used_percent",
+          "callback": "calculate_used_percent",
+          "params"  : [
+            "@capacity_total",
+            "@capacity_used"
+          ]
+        }
+      ]
+    },
+    {
+      "description"             : "Calculate the missing columns for the volume subsystem",
+      "after_aggregate_function": "after_aggregate_uid_timestamp",
+      "structure_source"        : "PERF,unity,volume,@uid,@timestamp",
+      "structure_desc"          : "PERF,unity,volume,@uid,@timestamp",
+      "addItems"                : [
+        {
+          "name"    : "data_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@read",
+            "@write"
+          ]
+        },
+        {
+          "name"    : "block_size",
+          "callback": "number_divide",
+          "params"  : [
+            "@data_rate",
+            "@io_rate"
+          ]
+        },
+        {
+          "name"    : "block_size_r",
+          "callback": "number_divide",
+          "params"  : [
+            "@read",
+            "@read_io"
+          ]
+        },
+        {
+          "name"    : "block_size_w",
+          "callback": "number_divide",
+          "params"  : [
+            "@write",
+            "@write_io"
+          ]
+        }
+      ]
+    },
+    {
+      "description"             : "Calculate the missing columns for the pool subsystem",
+      "after_aggregate_function": "after_aggregate_uid_timestamp",
+      "structure_source"        : "PERF,unity,pool,@uid,@timestamp",
+      "structure_desc"          : "PERF,unity,pool,@uid,@timestamp",
+      "addItems"                : [
+        {
+          "name"    : "data_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@read",
+            "@write"
+          ]
+        },
+        {
+          "name"    : "block_size",
+          "callback": "number_divide",
+          "params"  : [
+            "@data_rate",
+            "@io_rate"
+          ]
+        },
+        {
+          "name"    : "block_size_r",
+          "callback": "number_divide",
+          "params"  : [
+            "@read",
+            "@read_io"
+          ]
+        },
+        {
+          "name"    : "block_size_w",
+          "callback": "number_divide",
+          "params"  : [
+            "@write",
+            "@write_io"
+          ]
+        }
+      ]
+    },
+    {
+      "description"             : "Calculate the missing columns for the filesystem subsystem",
+      "after_aggregate_function": "after_aggregate_uid_timestamp",
+      "structure_source"        : "PERF,unity,fs,@uid,@timestamp",
+      "structure_desc"          : "PERF,unity,fs,@uid,@timestamp",
+      "addItems"                : [
+        {
+          "name"    : "capacity_free",
+          "callback": "number_subtract",
+          "params"  : [
+            "@capacity_total",
+            "@capacity_used"
+          ]
+        }
+      ]
+    },
+    {
+      "description"             : "Calculate the missing columns for the host subsystem",
+      "after_aggregate_function": "after_aggregate_uid_timestamp",
+      "structure_source"        : "PERF,unity,host,@uid,@timestamp",
+      "structure_desc"          : "PERF,unity,host,@uid,@timestamp",
+      "addItems"                : [
+        {
+          "name"    : "data_rate",
+          "callback": "number_add",
+          "params"  : [
+            "@read",
+            "@write"
+          ]
+        },
+        {
+          "name"    : "block_size",
+          "callback": "number_divide",
+          "params"  : [
+            "@data_rate",
+            "@io_rate"
+          ]
+        },
+        {
+          "name"    : "block_size_r",
+          "callback": "number_divide",
+          "params"  : [
+            "@read",
+            "@read_io"
+          ]
+        },
+        {
+          "name"    : "block_size_w",
+          "callback": "number_divide",
+          "params"  : [
+            "@write",
+            "@write_io"
+          ]
+        }
+      ]
+    }
+  ],
+  "architecture"           : [
+    {
+      "hw_type"  : "unity",
+      "subsystem": "device"
+    },
+    {
+      "subsystem"  : "node",
+      "parents"    : [
+        "device"
+      ],
+      "structure"  : "CONF,node,@uid",
+      "label_field": "name"
+    },
+    {
+      "subsystem"  : "pool",
+      "parents"    : [
+        "device"
+      ],
+      "structure"  : "CONF,pool,@uid",
+      "label_field": "name"
+    },
+    {
+      "subsystem"  : "host",
+      "parents"    : [
+        "device"
+      ],
+      "children"   : [
+        "volumes,@uid"
+      ],
+      "structure"  : "CONF,host,@uid",
+      "label_field": "name"
+    },
+    {
+      "subsystem"  : "nas",
+      "parents"    : [
+        "device"
+      ],
+      "structure"  : "CONF,nas,@uid",
+      "label_field": "name"
+    },
+    {
+      "subsystem"  : "volume",
+      "parents"    : [
+        "device",
+        "@pools",
+        "@nodes"
+      ],
+      "structure"  : "CONF,volume,@uid",
+      "label_field": "name",
+      "wwn_field"  : "wwn"
+    },
+    {
+      "subsystem"  : "drive",
+      "parents"    : [
+        "device",
+        "@pools"
+      ],
+      "structure"  : "CONF,drive,@uid",
+      "label_field": "name",
+      "wwn_field"  : "wwn"
+    },
+    {
+      "subsystem"  : "fs",
+      "parents"    : [
+        "device",
+        "@nas",
+        "@pools"
+      ],
+      "structure"  : "CONF,fs,@uid",
+      "label_field": "name"
+    },
+    {
+      "subsystem"  : "fcport",
+      "parents"    : [
+        "device"
+      ],
+      "structure"  : "CONF,fcport,@uid",
+      "label_field": "name",
+      "wwn_field"  : "wwn"
+    },
+    {
+      "subsystem"  : "ethport",
+      "parents"    : [
+        "device"
+      ],
+      "structure"  : "CONF,ethport,@uid",
+      "label_field": "name",
+      "wwn_field"  : "wwn"
+    },
+    {
+      "subsystem"  : "iscsifeport",
+      "parents"    : [
+        "device"
+      ],
+      "structure"  : "CONF,iscsifeport,@uid",
+      "label_field": "alias",
+      "wwn_field"  : "wwn"
+    },
+    {
+      "subsystem"  : "naspool",
+      "parents"    : [
+        "device",
+        "@pool"
+      ],
+      "children"   : [
+        "nas,@uid"
+      ],
+      "structure"  : "CONF,naspool,@uid",
+      "label_field": "name"
+    }
+  ],
+  "clean_up"               : [
+    {
+      "structure": "global",
+      "remove"   : [
+        "uid",
+        "timestamp",
+        "pools",
+        "nas",
+        "nodes",
+        "volumes",
+        "fs",
+        "filesystem",
+        "drives_uids",
+        "hosts"
+      ]
+    },
+    {
+      "structure": "CONF,device,@uid"
+    },
+    {
+      "structure": "CONF,node,@uid",
+      "remove"   : [
+        "fcport"
+      ]
+    },
+    {
+      "structure": "CONF,pool,@uid"
+    },
+    {
+      "structure": "CONF,drive,@uid"
+    },
+    {
+      "structure": "CONF,fcport,@uid"
+    },
+    {
+      "structure": "CONF,nas,@uid"
+    },
+    {
+      "structure": "CONF,fs,@uid"
+    },
+    {
+      "structure": "CONF,host,@uid"
+    },
+    {
+      "structure": "CONF,volume,@uid"
+    },
+    {
+      "structure": "CONF,naspool,@uid"
+    },
+    {
+      "structure": "PERF,unity,device,@uid,@timestamp"
+    },
+    {
+      "structure": "PERF,unity,volume,@uid,@timestamp",
+      "remove"   : [
+        "sp",
+        "response_time_usecs",
+        "lun",
+        "average_write_kb",
+        "average_read_kb",
+        "average_queue_length_count"
+      ]
+    },
+    {
+      "structure": "PERF,unity,fs,@uid,@timestamp",
+      "remove"   : [
+        "sp",
+        "avg_write_size_kb",
+        "fs",
+        "avg_read_size_kb",
+        "avg_internal_write_size_kb",
+        "client_write_requests_s",
+        "avg_client_write_size_kb",
+        "avg_client_read_time_usecs_op",
+        "avg_client_read_size_kb",
+        "avg_internal_read_size_kb",
+        "client_read_requests_s",
+        "client_write_kb_s",
+        "avg_client_write_time_usecs_op",
+        "client_read_kb_s"
+      ]
+    },
+    {
+      "structure": "PERF,unity,drive,@uid,@timestamp",
+      "remove"   : [
+        "sp",
+        "average_service_time_us",
+        "avg_queue_length_io",
+        "disk"
+      ]
+    },
+    {
+      "structure": "PERF,unity,fcport,@uid,@timestamp",
+      "remove"   : [
+        "sp",
+        "fc_front-end_port"
+      ]
+    },
+    {
+      "structure": "PERF,unity,ethport,@uid,@timestamp",
+      "remove"   : [
+        "sp",
+        "device"
+      ]
+    },
+    {
+      "structure": "PERF,unity,iscsifeport,@uid,@timestamp",
+      "remove"   : [
+        "sp",
+        "iscsi_front-end_port"
+      ]
+    },
+    {
+      "structure": "PERF,unity,node,@uid,@timestamp",
+      "remove"   : [
+        "sp",
+        "block_cache_dirty_data_mb",
+        "nfs_active_threads",
+        "total_nfs_ops_s",
+        "cifs_avg_write_size_kb",
+        "cifs_total_ops_s",
+        "nfs_avg_write_size_kb",
+        "nfs_avg_read_size_kb",
+        "cifs_read_ops_s",
+        "cifs_avg_read_size_kb",
+        "cifs_total_i_o_usec_s",
+        "nfs_read_io_usec_s",
+        "nfs_avg_io_usec_op",
+        "cifs_avg_write_usec_op",
+        "nfs_write_io_usec_s",
+        "cifs_total_i_o_ops_s",
+        "nfs_avg_read_usec_op",
+        "cifs_avg_io_usec_op",
+        "cifs_read_io_usec_s",
+        "cifs_avg_read_usec_op",
+        "nfs_avg_write_usec_op",
+        "cifs_write_io_usec_s",
+        "nfs_total_i_o_usec_s",
+        "nfs_total_i_o_ops_s"
+      ]
+    },
+    {
+      "structure": "PERF,unity,host,@uid,@timestamp"
+    },
+    {
+      "structure": "PERF,unity,nas,@uid,@timestamp"
+    },
+    {
+      "structure": "PERF,unity,naspool,@uid,@timestamp"
+    },
+    {
+      "structure": "PERF,unity,pool,@uid,@timestamp"
+    }
+  ],
+  "final_structure_change" : {
+    "source_stucture" : [
+      "CONF,device,@uid",
+      "CONF,node,@uid",
+      "CONF,pool,@uid",
+      "CONF,drive,@uid",
+      "CONF,fcport,@uid",
+      "CONF,nas,@uid",
+      "CONF,fs,@uid",
+      "CONF,host,@uid",
+      "CONF,volume,@UID",
+      "CONF,naspool,@uid"
+    ],
+    "target_structure": "configuration"
+  },
+  "health_status"          : {
+    "structure_source"         : "configuration,@uid",
+    "structure_target"         : "health_status",
+    "status_field_name"        : "health_state",
+    "status_detail_field_name" : "health_details",
+    "status_normalize_callback": "health_status_normalize",
+    "status_detail_callback"   : "remove_quotation_marks"
+  }
+}

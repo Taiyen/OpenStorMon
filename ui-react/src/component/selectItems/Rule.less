@@ -1,0 +1,313 @@
+@gap: .5em;
+@disableColor: var(--ant-color-text-secondary); // #d9d9d9;
+
+.mixin-border-with-radius() {
+  border: 1px solid var(--ant-color-border);
+  border-radius: 2px;
+}
+
+.xm-rule {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 0;
+
+  .xm-rule-filter {
+    .mixin-border-with-radius();
+    display: flex;
+    flex-direction: column;
+    gap: 0 !important;
+    background-color: var(--xm-bg-secondary);
+
+    .xm-select-wrapper {
+
+      &.ant-form-item-has-error {
+        border: 1px solid #ff4d4f;
+      }
+    }
+
+    .xm-rule-controllers {
+      display: flex;
+      justify-content: space-between;
+      padding: @gap;
+      border-bottom: 1px solid var(--ant-color-border);
+      padding-right: 0.25em;
+
+      .xm-radio-select {
+        margin-right: 1.9em;
+        gap: 1em;
+        display: flex;
+      }
+
+      .xm-radio-select,
+      .ant-radio-group:not(.xm-radio-select .ant-radio-group) {
+        margin-left: auto;
+      }
+    }
+
+    .xm-rule-controllers.disabled {
+      border: none;
+    }
+
+    .xm-rule-controllers-footer {
+      border-top: 1px solid var(--ant-color-border);
+      padding: .5em;
+
+      button {
+        min-width: 6.3em;
+      }
+
+      &.disabled {
+        display: none;
+      }
+    }
+
+    .xm-regex-checkbox {
+      display: flex;
+      align-items: center;
+
+      .ant-checkbox {
+        top: 0;
+      }
+    }
+
+    .header-bold {
+      font-weight: bold;
+    }
+
+    .xm-rule-filter-regex,
+    .xm-rule-filter-tag {
+      display: flex;
+      flex-direction: column;
+      background: var(--ant-color-bg-container); //white;
+      padding: @gap;
+      min-height: 2.5em;
+      padding: @gap 0;
+      padding-left: .5em;
+
+      .xm-regex-item,
+      .xm-tag-item .xm-tag-item-container {
+        display: flex;
+        padding-right: .25em;
+
+        .ant-input-group-compact {
+          display: flex;
+
+          .ant-form-item {
+            width: 100%;
+            margin-bottom: 0;
+
+            .ant-form-item-row {
+              flex: 1 1 auto;
+
+              .ant-form-item-control-input {
+                min-height: unset;
+
+                input {
+                  z-index: 1;
+                }
+              }
+            }
+          }
+
+          button {
+            width: 2.5em;
+            background-color: var(--xm-bg-color-base); // #f7fafb;
+          }
+
+          .ant-select-show-arrow {
+            min-width: 8em;
+          }
+        }
+
+        .xm-enable-input button {
+
+          &:hover,
+          &:focus,
+          &:active {
+            background-color: var(--xm-color-tertiary);
+            color: white;
+          }
+        }
+
+        .xm-disabled-input button {
+          color: @disableColor;
+        }
+
+        .xm-disabled-delete {
+          color: @disableColor;
+        }
+      }
+
+      .xm-tag-item {
+        padding-right: .25em;
+        display: flex;
+
+        .xm-tag-subsystem {
+          margin-right: 1em;
+          flex: 1;
+
+          .ant-select-selector {
+            height: 100%;
+            min-width: 8em;
+          }
+        }
+
+        .xm-tag-item-container {
+          padding-right: 0;
+          flex: 2;
+          border-radius: 0;
+
+          &>* {
+            margin-bottom: 0;
+          }
+
+          .ant-form-item-with-help {
+            flex: 1
+          }
+
+          * {
+            border-radius: 0;
+            border: none;
+          }
+
+          &>*:not(:first-child) {
+            border-left: 1px solid var(--ant-color-border);
+          }
+
+          .ant-form-item-control-input {
+            min-height: unset;
+          }
+
+          .ant-form-item-control-input-content {
+            display: flex;
+
+            .xm-tag-select {
+              flex: 1;
+              border-top: 1px solid var(--ant-color-border);
+              border-bottom: 1px solid var(--ant-color-border);
+              border-left: 1px solid var(--ant-color-border);
+
+              &:first-child {
+                border-top-left-radius: 2px;
+                border-bottom-left-radius: 2px;
+              }
+            }
+
+
+          }
+
+          button {
+            height: 100%;
+            border: 1px solid var(--ant-color-border);
+            border-top-right-radius: 2px;
+            border-bottom-right-radius: 2px;
+            width: 2.5em;
+            background-color: var(--xm-bg-color-base); // var(--xm-bg-color-light); // #f7fafb;
+          }
+
+        }
+
+        .ant-form-item-has-error {
+          border: none;
+
+          .ant-form-item-control-input-content {
+            .xm-normal-state {
+              border-left: 1px solid var(--ant-color-border);
+            }
+
+            .xm-unset,
+            .xm-error-able {
+              border: 1px solid #ff4d4f;
+            }
+          }
+
+          button {
+            border: 1px solid var(--ant-color-border);
+          }
+        }
+      }
+
+      .xm-regex-item:not(:last-child),
+      .xm-tag-item:not(:last-child) {
+        margin-bottom: .5em;
+      }
+    }
+  }
+
+  .xm-tree-select {
+    width: inherit;
+  }
+}
+
+.xm-items-loading,
+.xm-tags-container {
+  min-height: 2.8em;
+}
+
+// --- Closeable Tags Container  --- //
+.xm-tags-container {
+  display: flex;
+  gap: .25em;
+  flex-wrap: wrap;
+  padding: .5em;
+
+  .xm-item-tag.disabled {
+    color: @disableColor;
+  }
+
+  .ant-tag {
+    height: fit-content;
+    margin-right: 0;
+  }
+}
+
+// --- Modals --- //
+.xm-select-modal form {
+  .xm-select-controls {
+    display: flex;
+    margin-bottom: 1em;
+
+    div:first-of-type {
+      min-width: 12em;
+    }
+
+    .xm-tree-select {
+      width: 100%;
+    }
+  }
+
+  .xm-tags-container {
+    .mixin-border-with-radius();
+    width: 100%;
+    min-width: 30em;
+    padding: .5em;
+    min-height: 2.5em;
+  }
+}
+
+.xm-tree-title {
+  display: flex;
+  gap: @gap;
+  width: 100%;
+
+
+  span:last-child {
+    flex: 1;
+  }
+}
+
+.xm-item-root-parent {
+  color: var(--ant-color-text-secondary); // rgba(0, 0, 0, 0.25)
+}
+
+// --- Buttons --- //
+.xm-btn-borderless {
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+// --- Others --- //
+.xm-tag-select-label {
+  color: var(--ant-color-text-secondary); // rgba(0, 0, 0, 0.25)
+}

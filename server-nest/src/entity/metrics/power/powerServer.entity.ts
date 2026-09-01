@@ -1,0 +1,32 @@
+import { createSchema } from '../CustomSchema';
+
+export const PowerServer = createSchema({
+  schema: 'metrics',
+  name: 'metrics_power_server',
+  columns: {
+    totalMem: {},
+    availableMem: {},
+    configurableMem: {},
+    assignedMemToLpars: {},
+    totalProcUnits: { automaticMax: true },
+    totalProcUnitsMax: {},
+    cpu_physical_percent: { automaticMax: true },
+    assignedProcUnits: {},
+    assignedProcUnitsPercent: {},
+    cpu_physical_cores: { automaticMax: true },
+    availableProcUnits: {},
+    configurableProcUnits: {},
+    systemFirmwareUtilUtilizedProcUnits: {},
+    systemFirmwareUtilAssignedMem: {},
+    assignedProcUnitsPhysicalProcessor: {},
+    utilizedProcUnitsPhysicalProcessor: {},
+    availableProcUnitsPhysicalProcessor: {},
+    configuredProcUnitsPhysicalProcessor: {},
+    borrowedProcUnitsPhysicalProcessor: {},
+    cpu_utilization_cores: { automaticMax: true },
+    cpu_utilization_percent: { automaticMax: true },
+    powerReading: {},
+    assignedMinusBorrowed: {},
+  },
+  tmpColumns: { avg: [0, 15] },
+});

@@ -1,0 +1,29 @@
+.xm-top-custom {
+  &-control-container {
+    display: flex;
+    flex-direction: row;
+    gap: .5em;
+    margin-bottom: 1em !important;
+    justify-content: center;
+
+    .ant-picker.error-select {
+      border: 1px solid var(--xm-color-error) !important;
+    }
+
+    .xm-top-custom-metric {
+      width: 150px;
+
+      .ant-select-selector {
+        padding: 1px;
+      }
+    }
+  }
+
+  &-info {
+    margin: -0.5em 0 0.5em;
+  }
+}
+
+.xm-custom-top.xm-btn-preview {
+  float: right;
+}

@@ -1,0 +1,125 @@
+.xm-historical-report-container {
+
+  .ant-select,
+  .ant-select-dropdown {
+    text-align: start;
+  }
+
+  .ant-form {
+    margin: auto;
+
+    >button {
+      margin-bottom: 1em;
+    }
+
+    >.ant-form-item {
+      max-width: 30em;
+      margin-inline: auto;
+
+      &:last-of-type {
+        max-width: unset;
+        margin-top: 1em;
+
+        .ant-card {
+          margin: 0em auto;
+        }
+      }
+    }
+
+    .xm-form-item-aggregated {
+      .ant-form-item-row {
+        justify-content: center;
+
+        .ant-form-item-control {
+          flex: 0;
+        }
+      }
+    }
+
+    .xm-subsystems-cards-container {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(30em, auto));
+      justify-content: center;
+      align-items: start;
+      margin-top: 2em;
+      gap: 2em;
+
+      .ant-form-item {
+        margin-bottom: 0;
+      }
+    }
+
+    .ant-card {
+      position: relative;
+      border-top: none;
+      margin-top: 2em;
+      background-color: var(--xm-bg-color-light);
+      box-shadow: 0px 0px 22px -16px rgb(0 0 0 / 42%);
+      width: 30em;
+
+      .ant-divider {
+        position: absolute;
+        border-top-color: var(--ant-color-split);
+        top: -2em;
+        left: 0em;
+
+        .ant-divider-inner-text {
+          padding: 0 .5em;
+          font-size: .9em;
+        }
+      }
+
+      .ant-card-body {
+        padding: 1.5em;
+        min-height: 10em;
+
+        .xm-controls-container {
+          position: absolute;
+          border-top-color: var(--ant-color-split);
+          top: -1.25em;
+          right: 1em;
+          display: flex;
+
+          &>button:first-child {
+            margin-right: .5em;
+          }
+        }
+
+        .ant-form-item {
+          margin-bottom: 0;
+        }
+
+        .ant-checkbox-group {
+          display: grid;
+          grid-template-columns: repeat(2, 1fr);
+          gap: .5em 1em;
+        }
+      }
+    }
+
+    .ant-card.xm-card-metrics {
+      width: auto;
+    }
+
+    .ant-card.xm-error,
+    .ant-form-item-has-error {
+      .ant-card-body {
+        border: 1px solid var(--ant-color-error);
+        border-top: 0;
+      }
+
+      .ant-empty-description {
+        color: var(--ant-color-error);
+      }
+
+      .ant-divider::before,
+      .ant-divider::after {
+        border-color: var(--ant-color-error);
+      }
+    }
+  }
+
+  .text-center>div {
+    margin: .5em auto;
+  }
+}

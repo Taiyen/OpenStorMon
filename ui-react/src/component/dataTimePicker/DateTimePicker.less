@@ -1,0 +1,110 @@
+// ------------ mixins------------
+
+.mixin-center() {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+// ------------ style ------------
+
+.past-picker-wrapper {
+  .past-picker-container {
+    display: inline-block;
+
+    .ant-picker-focused {
+      box-shadow: none;
+      border: 1px solid var(--ant-color-border);
+    }
+
+    .past-picker:first-child {
+      margin-bottom: .5em;
+    }
+
+    .past-picker {
+      display: flex;
+      align-items: center;
+      gap: .5em;
+
+      .past-picker-label {
+        display: flex;
+        flex-grow: 0;
+        flex-basis: 30%;
+        justify-content: left;
+
+        .past-picker-label-text::after {
+          content: '';
+          padding-right: 0.6em;
+        }
+      }
+
+      .day-cell-inner.active,
+      .day-cell-inner.opposite {
+        height: 100%;
+        width: 100%;
+        .mixin-center();
+      }
+
+      .day-cell-inner.opposite {
+        background-color: var(--xm-color-tertiary);
+        border-radius: 2px;
+        color: #fff;
+
+        &:hover,
+        &:focus {
+          color: #d6d4d4;
+        }
+      }
+
+      .same-cell-for-both {
+        height: 100%;
+        width: 100%;
+        color: #fff;
+        .mixin-center();
+        background-image: -webkit-linear-gradient(45deg, var(--xm-color-secondary) 50%, var(--xm-color-tertiary) 50%);
+      }
+
+      .calendar-input-wrapper.error .calendar-input-container {
+        border-color: var(--xm-color-error);
+      }
+    }
+  }
+}
+
+.past-picker-dropdown .ant-picker-ranges {
+  display: none;
+}
+
+.past-picker-dropdown {
+  .ant-picker-cell-selected .ant-picker-cell-inner {
+    background-color: transparent; /// to avoid flashing blue default color
+    color: black;
+  }
+
+  .ant-picker-footer-extra:not(:last-child) {
+    border-bottom: none;
+  }
+
+  .ant-picker-footer-extra {
+    padding: 8px 16px;
+    text-align: right;
+
+    .past-picker-dropdown-footer {
+      justify-content: space-between;
+      flex-direction: row;
+      display: flex;
+
+      .error-msg {
+        display: flex;
+        color: var(--xm-color-error);
+        align-items: center;
+        line-height: normal;
+        text-align: center;
+      }
+
+      .past-picker-dropdown-btn {
+        align-self: center;
+      }
+    }
+  }
+}

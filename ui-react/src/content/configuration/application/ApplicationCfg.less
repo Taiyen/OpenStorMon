@@ -1,0 +1,135 @@
+body .xm-app-cfg {
+  .xm-disabled {
+    &-mask {
+      position: absolute;
+      background-color: #0002;
+      inset: -1em;
+      z-index: 9;
+    }
+
+    &-wrap {
+      position: relative;
+    }
+  }
+}
+
+.xm-options-form {
+  >.ant-tabs .ant-tabs-tabpane {
+    max-width: 70em;
+    padding: 1em 1em 1em 0;
+  }
+
+  .ant-tabs-tab-active .ant-tabs-tab-btn,
+  .ant-tabs-tab-active .ant-tabs-tab-btn .ant-badge,
+  .ant-tabs-tab:hover .ant-tabs-tab-btn,
+  .ant-tabs-tab:hover .ant-tabs-tab-btn .ant-badge {
+    color: var(--xm-color-highlight);
+  }
+
+  >.xm-options-form-footer {
+    padding: 1em 1em 1em 0;
+    display: flex;
+    justify-content: flex-end;
+
+    // narrow tabs — Save close to content
+    &--security {
+      max-width: 50em;
+    }
+
+    &--graph {
+      max-width: 65em;
+    }
+
+    &--logs {
+      max-width: 40em;
+    }
+
+    &--retention,
+    &--separators,
+    &--events {
+      max-width: 45em;
+    }
+
+    &--snmp {
+      max-width: 50em;
+    }
+
+    &--branding {
+      max-width: 70em;
+    }
+  }
+
+  .xm-options-form-desc {
+    color: var(--ant-color-text-secondary);
+    font-size: 1em;
+    margin-top: 0.25em;
+    line-height: 1.4;
+  }
+
+  // Per-field widths
+  .xm-opt-session-timeout,
+  .xm-opt-event-interval {
+    width: 9em;
+  }
+
+  .xm-opt-failed-logins {
+    width: 6em;
+  }
+
+  .xm-opt-graph-items {
+    width: 7em;
+  }
+
+  .xm-opt-log-interval,
+  .xm-opt-retention {
+    width: 10em;
+  }
+
+  .xm-opt-snmp-community {
+    width: 25em;
+  }
+
+  .xm-opt-tab-label {
+    width: 12em;
+  }
+
+  // antd Select needs higher specificity to override default width:100%
+  .ant-select.xm-opt-separator {
+    width: 5em;
+  }
+
+  .ant-select.xm-opt-timezone {
+    width: 20em;
+  }
+
+  .ant-select.xm-opt-position {
+    width: 8em;
+  }
+
+  .ant-select.xm-opt-host-input {
+    width: 30em;
+  }
+
+  .ant-form-item:last-child {
+    margin: 0;
+  }
+
+  .xm-form-item-welcome-msg {
+
+    .ant-form-item,
+    .ant-row {
+      margin: 0;
+      padding: 0;
+    }
+
+    .xm-html-editor {
+      margin-bottom: 1em;
+      border: 1px solid var(--ant-color-border);
+      border-radius: var(--ant-border-radius);
+    }
+
+    &.ant-form-item-has-error .xm-html-editor {
+      border-color: var(--ant-color-error);
+    }
+  }
+}

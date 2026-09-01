@@ -1,0 +1,1 @@
+export { Ibmts4500SasportsconfigurationPage } from './Ibmts4500SasportsconfigurationPage';

@@ -1,0 +1,33 @@
+import { createSchema, defaultStorageDefinition } from '../CustomSchema';
+
+export const ExagridDevice = createSchema({
+  schema: 'metrics',
+  name: 'metrics_exagrid_device',
+  override: defaultStorageDefinition,
+  columns: {
+    read: { automaticMax: true },
+    write: { automaticMax: true },
+    data_rate: { automaticMax: true },
+    deduplication_data_rate: {},
+    landing_capacity_total: {},
+    landing_capacity_free: {},
+    retention_capacity_total: {},
+    retention_capacity_free: {},
+    prim_shares_retention_capacity_used: {},
+    replicas_retention_capacity_used: {},
+    prim_shares_retention_capacity_pending: {},
+    replicas_retention_capacity_pending: {},
+    all_retention_capacity_pending: {},
+    backup_capacity_free: {},
+    backup_capacity_used: {},
+    deduplication_capacity_pending: {},
+    pending_deduplication_time: {},
+    replication_capacity_pending: {},
+    pending_replication_time: {},
+    capacity_total: {},
+    capacity_used: {},
+    capacity_free: {},
+    capacity_used_percent: {},
+  },
+  tmpColumns: { avg: [0, 7] },
+});

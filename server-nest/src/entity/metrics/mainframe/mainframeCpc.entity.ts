@@ -1,0 +1,33 @@
+import { createSchema } from '../CustomSchema';
+
+export const CmcPool = createSchema({
+  schema: 'metrics',
+  name: 'metrics_mainframe_cpc',
+  columns: {
+    cpc_processor_usage: {},
+    channel_usage: {},
+    power_consumption_watts: {},
+    temperature_celsius: {},
+    cp_shared_processor_usage: {},
+    cp_dedicated_processor_usage: {},
+    ifl_shared_processor_usage: {},
+    ifl_dedicated_processor_usage: {},
+    icf_shared_processor_usage: {},
+    icf_dedicated_processor_usage: {},
+    iip_shared_processor_usage: {},
+    iip_dedicated_processor_usage: {},
+    aap_shared_processor_usage: {},
+    aap_dedicated_processor_usage: {},
+    all_shared_processor_usage: {},
+    all_dedicated_processor_usage: {},
+    cp_all_processor_usage: {},
+    ifl_all_processor_usage: {},
+    icf_all_processor_usage: {},
+    iip_all_processor_usage: {},
+    network_usage: {},
+    storage_usage: {},
+    accelerator_usage: {},
+    crypto_usage: {},
+  },
+  tmpColumns: { avg: [4, 11] },
+});

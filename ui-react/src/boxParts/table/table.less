@@ -1,0 +1,167 @@
+body {
+  // .xm-table-wrapper {
+  //   .xm-table-part {
+  //     // For testing
+  //     outline: 1px solid var(--xm-color-error);
+  //   }
+  // }
+
+  .xm-table-flex-col {
+    //     display: flex;
+    //     flex-direction: column;
+    //     //width: fit-content;
+    //     max-width: 100%;
+    //     margin: 0 auto;
+
+    .xm-table-header-controls {
+      display: flex;
+      align-items: center;
+      gap: 1em;
+    }
+
+    .xm-table-legend-controls {
+      display: flex;
+      justify-content: center;
+      margin: 1em 0;
+    }
+
+    .xm-table-container {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 1em;
+
+      .ant-picker {
+        width: 160px;
+      }
+    }
+  }
+
+  //   .ant-tabs .xm-table-part .ant-table-sticky-holder {
+  //     //top: calc(@line-height-base * var(--ant-font-size) + var(--ant-padding-sm) *2) !important;
+  //   }
+
+  .xm-table-group .xm-table-part {
+    margin: 0 auto;
+    // outline: 2px solid purple;
+  }
+
+  .xm-table-part {
+    margin: 0 auto 1em;
+    min-height: 4em;
+    // width: 100%;
+    // overflow: auto;
+
+    .ant-table-cell:last-child {
+      border-right: 1px solid var(--ant-color-border);
+    }
+
+    .xm-col {
+
+      // min-width: 7em;
+      .xm-cell-wrapper {
+        white-space: pre-wrap;
+      }
+    }
+
+    .ant-table-tbody>tr.ant-table-row:hover>td,
+    td {
+      &:has(.xm-hs) {
+        text-align: center;
+      }
+
+      .xm-hs {
+        vertical-align: middle;
+        font-size: 1.15em;
+      }
+    }
+
+    .xm-icon-modal {
+
+      &-wrapper {
+        display: flex;
+        justify-content: center;
+
+        &.xm-inline {
+          display: inline-block;
+          margin-right: 1em;
+
+          .xm-icon-modal-btn {
+            position: absolute;
+            right: 3px;
+            top: 49%;
+            transform: translateY(-50%);
+          }
+        }
+      }
+    }
+
+    &.pivot-table {
+      tr {
+        td:not(:first-child) {
+          .ellipsis-cell {
+            text-align: right;
+          }
+        }
+      }
+    }
+  }
+
+  .xm-table-top-group {
+    padding-top: 1.5em;
+    display: inline-flex;
+    // width: 100%;
+
+    .xm-table-export {
+      margin: 2px 8px 2px 0;
+
+
+      .xm-table-util-labeled {
+        padding-top: 0;
+        border-bottom: 0;
+
+        >div {
+          padding-right: 4px;
+          justify-content: space-between;
+
+          .xm-table-label {
+            padding: 0 0.5em;
+          }
+        }
+      }
+
+      .xm-table-label {
+        padding: 0 0.5em 0 0.25em;
+
+        .export {
+          float: right;
+        }
+      }
+
+      .xm-table-part {
+        max-width: unset;
+      }
+    }
+  }
+
+  .xm-export-options {
+    a {
+      padding: 0 0.5em;
+      color: var(--ant-color-link);
+    }
+  }
+
+  .xm-cell-modal {
+    white-space: pre;
+    overflow: auto;
+    max-width: 80vw;
+    max-height: 70vh;
+    padding: 1em;
+
+    &-btn {
+      margin-left: auto;
+      padding: 0 0 0 0.125em;
+      height: 1.5em;
+    }
+  }
+}

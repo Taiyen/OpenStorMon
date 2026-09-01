@@ -1,0 +1,160 @@
+//Scrollbar styles
+
+// Variables
+@width-bar: 8px;
+@border-radius-bar: 10px;
+
+@th-color-lp-hover: var(--xm-color-menu-scroll); // #162831;
+@th-color-lp: color-mix(in hsl, var(--xm-color-menu-scroll) 95%, white); // #1e3642;
+
+@th-color-hover: var(--xm-color-scroll); // #c4c4c9;
+@th-color: color-mix(in hsl, var(--xm-color-scroll) 95%, white); // #e3e3e4;
+@bkg-color: color-mix(in hsl, var(--xm-color-scroll) 90%, white); // #fff;
+
+//scrollbar background left panel styles
+.left_movable_panel ::-webkit-scrollbar {
+  width: @width-bar;
+  height: @width-bar;
+  border-radius: @border-radius-bar;
+  background-color: var(--xm-menu-left-scroll-color);
+}
+
+.left_movable_panel ::-moz-scrollbar {
+  width: @width-bar;
+  height: @width-bar;
+  border-radius: @border-radius-bar;
+  background-color: var(--xm-menu-left-scroll-color);
+}
+
+.left_movable_panel ::scrollbar {
+  width: @width-bar;
+  height: @width-bar;
+  border-radius: @border-radius-bar;
+  background-color: var(--xm-menu-left-scroll-color);
+}
+
+//scrollbar thumb left panel styles
+.left_movable_panel ::-webkit-scrollbar-thumb {
+  background-color: @th-color-lp;
+  border-radius: @border-radius-bar;
+}
+
+.left_movable_panel ::-webkit-scrollbar-thumb:hover {
+  background-color: @th-color-lp-hover;
+}
+
+.left_movable_panel ::-moz-scrollbar {
+  background-color: @th-color-lp;
+  border-radius: @border-radius-bar;
+}
+
+.left_movable_panel ::-moz-scrollbar:hover {
+  background-color: @th-color-lp-hover;
+}
+
+.left_movable_panel ::scrollbar {
+  background-color: @th-color-lp;
+  border-radius: @border-radius-bar;
+}
+
+.left_movable_panel ::scrollbar:hover {
+  background-color: @th-color-lp-hover;
+}
+
+//scrollbar corner left panel styles
+.left_movable_panel ::-webkit-scrollbar-corner {
+  background-color: var(--xm-menu-left-scroll-color);
+}
+
+.left_movable_panel ::-moz-scrollbar-corner {
+  background-color: var(--xm-menu-left-scroll-color);
+}
+
+.left_movable_panel scrollbar-corner {
+  background-color: var(--xm-menu-left-scroll-color);
+}
+
+.left_movable_panel {
+  scrollbar-color: var(--xm-menu-left-scroll-color) var(--xm-color-scroll) #ffffff00;
+}
+
+//scrollbar background styles
+:root {
+  scrollbar-color: var(--xm-color-scroll) #ffffff00;
+}
+
+::-webkit-scrollbar {
+  width: @width-bar;
+  height: @width-bar;
+  border-radius: @border-radius-bar;
+  background-color: @bkg-color;
+}
+
+::-moz-scrollbar {
+  width: @width-bar;
+  height: @width-bar;
+  border-radius: @border-radius-bar;
+  background-color: @bkg-color;
+}
+
+scrollbar {
+  width: @width-bar;
+  height: @width-bar;
+  border-radius: @border-radius-bar;
+  background-color: @bkg-color;
+}
+
+//scrollbar thumb styles
+::-webkit-scrollbar-thumb {
+  background-color: @th-color;
+  border-radius: @border-radius-bar;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: @th-color-hover;
+}
+
+::-moz-scrollbar-thumb {
+  background-color: @th-color;
+  border-radius: @border-radius-bar;
+}
+
+::-moz-scrollbar-thumb:hover {
+  background-color: @th-color;
+}
+
+scrollbar-thumb {
+  background-color: @th-color;
+  border-radius: @border-radius-bar;
+}
+
+scrollbar-thumb:hover {
+  background-color: @th-color-hover;
+}
+
+//scrollbar corner styles
+::-webkit-scrollbar-corner {
+  background-color: @bkg-color;
+}
+
+::-moz-scrollbar-corner {
+  background-color: @bkg-color;
+}
+
+scrollbar-corner {
+  background-color: @bkg-color;
+}
+
+* {
+  scrollbar-width: thin;
+}
+
+@supports (-moz-appearance:none) {
+  * {
+    scrollbar-width: auto;
+  }
+}
+
+body {
+  overflow: hidden;
+}

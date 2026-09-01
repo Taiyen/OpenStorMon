@@ -1,0 +1,153 @@
+body {
+  .xm-alerting.ant-tabs {
+    flex: 1 1 auto;
+    overflow: visible;
+    height: 99%;
+
+    abbr {
+      border-bottom: 1px dashed;
+      text-decoration: inherit;
+    }
+
+    .ant-tabs-content-top {
+      height: 100%;
+    }
+
+    .xm-alert-history {
+      &-range {
+        margin-bottom: 0.5em;
+
+        .ant-picker {
+          margin-left: 0.5em;
+        }
+      }
+
+      .xm-lazy-load-items {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 100%;
+        width: 100%;
+        cursor: pointer;
+
+        svg {
+          font-size: 1.5em;
+        }
+      }
+    }
+
+    .alerting-logs {
+      height: 100%;
+
+      .xm-alert-log {
+        margin-right: 1px;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+
+        .xm-lazylog {
+          flex: 1 1 auto;
+        }
+      }
+    }
+
+    pre {
+      overflow: visible;
+    }
+
+
+    .xm-alerting-hw-description {
+      margin-top: 1em;
+    }
+
+    .xm-alerting-table-block {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      width: fit-content;
+    }
+
+  }
+
+  .xm-alerting-header {
+    display: flex;
+    align-items: center;
+    margin-bottom: 1em;
+    margin-top: 0.5em;
+
+    >span {
+      margin-left: .5em;
+      padding: .5em .2em;
+      display: flex;
+      align-items: center;
+
+      svg {
+        margin-right: .5em;
+      }
+    }
+  }
+
+  .xm-alerting-buttons-header {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+
+    button {
+      margin-bottom: 4px;
+      margin-top: 4px;
+    }
+  }
+
+  .xm-alert-config-rule {
+    .ant-col-18.ant-form-item-control {
+      max-width: 100%;
+      flex: 0 0 100%;
+    }
+  }
+
+  .xm-alert-range-pop {
+    .ant-picker-footer {
+      display: none;
+    }
+
+    .ant-picker-time-panel-column {
+      height: auto;
+
+      &::after {
+        display: none;
+      }
+    }
+  }
+
+  .xm-form-list-emails {
+    max-height: 60vh;
+    overflow: auto;
+  }
+
+  .xm-select-readonly {
+    .ant-select-item {
+      background-color: var(--xm-bg-color-light);
+    }
+  }
+
+  .xm-alert-group-modal {
+    top: 1em;
+
+    .xm-form-smaller .ant-form-item {
+      flex: 1 1 auto;
+    }
+  }
+
+  .xm-anomaly-check-modal {
+    .ant-modal-confirm-content {
+      max-width: 80vw;
+      max-height: 70vh;
+      overflow: auto;
+
+      pre {
+        overflow: visible;
+      }
+    }
+  }
+}

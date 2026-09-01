@@ -1,0 +1,77 @@
+body {
+  .ant-notification {
+    // notification must be above modal -> modal above menu -> menu cannot be over notification
+    z-index: 9999;
+
+    &-notice {
+      min-width: 300px;
+      width: auto;
+    }
+  }
+
+  .xm-notification-detail {
+    height: 80vh;
+    max-width: 90vw;
+    min-width: 50vw;
+    display: flex;
+    flex-direction: column;
+
+    &-modal.ant-modal .ant-modal-body {
+      margin-top: 0;
+    }
+
+    pre {
+      overflow: auto;
+      flex: 1 1 auto;
+      margin-bottom: 0;
+    }
+  }
+
+  .error-notification {
+    color: var(--xm-color-error);
+
+    // .anticon {
+    //   color: var(--xm-color-error);
+    // }
+  }
+
+  .ant-notification-notice-description {
+    color: var(--ant-color-text);
+  }
+
+  .warning-notification {
+    color: var(--xm-color-warning);
+
+    // .anticon {
+    //   color: chocolate;
+    // }
+  }
+
+  .ant-tooltip {
+    max-width: max(60vw, 450px);
+    white-space: pre;
+
+    a {
+      color: lightblue;
+    }
+  }
+
+  .xm-tooltip-example {
+    color: color-mix(in hsl, var(--xm-color-highlight) 90%, white);
+  }
+
+  .delete-alert-title {
+    display: flex;
+
+    .delete-alert-icon {
+      display: flex;
+      color: var(--xm-color-error);
+      align-items: flex-end;
+      margin-right: .5em;
+    }
+
+    .delete-alert-title-text {
+      font-size: 1.2em;
+    }
+  }
+}

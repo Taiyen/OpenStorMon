@@ -1,0 +1,1 @@
+export { Ibmts4500EventsallPage } from './Ibmts4500EventsallPage';

@@ -1,0 +1,73 @@
+.editable-cell {
+  position: relative;
+}
+
+.xm-aliases-edit-form-item {
+  margin: 0;
+}
+
+.xm-aliases-edit-input {
+  width: 100%;
+}
+
+.xm-aliases-delete-icon {
+  font-size: 14px;
+}
+
+.xm-aliases-delete-icon-disabled {
+  opacity: 0.35;
+}
+
+.editable-cell-value-wrap {
+  padding: 4px 11px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  box-sizing: border-box;
+  height: 30px;
+  display: flex;
+  align-items: center;
+}
+
+.editable-cell-value-wrap:hover {
+  background-color: rgba(0, 0, 0, 0.04);
+}
+
+.editable-row:hover .editable-cell-value-wrap {
+  border: 1px solid #d9d9d9;
+}
+
+[data-theme="dark"] .editable-cell-value-wrap:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] .editable-row:hover .editable-cell-value-wrap {
+  border: 1px solid #434343;
+}
+
+// Ensure Form.Item and input have consistent sizing with view mode
+.ant-table-cell {
+  .ant-form-item {
+    margin: 0;
+
+    .ant-form-item-control-input {
+      min-height: 30px;
+    }
+
+    .ant-input-affix-wrapper,
+    .ant-input {
+      box-sizing: border-box;
+      height: 30px;
+      padding: 4px 11px;
+    }
+
+    .ant-input-affix-wrapper {
+      padding: 0 11px;
+
+      .ant-input {
+        height: auto;
+        padding: 4px 0;
+      }
+    }
+  }
+}

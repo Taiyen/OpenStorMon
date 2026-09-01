@@ -1,0 +1,220 @@
+body {
+  .xm-exporter-form {
+    flex-grow: 1;
+    margin-top: 10px;
+    width: 472px;
+
+    &-regex_list {
+      .dynamic-delete-button {
+        margin-left: 8px;
+        margin-top: 8px;
+      }
+    }
+
+    &-mail_label {
+      margin-left: 17px;
+    }
+
+    &-checkbox {
+      margin-left: 10px;
+    }
+
+    &-mail_input {
+      margin-left: 10px;
+      margin-top: -5px;
+    }
+
+    &-favorite {
+      margin-bottom: 8px;
+    }
+
+    &-metric {
+      margin-top: -2px;
+    }
+
+    &-label_checkbox {
+      &-recurrence {
+        .ant-row {
+          flex-flow: nowrap;
+
+          .ant-col {
+            flex-flow: nowrap;
+            display: contents;
+          }
+        }
+      }
+
+      margin-top: -2px;
+      margin-bottom: 8px;
+    }
+
+    &-regexinput {
+      margin-bottom: 0px;
+    }
+
+    &-items {
+      margin-bottom: 10px;
+      margin-top: 10px;
+    }
+
+    &-filter {
+      margin-bottom: 16px;
+      height: 20px;
+    }
+
+    &-recurrence {
+      margin-top: -2px;
+      margin-bottom: 6px;
+    }
+
+    &-intervalsaver {
+      margin-bottom: 8px;
+    }
+
+    &-mail {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+
+      &-container {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+      }
+
+      &-input {
+        width: 266px !important;
+      }
+    }
+
+    &-buttons {
+      margin-top: 16px;
+
+      .ant-form-item-control {
+        margin-left: 0;
+      }
+    }
+  }
+
+  .xm-exporter-form-datapicker {
+    margin: 0 0 18px 87px;
+
+    & input {
+      width: 282px;
+    }
+
+    .past-picker-start {
+      margin-bottom: 15px !important;
+    }
+  }
+
+  .xm-exporter-form-button {
+    width: max-content;
+    margin: 4px 0 8px 0;
+  }
+
+  .xm-exporter-tabpane {
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    width: min-content;
+  }
+
+  .xm-exporter-tabpane-flex {
+    margin-top: 2px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+
+    @media (min-width: 1200px) {
+      padding-right: 200px;
+    }
+  }
+
+  .xm-exporter-card {
+    cursor: initial;
+    position: relative;
+    background-color: var(--xm-bg-color-light);
+    margin-bottom: 20px;
+    box-shadow: 0px 0px 22px -16px rgb(0 0 0 / 42%);
+
+    .ant-card-body {
+      padding: 18px;
+      padding-bottom: 0px;
+    }
+  }
+
+  .xm-exporter-card-notop {
+    cursor: initial;
+    border-top: none;
+    position: relative;
+    background-color: var(--xm-bg-color-light);
+    margin-top: 20px;
+    margin-bottom: 20px;
+    box-shadow: 0px 0px 22px -16px rgb(0 0 0 / 42%);
+
+    .ant-input-group-compact {
+      margin-left: 15px !important;
+    }
+
+    .xm-exporter-form-regex_list {
+      .ant-input-group-compact {
+        margin-left: 0 !important;
+      }
+    }
+
+    .ant-card-body {
+      padding: 18px;
+    }
+
+    &-styles {
+      background-color: var(--xm-bg-color-light);
+
+      .ant-card-body {
+        padding: 18px;
+        padding-bottom: 0px;
+      }
+
+      .ant-col-18 {
+        max-width: 100%;
+      }
+    }
+  }
+
+  .xm-exporter-card-range-notop {
+    cursor: initial;
+    border-top: none;
+    position: relative;
+    background-color: var(--xm-bg-color-light);
+    margin-top: 20px;
+    margin-bottom: 16px;
+    box-shadow: 0px 0px 22px -16px rgb(0 0 0 / 42%);
+    min-height: 135px;
+
+    .ant-card-body {
+      padding: 18px 18px 6px 18px;
+      padding-bottom: 0px;
+    }
+  }
+
+  .xm-exporter-divider {
+    position: absolute;
+    top: -29px;
+    left: 0px;
+
+    &-title {
+      font-size: 13px;
+    }
+  }
+
+  .xm-exporter-tree-select {
+    .ant-select-selector {
+      min-height: 28px;
+      width: 100%;
+    }
+  }
+}
+
+.xm-rule .xm-rule-filter .xm-rule-filter-regex .xm-regex-item .ant-input-group-compact .ant-form-item {
+  margin: 0;
+}

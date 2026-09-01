@@ -1,0 +1,38 @@
+import { createSchema, defaultLANDefinition } from '../CustomSchema';
+
+export const FortigateDevice = createSchema({
+  schema: 'metrics',
+  name: 'metrics_fortigate_device',
+  override: defaultLANDefinition,
+  columns: {
+    cpu_usage: {},
+    memory_used_percent: {},
+    sessions_total: {},
+    ipv4_sessions_total: {},
+    ipv6_sessions_total: {},
+    sessions_used_percent: {},
+    setup_rate: {},
+    ssl_users: {},
+    ssl_tunnels: {},
+    ssl_connections: {},
+    cpu_user: {},
+    cpu_system: {},
+    cpu_idle: {},
+    cpu_wait: {},
+    memory_used: { type: 'float8' },
+    memory_free: { type: 'float8' },
+    memory_freeable: { type: 'float8' },
+    sensor_temperature: {},
+    sensor_alarms_total: {},
+    // Port rollup for LAN fleet Data/Packet (sum of physical interfaces).
+    bits_data_in: { type: 'float8' },
+    bits_data_out: { type: 'float8' },
+    data_in: { type: 'float8' },
+    data_out: { type: 'float8' },
+    unicast_pkts_in: {},
+    unicast_pkts_out: {},
+    error_in: {},
+    error_out: {},
+  },
+  tmpColumns: { avg: [0, 15] },
+});

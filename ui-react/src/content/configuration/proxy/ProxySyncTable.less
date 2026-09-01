@@ -1,0 +1,24 @@
+.proxy-status-table {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+
+    h2 {
+        margin-top: 1em
+    }
+}
+
+
+.ant-table-tbody>tr.ant-table-row:hover>td,
+td {
+    &:has(.xm-hs) {
+        text-align: center;
+    }
+
+    .xm-hs {
+        vertical-align: middle;
+        font-size: 1.15em;
+    }
+}

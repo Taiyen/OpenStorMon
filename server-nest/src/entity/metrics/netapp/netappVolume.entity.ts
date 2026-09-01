@@ -1,0 +1,31 @@
+import { createSchema, defaultStorageDefinition } from '../CustomSchema';
+
+export const NetappVolume = createSchema({
+  schema: 'metrics',
+  name: 'metrics_netapp_volume',
+  override: defaultStorageDefinition,
+  columns: {
+    io_rate: {},
+    read_io: {},
+    write_io: {},
+    data_rate: {},
+    read: {},
+    write: {},
+    resp_t: {},
+    resp_t_r: {},
+    resp_t_w: {},
+    capacity_total: {},
+    capacity_used: {},
+    capacity_free: {},
+    capacity_used_percent: {},
+    block_size: {},
+    block_size_r: {},
+    block_size_w: {},
+    snapshot_capacity_used: {},
+    snapshot_capacity_used_percent: {},
+    snapshot_reserve_used_percent: {},
+    cloud_tier_used: {},
+    inodes_allocated_percent: {},
+  },
+  tmpColumns: { avg: [8, 11] },
+});

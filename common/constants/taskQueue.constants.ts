@@ -1,0 +1,56 @@
+export const WORKER_POLL_INTERVAL = 3 * 1000;
+export const WORKER_LIMIT = 4;
+
+export enum TaskStatus {
+    PENDING = "pending",
+    ERRORED = "errored",
+    RUNNING = "running",
+    PAUSED = "paused"
+}
+
+export enum TaskTypes {
+    AGGREGATION = "aggregation",
+    ALERTS = "alerts",
+    AGENT_REMAP = "agent_remap",
+    CLEANUP = "cleanup",
+    CLEANUP_ALERT_HISTORY = "cleanup_alert_history",
+    CLEANUP_DELETE_LATER = "cleanup_delete_later",
+    CLEANUP_INACTIVE_ITEMS = "cleanup_inactive_items",
+    CLEANUP_FREQUENT_ITEMS = "cleanup_frequent_items",
+    CLEANUP_VACUUM = "cleanup_vacuum",
+    CLEANUP_CUSTOM_JOBS = "cleanup_custom_jobs",
+    CLEANUP_IPIF = "cleanup_ipif",
+    CLEANUP_ITEM_RELATIONS = "cleanup_item_relations",
+    CLEANUP_STORAGE_MAPPING = "cleanup_storage_mapping",
+    CLEANUP_AGENT_MAPPING = "cleanup_agent_mapping",
+    CLEANUP_IR_CHILD_INDEX = "cleanup_ir_child_index",
+    COLLECT_PING_STATUS = "collect_ping_status",
+    CUSTOM_TASK = "custom_task",
+    DAEMON_KILLER = "daemon_killer",
+    EXPORTER = "exporter",
+    HEALT_STATUS = "health_status",
+    HEALT_STATUS_MIRROR = "health_status_mirror",
+    HEALT_STATUS_OS_AGENT = "health_status_os_agent",
+    HEALTH_STATUS_SNAPSHOT = "health_status_snapshot",
+    HEATMAP_CAPACITY = "heatmap_capacity",
+    HEATMAP_LAN = "heatmap_lan",
+    HEATMAP_SAN = "heatmap_san",
+    HEATMAP_STOR = "heatmap_stor",
+    HEATMAP_VIRTUALIZATION = "heatmap_virtualization",
+    HS_HISTORY_CLOSE = "hs_history_close",
+    //HW_ALERTS = "hw_alerts",
+    INTERNAL_MONITORING = "internal_monitoring",
+    LOGS = "logs",
+    MONITORING = "monitoring",
+    MONITORING_HANDLE_CONF = "monitoring_handle_conf",
+    MONITORING_HANDLE_PERF = "monitoring_handle_perf",
+    MONITORING_HANDLE_ADVISOR = "monitoring_handle_advisor",
+    //OS_AGENT = "os_Agent",
+    PREDICTION = "prediction",
+    PROXY_ALERTS = "proxy_alerts",
+    REPORTER = "reporter",
+    SQL_COMMANDS = "sql_commands",
+    STUCK_JOB_DEAD = "stuck_job_dead",
+    STUCK_JOB_NUL = "stuck_job_null",
+    TOP = "top"
+}

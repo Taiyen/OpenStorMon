@@ -1,0 +1,33 @@
+import { createSchema, defaultStorageDefinition } from '../CustomSchema';
+
+export const StoreonceCat = createSchema({
+  schema: 'metrics',
+  name: 'metrics_storeonce_cat',
+  override: defaultStorageDefinition,
+  columns: {
+    read: {},
+    write: {},
+    data_rate: {},
+    read_replication: {},
+    write_replication: {},
+    stream_rate: {},
+    dedupe_ratio: {},
+    stream_read_replication: {},
+    stream_write_replication: {},
+    user_capacity_used: {},
+    disk_size: {},
+    stream_job_rate: {},
+    logical_data_read: {},
+    logical_data_write: {},
+    logical_data_rate: {},
+    logical_copy_job_read: {},
+    logical_copy_job_write: {},
+    logical_data_job_read: {},
+    logical_data_job_write: {},
+    copy_job_read: {},
+    copy_job_write: {},
+    data_job_read: {},
+    data_job_write: {},
+  },
+  tmpColumns: { avg: [0, 8] },
+});

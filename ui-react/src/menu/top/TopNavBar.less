@@ -1,0 +1,379 @@
+.icon-underline() {
+  content: '';
+  right: 0;
+  left: 0;
+  position: absolute;
+  bottom: 1px;
+  border: 1.5px solid;
+  color: var(--xm-menu-top-underline-color, var(--xm-color-secondary));
+}
+
+.icon-padding() {
+  padding: 0 10px;
+}
+
+body {
+  @svg-font-size: 1.1em;
+
+  .xm-top-menu {
+    box-sizing: border-box;
+    font-weight: 600;
+    position: relative;
+    border-bottom: 1px solid var(--xm-menu-top-bg-color); // var(--ant-color-bg-base); // #f0f0f0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background-color: var(--xm-menu-top-bg-color);
+    height: 40px;
+
+    .ant-menu {
+      background-color: var(--xm-menu-top-bg-color);
+    }
+
+    .ant-menu-horizontal {
+      border: none;
+
+      >.ant-menu-item,
+      >.ant-menu-submenu {
+        height: 40px;
+        padding: 0 0.3em;
+
+        >*:first-child::after {
+          transition: color 0.2s ease-in-out;
+          .icon-underline();
+          color: transparent;
+        }
+
+        &::after {
+          content: unset;
+        }
+
+        &-selected,
+        .ant-menu-submenu-selected,
+        &-active,
+        .ant-menu-submenu-active {
+          >*:first-child::after {
+            .icon-underline();
+          }
+
+          >.xm-search::after {
+            content: unset;
+          }
+        }
+
+        &-selected,
+        &-active {
+          .xm-search-icon {
+            position: relative;
+          }
+        }
+
+        >*:first-child {
+          position: relative;
+          .icon-padding();
+
+          .ant-menu-item-icon {
+            margin-right: 0;
+          }
+        }
+
+        // .xm-icon-wrapper svg {
+        //   vertical-align: text-top;
+        // }
+
+        .ant-menu-item-icon+span:empty,
+        .anticon.anticon-setting+span:empty {
+          // TODO: For some reason user in Admin group has different html structure
+          margin: 0;
+        }
+      }
+
+      .xm-icon-wrapper {
+        // line-height: 1em; // var(--ant-menu-horizontal-line-height);
+        height: var(--ant-menu-horizontal-line-height);
+
+        &.xm-search {
+          padding: 0;
+
+          .xm-search-icon {
+            .icon-padding();
+
+            svg {
+              padding-bottom: 1px;
+            }
+          }
+
+          .xm-search-icon--active {
+            position: relative;
+
+            ::after {
+              .icon-underline();
+            }
+          }
+
+          .xm-search-content-wrapper {
+            line-height: var(--ant-menu-horizontal-line-height);
+          }
+
+          .xm-search-open-wrapper {
+            line-height: unset;
+
+            .xm-search-content-wrapper {
+              display: flex;
+
+              .xm-search-icon-active {
+                .icon-padding();
+              }
+
+              .xm-search-input {
+                margin-right: 1em;
+
+                >* {
+                  margin-bottom: 0.3em;
+                  vertical-align: middle;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    .xm-menu-classes {
+      flex: 1;
+      overflow: hidden;
+      min-width: 0;
+
+      .ant-menu-title-content {
+        display: inline-block;
+
+        a {
+          color: var(--xm-menu-top-color); //var(--ant-color-link); // var(--xm-color-dark);
+          display: inline-block;
+          margin: 0 -1em;
+          padding: 0 1em;
+        }
+      }
+    }
+
+    .xm-menu-slim {
+      height: 40px;
+
+      .ant-menu-submenu,
+      .ant-menu-item {
+        height: 41px;
+
+        .xm-icon-wrapper {
+          height: 40px;
+        }
+      }
+
+      .ant-menu-submenu .ant-menu-submenu-title:hover,
+      .counter-notif-wrapper:hover {
+        color: var(--xm-menu-top-color); //dark !important;
+      }
+
+      .ant-menu-item-icon {
+        height: 100%;
+      }
+
+      li svg {
+        font-size: @svg-font-size;
+        color: var(--xm-menu-top-color);
+
+        &.ant-menu-submenu,
+        &.ant-menu-item {
+          margin: 0 2px;
+        }
+
+        .anticon {
+          font-size: @svg-font-size;
+        }
+      }
+    }
+  }
+
+  .xm-submenu-top.ant-menu,
+  .xm-submenu-top {
+
+    .ant-menu-item {
+      &:hover {
+        background-color: transparent !important;
+
+        a,
+        .ant-badge {
+          color: var(--xm-color-secondary) !important;
+        }
+      }
+
+      a,
+      .ant-badge {
+        color: var(--xm-color-text);
+
+        &:hover {
+          color: var(--xm-color-secondary) !important;
+        }
+      }
+    }
+
+    .ant-menu-submenu {
+
+      .ant-menu-submenu-title,
+      .ant-badge {
+        color: var(--ant-menu-group-title-color) !important;
+
+        &:hover {
+          background-color: transparent !important;
+
+          .ant-menu-submenu-arrow {
+            color: var(--xm-color-secondary) !important;
+          }
+        }
+      }
+    }
+
+    // .ant-menu-item-selected,
+    // .ant-menu-submenu {
+    //   background-color: transparent;
+    //   color: var(--xm-color-black-white);
+
+    //   &,
+    //   a {
+    //     color: var(--xm-color-black-white);
+
+    //     &:hover {
+    //       color: var(--xm-color-secondary);
+    //     }
+    //   }
+    // }
+
+    // .xm-submenu {
+    //   color: var(--ant-color-text-secondary);
+
+    //   .ant-menu-submenu-title {
+    //     padding: 0 1em;
+
+    //     .ant-badge-status {
+    //       color: var(--ant-color-text-secondary);
+    //     }
+    //   }
+    // }
+
+    // .ant-menu-item:hover .ant-badge {
+    //   color: var(--xm-color-tertiary);
+    // }
+  }
+
+  .ant-menu-submenu .xm-menu-top-item {
+    &.ant-menu-item-selected {
+      background-color: transparent;
+    }
+
+    &.ant-menu-item {
+      padding-left: 0;
+
+      >*:first-child {
+        padding-left: 16px;
+      }
+    }
+
+    &:not(:hover) {
+      a {
+        color: var(--xm-color-black-white);
+      }
+    }
+  }
+
+  // Blue Theme
+  &.xm-blue .xm-top-menu {
+    background-color: var(--xm-color-primary);
+
+    .ant-menu {
+      background-color: var(--xm-color-primary);
+      color: var(--xm-menu-top-color);
+    }
+
+    .ant-menu-item,
+    .ant-menu-submenu-title {
+      color: var(--xm-menu-top-color);
+    }
+
+    .ant-menu-title-content a {
+      color: var(--xm-menu-top-color);
+    }
+
+    li svg {
+      color: var(--xm-menu-top-color);
+    }
+
+    .ant-menu-submenu .ant-menu-submenu-title:hover,
+    .counter-notif-wrapper:hover {
+      color: var(--xm-color-tertiary);
+    }
+
+    .ant-menu-item-disabled,
+    .ant-menu-submenu-disabled {
+      color: #a2a3a4 !important;
+    }
+
+
+  }
+
+  div div .whisper {
+    // Do not change this prop otherwise search dropdowm menu will get its own top value. Top props for ant AutoComplete dropDownMenu is pain to change.
+    top: 0px !important;
+  }
+
+  .ant-menu-vertical {
+    &.ant-menu-sub {
+      min-width: 130px;
+    }
+
+    .ant-menu-item {
+      height: 28px;
+      line-height: 28px;
+      padding: 0 12px 0 21px;
+    }
+
+    .ant-menu-item-group-title {
+      padding: 4px 12px;
+    }
+
+    >.ant-menu-item {
+      &.xm-menu-folder {
+        font-weight: var(--xm-font-weight-medium);
+
+        .ant-menu-title-content {
+          margin-left: -0.5em;
+        }
+      }
+    }
+  }
+}
+
+// Overflow menu
+.ant-menu-submenu-popup {
+
+  // Submenu
+  .ant-menu-submenu-title,
+  .ant-badge {
+
+    &:hover {
+      background-color: transparent !important;
+
+      .ant-menu-submenu-arrow {
+        color: var(--xm-color-secondary) !important;
+      }
+    }
+  }
+
+  // Item
+  .xm-menu-top-item.ant-menu-item-only-child {
+    margin-left: -3px;
+
+    &:hover {
+      color: var(--xm-color-secondary) !important;
+      background-color: transparent !important;
+    }
+  }
+}

@@ -1,0 +1,105 @@
+.xm-health-monitor {
+  max-width: 550px;
+  padding: 16px;
+
+  // Card styling
+  &__card {
+    .ant-card-body {
+      padding: 16px;
+    }
+
+    .ant-card-head-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    // Remove divider for Alert Configuration card
+    &:last-child .ant-card-head {
+      border-bottom: none;
+    }
+  }
+
+  // Section styling
+  &__section {
+    margin-bottom: 16px;
+
+    &:last-child {
+      margin-bottom: 0;
+    }
+
+    &-title {
+      font-weight: bold;
+      font-size: 14px;
+    }
+
+    &-space {
+      width: 100%;
+    }
+  }
+
+  // Form controls
+  &__select {
+    margin-top: 12px;
+    margin-left: 24px;
+
+    &-input {
+      width: 100%;
+      max-width: 600px;
+    }
+
+    &-info {
+      font-size: 12px;
+      margin-top: 4px;
+      display: block;
+    }
+  }
+
+  &__input-number {
+    width: 100px;
+  }
+
+  &__form-item-no-margin {
+    margin-bottom: 0;
+
+    .ant-form-item-label {
+      padding-bottom: 4px;
+
+      label {
+        gap: 6px;
+      }
+    }
+  }
+
+  // Actions section
+  &__actions {
+    text-align: right;
+  }
+
+  // Text styles
+  &__last-checked,
+  &__unsaved-warning {
+    font-size: 12px;
+  }
+
+  // Health status badge
+  .health-status-badge {
+    color: black;
+    width: 6em;
+    margin: 0.2em auto;
+    padding: 0 0.5em;
+    border: 1px solid var(--ant-color-split);
+    text-align: center;
+  }
+
+  // Typography overrides
+  .ant-typography {
+    &.ant-typography-success {
+      color: var(--xm-color-highlight);
+    }
+
+    &.ant-typography-danger {
+      color: var(--xm-color-error);
+    }
+  }
+}

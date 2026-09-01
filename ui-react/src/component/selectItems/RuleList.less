@@ -1,0 +1,66 @@
+@gap: .5em;
+@disableColor: #d9d9d9;
+
+.xm-rules-list {
+  display: flex;
+  gap: @gap;
+  flex-direction: column;
+
+  .xm-rule {
+    display: flex;
+    gap: 1em;
+  }
+
+  .ant-collapse-item,
+  .ant-collapse-content-active,
+  .ant-collapse-content-hidden {
+    border: none;
+  }
+
+  .ant-collapse-content-box {
+    padding: 1em 0 1em 2.2em !important;
+  }
+
+  .xm-rule-controllers.main button {
+    margin-right: @gap;
+  }
+
+  .ant-collapse {
+    background-color: transparent;
+    border: none;
+
+    .ant-collapse-item {
+      background-color: inherit;
+      border-bottom: 1px solid @disableColor;
+
+      .ant-collapse-header {
+        padding: .25em @gap;
+        padding-right: 0.25em;
+
+        .xm-btn-controller:first-child {
+          padding-left: .2em;
+        }
+
+        .xm-btn-controller.rule:first-child {
+          padding-left: .1em;
+        }
+
+        .xm-btn-controller:last-child {
+          margin-left: 0.3em;
+        }
+      }
+    }
+
+    .ant-collapse-item-active .ant-collapse-header {
+      border-bottom: none;
+    }
+
+    .ant-collapse-content {
+      background-color: inherit;
+
+      &-box {
+        padding: 1em;
+      }
+    }
+  }
+}

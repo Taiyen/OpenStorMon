@@ -1,0 +1,223 @@
+@no-active: var(--ant-color-text-secondary);
+
+div[id$='-panel-Topology']:not(.ant-tabs-tabpane-hidden),
+.xm-topology-modes.ant-tabs {
+  height: 100%;
+  //display: flex;
+
+  .xm-topology-modes.ant-tabs {
+    height: 100%;
+  }
+
+  .ant-tabs-content-holder,
+  .ant-tabs-content,
+  .ant-tabs-tabpane {
+    flex: 1;
+    height: unset;
+
+    .xm-topology-main {
+      height: 100%;
+    }
+  }
+}
+
+.xm-topology-modes.ant-tabs .ant-tabs-nav {
+  >.ant-tabs-nav-wrap {
+    align-self: unset;
+    flex-grow: 0;
+  }
+
+  .ant-tabs-extra-content {
+    flex: 1;
+    display: flex;
+
+    >span {
+      align-self: center;
+      padding: 0 .5em;
+    }
+
+    button {
+      margin-left: auto;
+    }
+  }
+}
+
+.xm-topology-container {
+  display: flex;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+
+  .xm-controls-sidebar-container {
+    display: flex;
+    border-right: 1px solid var(--ant-color-border);
+    margin-right: .5em;
+    margin-top: .5em;
+
+    .xm-controls-sidebar {
+      padding: 0 1em;
+      background-color: var(--ant-color-bg-base);
+      display: flex;
+      flex-direction: column;
+      gap: .5em;
+      margin-bottom: 1em;
+      flex: 1;
+      min-width: 17em;
+
+      .setting-actions {
+
+        &,
+        .xm-custom-actions {
+          display: flex;
+          gap: .5em;
+        }
+
+        .xm-topologies-select {
+          position: relative;
+          margin-bottom: 1.25em;
+          overflow: visible;
+
+          &::after {
+            content: '';
+            width: 100%;
+            border-bottom: solid 1px var(--ant-color-border);
+            position: absolute;
+            left: 0;
+            top: 100%;
+            z-index: 1;
+            padding-top: .75em;
+          }
+        }
+
+        flex-direction: column;
+
+        .xm-view-mode-select {
+          flex: 1;
+
+          .ant-select {
+            height: fit-content;
+          }
+        }
+      }
+
+      .xm-tree-container {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        border: 1px solid var(--ant-color-border);
+        border-radius: var(--ant-border-radius);
+        background-color: var(--ant-color-bg-container);
+
+        >* {
+          padding: .5em;
+        }
+
+        .xm-tree-wrapper {
+          padding: .5em;
+          overflow: auto;
+          position: relative;
+          flex: 1;
+
+          .xm-select-all-node {
+            margin-left: .4em;
+
+            .ant-tree-switcher {
+              display: none;
+            }
+          }
+
+          .xm-inactive-node .ant-tree-title {
+            color: var(--ant-color-border);
+          }
+
+          .xm-first-level,
+          .xm-subsystem-header {
+            font-weight: bold;
+          }
+
+          .ant-tree-node-content-wrapper {
+            min-width: max-content;
+          }
+
+          .ant-tree-list {
+            position: absolute !important;
+          }
+
+          .ant-tree-node-selected,
+          .ant-tree-node-content-wrapper:hover {
+            background-color: unset;
+          }
+        }
+
+        .xm-btn-select-to-custom {
+          margin: .5em;
+          padding: unset;
+        }
+      }
+
+      &.dark-mode .xm-tree-container {
+        background-color: var(--xm-menu-left-bg-color);
+
+        .xm-inactive-node {
+          color: #797979;
+        }
+      }
+    }
+
+    .xm-resizer {
+      width: .5em;
+
+      &:hover {
+        cursor: ew-resize;
+      }
+    }
+  }
+
+  .xm-topology-main {
+    position: relative;
+    width: 100%;
+
+    .xm-breadcrumb {
+      position: absolute;
+      left: 50%;
+      margin: 0;
+      -ms-transform: translateX(-50%);
+      transform: translateX(-50%);
+    }
+
+    .xm-breadcrumb,
+    .xm-help {
+      z-index: 2;
+    }
+
+    .xm-allow-child-mode-container {
+      position: relative;
+
+      .xm-warning-container {
+        .xm-absolute(20em);
+        border: 1px solid #cfcfcf;
+        background: var(--ant-color-bg-container);
+        padding: 1em 2em;
+        border-radius: 2px;
+        text-align: center;
+
+        button {
+          margin-top: .5em;
+          width: min-content;
+        }
+      }
+    }
+
+    .ant-empty {
+      .xm-absolute(50%);
+    }
+  }
+}
+
+.xm-absolute(@top) {
+  position: absolute;
+  top: @top;
+  left: 50%;
+  -ms-transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%);
+}

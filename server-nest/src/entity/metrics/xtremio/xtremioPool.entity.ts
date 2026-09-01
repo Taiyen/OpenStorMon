@@ -1,0 +1,32 @@
+import { createSchema, defaultStorageDefinition } from '../CustomSchema';
+
+export const XtremioPool = createSchema({
+  schema: 'metrics',
+  name: 'metrics_xtremio_pool',
+  override: defaultStorageDefinition,
+  columns: {
+    io_rate: { automaticMax: true },
+    read_io: { automaticMax: true },
+    write_io: { automaticMax: true },
+    data_rate: { automaticMax: true },
+    read: { automaticMax: true },
+    write: { automaticMax: true },
+    resp_t: { automaticMax: true },
+    resp_t_r: { automaticMax: true },
+    resp_t_w: { automaticMax: true },
+    block_size: {},
+    block_size_r: {},
+    block_size_w: {},
+    capacity_total: {},
+    capacity_free: {},
+    capacity_used: {},
+    capacity_used_percent: {},
+    virtual_capacity_total: {},
+    capacity_oversubscr_percent: {},
+    capacity_oversubscr: {},
+    total_comp_factor: {},
+    dedupe_ratio: {},
+    data_reduction_ratio: {},
+  },
+  tmpColumns: { avg: [0, 15] },
+});

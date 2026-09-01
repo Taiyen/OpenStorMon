@@ -1,0 +1,68 @@
+body {
+  .xm-item-option-detail {
+    color: var(--ant-color-text-secondary);
+    margin-left: 10px;
+    margin-right: 5px;
+    float: right;
+    font-size: 0.85em; // 0.9em - worse pixel alignment
+    opacity: 0.7;
+  }
+
+  .xm-select {
+    .ant-select-content {
+
+      // Single item
+      >div {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      // Multiple items (Pill)
+      >.ant-select-content-item {
+        >.ant-select-selection-item {
+          >.ant-select-selection-item-content {
+            >div {
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  .xm-select-dropdown {
+    .ant-select-item-option-content {
+      &:has(.xm-item-option-detail) {
+        >div {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+        }
+      }
+    }
+  }
+
+  .xm-option-actions {
+    display: flex;
+    align-items: center;
+
+
+    span {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .xm-option-actions-float {
+      margin-left: auto;
+    }
+  }
+
+  // fix for FF on WinServer2019
+  .ant-select-dropdown:not([style*=' width:']) .ant-select-item-option-content {
+    overflow: unset;
+  }
+}

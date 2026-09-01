@@ -1,0 +1,65 @@
+.left-menu-mobile {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  width: 100%;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  color: var(--xm-menu-left-color);
+  // font-weight: var(--xm-font-weight-medium);
+  background: var(--xm-menu-left-bg-color);
+  z-index: 1000;
+  visibility: hidden; // prevents showing slideOut animation on initial load
+
+  .logo-header {
+    display: flex;
+    align-items: center;
+    gap: 1em;
+    background-color: var(--xm-logo-bg-color);
+    padding: 0.5em 1em;
+    color: var(--xm-logo-color);
+
+    .logo {
+
+      .logo-container {
+        display: flex;
+        align-items: center;
+        position: relative;
+        width: min-content;
+        margin: 0 auto;
+      }
+
+      .logo-text {
+        position: absolute;
+        top: 24px;
+        right: 0px;
+        font-size: 0.8em;
+        line-height: 0;
+        color: var(--xm-logo-color);
+      }
+    }
+  }
+
+  .left-tree {
+    flex-grow: 1;
+
+    >h3 {
+      font-size: 16px;
+    }
+
+    .ant-tree-treenode {
+      font-size: 14px;
+      padding: 0.15em 0;
+
+      &::before {
+        content: none;
+      }
+    }
+
+    .left-tree-history-delete {
+      flex-grow: 100; // Prioritize search history results
+    }
+  }
+}

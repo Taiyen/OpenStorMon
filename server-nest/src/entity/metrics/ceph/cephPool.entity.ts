@@ -1,0 +1,30 @@
+import { createSchema, defaultStorageDefinition } from '../CustomSchema';
+
+export const CephPool = createSchema({
+  schema: 'metrics',
+  name: 'metrics_ceph_pool',
+  override: defaultStorageDefinition,
+  columns: {
+    active: {},
+    block_size: {},
+    block_size_r: {},
+    block_size_w: {},
+    capacity_free: {},
+    capacity_total: {},
+    capacity_used: {},
+    capacity_used_percent: {},
+    clean: {},
+    data_rate: { automaticMax: true },
+    io_rate: { automaticMax: true },
+    inactive: {},
+    quota: {},
+    read: { automaticMax: true },
+    read_io: { automaticMax: true },
+    stale: {},
+    total: {},
+    unclean: {},
+    write: { automaticMax: true },
+    write_io: { automaticMax: true },
+  },
+  tmpColumns: { avg: [0, 15] },
+});

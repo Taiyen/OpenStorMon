@@ -1,0 +1,31 @@
+import { createSchema, defaultStorageDefinition } from '../CustomSchema';
+
+export const VmaxTier = createSchema({
+  schema: 'metrics',
+  name: 'metrics_vmax_tier',
+  override: defaultStorageDefinition,
+  columns: {
+    io_rate: {},
+    read_io: {},
+    write_io: {},
+    data_rate: {},
+    read: {},
+    write: {},
+    resp_t: {},
+    resp_t_r: {},
+    resp_t_w: {},
+    r_cache_hit: {},
+    w_cache_hit: {},
+    capacity_total: {},
+    capacity_free: {},
+    capacity_used: {},
+    capacity_used_percent: {},
+    io_rate_b: {},
+    read_io_b: {},
+    write_io_b: {},
+    data_rate_b: {},
+    read_b: {},
+    write_b: {},
+  },
+  tmpColumns: { avg: [0, 15] },
+});

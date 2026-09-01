@@ -1,0 +1,174 @@
+@import '/node_modules/react-reflex/styles.css';
+@import './styles/_util';
+@import './styles/_upload';
+@import './styles/_form';
+@import './styles/_menu.less';
+@import './styles/_notification';
+@import './styles/_tab.less';
+@import './styles/_table';
+@import './styles/_text';
+@import './styles/_tree';
+@import './styles/_select';
+@import './styles/_scrollbar';
+@import './styles/antd';
+@import './styles/plain.less';
+
+body {
+  // background-color: var(--xm-bg-color);
+
+
+  div#root {
+    height: 100%;
+    background-color: var(--xm-bg-color-page);
+
+    .ant-app {
+      height: 100%;
+    }
+
+    .reflex-splitter {
+      background-color: var(--xm-menu-left-bg-color);
+      border-left: none;
+      border-right: none;
+      user-select: none;
+      width: 3px !important;
+      position: relative;
+
+      &:hover {
+        background-color: var(--xm-color-highlight);
+
+        &::before {
+          visibility: hidden;
+        }
+      }
+    }
+  }
+
+  &.xm-blue,
+  &.xm-original,
+  &.xm-light {
+    .reflex-splitter {
+      &::before {
+        content: '';
+        top: 0;
+        left: 0;
+        position: absolute;
+        height: 40px;
+        width: 3px;
+        background-color: var(--xm-logo-separator-bg-color, var(--xm-color-primary));
+        transition: background-color 0.2s ease-out !important;
+        z-index: 1000;
+      }
+    }
+  }
+
+  &.xm-blue {
+    .reflex-splitter:hover::before {
+      visibility: visible !important;
+    }
+  }
+}
+
+.left_movable_panel {
+  background: var(--xm-menu-left-bg-color);
+  color: var(--xm-menu-left-color);
+  //min-width: 150px;
+  width: 100%;
+  height: 100vh;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+
+  .logo {
+    box-sizing: border-box;
+    background-color: var(--xm-logo-bg-color, var(--xm-color-primary));
+    padding: 0.10em 1em;
+    border: 0;
+    // border-bottom: 1px solid var(--ant-color-border);
+    box-shadow: none;
+    text-align: center;
+
+    height: 40px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+
+    &-container {
+      display: flex;
+      position: relative;
+      width: min-content;
+      margin: 0 auto;
+    }
+
+    &-text {
+      position: absolute;
+      top: 24px;
+      right: 0;
+      font-size: 0.8em;
+      line-height: 0;
+      color: var(--xm-logo-color);
+    }
+  }
+
+  .nav-menu {
+    display: flex;
+    justify-content: center;
+    position: fixed;
+    top: 3rem;
+    transition: 850ms;
+    color: var(--xm-menu-left-color);
+  }
+
+  .nav-text {
+    text-decoration: none;
+    color: var(--ant-color-text-inverse);
+    align-items: center;
+  }
+
+  .ant-tree-treenode {
+    &::before {
+      content: none;
+    }
+  }
+}
+
+div#main-scroll {
+  flex: 1 1 auto;
+  flex-direction: column;
+  display: flex;
+  overflow: auto;
+  position: relative;
+  padding: 0 0.5em;
+
+  &:has(.xm-tab-sticky) {
+    padding-right: 0;
+
+    .ant-tabs-content-holder:not(:has(.xm-subtabs)) {
+      padding-right: 0.5em;
+
+      .ant-tabs-nav {
+        margin-right: -0.5em;
+      }
+    }
+  }
+
+  >pre {
+    margin-bottom: 0;
+  }
+
+  .xm-single-page {
+    margin: 0.5em;
+  }
+
+  // Removes focus outline on panels
+  .ant-tabs-tabpane {
+    &:focus-visible {
+      outline: none;
+    }
+  }
+
+  // TODO: For some reason different behavior on different instances (Css import missing)
+  // SAN - Health Status - Details - Brocade/ Cisco
+  .xm-table-part {
+    margin: 0 auto;
+  }
+}

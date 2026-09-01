@@ -1,0 +1,30 @@
+import { createSchema, defaultStorageDefinition } from '../CustomSchema';
+
+export const _3parDevice = createSchema({
+  schema: 'metrics',
+  name: 'metrics_3par_device',
+  override: defaultStorageDefinition,
+  columns: {
+    io_rate: { automaticMax: true },
+    read_io: { automaticMax: true },
+    write_io: { automaticMax: true },
+    data_rate: { automaticMax: true },
+    read: { automaticMax: true },
+    write: { automaticMax: true },
+    resp_t: { automaticMax: true },
+    resp_t_r: { automaticMax: true },
+    resp_t_w: { automaticMax: true },
+    capacity_total: {},
+    capacity_used: {},
+    capacity_used_percent: {},
+    capacity_free: {},
+    data_reduction_ratio: {},
+    compaction_ratio: {},
+    compression_ratio: {},
+    dedupe_ratio: {},
+    block_size: {},
+    block_size_r: {},
+    block_size_w: {},
+  },
+  tmpColumns: { avg: [7, 15] },
+});

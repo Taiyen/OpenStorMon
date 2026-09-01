@@ -1,0 +1,400 @@
+syntax = "proto3";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/empty.proto";
+
+import "linux-grpc/metadata.proto";  //for table_name option
+
+option go_package = "./linux-grpc;linux";
+
+package linux;
+
+service LinuxService {
+  rpc Initialize (InitializeRequest) returns (InitializeResponse);
+  rpc GetAgentMappingInfo (MappingRequest) returns (MappingResponse);
+  rpc SendMetricBatch (MetricBatch) returns (google.protobuf.Empty);
+  rpc SendArchitecture (ArchitectureBatch) returns (google.protobuf.Empty);
+  rpc SendInitialArchitecture (Architecture) returns (google.protobuf.Empty);
+  rpc SendProperties (PropertyMap) returns (google.protobuf.Empty);
+  rpc SendItemProperties (ItemPropertyObject) returns (google.protobuf.Empty);
+  rpc SendSysLogEntries (SysLogEntryBatch) returns (google.protobuf.Empty);
+}
+
+message InitializeRequest {
+  string agent_id = 1;
+
+}
+
+message InitializeResponse {
+  bool success = 1;
+  int32 send_interval_seconds = 2;
+  int32 send_offset_seconds = 3;
+  string update_config = 4;
+  string update_agent = 5;
+  string self_mon_uuid = 6;
+  string resolved_agent_id = 7;
+}
+
+// get mapping once a while until found, stored on agent side so no need for checking later on
+message MappingRequest {
+  string agent_id = 1;
+  string hw_type = 2;
+  string server_serial = 3;
+  string vm_label = 4;
+  string lpar_id = 5;
+}
+
+message MappingResponse {
+  bool found = 1;
+  string item_id = 2;
+}
+
+message MetricBatch {
+  string host_id = 1;
+
+  // Repeated fields allow for 0 or more samples of each type
+  repeated LinuxServerMetrics system_samples = 2;
+  repeated FileSystemMetrics filesystem_samples = 3;
+  repeated ProcessMetrics process_samples = 4;
+  repeated LanMetrics lan_samples = 5;
+  repeated NfsIostatMetrics nfs_samples = 6;
+  repeated SanMetrics san_samples = 7;
+  repeated SeaMetrics sea_samples = 8;
+  repeated WlmMetrics wlm_samples = 9;
+  repeated ZfsDiskMetrics zfs_disk_samples = 10;
+  repeated ZfsPoolMetrics zfs_pool_samples = 11;
+  repeated ZfsVolumeMetrics zfs_volume_samples = 12;
+  repeated GpuMetrics gpu_samples = 13;
+  repeated DockerContainerMetrics docker_container_samples = 14;
+  repeated DockerVolumeMetrics docker_volume_samples = 15;
+  repeated PagingDeviceMetrics pgs_device_samples = 16;
+}
+
+message LinuxServerMetrics {
+  option (table_name) = "metrics_linux_server";
+  option (second_table_name) = "metrics_linux_server_1";
+  option (second_table_columns_start_index) = 40;
+
+  // Primary Keys (Non-nullable)
+  google.protobuf.Timestamp time = 1;
+  string item_id = 2;
+
+  // CPU Metrics (int2 -> int32)
+  optional int32 cpu_idle = 3;
+  optional int32 cpu_sys = 4;
+  optional int32 cpu_usr = 5;
+  optional int32 cpu_wait = 6;
+  optional int32 cpu_util = 7;
+
+  // Network & Memory (float4 -> float)
+  optional float received_bytes = 8;
+  optional float send_bytes = 9;
+  optional float mem_total = 10;
+  optional float mem2 = 11; // Original name preserved
+  optional float mem_free = 12;
+  optional float mem4 = 13; // Original name preserved
+  optional float mem_used = 14;
+  optional float mem_fs_cache = 15;
+  optional float mem_util = 16;
+
+  // Process & Load Metrics
+  optional float cpu_physical = 17;
+  optional float pgs1 = 18;
+  optional float pgs2 = 19;
+  optional float pgs3 = 20;
+  optional float pgs4 = 21;
+  optional float load_avrg = 22;
+  optional float logical_processors = 23;
+  optional float blocked_processes = 24;
+  optional float blocked_raw = 25;
+  optional float blocked_direct = 26;
+
+  // Disk I/O Metrics
+  optional float read_iops = 27;
+  optional float read_data = 28;
+  optional float read_latency = 29;
+  optional float write_iops = 30;
+  optional float write_data = 31;
+  optional float write_latency = 32;
+
+  // Additional CPU & Compression Metrics
+  optional float st_cpu = 33;
+  optional float ame_compres = 34;
+  optional float ame_deficit = 35;
+  optional float ame_ratio = 36;
+  optional float cpu_core = 37;
+
+  // SAN & Processor Metrics
+  optional float san_received_bytes = 38;
+  optional float san_send_bytes = 39;
+  optional float phys_processors = 40;
+
+  // Cache & Performance Metrics
+  optional float hit_percent = 41;
+  optional float ioh_percent = 42;
+  optional float miss_percent = 43;
+  optional float l2hit_percent = 44;
+  optional float l2miss_percent = 45;
+  optional float l2miss_pref = 46;
+  optional float load_avrg_perc = 47;
+  optional float psi_cpu_full = 48;
+  optional float psi_cpu_some = 49;
+  optional float psi_io_full = 50;
+  optional float psi_io_some = 51;
+  optional float psi_memory_full = 52;
+  optional float psi_memory_some = 53;
+}
+
+message FileSystemMetrics {
+  option (table_name) = "metrics_linux_fs";
+
+  google.protobuf.Timestamp time = 1;
+  string item_id = 2;
+  optional float fs_total = 3;
+  optional float fs_used = 4;
+  optional float fs_available = 5;
+  optional float fs_usage = 6;
+}
+
+message PagingDeviceMetrics {
+  option (table_name) = "metrics_linux_pgs_device";
+
+  google.protobuf.Timestamp time = 1;
+  string item_id = 2;
+  optional float paging_usage_percent = 3;
+}
+
+//Process/Memory Metrics
+message ProcessMetrics {
+  option (table_name) = "metrics_linux_job";
+
+  google.protobuf.Timestamp time = 1;
+  string item_id = 2;
+
+  // float4 maps to float
+  optional float time_1_sec = 3;
+  optional float time_difference = 4;
+  optional float rss = 5; // Resident Set Size
+  optional float vzs = 6; // Virtual Size
+}
+
+message LanMetrics {
+  option (table_name) = "metrics_linux_lan";
+
+  google.protobuf.Timestamp time = 1;
+  string item_id = 2;
+  optional float recv_bytes = 3;
+  optional float trans_bytes = 4;
+  optional float recv_packets = 5;
+  optional float trans_packets = 6;
+  optional float lan_error = 7;
+}
+
+message NfsIostatMetrics {
+  option (table_name) = "metrics_linux_nfs_iostat";
+
+  google.protobuf.Timestamp time = 1;
+  string item_id = 2;
+  optional float read_iops = 3;
+  optional float read_data = 4;
+  optional float read_retrans = 5;
+  optional float read_exec_ms = 6;
+  optional float read_queue_ms = 7;
+  optional float read_errors = 8;
+  optional float write_iops = 9;
+  optional float write_data = 10;
+  optional float write_retrans = 11;
+  optional float write_exec_ms = 12;
+  optional float write_queue_ms = 13;
+  optional float write_errors = 14;
+}
+
+message SanMetrics {
+  option (table_name) = "metrics_linux_san";
+
+  google.protobuf.Timestamp time = 1;
+  string item_id = 2;
+  optional float recv_bytes = 3;
+  optional float trans_bytes = 4;
+  optional float iops_write = 5;
+  optional float iops_read = 6;
+  optional float san_error = 7;
+  optional float resp_t_r = 8;
+  optional float resp_t_w = 9;
+  optional float rx_power = 10;
+  optional float tx_power = 11;
+}
+
+message SeaMetrics {
+  option (table_name) = "metrics_linux_sea";
+
+  google.protobuf.Timestamp time = 1;
+  string item_id = 2;
+  optional float recv_bytes = 3;
+  optional float trans_bytes = 4;
+  optional float recv_packets = 5;
+  optional float trans_packets = 6;
+}
+
+message WlmMetrics {
+  option (table_name) = "metrics_linux_wlm";
+
+  google.protobuf.Timestamp time = 1;
+  string item_id = 2;
+  optional float wlm_cpu = 3;
+  optional float wlm_mem = 4;
+  optional float wlm_dkio = 5;
+}
+
+message ZfsDiskMetrics {
+  option (table_name) = "metrics_linux_zfs_disk";
+
+  google.protobuf.Timestamp time = 1;
+  string item_id = 2;
+  optional float read_iops = 3;
+  optional float write_iops = 4;
+  optional float read_data = 5;
+  optional float write_data = 6;
+}
+
+message ZfsPoolMetrics {
+  option (table_name) = "metrics_linux_zfs_pool";
+
+  google.protobuf.Timestamp time = 1;
+  string item_id = 2;
+  optional float memory_size = 3;
+  optional float memory_allocated = 4;
+  optional float memory_free = 5;
+  optional float capacity_used_percent = 6;
+  optional float fragmentation_percent = 7;
+  optional float read_iops = 8;
+  optional float write_iops = 9;
+  optional float read_data = 10;
+  optional float write_data = 11;
+}
+
+message ZfsVolumeMetrics {
+  option (table_name) = "metrics_linux_zfs_volume";
+
+  google.protobuf.Timestamp time = 1;
+  string item_id = 2;
+  optional float memory_allocated = 3;
+  optional float memory_free = 4;
+  optional float read_iops = 5;
+  optional float write_iops = 6;
+  optional float read_data = 7;
+  optional float write_data = 8;
+}
+
+message GpuMetrics {
+  option (table_name) = "metrics_gpu_gpu";
+
+  google.protobuf.Timestamp time = 1;
+  string item_id = 2;
+
+  optional float fan_speed = 3;
+  optional float encoder_utilization = 4;
+  optional float decoder_utilization = 5;
+  optional float memory_total = 6;
+  optional float memory_free = 7;
+  optional float memory_used = 8;
+  optional float gpu_util = 9;
+  optional float memory_util_gpu = 10;
+  optional float temperature = 11;
+  optional float power_usage = 12;
+  optional float pcie_linkgen = 13;
+  optional float pcie_linkwidth = 14;
+  optional float graphics_clock = 15;
+  optional float sm_clock = 16;
+  optional float memory_clock = 17;
+  optional float pcie_rx = 18;
+  optional float pcie_tx = 19;
+  optional float memory_reserved = 20;
+  optional float power_usage_cap = 21;
+  optional float memory_activity = 22;
+}
+
+message DockerContainerMetrics {
+  option (table_name) = "metrics_docker_container";
+
+  google.protobuf.Timestamp time = 1;
+  string item_id = 2;
+
+  optional int32 cpu_usage = 3;
+  optional float cpu_cores_usage = 4;
+  optional float memory_used = 5;
+  optional float memory_free = 6;
+  optional float memory_available = 7;
+  optional float read_bytes = 8;
+  optional float write_bytes = 9;
+  optional float read_io = 10;
+  optional float write_io = 11;
+  optional float tx_bytes = 12;
+  optional float rx_bytes = 13;
+  optional float size_rw = 14;
+  optional float size_root_fs = 15;
+}
+
+message DockerVolumeMetrics {
+  option (table_name) = "metrics_docker_volume";
+
+  google.protobuf.Timestamp time = 1;
+  string item_id = 2;
+
+  optional float size = 3;
+}
+
+message ArchitectureBatch {
+    repeated Architecture items = 1;
+}
+
+message Architecture {
+  string item_id = 1;
+  string label = 2;
+  string object_id = 3;
+  string hw_type = 4;
+  string subsystem = 5;
+  string hostcfg_id = 6;
+
+  repeated string parents = 7;
+  repeated string children = 8;
+
+  optional string agent_mapping = 9;
+
+  optional string wwn = 10;
+  repeated string wwns = 11;
+
+  optional string target_wwn = 12;
+  repeated string target_wwns = 13;
+
+  string agent_type = 14;
+
+  repeated ArchItemInterface interfaces = 15;
+}
+
+message ArchItemInterface {
+  string item_id = 1;
+  string interface_name = 2;
+  optional string interface_item_id = 3;
+  string mac = 4;
+  repeated string ips = 5;
+}
+
+message PropertyMap {
+  map<string, string> properties = 1;
+}
+
+message ItemPropertyObject {
+  map<string, PropertyMap> items = 1;
+}
+
+message SysLogEntryBatch {
+  repeated SysLogEntry entries = 1;
+}
+
+message SysLogEntry {
+  int64 timestamp = 1;
+  string item_id = 2;
+  string level = 3;
+  string message = 4;
+}

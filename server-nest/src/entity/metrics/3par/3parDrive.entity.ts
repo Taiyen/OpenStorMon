@@ -1,0 +1,31 @@
+import { createSchema, defaultStorageDefinition } from '../CustomSchema';
+
+export const _3parDrive = createSchema({
+  schema: 'metrics',
+  name: 'metrics_3par_drive',
+  override: defaultStorageDefinition,
+  columns: {
+    read_io: {},
+    write_io: {},
+    io_rate: {},
+    read: {},
+    write: {},
+    data_rate: {},
+    resp_t: {},
+    resp_t_w: {},
+    resp_t_r: {},
+    user_capacity_total: {},
+    user_capacity_free: {},
+    user_capacity_used: {},
+    user_capacity_used_percent: {},
+    spare_capacity_total: {},
+    spare_capacity_free: {},
+    spare_capacity_used: {},
+    spare_capacity_used_percent: {},
+    capacity_total: {},
+    capacity_free: {},
+    capacity_used: {},
+    capacity_used_percent: {},
+  },
+  tmpColumns: { avg: [0, 7] },
+});

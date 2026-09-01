@@ -1,0 +1,30 @@
+import { createSchema, defaultStorageDefinition } from '../CustomSchema';
+
+export const OceanstorpacificPool = createSchema({
+  schema: 'metrics',
+  name: 'metrics_oceanstorpacific_pool',
+  override: defaultStorageDefinition,
+  columns: {
+    read_io: { automaticMax: true },
+    write_io: { automaticMax: true },
+    io_rate: { automaticMax: true },
+    read: { automaticMax: true },
+    write: { automaticMax: true },
+    data_rate: { automaticMax: true },
+    resp_t: { automaticMax: true },
+    resp_t_r: { automaticMax: true },
+    resp_t_w: { automaticMax: true },
+    capacity_total: {},
+    capacity_used: {},
+    capacity_free: {},
+    capacity_used_percent: {},
+    compression_saving: {},
+    dedupe_saving: {},
+    reduction_involved_capacity_total: {},
+    data_reduction_ratio: {},
+    block_size: {},
+    block_size_r: {},
+    block_size_w: {},
+  },
+  tmpColumns: { avg: [0, 15] },
+});

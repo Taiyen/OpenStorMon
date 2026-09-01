@@ -1,0 +1,167 @@
+// ------------ variables------------
+@cell-padding: .1em;
+@row-height: 2.4em + @cell-padding * 2;
+@cell-size: @row-height;
+
+// ------------ mixins------------
+.mixin-no-btn-style() {
+  border: none;
+  border-radius: 2px;
+  background-color: transparent;
+}
+
+.mixin-btn-hover-focus() {
+  background-color: #aaa; // #f5f5f5;
+  outline: none;
+}
+
+.mixin-btn-active-focus() {
+  color: #fff;
+  background-color: var(--xm-color-secondary);
+}
+
+.mixin-center() {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.mixin-active-hover() {
+  color: #d6d4d4;
+  background-color: var(--xm-color-secondary);
+}
+
+// ------------ style ------------
+.calendar {
+  outline: none;
+  border-radius: 2px;
+  background-color: var(--ant-color-bg-container); // #fff;
+  box-shadow: 0 3px 6px -4px rgb(0 0 0 / 12%), 0 6px 16px 0 rgb(0 0 0 / 8%), 0 9px 28px 8px rgb(0 0 0 / 5%);
+  padding: 0 1em;
+  width: @cell-size * 7 + 2em;
+  user-select: none;
+
+  .controls {
+    min-height: 3rem;
+    font-size: 1.5em;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #ddd;
+  }
+
+  .calendar-content {
+    height: @row-height * 7;
+    margin: 1em 0;
+  }
+
+  tr {
+    height: @row-height;
+
+    th {
+      min-width: @cell-size;
+    }
+  }
+
+  tbody tr th {
+    font-weight: 400;
+  }
+
+  .day-cell-wrapper {
+    height: @row-height * .8;
+    width: @cell-size * .8;
+    padding: 0 auto;
+
+    button {
+      padding: 0;
+    }
+
+    .day-cell {
+      height: inherit;
+      width: inherit;
+      .mixin-no-btn-style();
+      .mixin-center();
+    }
+
+    .day-cell-valid {
+
+      &:hover,
+      &:focus {
+        .mixin-btn-hover-focus();
+      }
+    }
+
+    .day-active {
+      .mixin-btn-active-focus();
+
+      &:hover,
+      &:focus {
+        .mixin-active-hover();
+      }
+    }
+  }
+
+  .day-cell-th-invalid {
+    position: relative;
+    color: #00000040;
+
+    &::before {
+      content: '';
+      top: 10%;
+      left: 0;
+      position: absolute;
+      height: 80%;
+      width: 100%;
+      background-color: #f5f5f5;
+      z-index: -1;
+    }
+  }
+
+  .years-container {
+    height: inherit;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: .5em;
+    overflow-y: scroll;
+    overflow-x: hidden;
+
+    .year-item-wrapper {
+      margin: 0 auto;
+
+      .year-item {
+        .mixin-no-btn-style();
+
+        &:hover,
+        &:focus {
+          .mixin-btn-hover-focus();
+        }
+      }
+
+      #year-active {
+        .mixin-btn-active-focus();
+
+        &:hover,
+        &:focus {
+          .mixin-active-hover();
+        }
+      }
+    }
+
+    .year-item-wrapper.invalid {
+      position: relative;
+      width: 100%;
+      color: #00000040;
+      .mixin-center();
+
+      &::before {
+        content: '';
+        left: 0;
+        position: absolute;
+        width: calc(100% + .5em);
+        height: 100%;
+        background-color: #f5f5f5;
+        z-index: -1;
+      }
+    }
+  }
+}

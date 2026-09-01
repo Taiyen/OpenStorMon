@@ -1,0 +1,4 @@
+pytest
+py-spy
+memory_profiler
+snakeviz

@@ -1,0 +1,33 @@
+import { createSchema, defaultStorageDefinition } from '../CustomSchema';
+
+export const PowerstoreNode = createSchema({
+  schema: 'metrics',
+  name: 'metrics_powerstore_node',
+  override: defaultStorageDefinition,
+  columns: {
+    read_io: {},
+    write_io: {},
+    io_rate: {},
+    un_read_io: {},
+    un_write_io: {},
+    read: {},
+    write: {},
+    data_rate: {},
+    resp_t: {},
+    resp_t_r: {},
+    resp_t_w: {},
+    smb_read_io: {},
+    smb_write_io: {},
+    smb_read: {},
+    smb_write: {},
+    smb_resp_t_r: {},
+    smb_resp_t_w: {},
+    nfs_read_io: {},
+    nfs_write_io: {},
+    nfs_read: {},
+    nfs_write: {},
+    nfs_resp_t_r: {},
+    nfs_resp_t_w: {},
+  },
+  tmpColumns: { avg: [0, 15] },
+});

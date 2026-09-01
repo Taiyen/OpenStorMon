@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "antd": {
+      "command": "npx",
+      "args": [
+        "antd",
+        "mcp"
+      ],
+      "transport": "stdio"
+    }
+  },
+  "permissions": {
+    "deny": [
+      "Bash(git *)"
+    ]
+  }
+}

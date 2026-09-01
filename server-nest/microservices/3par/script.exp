@@ -1,0 +1,24 @@
+#!/usr/bin/expect -f
+set user [lindex $argv 0]
+set password [lindex $argv 1]
+set storage_ip [lindex $argv 2]
+set basedir [lindex $argv 3]
+spawn /opt/hpe_3par_cli/bin/cli setpassword -u stor2rrd -saveonly -file $basedir/etc/$storage_ip/.3par-$storage_ip.pwf -sys $storage_ip
+expect {
+  -re ".*connecting.*" {
+    exp_send "yes\r"
+    exp_continue
+  }
+  -re ".*certificate.*" {
+    exp_send "yes\r"
+    exp_continue
+  }
+  -re ".*user.*" {
+    exp_send "$user\r"
+    exp_continue
+  }
+  -re ".*password.*" {
+    exp_send "$password\r"
+  }
+}
+interact

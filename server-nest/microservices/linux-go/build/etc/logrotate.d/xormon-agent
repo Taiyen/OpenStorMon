@@ -1,0 +1,9 @@
+/var/log/xormon-agent.log /var/log/xormon-agent.err {
+    daily
+    missingok
+    rotate 7
+    compress
+    delaycompress
+    notifempty
+    copytruncate
+}

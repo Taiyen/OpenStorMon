@@ -1,0 +1,46 @@
+.mixin-border() {
+  border: 1px solid var(--xm-color-error) !important;
+}
+
+.overview-wrapper {
+  display: flex;
+  flex-direction: column;
+  min-width: 45em;
+  gap: .5em;
+  align-items: center;
+
+  .overview-control-container {
+    gap: .5em;
+    display: flex;
+
+    .ant-select {
+      text-align: left;
+    }
+
+    .error-select .ant-select-selector {
+      .mixin-border()
+    }
+  }
+
+  .ant-picker {
+    &.error-select {
+      .mixin-border()
+    }
+
+    max-width: 25em;
+  }
+
+
+  .box-page-wrapper {
+    width: 100%;
+
+    .text-center>div {
+      margin: auto;
+      margin-bottom: 1em;
+    }
+  }
+}
+
+.xm-drop-down .rc-virtual-list-scrollbar {
+  visibility: visible !important;
+}

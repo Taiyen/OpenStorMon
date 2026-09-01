@@ -1,0 +1,31 @@
+import { createSchema, defaultStorageDefinition } from '../CustomSchema';
+
+export const ScalityringServer = createSchema({
+  schema: 'metrics',
+  name: 'metrics_scalityring_server',
+  override: defaultStorageDefinition,
+  columns: {
+    cpu_system: {},
+    cpu_load_5m: {},
+    memory_used_percent: {},
+    network_rx: {},
+    network_tx: {},
+    network_rate: {},
+    error_packet_rx: {},
+    error_packet_tx: {},
+    error_packet_rate: {},
+    drop_packet_rx: {},
+    drop_packet_tx: {},
+    drop_packet_rate: {},
+    relocation_ops_rate: {},
+    reclaim_size: {},
+    rebuild_scanned: {},
+    rebuild: {},
+    repair_scanned: {},
+    repaired: {},
+    balance_scanned: {},
+    balanced: {},
+    purge_scanned: {},
+  },
+  tmpColumns: { avg: [0, 10] },
+});

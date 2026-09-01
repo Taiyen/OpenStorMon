@@ -1,0 +1,30 @@
+import { createSchema, defaultStorageDefinition } from '../CustomSchema';
+
+export const truenasSystem = createSchema({
+  schema: 'metrics',
+  name: 'metrics_truenas_system',
+  override: defaultStorageDefinition,
+  columns: {
+    cache_hit: {},
+    cache_hit_ratio: {},
+    cache_l2_read: {},
+    cache_l2_size: {},
+    cache_l2_write: {},
+    cache_miss: {},
+    cache_prefetch_hit: {},
+    cache_prefetch_miss: {},
+    cache_size: {},
+    'memory-cache': {},
+    memory_active: {},
+    memory_free: {},
+    memory_inactive: {},
+    memory_laundry: {},
+    memory_total: {},
+    memory_used: {},
+    memory_used_percent: {},
+    memory_wired: {},
+    swap_free: {},
+    swap_used: {},
+  },
+  tmpColumns: { avg: [0, 15] },
+});

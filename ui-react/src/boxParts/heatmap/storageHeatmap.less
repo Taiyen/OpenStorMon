@@ -1,0 +1,46 @@
+body {
+  .xm-storage-heatmap-box {
+
+    .xm-storage-heatmap-single {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1em;
+
+      table {
+        border-collapse: separate;
+        border-spacing: 1px;
+
+        td {
+          width: 25px;
+          height: 25px;
+          cursor: pointer;
+        }
+      }
+    }
+  }
+
+  .xm-heatmap-tip {
+    max-width: unset;
+
+    &-line {
+      display: flex;
+      align-items: center;
+    }
+
+    &-text {
+      margin-right: 1em;
+    }
+
+    &-square {
+      width: 1em;
+      height: 1em;
+      display: inline-block;
+      margin-left: auto;
+    }
+  }
+
+  .xm-storage-heatmap-legend {
+    margin-bottom: 1em;
+  }
+}

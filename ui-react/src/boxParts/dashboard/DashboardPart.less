@@ -1,0 +1,129 @@
+@import '/node_modules/gridstack/dist/gridstack.css';
+@import '/node_modules/gridstack/dist/gridstack-extra.css';
+
+.dashboard-part {
+  flex: 1 1 auto;
+  min-width: 70em;
+
+  &-control-panel {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+  }
+
+  .ui-draggable-disabled {
+
+    .graph-header,
+    .group-header {
+      cursor: default;
+    }
+  }
+
+  .grid-stack {
+    min-width: 100px;
+    min-height: 100px;
+  }
+
+  .item-main {
+    height: 100%;
+    background-color: var(--xm-dashboard-body-bg-color, var(--xm-bg-color-base)); // #eee;
+  }
+
+  .group-header {
+    background-color: var(--xm-dashboard-header-bg-color, var(--xm-color-tertiary));
+    color: var(--xm-dahsboard-header-color, var(--xm-color-primary-text));
+    cursor: move;
+    font-weight: bold;
+    padding: 0 0.5em;
+
+    &:hover .group-menu {
+      visibility: visible;
+    }
+
+    .group-menu {
+      cursor: pointer;
+      visibility: hidden;
+      float: right;
+
+      letter-spacing: 1px;
+      font-weight: 700;
+      font-size: larger;
+      line-height: 1;
+      vertical-align: top;
+
+      &.ant-dropdown-open {
+        visibility: visible;
+      }
+    }
+  }
+
+  .graph-header {
+    padding: 0 0.3em;
+    cursor: move;
+
+    &:hover .graph-menu {
+      visibility: visible;
+    }
+
+    .graph-menu {
+      visibility: hidden;
+      position: absolute;
+      right: 0;
+      top: 2px;
+      background-color: color-mix(in srgb, var(--ant-color-bg-container) 70%, transparent);
+
+      a {
+        padding: 0 0.4em;
+        margin-right: 1px;
+      }
+    }
+  }
+
+  .item-group {
+    background-color: var(--ant-color-bg-container);
+
+    .xm-graph {
+      flex: 1 1 auto;
+    }
+  }
+
+  .grid-stack .grid-stack-item {
+    >.grid-stack-item-content {
+      inset: 5px;
+
+      .xm-table-flex-col {
+        overflow: auto;
+      }
+    }
+
+    >.ui-resizable-e {
+      right: 3px;
+    }
+
+    >.ui-resizable-s {
+      bottom: 3px;
+    }
+
+    >.ui-resizable-se {
+      right: 3px;
+      bottom: 3px;
+    }
+  }
+
+  .grid-stack-placeholder {
+    background-color: var(--xm-bg-color-base); // #def;
+  }
+
+  .dash-nested {
+    margin: 4px;
+  }
+}
+
+.xm-dashboard-select .xm-dashboard-dropdown {
+  display: flex;
+  align-items: center;
+
+  >span {
+    margin-left: 0.5em;
+  }
+}

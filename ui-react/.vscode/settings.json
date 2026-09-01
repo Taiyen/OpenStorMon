@@ -1,0 +1,64 @@
+{
+  "typescript.tsdk": "node_modules/typescript/lib",
+  "files.exclude": {
+    "**/.vscode": false
+  },
+  "editor.codeActionsOnSave": {
+    "source.organizeImports": "explicit"
+  },
+  "cSpell.words": [
+    "Alletra",
+    "bymonth",
+    "bymonthday",
+    "byyearday",
+    "COHESITY",
+    "Compellent",
+    "conftable",
+    "customgroup",
+    "descr",
+    "healthstatus",
+    "hostcfg",
+    "Hwtype",
+    "HWTYPES",
+    "Isilon",
+    "metrictable",
+    "nameof",
+    "Nutanix",
+    "Popconfirm",
+    "timerange",
+    "VITE",
+    "Wtypes",
+    "XorMon",
+    "xorux"
+  ],
+  "open-in-browser.default": "Google Chrome",
+
+  /* Formatting */
+
+  // General settings
+  "editor.formatOnSave": true,
+  "editor.formatOnSaveMode": "file",
+  "editor.linkedEditing": true,
+  "editor.tabSize": 2,
+  "editor.insertSpaces": true,
+  "editor.detectIndentation": true,
+  "files.trimTrailingWhitespace": true,
+  "editor.defaultFormatter": "vscode.typescript-language-features",
+
+  // Typescript
+  "[typescript]": { "editor.defaultFormatter": "vscode.typescript-language-features" },
+  "typescript.format.semicolons": "insert",
+  "typescript.preferences.quoteStyle": "double",
+
+  // LESS / HTML
+  "[less]": { "editor.defaultFormatter": "vscode.css-language-features", "editor.formatOnSaveMode":"file" },
+  "[html]": { "editor.defaultFormatter": "vscode.html-language-features", "editor.formatOnSaveMode":"file" },
+
+  // JSON / Markdown
+  "[json]": { "editor.defaultFormatter": "vscode.json-language-features" },
+  "[markdown]": { "editor.defaultFormatter": "vscode.markdown-language-features" },
+
+  // Auto import
+  "typescript.suggest.autoImports": true,
+  "typescript.preferences.importModuleSpecifier": "non-relative"
+}

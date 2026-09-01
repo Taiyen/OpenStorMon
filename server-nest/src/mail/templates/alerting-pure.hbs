@@ -1,0 +1,16 @@
+<p>
+    <b>LPAR2RRD ALERT</b><br>
+    Alert ID: {{ alert.alerting_id }}</br>
+    Time: {{ data.metadata.time }}<br>
+    Metric: {{ data.metadata.metric }} <br>
+    Limit exceeded: {{ alert.limit }}<br>
+    Peak: {{ alert.peak }} <br><br>
+    {{#each data.metadata.items}}
+        <b>{{ this.item}}</b> : exceeded {{ this.peaked }} times in 60 minutes<br>
+    {{/each}}
+</p>
+
+<img src="{{ data.graph }}">
+
+
+

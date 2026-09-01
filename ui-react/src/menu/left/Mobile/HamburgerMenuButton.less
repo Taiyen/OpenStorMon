@@ -1,0 +1,23 @@
+.hamburger-menu-button {
+  background-color: transparent !important;
+  border: none !important;
+  user-select: none;
+  box-shadow: none;
+  color: var(--xm-menu-top-color);
+
+  &-in-left-menu {
+    padding-left: 0.5em !important;
+    padding-right: 0.5em !important;
+    color: var(--xm-logo-color);
+
+    .anticon {
+      transition: color 0.2s !important;
+    }
+
+    &:hover {
+      .anticon {
+        color: var(--ant-color-primary);
+      }
+    }
+  }
+}

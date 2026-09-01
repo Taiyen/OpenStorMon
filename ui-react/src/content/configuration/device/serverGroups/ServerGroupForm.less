@@ -1,0 +1,162 @@
+@centerOnColl: {
+  display: flex;
+  flex-direction: column;
+}
+
+@centerOnRow: {
+  display: flex;
+  flex-direction: row;
+}
+
+.xm-server-group-form {
+  .ant-form-item {
+    margin-bottom: 14px;
+  }
+
+  &-recurrences {
+    margin-bottom: 6px !important;
+
+    .ant-form-item-row {
+      align-items: baseline !important;
+    }
+  }
+
+  &-before_checkbox {
+    margin-bottom: 8px !important;
+  }
+
+  &-last_item {
+    margin-bottom: 8px !important;
+  }
+
+  &-divider {
+    margin-top: 4px;
+    margin-bottom: 14px;
+  }
+
+  &-mail {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+  }
+}
+
+.ant-modal-body .prewie-form {
+  height: 200px; /// must be same as Tree height prop in ExpandPrewiew comp
+  margin-bottom: 2rem;
+}
+
+.prewie,
+.prewie-form {
+
+  .ant-tree-switcher {
+    display: flex;
+    align-items: center;
+    width: auto;
+  }
+
+  .prewie-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: default;
+
+    // TODO: unused? delete
+    &:last-child .device-title-hw-type {
+      padding-left: .5em;
+      color: rgba(0, 0, 0, 0.45);
+    }
+  }
+
+  .prewie-header {
+    display: flex;
+    justify-content: space-between;
+
+    .prewie-header-title {
+      display: flex;
+      align-items: center;
+    }
+
+    .prewie-header-btn:first-child {
+      margin-right: .5em;
+    }
+  }
+
+  .prewie-empty {
+    height: 136px;
+    display: flex;
+    justify-content: center;
+    flex-direction: column;
+  }
+
+}
+
+body {
+  .xm-sg {
+    .ant-spin-container .ant-table .ant-table-container {
+
+      table {
+        min-width: 500px !important;
+
+        .ant-table-expanded-row .ant-table-cell {
+          padding: 1em;
+          padding-left: 2em;
+        }
+
+        .ant-form-item {
+          margin-bottom: 0;
+        }
+
+        .ant-form-item:not(.ant-form-item-has-error) {
+
+          .xm-borderless,
+          .xm-borderless .ant-select-selector {
+            border: none;
+          }
+        }
+
+        //TODO: delete unused
+        tr:has(.ant-table-row-expand-icon-expanded) {
+          background-color: rgb(240, 245, 248);
+
+        }
+      }
+    }
+  }
+}
+
+.xm-sg {
+  @centerOnColl();
+
+  .xm-grid .ant-spin-container .ant-table .ant-table-container table {
+    min-width: 36em !important;
+  }
+}
+
+.sg-btn-add {
+  align-self: flex-start;
+  margin: .5em 0;
+}
+
+.tree-select {
+  width: 100%;
+}
+
+.tree-select-title {
+  @centerOnRow();
+  width: 100%;
+
+  span:last-child {
+    flex: 1;
+  }
+
+  .tree-select-title-label {
+    padding-left: 0.5em;
+    flex: 1;
+
+    // TODO: delete unused
+    &:last-child .device-title-hw-type {
+      padding-left: .5em;
+      color: rgba(0, 0, 0, 0.45);
+    }
+  }
+}

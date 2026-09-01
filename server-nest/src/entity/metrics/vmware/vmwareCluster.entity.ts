@@ -1,0 +1,31 @@
+import { createSchema } from '../CustomSchema';
+
+export const VmwareCluster = createSchema({
+  schema: 'metrics',
+  name: 'metrics_vmware_cluster',
+  columns: {
+    cpu_usage: {},
+    cpu_usage_proc: {},
+    cpu_reserved: {},
+    cpu_total: {},
+    cluster_eff_cpu: {},
+    cluster_eff_mem: {},
+    memory_total: {},
+    memory_shared: {},
+    memory_zero: {},
+    memory_baloon: {},
+    memory_consumed: {},
+    memory_overhead: {},
+    memory_active: {},
+    memory_granted: {},
+    memory_compress: {},
+    memory_reserved: {},
+    memory_swap: {},
+    mem_cmprssion: {},
+    mem_dcompress: {},
+    memory_usage_proc: { type: 'int2' },
+    cpu_utilization_cores: {},
+    total_cluster_cores: {},
+  },
+  tmpColumns: { avg: [2, 7] },
+});

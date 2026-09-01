@@ -1,0 +1,39 @@
+.left-tree-history-delete {
+  .ant-tree-list {
+    .ant-tree-list-holder {
+      .ant-tree-list-holder-inner {
+        .ant-tree-treenode {
+          display: flex;
+          align-items: center;
+          gap: 4px;
+
+          // Make content shrinkable so ellipsis can work
+          .ant-tree-node-content-wrapper {
+            display: flex;
+            flex-direction: row-reverse;
+            justify-content: space-between;
+            align-items: center;
+            flex: 1 1 auto;
+            min-width: 0;
+          }
+
+          // Custom icon area (Close button) should never shrink
+          .ant-tree-icon__customize,
+          .ant-tree-iconEle {
+            flex: 0 0 auto;
+            margin-left: 8px;
+          }
+
+          // Truncate long titles with ellipsis
+          .ant-tree-title {
+            display: block;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 100%;
+          }
+        }
+      }
+    }
+  }
+}

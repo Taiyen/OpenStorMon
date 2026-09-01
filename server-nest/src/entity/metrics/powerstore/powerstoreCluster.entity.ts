@@ -1,0 +1,32 @@
+import { createSchema, defaultStorageDefinition } from '../CustomSchema';
+
+export const PowerstoreCluster = createSchema({
+  schema: 'metrics',
+  name: 'metrics_powerstore_cluster',
+  override: defaultStorageDefinition,
+  columns: {
+    read_io: {},
+    write_io: {},
+    io_rate: {},
+    read: {},
+    write: {},
+    data_rate: {},
+    resp_t: {},
+    resp_t_r: {},
+    resp_t_w: {},
+    capacity_total: {},
+    capacity_used: {},
+    capacity_free: {},
+    capacity_used_percent: {},
+    virtual_capacity_total: {},
+    virtual_capacity_used: {},
+    virtual_capacity_free: {},
+    shared_logical_used: {},
+    data_physical_used: {},
+    snapshot_savings: {},
+    thin_savings: {},
+    capacity_data_reduction: {},
+    ratio: {},
+  },
+  tmpColumns: { avg: [0, 7] },
+});

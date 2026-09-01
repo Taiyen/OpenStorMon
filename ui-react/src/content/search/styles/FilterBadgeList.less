@@ -1,0 +1,53 @@
+.xm-filter-badge-list {
+  margin-top: 12px;
+
+  &__items {
+    max-height: min(500px, calc(100vh - 400px));
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+
+    @media (max-width: 576px) {
+      max-height: min(300px, calc(100vh - 300px));
+    }
+  }
+
+  &__footer {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 8px;
+  }
+
+  &__clear-btn {
+    background: none;
+    border: none;
+    box-shadow: none;
+    color: var(--ant-color-text-secondary);
+    cursor: pointer;
+    font-size: 12px;
+    padding: 2px 0;
+
+    // hover only recolors the text — no AntD v6 border/background/shift
+    &:hover,
+    &:focus,
+    &:active {
+      background: none !important;
+      border: none !important;
+      box-shadow: none !important;
+    }
+
+    &:hover {
+      color: var(--xm-color-error);
+      text-decoration: none;
+    }
+
+    &--focused {
+      color: var(--xm-color-error);
+      text-decoration: underline;
+      outline: 2px solid var(--ant-color-primary);
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+  }
+}

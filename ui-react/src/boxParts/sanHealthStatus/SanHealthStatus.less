@@ -1,0 +1,121 @@
+@gap: .5em;
+
+.xm-base-single .san-card {
+  margin: 1em;
+  min-width: 350px;
+  overflow: hidden;
+
+  .device-state-sum {
+    display: flex;
+    flex-direction: row;
+    gap: @gap;
+
+    .state-sum-color {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      cursor: pointer;
+
+      .state-indicateter {
+        margin-right: @gap;
+      }
+
+      .number-wrapper {
+        width: 2em;
+      }
+    }
+  }
+
+  .ant-card-head-title {
+    display: flex;
+    justify-content: space-between;
+
+    .title-container {
+      display: flex;
+      gap: @gap;
+      cursor: pointer;
+    }
+
+    .collaps-icon {
+      gap: @gap;
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+
+      .anticon-down {
+        transition: transform .3s;
+      }
+
+      .anticon-down-click {
+        transform: rotate(-90deg);
+      }
+    }
+  }
+
+  .ant-card-body {
+    overflow-x: auto;
+    padding: unset;
+    margin: 1em;
+
+    .device-table:not(:last-child) {
+      margin-bottom: 1em;
+    }
+  }
+
+  .device-table-header {
+    display: flex;
+    justify-content: flex-start;
+    padding-right: 1.5em;
+    position: sticky;
+    background-color: var(--ant-color-bg-container); //white;
+    min-width: max-content;
+    z-index: 1;
+    left: 0;
+    align-items: end;
+  }
+
+  .device-table-data {
+    box-shadow: 1px 0 0 0 var(--ant-color-split);
+  }
+
+  .device-table-header-row {
+    .device-table-label {
+      position: relative;
+      transform-origin: bottom left;
+      transform: translateX(102%) translateY(1px) rotate(-45deg);
+      padding: 0;
+      margin: 0;
+
+      .port-label {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        padding-right: 0.5em;
+        width: max-content;
+        transform-origin: bottom left;
+        border-bottom: 1px solid var(--ant-color-split);
+      }
+    }
+  }
+
+  .device-table-header-row:first-child {
+    position: relative;
+  }
+
+  .san-card-collapsed .ant-card-body {
+    margin: 0;
+  }
+
+  .san-card-open .ant-card-body {
+    margin: 1em;
+  }
+}
+
+.state-indicateter {
+  display: flex;
+  justify-content: center;
+  width: 2em;
+  height: 1em;
+  margin: 0 .2em;
+  border: 1px solid var(--ant-color-split);
+}

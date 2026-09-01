@@ -1,0 +1,30 @@
+import { createSchema, defaultStorageDefinition } from '../CustomSchema';
+
+export const NetappNode = createSchema({
+  schema: 'metrics',
+  name: 'metrics_netapp_node',
+  override: defaultStorageDefinition,
+  columns: {
+    io_rate: {},
+    read_io: {},
+    write_io: {},
+    data_rate: {},
+    read: {},
+    write: {},
+    resp_t: {},
+    resp_t_r: {},
+    resp_t_w: {},
+    iscsi_ops: {},
+    fcp_ops: {},
+    nfs_ops: {},
+    cifs_ops: {},
+    iscsi_data_sent: {},
+    iscsi_data_received: {},
+    network_data_sent: {},
+    network_data_received: {},
+    fcp_data_sent: {},
+    fcp_data_received: {},
+    cpu_busy: { automaticMax: true },
+  },
+  tmpColumns: { avg: [0, 15] },
+});

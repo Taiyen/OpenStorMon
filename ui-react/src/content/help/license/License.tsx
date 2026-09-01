@@ -1,0 +1,189 @@
+import { UploadOutlined, UserOutlined } from "@ant-design/icons";
+import { DeviceClass, DeviceHwType, Devices, DevicesResponseDTO, Limit, LimitsResponseDTO } from "@dto/backendResponse.dto";
+import { DateUtil } from "@dto/util/DateUtil";
+import { Button } from "antd";
+import dayjs from "dayjs";
+import { FC, useState } from "react";
+import { useAppGlobStore } from "src/appGlobalStore";
+import { GridScope } from "src/component/grid/Grid";
+import { ColProps } from "src/component/grid/gridTypes";
+import { XmSpinner } from "src/component/spinner/XmSpinner";
+import useGetApiData from "src/hook/useGetApiData";
+import { GLOB } from "src/util/Glob";
+import "./License.less";
+import { getQuoteMailLink } from "./LicenseFunctions";
+import LicenseModal from "./LicenseModal";
+import LimitsTable from './LicenseTable';
+
+const License: FC = () => {
+  const info = useAppGlobStore(s => s.info);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const { backend } = info;
+  const { expirationDate, isTrial, subject } = backend?.premium;
+  const free = backend?.free;
+  const [limits, , isLoadingLimits] = useGetApiData<Limit[], LimitsResponseDTO>(
+    `/api/info/limits`,
+    `Failed to get limits!`,
+    [info, refreshKey],
+    [],
+    isTrial || free ? 'NO' : 'YES'
+  );
+
+  const [devices, , loadingDevices] = useGetApiData<Devices, DevicesResponseDTO>(
+    "/api/info/devices",
+    "Failed to get app devices!",
+    [refreshKey],
+
+  );
+
+  const handleLicenseUploaded = () => setRefreshKey(prev => prev + 1);
+
+  if (isLoadingLimits || loadingDevices)
+    return <XmSpinner />;
+
+  const classes: DeviceTableProps[] = Object.values(devices)
+    .filter((dev) => !!Object.keys(dev.hw_types).length)
+    .map(getClass);
+
+  const titleText = isTrial ? "Trial" : "Premium";
+  const timeNow = Date.now();
+  const expirationTime = new Date(expirationDate).getTime();
+  const expCls = expirationTime < timeNow ? 'text-danger' : '';
+  const showModal = () => setIsModalOpen(true);
+
+  const quoteMailLink = getQuoteMailLink(classes);
+
+  return (
+    <div className='xm-single-page xm-devices'>
+      <LicenseModal
+        isModalOpen={isModalOpen}
+        setIsModalOpen={setIsModalOpen}
+        onLicenseUploaded={handleLicenseUploaded}
+      />
+      <span>
+        <h3>
+          <UserOutlined style={{ fontSize: "20px" }} />
+          {free ? 'Free license'
+            : <span>{titleText} Expiration date: <strong className={expCls}>{DateUtil.getShortDate(expirationDate)}</strong></span>
+          }
+        </h3>
+      </span>
+
+      {!isTrial && !free && <LimitsTable data={limits} />}
+      <Button icon={<UploadOutlined />} onClick={showModal}>
+        Upload license file
+      </Button>
+      <p>
+        {!isTrial && <>License for: {subject}<br /></>}
+        {free ? 'Free edition ' : 'Unlicensed technologies '} <a href="https://xormon.com/support-ng.php" target="_blank">restrictions</a>
+      </p>
+      <p>
+        {(isTrial || free) && <>
+          Request to prolong <a href="https://xormon.com/trial-form.php" target="_blank">trial period</a>
+        </>}
+      </p>
+      <p>
+        Get a quote via <a href={quoteMailLink} target="_blank">email</a>
+      </p>
+
+      <h2>Monitored Devices</h2>
+      <Classes data={classes} loading={loadingDevices} />
+
+    </div>
+  );
+};
+
+function Classes({ loading, data }: Readonly<{ loading: boolean; data: DeviceTableProps[]; }>) {
+  if (loading) return <XmSpinner />;
+
+  return (
+    <>
+      {data.map((cls) => (
+        <DeviceTable key={cls.title} {...cls} />
+      ))}
+      <p>
+        Copyright &#169; {dayjs(import.meta.env.VITE_BUILD_DATE).year()} Xorux, <a href='https://xorux.com/' target="_blank">xorux.com</a>
+        <br />
+        XorMon is distributed under GNU General Public License v3
+      </p>
+    </>
+  );
+}
+
+export interface DeviceTableProps {
+  title: string;
+  columnsLabels: Record<string, string>;
+  hwTypes: DeviceHwType[];
+  clazz: DeviceClass;
+}
+
+function DeviceTable({ title, columnsLabels, hwTypes, clazz }: Readonly<DeviceTableProps>) {
+  const [gs] = useState(() => new GridScope<DeviceHwType>());
+
+  const columns: DeviceTableColumn[] = [
+    {
+      title,
+      className: clazz.exceeded && 'text-danger',
+      children: [
+        {
+          title: "Technology",
+          dataIndex: "label",
+          key: "label",
+          minWidth: "18em",
+          sorter: (a, b) => GLOB.naturalSort(a.label, b.label),
+          onCell: (data) => ({
+            className: //clazz.exceeded ||
+              data.exceeded ? 'text-danger' : null
+          })
+        },
+        ...Object.entries(columnsLabels).map(
+          ([key, label]): DeviceTableColumn => ({
+            title: label,
+            dataIndex: ['subsystems', key, 'quantity'],
+            align: "right",
+            minWidth: `${calcColumnWidth(Object.keys(columnsLabels).length)}em`,
+            sorter: (a, b) => +a.label - +b.label, // all except label key are numbers
+          })
+        ),
+      ],
+    },
+  ];
+
+  return (
+    <gs.Grid
+      key={title}
+      columns={columns}
+      size='small'
+      className='xm-class-table'
+      dataSource={hwTypes}
+      rowKey={(row) => row.label}
+      noScrollY={true}
+    />
+  );
+}
+
+const MAX_NUMBER_OF_SUBS = 3; // based of type Devices
+const MIN_COL_WIDTH = 7; // no particular reason for this value
+function calcColumnWidth(numOfSubs: number) {
+  const width = (MIN_COL_WIDTH * MAX_NUMBER_OF_SUBS) / numOfSubs;
+  return width || MIN_COL_WIDTH;
+}
+
+type DeviceTableColumn = ColProps<DeviceHwType>;
+
+const getClass = (device: DeviceClass): DeviceTableProps => {
+  const hwTypes = Object.values(device.hw_types);
+  const cols: Record<string, string> = {};
+  for (const ht of hwTypes) {
+    Object.entries(ht.subsystems).forEach(([key, s]) => cols[key] = s.label);
+  }
+  return {
+    title: device.label,
+    columnsLabels: cols,
+    hwTypes: hwTypes,
+    clazz: device
+  };
+};
+
+export default License;

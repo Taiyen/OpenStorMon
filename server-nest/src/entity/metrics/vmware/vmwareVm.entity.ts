@@ -1,0 +1,33 @@
+import { createSchema } from '../CustomSchema';
+
+export const VmwareVm = createSchema({
+  schema: 'metrics',
+  name: 'metrics_vmware_vm',
+  columns: {
+    cpu_alloc: {},
+    cpu_usage: { automaticMax: true },
+    host_hz: {},
+    memory_active: {},
+    memory_granted: {},
+    memory_baloon: {},
+    disk_usage: {},
+    disk_read: {},
+    disk_write: {},
+    network_usage: {},
+    network_received: {},
+    network_transmitted: {},
+    memory_swapin: {},
+    memory_swapout: {},
+    memory_compres: {},
+    memory_decompres: {},
+    cpu_utilization_percent: { automaticMax: true },
+    vcpu: {},
+    cpu_ready: {},
+    vm_cpu_ready: {},
+    cpu_utilization_cores: { automaticMax: true },
+    cpu_costop_percent: {},
+    memory_total: {},
+    total_snapshots_size: {},
+  },
+  tmpColumns: { avg: [3, 7] },
+});

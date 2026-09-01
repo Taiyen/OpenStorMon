@@ -1,0 +1,31 @@
+import { createSchema, defaultStorageDefinition } from '../CustomSchema';
+
+export const OraclezfsNode = createSchema({
+  schema: 'metrics',
+  name: 'metrics_oraclezfs_node',
+  override: defaultStorageDefinition,
+  columns: {
+    read_io: {},
+    write_io: {},
+    io_rate: {},
+    iscsi_io_rate: {},
+    fc_io_rate: {},
+    read: {},
+    write: {},
+    data_rate: {},
+    smb_data_rate: {},
+    nfs_data_rate: {},
+    iscsi_resp_t: {},
+    iscsi_resp_t_w: {},
+    iscsi_resp_t_r: {},
+    fc_resp_t: {},
+    fc_resp_t_w: {},
+    fc_resp_t_r: {},
+    l1_hit_ratio: {},
+    l2_hit_miss: {},
+    l1_arc_size: {},
+    l2_arc_size: {},
+    cpu_system: { automaticMax: true },
+  },
+  tmpColumns: { avg: [1, 15] },
+});

@@ -1,0 +1,31 @@
+import { createSchema } from '../CustomSchema';
+
+export const VmwareEsxi = createSchema({
+  schema: 'metrics',
+  name: 'metrics_vmware_esxi',
+  columns: {
+    cpu_alloc: {},
+    cpu_usage: { automaticMax: true },
+    host_hz: {},
+    memory_active: {},
+    memory_granted: {},
+    memory_baloon: {},
+    disk_usage: {},
+    disk_read: {},
+    disk_write: {},
+    network_usage: {},
+    network_received: {},
+    network_transmitted: {},
+    memory_swapin: {},
+    memory_swapout: {},
+    memory_compress: {},
+    memory_decompress: {},
+    cpu_utilization_percent: { automaticMax: true },
+    memory_host_size: {},
+    cpu_ready: {},
+    power_usage: {},
+    cpu_utilization_cores: {},
+    cpu_total_cores: {},
+  },
+  tmpColumns: { avg: [2, 7] },
+});

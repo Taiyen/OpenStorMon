@@ -1,0 +1,418 @@
+.state-timeline {
+  margin-right: 5px;
+
+  .header {
+    display: flex;
+    gap: 1em;
+    justify-content: center;
+    align-items: flex-end;
+    padding-bottom: 12px;
+
+    .center {
+      display: flex;
+      gap: 1em;
+      justify-content: center;
+      align-items: center;
+
+      .ant-picker-range {
+
+        // margin-bottom: 0px !important;
+        .ant-picker-input {
+          width: 16ch;
+        }
+      }
+
+      .legend-btn {
+        display: flex;
+        gap: 0.25em;
+        align-items: center;
+      }
+    }
+
+    .toolbar {
+      position: absolute;
+      right: 15px;
+      display: flex;
+      gap: 1em;
+      justify-content: center;
+      align-items: flex-end;
+
+      a {
+        display: flex;
+        font-size: 12px;
+        color: var(--ant-color-text);
+
+        &.disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
+        }
+      }
+
+      .xm-help {
+        margin: 0;
+      }
+    }
+  }
+
+  .dnd-state-timeline {
+    position: relative;
+    user-select: none;
+    touch-action: none;
+
+    .timeline-header {
+      border-top-left-radius: 6px;
+      border-top-right-radius: 6px;
+      overflow: hidden;
+      background-color: var(--xm-bg-color-table-header);
+
+      .state-timeline-sidebar-header {
+        position: absolute;
+        top: 0;
+        left: 0;
+        display: flex;
+        min-width: 50px;
+        padding: 0.5em;
+        border-top-left-radius: 6px;
+        border-top: 1px solid var(--ant-color-split);
+        border-left: 1px solid var(--ant-color-split);
+        border-right: 1px solid var(--ant-color-split);
+        background-color: var(--xm-bg-color-table-header);
+        height: 28px;
+        display: flex;
+        align-items: center;
+        width: 100%;
+        gap: 4px;
+        font-weight: 600;
+        transition: background-color 0.2s ease-in-out;
+
+        &:hover {
+          // antd's headerSortHoverBg = colorFillContent (~6%) flattened over the
+          // surface into an OPAQUE color. We can't reach that component token here
+          // (no <Table> in scope), and using the translucent fill directly darkens
+          // wrong because this header overlaps other elements. So flatten 6% of the
+          // theme text colour over the header bg ourselves — opaque and theme-aware.
+          background-color: color-mix(in srgb, var(--xm-bg-color-table-header) 94%, var(--xm-color-text) 2%);
+        }
+
+        .sorter-trigger {
+          flex: 1 1 auto;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 4px;
+          min-width: 0;
+          cursor: pointer;
+
+          .title {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+          }
+
+          .sorter {
+            display: inline-flex;
+            flex-direction: column;
+            flex-shrink: 0;
+            font-size: 11px;
+            color: var(--ant-color-text-quaternary);
+            transition: color 0.2s ease-in-out;
+
+            .anticon {
+              display: block;
+              line-height: 1;
+            }
+
+            &:hover {
+              // same component-token issue — fall back to the global icon-hover token
+              color: var(--ant-table-header-icon-hover-color, var(--ant-color-icon-hover, var(--ant-color-text-secondary)));
+            }
+
+            // pull the down caret up towards the up caret
+            .anticon+.anticon {
+              margin-top: -0.32em;
+            }
+
+            .active {
+              color: var(--ant-color-primary);
+            }
+          }
+        }
+
+        .search-icon {
+          flex-shrink: 0;
+          cursor: pointer;
+          color: var(--ant-color-text-quaternary);
+          transition: all 0.2s ease-in-out;
+          padding: 2px 1px;
+
+          &:hover {
+            color: var(--ant-color-text-tertiary);
+            border-radius: 6px;
+            background-color: rgba(23, 25, 28, 0.06);
+          }
+
+          &.active {
+            color: var(--ant-color-primary);
+          }
+        }
+      }
+
+      .timeline-date {
+        border: 1px solid var(--ant-color-split);
+        border-top-right-radius: 6px;
+        border-bottom: none;
+        background-color: var(--xm-bg-color-table-header);
+        text-align: left;
+      }
+
+      .timeaxis {
+        height: 20px;
+        position: relative;
+        overflow: hidden;
+        border-bottom: 1px solid var(--ant-color-split);
+        border-right: 1px solid var(--ant-color-split);
+        background-color: var(--xm-bg-color-table-header);
+
+        .marker {
+          position: absolute;
+          bottom: 0;
+          display: flex;
+          flex-direction: row;
+          justify-content: center;
+          align-items: flex-end;
+          height: 100%;
+
+
+          .dot {
+            background-color: var(--xm-color-text);
+            width: 2px;
+            height: 5px;
+
+          }
+
+          .label {
+            position: absolute;
+            text-wrap: nowrap;
+            top: -3px;
+            height: 90%;
+            line-height: 20px;
+            background-color: var(--xm-bg-color-table-header);
+          }
+        }
+      }
+    }
+
+    .cursor {
+      width: 2px;
+      z-index: 3;
+      background-color: var(--ant-color-split);
+      position: absolute;
+      pointer-events: none;
+    }
+
+    .content {
+      overflow: hidden auto !important;
+      border: 1px solid var(--ant-color-split);
+      position: relative;
+
+      .timeline {
+        cursor: grab;
+        width: 100%;
+        overflow: hidden;
+        position: relative;
+
+        :active {
+          cursor: grabbing;
+        }
+
+        .row {
+          position: absolute;
+          top: 0;
+          left: 0;
+          width: 100%;
+
+          a {
+            .state-timeline-sidebar {
+              color: var(--ant-color-link);
+              cursor: pointer;
+
+              &:hover {
+                background-color: var(--xm-bg-color-table-header);
+              }
+            }
+          }
+
+          .state-timeline-sidebar {
+            cursor: auto;
+            border-right: 1px solid var(--ant-color-split);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            padding: 0 6px;
+            border-bottom: 1px solid var(--ant-color-split);
+            text-align: left;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1em;
+
+            >.label {
+              flex-shrink: 1;
+              overflow: hidden;
+              text-overflow: ellipsis;
+              white-space: nowrap;
+            }
+
+            >.unit {
+              color: var(--ant-color-text-secondary);
+              font-size: 0.85em;
+              opacity: 0.7;
+              text-transform: capitalize;
+              flex-shrink: 1;
+            }
+          }
+
+          .item {
+            position: relative;
+            width: 100%;
+            opacity: 0;
+            animation: fadeIn 160ms ease-out forwards;
+            border-top: 1px solid var(--ant-color-split);
+            border-bottom: 1px solid var(--ant-color-split);
+          }
+
+          .item.merged {
+            background-image: repeating-linear-gradient(135deg,
+                rgba(255, 255, 255, 0.35) 0,
+                rgba(255, 255, 255, 0.35) 2px,
+                transparent 2px,
+                transparent 6px);
+          }
+        }
+      }
+    }
+
+    .tooltip-wrapper {
+      position: fixed;
+      will-change: transform;
+      opacity: 0;
+      z-index: 100;
+
+      &.is-visible {
+        opacity: 1;
+      }
+
+      .tooltip {
+        pointer-events: none;
+        background-color: var(--ant-color-bg-base);
+        padding: 0.5em;
+        border-radius: 3px;
+        transition: top 0.1s ease, left 0.1s ease;
+        outline: 1px solid var(--ant-color-split);
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-start;
+        align-items: flex-start;
+
+
+        .state {
+          display: flex;
+          gap: 5px;
+          align-items: center;
+
+          .box {
+            width: 10px;
+            height: 10px;
+            border: 1px solid black;
+          }
+
+          span {
+            text-transform: capitalize;
+          }
+        }
+      }
+    }
+
+  }
+
+  .footer {
+    .help {
+      display: flex;
+      width: 100%;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 5px;
+      font-size: 10px;
+      opacity: 0.5;
+      z-index: 1;
+    }
+  }
+
+  &.mobile {
+    .header {
+      flex-direction: column;
+      align-items: center;
+
+      .toolbar {
+        position: relative;
+        width: 100%;
+        justify-content: flex-end;
+      }
+    }
+  }
+}
+
+
+// Search filter popover (rendered in a portal, so it lives outside .state-timeline).
+// Mirrors the table column filter styling (.xm-filter + Aa / .* toggles).
+.state-timeline-filter-popover {
+  .ant-popover-container {
+    padding: 0;
+
+    .state-timeline-filter {
+      padding: 8px;
+    }
+
+    .ant-input-affix-wrapper.xm-filter {
+      padding-right: .1em;
+
+      .xm-suffix-string {
+        height: 100%;
+        display: flex;
+
+        .btn {
+          position: relative;
+          color: var(--ant-color-text-disabled);
+          padding: 0;
+          height: 0;
+          width: 1.6em;
+          padding-bottom: 1.4em;
+
+          span {
+            position: absolute;
+            height: 100%;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+          }
+
+          &:first-child {
+            margin-right: .1em;
+          }
+
+          &.active {
+            background-color: var(--xm-color-tertiary);
+            color: white;
+          }
+        }
+      }
+    }
+  }
+
+}
+
+@keyframes fadeIn {
+  to {
+    opacity: 1;
+  }
+}

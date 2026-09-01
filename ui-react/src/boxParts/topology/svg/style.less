@@ -1,0 +1,104 @@
+@no-active: var(--ant-color-text-secondary);
+
+// Define custom CSS properties so they can be used in React components as inline styles. (topology export)
+body {
+  --svg-background: var(--ant-color-bg-base);
+  --svg-fill: var(--ant-color-bg-container);
+  --svg-fill-even-node: color-mix(in hsl, var(--xm-bg-color-base) 95%, white);
+  --svg-node-border: var(--ant-color-border);
+  --svg-active: var(--ant-color-text-secondary);
+  --svg-text: var(--xm-color-text);
+  --svg-text-disable: var(--xm-border-color);
+  --svg-font: var(--xm-font-family);
+}
+
+.xm-root-svg-container {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  overflow: hidden;
+
+  /**
+   * Thing twice before adding styles to .xm-root-svg or its children. Shouldn't these be styled inline for correct topology export?
+   * After making any changes, make sure to check the PNG export as well.
+   */
+
+  .xm-root-svg {
+    .xm-node-label {
+      cursor: pointer;
+    }
+
+    .xm-edge-path {
+      cursor: pointer;
+    }
+
+    .xm-label-container {
+      .xm-label-checkbox-state {
+        fill: none;
+        stroke: var(--ant-color-text);
+        stroke-width: 2;
+      }
+
+      .xm-label-checkbox {
+        fill: var(--ant-color-bg-container);
+        stroke: var(--ant-color-border);
+      }
+
+      .xm-label-checkbox-label,
+      .xm-label-checkbox,
+      .xm-label-text-icon,
+      .xm-label-rect {
+        cursor: pointer;
+      }
+
+      .xm-label-text,
+      .xm-label-checkbox-label {
+        fill: var(--xm-color-black-white);
+      }
+
+      .xm-label-text {
+        cursor: default;
+      }
+
+      &.dragged>rect,
+      &.dragged text {
+        cursor: grabbing;
+      }
+
+      &.not-dragged text {
+        fill: @no-active;
+      }
+
+      .xm-label-url {
+        fill: var(--ant-color-link)
+      }
+    }
+  }
+}
+
+.xm-node-label-container {
+  position: fixed; // TODO: make it absolute
+  z-index: 101;
+  transform: translateX(-50%);
+
+  .xm-background {
+    position: relative;
+    padding: .2em .5em;
+    border: 1px solid var(--ant-color-border);
+    background-color: var(--ant-color-bg-container);
+    white-space: nowrap;
+
+    .xm-arrow {
+      position: absolute;
+      left: 50%;
+      transform-origin: center center;
+
+      transform: rotate(45deg) translateX(-50%) translateY(2px);
+      width: 1em;
+      height: 1em;
+      border-bottom: 1px solid var(--ant-color-border);
+      border-right: 1px solid var(--ant-color-border);
+      background-color: var(--ant-color-bg-container);
+    }
+  }
+}

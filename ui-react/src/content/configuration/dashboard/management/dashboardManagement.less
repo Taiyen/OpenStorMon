@@ -1,0 +1,74 @@
+body .xm-dash-manage {
+  margin: 0.5em;
+  height: 100%;
+
+  .ant-tree-node-content-wrapper:hover {
+    .xm-dash-manage-item-actions {
+      display: inline-flex;
+      align-items: end;
+    }
+  }
+
+  &-help {
+    margin-top: 1em;
+  }
+
+  &-item {
+    &-star {
+      margin-left: 0.5em;
+      font-size: 1.2em;
+      vertical-align: middle;
+      display: inline-block;
+    }
+
+    &-actions {
+      display: none;
+      position: absolute;
+      top: -3px;
+      margin-left: 0.5em;
+      font-size: 1.2em;
+
+      // >*[disabled],
+      // >*[disabled]:hover * {
+      //   color: var(--ant-color-text-disabled);
+      // }
+
+      .xm-dash-manage-star {
+        margin-right: 0.25em;
+      }
+
+      .ant-dropdown-trigger {
+        vertical-align: middle;
+        margin-right: 2px;
+      }
+
+      .ant-btn-icon-only {
+        font-size: 1em;
+        width: 1.5em;
+        height: 1.5em;
+
+        >* {
+          font-size: 1em;
+        }
+      }
+    }
+  }
+
+  .ant-tree {
+    background-color: transparent;
+    font-size: 1.05em;
+
+    .ant-tree-draggable-icon {
+      cursor: grab;
+      opacity: 0.6;
+    }
+
+    .dragging .ant-tree-draggable-icon {
+      //cursor: grabbing;
+    }
+
+    .ant-tree-iconEle {
+      vertical-align: middle;
+    }
+  }
+}

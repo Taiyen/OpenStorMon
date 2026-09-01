@@ -1,0 +1,60 @@
+.xm-tiers-table {
+  &-interval_block {
+    display: flex;
+    align-items: center;
+    margin-right: 90%;
+  }
+
+  &-interval_count {
+    text-align: right;
+    flex-grow: 1;
+  }
+
+  &-bgcolor {
+    display: inline-block;
+    width: 15px;
+    height: 15px;
+    border-radius: 3px;
+    border: 1px solid var(--xm-color-tertiary);
+    cursor: crosshair;
+    margin-top: 2px;
+
+    .ant-typography {
+      height: 19px;
+    }
+  }
+}
+
+.xm-tiers-description {
+  display: flex;
+
+  &-block {
+    display: inline-block;
+    margin-left: 40px;
+
+    span {
+      display: block;
+      text-align: center;
+
+      code {
+        background-color: var(--xm-bg-color-table-header);
+      }
+    }
+
+    &-element {
+      display: flex;
+      justify-content: space-between;
+      width: 102px;
+      border: 1px solid var(--ant-color-split);
+      border-radius: 2px;
+      margin-bottom: 3px;
+      margin-left: 2px;
+      background-color: var(--ant-color-bg-container);
+
+      span {
+        margin: 0 4px;
+        height: 20px;
+      }
+    }
+  }
+}

@@ -1,0 +1,71 @@
+# XorMon Agent Configuration
+# This file demonstrates the YAML configuration format for the XorMon agent
+# Agent settings
+agent:
+  mode: standard # Options: standard, hmc, nmon, hitachi
+  step_seconds: 60 # Data collection interval (minimum 60)
+  max_send_time: 600 # Maximum time to send data (seconds)
+  debug: false # Enable debug mode for immediate data sending
+  verbose: false # Enable verbose logging
+  uuid: "selfmonitoring" # Unique identifier for the agent instance
+  self_monitoring: true # This Means the agent is self-monitoring agent
+  version: "1.0.3" # Agent version
+
+# Target XorMon servers
+servers:
+  - host: "localhost"
+    port: 8162
+    tls: false
+
+# Security settings
+security:
+  tls: false # Global TLS setting (can be overridden per server)
+  cert_file: "/home/xormon/nextgen/server-nest/ssl/xormon.crt" # Path to TLS certificate file
+  key_file: "/home/xormon/nextgen/server-nest/ssl/xormon.key" # Path to TLS private key file
+  ca_file: "" # Path to CA certificate file
+  skip_verify: true # Skip TLS certificate verification (insecure)
+
+# Logging configuration
+logging:
+  level: info # Options: debug, info, warn, error
+  file: "" # Log file path (empty = stdout)
+  format: text # Options: text, json
+  timestamp: false # Include timestamps in logs
+  # Enable DEBUG level for specific components by name.
+  # Use collector names (e.g. linux_cpu, linux_memory_paging, linux_jobs)
+  # or other component names (e.g. manager, collector_manager).
+  debug_components:
+  #  - linux_memory_paging
+  #  - linux_cpu
+  #  - linux_iostat
+  #  - linux_filesystem
+  #  - linux_network
+  #  - linux_processes
+  #  - linux_syslog
+  #  - linux_nfs
+  #  - linux_multipath
+  #  - linux_lvm
+  #  - linux_baseconf
+  #  - linux_pressure
+  #  - zfs_arcstat
+  #  - zfs_pool
+  #  - zfs_volume
+  #  - zfs_disk
+  #  - manager
+  #  - docker_container
+  #  - docker_volume
+  #  - overview
+
+# include LAN interfaces that dont have an IP address assigned
+network:
+  use_ifconfig: false
+
+process_collection:
+  interval_seconds: 60 # Process collection interval (minimum 60)
+  maximum_processes: 50 # Maximum number of processes to collect (to prevent overload)
+  blacklist:
+  #  - "kworker" # Example: exclude kernel worker threads
+  #  - "rcu_sched" # Example: exclude RCU scheduler threads
+  blacklist_regex:
+  #  - "^kworker/.*" # Example: exclude all kworker threads
+  #  - "^rcu_sched$" # Example: exclude rcu_sched thread

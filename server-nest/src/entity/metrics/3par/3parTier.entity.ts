@@ -1,0 +1,33 @@
+import { createSchema, defaultStorageDefinition } from '../CustomSchema';
+
+export const _3parTier = createSchema({
+  schema: 'metrics',
+  name: 'metrics_3par_tier',
+  override: defaultStorageDefinition,
+  columns: {
+    read_io: {},
+    write_io: {},
+    io_rate: {},
+    read: {},
+    write: {},
+    data_rate: {},
+    resp_t: {},
+    resp_t_w: {},
+    resp_t_r: {},
+    capacity_total: {},
+    capacity_free: {},
+    capacity_used: {},
+    capacity_used_percent: {},
+    system_capacity_used: {},
+    capacity_failed: {},
+    volumes_capacity_used: {},
+    data_reduction_ratio: {},
+    compaction_ratio: {},
+    compression_ratio: {},
+    dedupe_ratio: {},
+    block_size: {},
+    block_size_r: {},
+    block_size_w: {},
+  },
+  tmpColumns: { avg: [7, 15] },
+});

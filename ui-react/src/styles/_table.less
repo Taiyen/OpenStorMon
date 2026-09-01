@@ -1,0 +1,302 @@
+body {
+  .ant-table {
+    max-height: 100%;
+
+    .ant-table-filter-dropdown {
+      .date-filter-input {
+        margin-bottom: 0.5em;
+      }
+    }
+
+    .ant-table-thead>tr>th {
+      font-weight: var(--xm-font-weight-medium);
+      white-space: pre;
+
+      .ant-table-filter-trigger.active {
+        z-index: 2;
+      }
+    }
+
+    .ant-table-body table {
+      height: 1px;
+    }
+
+    .ant-table-body table,
+    .ant-table-container {
+
+      >.ant-table-tbody,
+      >tfoot.ant-table-summary {
+
+        .ant-table-thead,
+        .ant-table-row {
+
+          // stop empty filter result to expand table
+          &.ant-table-placeholder>td {
+            padding: 0 4px; // probably depends on some less variable
+          }
+
+          >.ant-table-cell {
+            padding: 0 0.5em;
+            text-wrap: nowrap;
+            // overflow: hidden;
+
+            // chrome supports since v105, FF from v121
+            &:has(.ant-form-item, .xm-bg-color-cell, .port-hs-state) {
+              padding: 0;
+              height: 100%;
+
+              >div,
+              .xm-bg-color-cell,
+              .port-hs-state {
+                height: 100%;
+              }
+            }
+
+            &.xm-col-no-pad {
+              padding: 0;
+            }
+
+            &:has(.ant-select) {
+              padding: 0;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  .xm-table-fit {
+    display: inline-block;
+    width: 100%;
+
+    >.ant-spin-nested-loading {
+      display: inline-table;
+
+      .ant-spin-container {
+        display: inline-table;
+
+        .ant-table {
+          display: inline-table;
+
+          .ant-table-header {
+            table {
+              width: min-content;
+            }
+          }
+
+          table {
+            width: auto;
+            min-width: unset !important;
+          }
+        }
+      }
+    }
+  }
+}
+
+.xm-table-container {
+  width: 100%;
+  overflow-x: auto;
+  margin-bottom: 1em;
+}
+
+.ant-table-cell {
+  .ellipsis-cell {
+    overflow: hidden;
+    text-overflow: '';
+    text-wrap: nowrap;
+  }
+
+  // Fixes Alerting Enabled column alignment
+  .ant-form-item-control-input-content {
+    justify-content: center;
+  }
+}
+
+.ant-table-row-level-0,
+.ant-table-row {
+  .ant-table-cell {
+    &:has(.xm-item-option-detail) {
+      .xm-item-option-detail {
+        margin-right: 0;
+      }
+    }
+
+    // Alerts - History - Targets (prevents overflow)
+    .ant-select {
+      height: 100% !important;
+    }
+
+    // Alerting - Performance - Properties (Select)
+    .ant-select-content {
+      &:has(.ant-select-content-item) {
+        justify-content: flex-start;
+      }
+    }
+
+    .ant-table-row-expand-icon {
+      border-radius: 3px;
+
+      &::before {
+        inset-inline-start: 2px;
+        inset-inline-end: 2px;
+      }
+
+      &::after {
+        top: 2px;
+        bottom: 2px;
+      }
+    }
+  }
+}
+
+table {
+  min-width: 0 !important;
+}
+
+// Prevents tables to fill entire space
+.ant-table-wrapper {
+  width: min-content;
+}
+
+// Forces header to align with body, but never wider than the viewport: min(max-content, 100%)
+// keeps the table at content width while it fits (so the sticky header lines up with the body),
+// and caps it at 100% once it overflows so it scrolls inside antd's body (scroll.x: 'max-content')
+// instead of pushing the whole page. Covers both fill and non-fill header-group tables.
+body .ant-table-wrapper.xm-table-header-group,
+body .xm-table-header-group .ant-table-wrapper {
+  min-width: min(max-content, 100%);
+}
+
+// Prevents header group scroll overflow
+.xm-table-header-group-scroll {
+  // overflow-x: auto; // intentionally removed: caused double scrollbar
+  max-width: 100%;
+  min-width: 0;
+
+  .ant-table-wrapper {
+    margin-bottom: 1px; // Fixes horizontal scroll spacing, 0 causes vertical scrollbar
+  }
+}
+
+// Fixes visible unnecesarry vertical scrollbar in tables
+.xm-no-vscroll {
+  .ant-table-body {
+    overflow-y: auto !important;
+  }
+
+  .ant-table-header .ant-table-cell-scrollbar {
+    display: none;
+  }
+
+  // Shrinks correct column
+  .ant-table-header table:has(.ant-table-cell-scrollbar) colgroup col:last-child {
+    width: 0 !important;
+  }
+}
+
+
+
+.ant-table-container {
+
+  &::after,
+  &::before {
+    box-shadow: none !important;
+  }
+}
+
+.xm-table-util,
+.xm-table-util-labeled {
+  margin: 0 auto;
+  // padding-right: 4px;
+}
+
+.ant-table-cell {
+  &:has(.xm-hs) {
+    text-align: center;
+
+    div {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+  }
+
+  .xm-icon-wrap {
+    line-height: 1.15em;
+  }
+
+  .xm-hs {
+    vertical-align: middle;
+    font-size: 1.15em;
+    overflow: visible;
+  }
+}
+
+.xm-icon-modal {
+  &-wrapper {
+    display: flex;
+    justify-content: center;
+  }
+}
+
+.xm-table-label {
+  padding: 0 0.5em 0 0.25em;
+  text-wrap: nowrap;
+}
+
+.xm-table-flex-col {
+  display: inline-block;
+  max-width: 100%;
+  margin: 0 auto;
+  // padding-right: 7px;
+}
+
+.xm-cell-wrapper {
+  text-wrap: nowrap;
+  white-space: pre-wrap;
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.xm-cell-modal-btn {
+  align-self: center;
+  padding: 0;
+  // height: 18px !important;
+}
+
+.xm-graph {
+  .xm-grid {
+    width: 100%;
+
+    table {
+      width: 100%;
+      min-width: unset !important;
+    }
+  }
+}
+
+.xm-cell-modal {
+  white-space: pre;
+  overflow: auto;
+  max-width: 80vw;
+  max-height: 70vh;
+  padding: 1em;
+
+  &-btn {
+    margin-left: auto;
+    padding: 0 0 0 0.125em;
+    height: 1.5em;
+  }
+}
+
+.xm-table-fill {
+  width: 100%;
+}
+
+body .xm-grid.xm-table-fill {
+  table {
+    width: 100%;
+    min-width: unset !important;
+  }
+}

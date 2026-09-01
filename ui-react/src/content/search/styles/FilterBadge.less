@@ -1,0 +1,104 @@
+@keyframes xm-badge-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes xm-badge-fade-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+.xm-filter-badge {
+  display: flex;
+  align-items: center;
+  padding: var(--ant-padding-xs)s var(--ant-padding-xs)s var(--ant-padding-xs)s var(--ant-padding-xs);
+  gap: 12px;
+
+  &__type {
+    font-weight: 600;
+    color: var(--ant-color-primary);
+    white-space: nowrap;
+    font-size: var(--ant-font-size);
+    min-width: 80px;
+    max-width: 150px;
+    width: auto;
+  }
+
+  &--removing {
+    animation: xm-badge-fade-out 0.15s ease-in forwards;
+    pointer-events: none;
+  }
+
+  &__editor {
+    flex: 1;
+    min-width: 0;
+
+    .ant-input {
+      font-size: var(--ant-font-size);
+    }
+
+    .ant-select {
+      width: 100%;
+      font-size: var(--ant-font-size);
+    }
+  }
+
+  &__editor-dual {
+    display: flex;
+    gap: var(--ant-padding-xs)s;
+    flex: 1;
+    min-width: 0;
+
+    .ant-select {
+      flex: 1;
+      min-width: 0;
+      font-size: var(--ant-font-size);
+    }
+  }
+
+  @media (max-width: 576px) {
+    gap: 6px;
+
+    &__type {
+      min-width: 50px;
+      max-width: 100px;
+    }
+  }
+
+  &__actions {
+    display: flex;
+    gap: 2px;
+    margin-left: auto;
+    flex-shrink: 0;
+
+    .ant-btn {
+      padding: 0 var(--ant-padding-xs)s;
+      height: var(--ant-control-height-sm);
+      color: var(--ant-color-text-secondary);
+
+      &:hover {
+        color: inherit; // Use hover-info classes inherit
+      }
+
+      &:focus-visible {
+        outline: 1px solid var(--ant-color-primary);
+        border-radius: 2px;
+        transition: none;
+      }
+    }
+  }
+}

@@ -1,0 +1,114 @@
+body {
+  .xm-form {
+    label {
+      //font-size: 0.95em;
+    }
+
+    &-item-extra {
+      .ant-form-item-control {
+        display: flex;
+        flex-direction: row;
+      }
+
+      .ant-form-item-control-input {
+        flex: 1 1 auto;
+
+        .ant-input-number {
+          width: 100%;
+        }
+      }
+
+      .ant-form-item-extra {
+        margin-left: 0.5em;
+      }
+    }
+
+    &-no-message {
+      .ant-form-item {
+        margin-bottom: 0;
+        transition: none;
+
+        .ant-form-item-control {
+          transition: none;
+        }
+
+        .ant-form-item-explain {
+          display: none;
+        }
+
+        &.ant-form-item-has-error .ant-select-selector {
+          border-color: var(--ant-color-error);
+        }
+      }
+    }
+
+    &-space {
+      .ant-form-item-row {
+        margin-bottom: 0.5em;
+      }
+    }
+
+    &-smaller {
+
+      .ant-form-item,
+      .ant-input,
+      .ant-input-number,
+      .ant-input-affix-wrapper {
+        font-size: 0.9em;
+        height: 2.5em;
+      }
+    }
+
+    &-icon-btn {
+      vertical-align: bottom;
+      margin-left: 0.5em;
+    }
+
+    &-group {
+      padding: 5px 0;
+      border: 1px solid var(--ant-color-split);
+
+      &:not(:first-child) {
+        border-top: none;
+        padding-top: 10px;
+      }
+
+      &:hover {
+        border: 1px solid lightgray;
+
+        &:not(:first-child) {
+          padding-top: 9px;
+        }
+      }
+
+      &-remove {
+        border: 1px solid var(--xm-color-error) !important;
+
+        &:not(:first-child) {
+          padding-top: 9px;
+        }
+      }
+    }
+
+    .ant-form-item-has-error .ant-radio-group .ant-radio-button-wrapper {
+      border-color: var(--ant-color-error);
+    }
+  }
+
+  .ant-switch.xm-switch {
+    background-image: none;
+    background-color: #097;
+
+    &.ant-switch-checked {
+      background-color: #07d;
+    }
+  }
+
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  input:-webkit-autofill:active {
+    -webkit-box-shadow: 0 0 0 30px var(--ant-color-bg-container) inset !important;
+  }
+
+}

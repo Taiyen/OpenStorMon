@@ -1,0 +1,1 @@
+export { Ibmts4500RoboticaccessorsconfigurationPage } from './Ibmts4500RoboticaccessorsconfigurationPage';

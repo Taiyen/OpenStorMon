@@ -1,0 +1,441 @@
+// Scroll table here so tab bars stay fixed #3873
+body .xm-graph-builder.xm-tab-sticky>.ant-tabs-content-holder {
+  overflow: auto;
+
+  // Header scrolls with rows, not sticky
+  .ant-table-sticky-holder {
+    position: static;
+  }
+}
+
+// Mirror Custom Groups inline-table styling so Graph Builder reads the same.
+body .xm-graph-builder {
+  .ant-spin-container .ant-table .ant-table-container table {
+    .ant-table-expanded-row .ant-table-cell {
+      padding: 1em;
+      padding-left: 4em;
+    }
+
+    .ant-form-item:not(.ant-form-item-has-error) {
+
+      .xm-borderless,
+      .xm-borderless .ant-select-selector {
+        border: none;
+      }
+    }
+
+    tr:has(.ant-table-row-expand-icon-expanded) {
+      background-color: var(--ant-color-bg-base);
+    }
+  }
+}
+
+// ─── Per-class table area ───
+.xm-graph-builder-table-wrap {
+  position: relative;
+  width: min-content;
+
+  .xm-graph-builder-btn-help {
+    display: flex;
+
+    .xm-help {
+      margin-left: auto;
+      align-self: center;
+    }
+  }
+
+  .xm-graph-builder-add-button {
+    margin: 4px 0;
+  }
+}
+
+.xm-graph-builder-table .xm-col {
+  vertical-align: top;
+}
+
+.xm-graph-builder-name-input {
+  min-width: 280px;
+}
+
+.xm-graph-builder-tree-match {
+  color: var(--xm-color-tertiary) !important;
+  font-weight: 800;
+}
+
+// Icon + title in one full-width flex wrapper so the whole row is the right-click target.
+.xm-graph-builder-tree-node {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+// Keep the cell select within the column's 290px cap — selection text ellipsizes natively.
+.xm-graph-builder-group-select {
+  max-width: 290px;
+}
+
+// Popup is capped at the column width (290px); overlong names ellipsize, full name in title tooltip.
+.xm-graph-builder-tree-popup {
+  .ant-select-tree-node-content-wrapper {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .xm-graph-builder-tree-node {
+    overflow: hidden;
+
+    >span:last-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+}
+
+// ─── Expanded-row content (Items + Metrics) ───
+.xm-graph-builder-detail {
+  max-width: 760px;
+
+  // First divider sits flush to the top; subsequent ones have a small gap above.
+  // Compound selector beats antd's `.ant-divider-horizontal.ant-divider-with-text` default.
+  .ant-divider.ant-divider-horizontal {
+    margin: 10px 0 5px;
+
+    &:first-of-type {
+      margin-top: 0;
+    }
+  }
+
+  // XmRule filter blocks get their vertical gap from RuleList.less only when used via
+  // XmRuleList; we render XmRule directly, so reproduce the gap here to match CG.
+  .xm-rule {
+    gap: 1em;
+  }
+
+  .xm-graph-builder-metrics {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+
+    .xm-graph-builder-add-metric {
+      width: 100%;
+      margin-bottom: 4px;
+    }
+
+    .xm-graph-builder-metric-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      height: 33px;
+      padding: 0 8px;
+      border: 1px solid var(--ant-color-border);
+      border-radius: 2px;
+      transition: background-color 0.15s;
+
+      &:hover {
+        background-color: var(--ant-color-bg-base);
+      }
+
+      .metric-label {
+        flex: 1 1 auto;
+        min-width: 14em;
+      }
+
+      .xm-graph-builder-metric-type {
+        width: 70px;
+      }
+    }
+  }
+}
+
+// ─── Metrics editor (custom graph) ───
+// Unit-locked option in the metrics add dropdown (rendered in a portal, outside .xm-mv).
+.xm-mv-opt-locked {
+  display: block;
+}
+
+.xm-gb-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  .xm-gb-preview-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .xm-gb-preview-note {
+    font-size: 12px;
+    color: var(--ant-color-text-secondary);
+  }
+
+  .xm-gb-preview-pick {
+    min-width: 180px;
+  }
+
+  // Hosts the dim + spinner overlay while a debounced refresh is pending/loading.
+  .xm-gb-preview-body {
+    position: relative;
+
+    // The overlay is the single busy indicator — covers the whole cycle
+    // (debounce → item resolve → data fetch), so XmGraph's own spinner is hidden.
+    .xm-graph .loading {
+      display: none;
+    }
+
+    &.xm-gb-refreshing {
+
+      .xm-gb-preview-plot,
+      .xm-gb-preview-grid {
+        opacity: 0.45;
+        pointer-events: none;
+      }
+    }
+
+    .xm-gb-preview-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+  }
+
+  .xm-gb-preview-plot {
+    display: flex;
+    flex-direction: column;
+    // Definite height (not just min-height) so the Plotly child's height:100% resolves, like the dashboard cell.
+    height: 300px;
+    border: 1px solid var(--ant-color-border);
+    border-radius: 2px;
+
+    .xm-graph {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+    }
+  }
+
+  // Graph-per-item mode: one small graph per item, multigraph-like.
+  .xm-gb-preview-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 8px;
+
+    .xm-gb-preview-cell {
+      display: flex;
+      flex-direction: column;
+      height: 220px;
+      border: 1px solid var(--ant-color-border);
+      border-radius: 2px;
+
+      .xm-gb-preview-cell-title {
+        padding: 4px 8px 0;
+        font-size: 12px;
+        text-align: center;
+        color: var(--ant-color-text-secondary);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .xm-graph {
+        flex: 1;
+        min-width: 0;
+        min-height: 0;
+      }
+    }
+  }
+}
+
+// Per-item auto-color indicator gradient — stops mirror Color.colors[0..2].
+.xm-per-item-gradient() {
+  background: linear-gradient(90deg, #ea6767 0 33%, #4e669d 33% 66%, #3e8c8c 66% 100%);
+}
+
+.xm-mv {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  .xm-mv-add {
+    width: 100%;
+
+    // Render maxTagPlaceholder ("Add metric" hint) like the native placeholder:
+    // muted, no chip styling, vertically centred with a small left inset.
+    .ant-select-selection-overflow-item-rest {
+      align-self: center;
+
+      .ant-select-selection-item {
+        height: auto;
+        margin: 0;
+        padding-inline: 4px 0;
+        line-height: 1;
+        background: transparent;
+        border: none;
+        color: var(--ant-color-text-disabled);
+      }
+    }
+  }
+
+  .xm-mv-empty {
+    font-size: 12px;
+    color: var(--ant-color-text-secondary);
+  }
+
+  // Tooltip wrapper around the aggregation select: keep the select filling the grid cell.
+  .xm-mv-agg-wrap {
+    display: flex;
+    min-width: 0;
+
+    >.ant-select {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+
+  .xm-mv-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 14px;
+    // Match the row content inset (1px border + 8px padding).
+    padding: 0 9px;
+    font-size: 12px;
+    color: var(--ant-color-text-secondary);
+
+    .xm-mv-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    // Line metric → thin bar, area metric → filled block (mimics the plot legend).
+    .xm-mv-legend-swatch {
+      flex-shrink: 0;
+      width: 14px;
+      height: 3px;
+      border-radius: 1px;
+
+      &.xm-mv-legend-area {
+        height: 10px;
+        border-radius: 2px;
+        opacity: 0.85;
+      }
+
+      &.xm-mv-legend-multi {
+        .xm-per-item-gradient();
+      }
+    }
+  }
+
+  .xm-mv-count {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--ant-color-text-secondary);
+
+    .xm-mv-clear {
+      border: none;
+      background: none;
+      padding: 0;
+      cursor: pointer;
+      color: var(--xm-color-tertiary);
+
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+  }
+
+  .xm-mv-drag {
+    cursor: grab;
+    color: var(--ant-color-text-disabled);
+    display: inline-flex;
+    align-items: center;
+
+    &:active {
+      cursor: grabbing;
+    }
+  }
+
+  .xm-mv-color-wrap {
+    display: flex;
+  }
+
+  .xm-mv-col-name {
+    min-width: 0; // allow grid truncation instead of pushing siblings out
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  // Column template shared by the header and each metric row:
+  // grip | metric name | type | aggregation | color | delete
+  .xm-mv-cols() {
+    grid-template-columns: 18px minmax(12em, 1fr) 78px 120px 30px 32px;
+    gap: 10px;
+  }
+
+  .xm-mv-head {
+    display: grid;
+    .xm-mv-cols();
+    align-items: center;
+    // Rows draw a 1px border before their 8px padding — compensate so the header
+    // labels align with the row content to the pixel.
+    padding: 0 9px;
+    font-size: 11px;
+    color: var(--ant-color-text-secondary);
+  }
+
+  .xm-mv-row {
+    display: grid;
+    .xm-mv-cols();
+    align-items: center;
+    height: 34px;
+    padding: 0 8px;
+    border: 1px solid var(--ant-color-border);
+    border-radius: 2px;
+    transition: background-color 0.15s;
+
+    &:hover {
+      background-color: var(--ant-color-bg-base);
+    }
+  }
+}
+
+// antd6-style trigger, sized to the sibling small controls (24px).
+.xm-mv-color {
+  box-sizing: border-box;
+  display: inline-block;
+  width: 24px;
+  height: 24px;
+  padding: 3px;
+  border: 1px solid var(--ant-color-border);
+  border-radius: var(--ant-border-radius);
+  background-clip: content-box;
+  cursor: pointer;
+  vertical-align: middle;
+  transition: border-color 0.2s;
+
+  &:hover {
+    border-color: var(--ant-color-primary);
+  }
+}
+
+.xm-mv-color-disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+
+  &:hover {
+    border-color: var(--ant-color-border);
+  }
+}
+
+.xm-mv-color-multi {
+  .xm-per-item-gradient();
+}

@@ -1,0 +1,22 @@
+.xm-devices {
+  margin: 0 5px;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+
+  thead tr th:not(:first-child) {
+    text-align: left !important;
+  }
+
+  &>*:not(h2, span) {
+    margin-bottom: 1em;
+  }
+
+  p {
+    text-align: center;
+  }
+}
+
+.xm-table-limits .xm-limit-exceeded {
+  color: var(--xm-color-error);
+}

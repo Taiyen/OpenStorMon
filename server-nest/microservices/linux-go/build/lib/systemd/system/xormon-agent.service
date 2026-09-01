@@ -1,0 +1,24 @@
+[Unit]
+Description=Xormon Agent
+After=network.target
+
+[Service]
+Type=simple
+ExecStartPre=+/opt/xormon-agent/getsysuuid.sh
+ExecStart=/opt/xormon-agent/xormon-agent
+StandardOutput=append:/var/log/xormon-agent.log
+StandardError=append:/var/log/xormon-agent.err
+WorkingDirectory=/opt/xormon-agent
+User=xormon
+Group=xormon
+Restart=always
+RestartSec=5
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/xormon-agent
+
+[Install]
+WantedBy=multi-user.target

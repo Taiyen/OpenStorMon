@@ -1,0 +1,101 @@
+import { BasicResponseDTO } from '@dto/basicResponse.dto';
+import { UpdateUserDTO, UserResponseDTO } from '@dto/usersResponse.dto';
+import { Spin, Transfer } from 'antd';
+import { AxiosError } from 'axios';
+import { FC, useEffect, useState } from 'react';
+import { Log } from 'src/service/log.service';
+import { putApi } from 'src/util/apiCalls';
+import { useUsersGroupsStore, useUsersStore } from '../../store/storeUserManagement';
+import { URL_USER_MANAGEMENT } from '../../store/usersGroupsStore';
+
+const UsersTransfer: FC = () => {
+  const getDataUsersGroups = useUsersGroupsStore(s => s.getDataUsersGroups);
+  const groupData = useUsersGroupsStore(s => s.groupData);
+  const loadingUserGroupData = useUsersGroupsStore(s => s.loadingUserGroupData);
+  const sortGroupsByName = useUsersGroupsStore(s => s.sortGroupsByName);
+  const selectedUserId = useUsersStore(s => s.selectedUserId);
+  const selectedUserData = useUsersStore(s => s.selectedUserData);
+
+  const [targetKeys, setTargetKeys] = useState<string[]>([]);
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const [isTransferLoading, setIsTransferLoading] = useState(false);
+
+  const isDisabledTransfer = !selectedUserId;
+  const isXormonUser = selectedUserId === '1';
+
+  useEffect(() => {
+    setTargetKeys([]);
+    setSelectedKeys([]);
+    if (selectedUserData?.groups) {
+      const groupIds = selectedUserData.groups.map(({ group_id }) => group_id.toString());
+      setTargetKeys(sortGroupsByName(groupIds));
+    }
+  }, [selectedUserData, selectedUserId, sortGroupsByName]);
+
+  useEffect(() => {
+    void getDataUsersGroups();
+  }, [getDataUsersGroups]);
+
+  const onSelectChange = (sourceSelectedKeys: string[], targetSelectedKeys: string[]) => {
+    setSelectedKeys([...sourceSelectedKeys, ...targetSelectedKeys]);
+  };
+
+  const onChange = async (nextTargetKeys: string[]) => {
+    setIsTransferLoading(true);
+    let keysToSave = nextTargetKeys;
+    if (isXormonUser && !keysToSave.includes('1')) {
+      keysToSave = ['1', ...keysToSave];
+    }
+
+    const user = {
+      user_id: +selectedUserId,
+      groups_id: keysToSave.map((el) => +el),
+    };
+
+    try {
+      await putApi<UserResponseDTO, UpdateUserDTO>(URL_USER_MANAGEMENT.USERS + selectedUserId, user);
+      setTargetKeys(sortGroupsByName(keysToSave));
+      Log.success('Group assignment saved');
+    } catch (error) {
+      const axiosError = error as AxiosError<BasicResponseDTO>;
+      console.error(axiosError);
+      Log.error(axiosError.response?.data?.message || 'Failed to save group assignment', axiosError);
+    } finally {
+      await getDataUsersGroups();
+      setIsTransferLoading(false);
+    }
+  };
+
+
+
+  return (
+    <Spin spinning={loadingUserGroupData || isTransferLoading}>
+      <Transfer
+        titles={['Available groups', 'Assigned groups']}
+        dataSource={groupData.map((g) => ({
+          ...g,
+          disabled: (selectedUserData?.readonly && g.group_id === 1) || (isXormonUser && g.group_id === 1),
+        }))}
+        rowKey={(record) => record.group_id.toString()}
+        render={(item) => item.name}
+        onChange={onChange}
+        selectedKeys={selectedKeys}
+        onSelectChange={onSelectChange}
+        showSelectAll
+        targetKeys={targetKeys}
+        listStyle={{
+          width: '100%',
+          height: 'calc(100vh - 324px)',
+          overflow: 'auto'
+        }}
+        disabled={isDisabledTransfer}
+        showSearch
+        filterOption={(inputValue, groups) =>
+          groups.name.toLowerCase().includes(inputValue.toLowerCase())
+        }
+      />
+    </Spin>
+  );
+};
+
+export default UsersTransfer;

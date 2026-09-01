@@ -1,0 +1,40 @@
+.xm-acl {
+  &-hide-tree-element {
+    display: none !important;
+  }
+
+  &-server-item {
+    .ant-tree-checkbox {
+      display: none !important;
+    }
+  }
+
+  &-tree-wrapper {
+    min-height: 0;
+    user-select: none;
+
+    .ant-tree-node-selected {
+      background-color: transparent !important;
+    }
+  }
+
+  &-tree-node-title {
+    display: inline-flex;
+    align-items: center;
+    min-height: 22px;
+    padding: 0 4px;
+    border-radius: 4px;
+    color: inherit;
+    transition: background-color 0.2s ease, color 0.2s ease;
+
+    &--shift-selectable {
+      background-color: color-mix(in srgb, var(--xm-color-highlight) 8%, transparent);
+      color: inherit;
+    }
+  }
+
+  &-tree-node-title-highlight {
+    color: var(--xm-color-tertiary);
+    font-weight: 800;
+  }
+}

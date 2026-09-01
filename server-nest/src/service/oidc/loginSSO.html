@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en" translate="no">
+
+<head>
+  <meta charset="utf-8" />
+  <script>
+    window.onload = () => {
+      const message = { search: location.search, hash: location.hash };
+      // Same-origin channel: survives Cross-Origin-Opener-Policy severing window.opener (e.g. MS Entra ID)
+      try {
+        const channel = new BroadcastChannel('xormon-sso');
+        channel.postMessage(message);
+        channel.close();
+      } catch (e) { /* BroadcastChannel unsupported */ }
+      // window.opener is used in DEV where the UI runs on a different origin than the server
+      try {
+        if (window.opener) window.opener.postMessage(message, window.origin);
+      } catch (e) { /* opener lost (COOP) */ }
+      window.close();
+    }
+  </script>
+  <title>XormonNG SSO</title>
+</head>
+
+<body>
+  Logging-in...
+</body>
+
+</html>

@@ -1,0 +1,30 @@
+import { createSchema, defaultStorageDefinition } from '../CustomSchema';
+
+export const OceanstornasNode = createSchema({
+  schema: 'metrics',
+  name: 'metrics_oceanstornas_node',
+  override: defaultStorageDefinition,
+  columns: {
+    read_io: {},
+    write_io: {},
+    io_rate: {},
+    read: {},
+    write: {},
+    data_rate: {},
+    cpu_system: { automaticMax: true },
+    cache_usage_percent: {},
+    block_size: {},
+    block_size_r: {},
+    block_size_w: {},
+    fs_read: {},
+    fs_write: {},
+    fs_data_rate: {},
+    nfs_resp_t: {},
+    nfs_resp_t_r: {},
+    nfs_resp_t_w: {},
+    cifs_resp_t: {},
+    cifs_resp_t_r: {},
+    cifs_resp_t_w: {},
+  },
+  tmpColumns: { avg: [0, 15] },
+});

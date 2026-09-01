@@ -1,0 +1,30 @@
+import { createSchema, defaultStorageDefinition } from '../CustomSchema';
+
+export const SwizflashTier = createSchema({
+  schema: 'metrics',
+  name: 'metrics_swizflash_tier',
+  override: defaultStorageDefinition,
+  columns: {
+    raw_capacity_total: {},
+    raw_capacity_used: {},
+    raw_capacity_free: {},
+    raw_raid_capacity_total: {},
+    raw_raid_capacity_used: {},
+    raw_raid_capacity_free: {},
+    raw_replication_capacity_used: {},
+    raw_snapshot_capacity_used: {},
+    raw_data_capacity_used: {},
+    format_raid_capacity_total: {},
+    format_raid_capacity_used: {},
+    format_raid_capacity_free: {},
+    format_replication_capacity_used: {},
+    format_snapshot_capacity_used: {},
+    format_data_capacity_used: {},
+    effective_capacity_total: {},
+    dedupe_saving: {},
+    compression_saving: {},
+    thin_provisioning: {},
+    spare_capacity_total: {},
+  },
+  tmpColumns: { avg: [0, 15] },
+});

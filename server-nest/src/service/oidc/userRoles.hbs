@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en" translate="no">
+
+<head>
+  <meta charset="utf-8" />
+  <title>User roles test</title>
+</head>
+
+<body>
+  Parsed user roles: <ul>
+    {{#each userRoles}}
+    <li>{{this}}</li>
+    {{/each}}
+  </ul>
+  <p>Readonly: {{readonly}}</p>
+  Full user info:<pre>{{userInfo}}</pre>
+  <p>You can close this window or <a href="{{logoutUrl}}">logout from SSO</a>...</p>
+</body>
+
+</html>

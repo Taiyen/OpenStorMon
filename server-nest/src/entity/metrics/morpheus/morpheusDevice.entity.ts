@@ -1,0 +1,56 @@
+import { createSchema, min5MinDefinition } from '../CustomSchema';
+
+const def8 = { type: 'float8' as const };
+
+export const MorpheusDevice = createSchema({
+  schema: 'metrics',
+  name: 'metrics_morpheus_device',
+  override: min5MinDefinition,
+  columns: {
+    cpu_load: {},
+    cpu_total_load: {},
+    processor_count: {},
+    process_time: {},
+    system_load: {},
+    memory_percent: {},
+    system_memory_percent: {},
+    memory_used: def8,
+    memory_total: def8,
+    memory_free: def8,
+    memory_committed: def8,
+    // System memory (physical host RAM, bytes)
+    system_memory_total: def8,
+    system_memory_used: def8,
+    system_memory_free: def8,
+    // System swap (bytes)
+    system_swap_total: def8,
+    system_swap_used: def8,
+    system_swap_free: def8,
+    swap_percent: {},
+    // Appliance storage aggregate (bytes + meta)
+    storage_used: def8,
+    storage_total: def8,
+    storage_free: def8,
+    storage_percent_used: {},
+    filesystem_count: {},
+    total_threads: {},
+    running_web_threads: {},
+    total_cpu_time: def8,
+    db_used_connections: {},
+    db_max_connections: {},
+    db_inserts_per_second: {},
+    db_buffer_hit_rate: def8,
+    max_cpu: {},
+    max_cores: {},
+    cpu_usage_average: {},
+    cpu_usage_peak: {},
+    stats_memory_used: def8,
+    stats_memory_total: def8,
+    stats_capacity_used: def8,
+    stats_capacity_total: def8,
+    instances_running: {},
+    instances_total: {},
+    total_containers: {},
+  },
+  tmpColumns: { avg: [0, 9] },
+});

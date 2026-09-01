@@ -1,0 +1,31 @@
+import { createSchema } from '../CustomSchema';
+
+export const XenserverVm = createSchema({
+  schema: 'metrics',
+  name: 'metrics_xenserver_vm',
+  override: { withoutMinValues: true },
+  columns: {
+    memory: {},
+    memory_internal_free: {},
+    memory_used: {},
+    memory_target: {},
+    cpu_cores: { type: 'int2' },
+    cpu_utilization_cores: {},
+    cpu_utilization_percent: {},
+    netin: {},
+    netout: {},
+    vbd_io_throughput_read: {},
+    vbd_io_throughput_write: {},
+    vbd_io_throughput_total: {},
+    vbd_read: {},
+    vbd_write: {},
+    vbd_iops_read: {},
+    vbd_iops_write: {},
+    vbd_iops_total: {},
+    vbd_read_latency: {},
+    vbd_write_latency: {},
+    vbd_iowait: {},
+    memory_used_percent: {},
+  },
+  tmpColumns: { avg: [0, 15] },
+});

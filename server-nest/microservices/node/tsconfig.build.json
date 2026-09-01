@@ -1,0 +1,39 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "baseUrl": "./src",
+    "paths": {
+      "@xormon/*": [
+        "../../../dist/*"
+      ],
+      "@dto/*": [
+        "../../../dist/common/*"
+      ],
+      "@const/*": [
+        "../../../dist/common/constants/*"
+      ],
+      "@hostcfg/*": [
+        "../../../dist/common/hostcfgs/*"
+      ],
+      "@resolve/*": [
+        "../../../dist/resolve/*"
+      ]
+    },
+    "preserveSymlinks": true,
+    "incremental": false,
+    "listFiles": false
+  },
+  "include": [
+    "src/**/*"
+  ],
+  "exclude": [
+    "src/xormon",
+    "src/xormon/**",
+    "src/common",
+    "src/common/**",
+    "src/resolve",
+    "src/resolve/**"
+  ]
+}

@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+import "google/protobuf/descriptor.proto";
+
+option go_package = "./linux-grpc;linux";
+
+extend google.protobuf.MessageOptions {
+  string table_name = 50001;
+  string second_table_name = 50002;
+  int32 second_table_columns_start_index = 50003;
+}

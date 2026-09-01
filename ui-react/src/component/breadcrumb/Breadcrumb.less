@@ -1,0 +1,102 @@
+body .xm-breadcrumb {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  margin: 0 4em;
+  //font-size: 1.3em;
+
+  .ant-breadcrumb-item button.ant-btn,
+  .ant-breadcrumb-item button.ant-btn:hover {
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    border: none;
+    outline: none;
+    height: auto;
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+
+    svg {
+      color: var(--xm-color-text);
+    }
+  }
+
+  nav {
+    margin: 5px;
+    font-size: 1.3em;
+    font-weight: 400;
+
+    &.ant-breadcrumb,
+    li.ant-breadcrumb-item a {
+      color: var(--ant-color-text);
+
+      &:hover {
+        background-color: transparent;
+      }
+    }
+
+    ol {
+      justify-content: center;
+    }
+  }
+
+  .xm-bread-links {
+    position: absolute;
+    right: -4em; // cancel the container's right margin (0 4em) so links reach the true content edge
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: .5em;
+  }
+
+  .xm-bread-links-measure {
+    visibility: hidden;
+    pointer-events: none;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+
+  .xm-bread-links-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: .25em;
+  }
+
+  .xm-bread-side {
+    margin-left: 0.25em;
+    padding: 0 3px;
+    font-size: 1.2em;
+
+    &.star {
+      opacity: 0.4;
+
+      &.selected {
+        opacity: 1;
+
+        svg path {
+          fill: var(--xm-fav-color);
+        }
+      }
+    }
+  }
+}
+
+body .export-content-icon-wrapper~* .xm-bread-links {
+  right: 0;
+}
+
+.xm-bread-links-dropdown {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .5em;
+  padding: .5em;
+  background: var(--ant-color-bg-elevated);
+  border-radius: var(--ant-border-radius);
+  box-shadow: var(--ant-box-shadow-secondary);
+}

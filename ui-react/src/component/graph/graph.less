@@ -1,0 +1,274 @@
+#root,
+.ant-modal-root {
+
+  .ant-col .xm-graph .xm-plotly .plotly .svg-container {
+    contain: unset;
+  }
+
+  .xm-graph {
+
+    @xm-pred-tbl-border-color: #aaa;
+
+    &-mobile {
+      cursor: pointer;
+
+      .main-svg {
+        rect {
+          cursor: pointer;
+        }
+      }
+
+      .xm-graph-table,
+      .xm-plot-btns,
+      .modebar-container {
+        pointer-events: none;
+      }
+
+      .xm-plot-btns,
+      .modebar-container {
+        display: none;
+      }
+    }
+
+    .xm-tr-separator-td() {
+      border-bottom: 1px solid @xm-pred-tbl-border-color;
+    }
+
+    position: relative;
+    padding: 0.5em;
+    // flex: 1 1 auto;
+    min-height: 50px;
+    // min-width: 100px;
+    // max-width: 99%;
+    line-height: 0;
+    background-color: var(--xm-bg-secondary); // var(--ant-color-bg-container);
+
+    .loading {
+      position: absolute;
+      background-color: transparent; // rgba(0, 0, 0, 0.1);
+      z-index: 9;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      right: 0;
+
+      >div {
+        position: absolute;
+        top: 45%;
+        left: 49%;
+      }
+    }
+
+    .xm-plot-btns {
+      position: absolute;
+      z-index: 2;
+      right: 4.5em;
+      height: 25px;
+      align-content: end;
+
+      &.offset-right-1 {
+        right: 2.75em;
+      }
+
+      .inactive {
+        color: var(--ant-color-text-secondary); // #aaaa;
+
+        &:hover {
+          color: var(--ant-color-text); // #aaa6;
+        }
+      }
+    }
+
+    .xm-plotly {
+      width: 100%;
+      height: 100%;
+
+      svg:last-of-type {
+        z-index: 3;
+      }
+
+      &.xm-graph-in-dash button[data-attr='favorite'].modebar-btn .icon path {
+        fill: var(--xm-fav-color) !important;
+      }
+
+      .plotly {
+        .cursor-move .drag {
+          cursor: move;
+        }
+
+        .svg-container {
+          display: grid;
+          contain: strict;
+
+          .main-svg {
+            grid-area: 1/1;
+            position: relative;
+
+            path.js-fill {
+              fill-opacity: 1 !important;
+            }
+          }
+
+          .modebar-group:not(:first-child) {
+            padding-left: 0;
+          }
+
+          .modebar-btn svg path {
+            fill: var(--ant-color-text-secondary);
+          }
+
+          .modebar-btn:hover svg path {
+            fill: var(--ant-color-text);
+          }
+        }
+      }
+    }
+
+    .xm-grid {
+      max-width: 99%; // stop growth on resolutions < 1200px
+      padding-right: 1px;
+
+      .ant-table {
+        font-size: 0.9em;
+        background-color: var(--xm-bg-secondary);
+
+        .xm-col-prop {
+          //text-wrap: balance;
+        }
+
+        .ant-table-title {
+          padding-bottom: 0;
+          padding-top: 0;
+        }
+
+        .ant-table-container {
+          .ant-table-thead>tr:last-child>th {
+            .reverse-order-mixin() {
+
+              .ant-table-filter-column,
+              .ant-table-column-sorters {
+                display: flex;
+                flex-direction: row-reverse;
+              }
+            }
+
+            &[aria-label="Min"],
+            &[aria-label="Avg"],
+            &[aria-label="Max"],
+            &[aria-label^="Days to"] {
+              .reverse-order-mixin();
+            }
+
+            .sorting-selector(@sort-type) {
+              &:not(:nth-child(-n + 1))[aria-sort="@{sort-type}"] {
+                .reverse-order-mixin();
+              }
+            }
+
+            .sorting-selector("ascending");
+            .sorting-selector("descending");
+          }
+
+          .ant-table-thead>tr>th {
+            background-color: var(--xm-bg-secondary); //var(--ant-color-bg-container);
+
+            &:last-child {
+              // ? break sorter
+              //z-index: -1; // Otherwise in case of total graph type. Scroll overlap the last data <th> tag.
+            }
+          }
+
+          table {
+
+            tr {
+              line-height: 1.2;
+
+              &.xm-tr-separator td {
+                .xm-tr-separator-td();
+              }
+            }
+
+            >tbody>tr>td.square-td,
+            thead>tr>th.square-td {
+              // padding: 0 2px 0 3px;
+              padding: 1px 0;
+              // width: 1em;
+            }
+
+            td,
+            th {
+              padding-top: 0;
+              padding-bottom: 0;
+
+              a {
+                display: block;
+              }
+            }
+
+            .xm-td-ellipsis {
+              white-space: nowrap;
+              max-width: 100px;
+
+              .xm-ellipsis {
+                text-overflow: ellipsis;
+                overflow: hidden;
+              }
+            }
+          }
+        }
+
+        .ant-table-body {
+          overflow-y: auto !important;
+
+          .ant-empty {
+            margin: 8px 0;
+          }
+        }
+
+        .ant-table-footer {
+          background-color: transparent;
+          font-size: smaller;
+        }
+      }
+    }
+
+    &.xm-prediction-graph {
+      .xm-help {
+        position: absolute;
+        top: 0;
+        right: -2em;
+      }
+
+      table {
+
+        th {
+          .xm-tr-separator-td();
+        }
+
+        th:not(:last-child),
+        td:not(:last-child) {
+          border-right: 1px solid @xm-pred-tbl-border-color;
+        }
+      }
+    }
+  }
+}
+
+body {
+  .xm-plot-dropdown .ant-dropdown-menu li.ant-dropdown-menu-item {
+    width: min-content;
+    padding: 4px 6px;
+    display: block;
+    margin: 0 auto;
+    line-height: 1rem;
+
+    >* {
+      margin: 0;
+      vertical-align: middle;
+    }
+
+    .ant-dropdown-menu-title-content {
+      font-size: 0.75em;
+    }
+  }
+}

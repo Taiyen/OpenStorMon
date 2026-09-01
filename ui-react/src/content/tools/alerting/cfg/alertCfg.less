@@ -1,0 +1,103 @@
+body .xm-alerting.ant-tabs .xm-alerting-cfg {
+  height: auto;
+
+  >.ant-tabs-nav {
+    min-width: 100px;
+  }
+
+  .xm-alert-save {
+    display: block;
+    position: absolute;
+    top: -3.33em;
+    box-shadow: 0 2px 0 rgba(0, 0, 0, 0.015);
+  }
+
+  .xm-alerting-tab-content {
+    display: inline-flex;
+    flex-direction: column;
+    width: max-content;
+  }
+
+  .xm-alerting-table {
+    // min-width: 95em; - minWidth conflicts with calculations
+
+    tr.ant-table-expanded-row>td {
+      background-color: var(--ant-color-bg-container);
+    }
+
+    .xm-alerting-active {
+      display: flex;
+      align-items: baseline;
+
+      span {
+        margin-left: 0.5em;
+      }
+    }
+
+    .xm-alerting-check {
+      display: flex;
+      justify-content: center;
+    }
+  }
+
+  .xm-alerting-nested {
+
+    padding: 2em;
+
+    .xm-first-col-offset {
+      margin-left: 2.25em;
+    }
+
+    // Cap selected tags so one long target name (e.g. email group) cannot
+    // collapse the responsive select into a bare '+N'; the MiddleEllipsisLabel
+    // inside the email option keeps the name tail visible.
+    .ant-select-multiple .ant-select-selection-item {
+      max-width: 24ch;
+    }
+
+    table {
+
+      .ant-table-thead>tr>th {
+        background: none;
+        padding: 0 0.3em;
+
+        &:before {
+          background-color: transparent;
+        }
+      }
+
+      th,
+      td {
+        border: none;
+      }
+
+
+      >tbody>.ant-table-thead,
+      .ant-table-row>.ant-table-cell {
+        padding: 0.25em;
+      }
+    }
+  }
+
+  .xm-select-items {
+    .ant-select-selector {
+      cursor: pointer;
+    }
+
+    .ant-select-arrow {
+      right: -0.5em;
+
+      .ant-badge sup {
+        background-color: var(--xm-color-tertiary);
+      }
+    }
+  }
+
+  .xm-form-no-message {
+    width: min-content;
+  }
+
+  .ant-tabs-tab {
+    padding: 2px 8px;
+  }
+}

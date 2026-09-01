@@ -1,0 +1,32 @@
+import { createSchema, defaultStorageDefinition } from '../CustomSchema';
+
+export const PureHost = createSchema({
+  schema: 'metrics',
+  name: 'metrics_pure_host',
+  override: defaultStorageDefinition,
+  columns: {
+    read_io: {},
+    write_io: {},
+    local_write_io: {},
+    mirrored_write_io: {},
+    io_rate: {},
+    read: {},
+    write: {},
+    local_write: {},
+    mirrored_write: {},
+    data_rate: {},
+    resp_t_r: {},
+    resp_t_w: {},
+    local_resp_t_w: {},
+    mirrored_resp_t_w: {},
+    resp_t: {},
+    capacity_total: {},
+    capacity_used: {},
+    capacity_free: {},
+    block_size: {},
+    block_size_r: {},
+    block_size_w: {},
+    capacity_used_percent: {},
+  },
+  tmpColumns: { avg: [0, 7] },
+});

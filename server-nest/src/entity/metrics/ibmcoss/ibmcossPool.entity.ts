@@ -1,0 +1,30 @@
+import { createSchema, defaultStorageDefinition } from '../CustomSchema';
+
+export const IbmcossPool = createSchema({
+  schema: 'metrics',
+  name: 'metrics_ibmcoss_pool',
+  override: defaultStorageDefinition,
+  columns: {
+    capacity_total: {},
+    capacity_used: {},
+    capacity_free: {},
+    capacity_used_percent: {},
+    rebuild_queue: {},
+    acknowledge_time: {},
+    rebuild_bytes_in: {},
+    rebuild_bytes_out: {},
+    rebuild_bytes_total: {},
+    rebuild_writes_in: {},
+    rebuild_writes_out: {},
+    rebuild_writes_total: {},
+    rebuild_deletes_in: {},
+    rebuild_deletes_out: {},
+    rebuild_deletes_total: {},
+    scanned_srcs: {},
+    slices: {},
+    network_rx: {},
+    network_tx: {},
+    network_rate: {},
+  },
+  tmpColumns: { avg: [0, 15] },
+});

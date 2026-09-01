@@ -1,0 +1,14 @@
+.xm-custom-link-form {
+  .ant-form-item:has(.ant-select-disabled, .ant-input-disabled, .ant-picker-disabled) .ant-form-item-label>label {
+
+    &,
+    &::before,
+    &::after {
+      color: var(--ant-color-text-disabled);
+    }
+  }
+
+  .ant-select-disabled .xm-item-root-parent {
+    color: unset;
+  }
+}
