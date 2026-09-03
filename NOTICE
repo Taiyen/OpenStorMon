@@ -1,0 +1,15 @@
+OpenStorMon
+Copyright (C) 2026 Taiyen H
+
+OpenStorMon is an independently maintained modified version of XorMon 2.3.21.
+It is not an official release of XorMon or Xorux, and Xorux does not provide
+support for this modified distribution.
+
+The XorMon and Xorux names, marks, original copyright statements, authorship
+notices and license notices are retained for attribution and provenance. No
+affiliation, endorsement or sponsorship is implied.
+
+The corresponding XorMon-derived source and OpenStorMon modifications are
+licensed under GNU GPL version 3 or, at your option, any later version. Other
+components retain their own notices and license terms. See LICENSE, COPYRIGHT,
+MODIFICATIONS.md, PROVENANCE.md and THIRD_PARTY_NOTICES.md.

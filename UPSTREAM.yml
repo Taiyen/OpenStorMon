@@ -1,0 +1,19 @@
+product: XorMon NG
+upstream_version: 2.3.21
+derivative_name: OpenStorMon
+derivative_version: 2.3.21-osm.1
+maintainer: Taiyen H
+repository: https://github.com/Taiyen/OpenStorMon
+upstream_release_date: 2026-07-22
+source_archive: xormon-ng-2.3.21-source.tar.gz
+source_url: https://sourceforge.net/projects/xormon/files/xormon-ng/2.30/xormon-ng-2.3.21-source.tar.gz/download
+source_sha512: 6688bf60f99cfd83c1984972d3203a8adfa04be39ac966145137425373255d786d1913c49e8ae7cbe13a28bb45c3b01e401bece71f9a949f9485b6544828c742
+runtime_archive: xormon-ng-docker-2.3.21.tar.gz
+runtime_sha512: a6e46e14eaccdc9146b96d0f8186bd1be70973a6a61836fbd12dcc9342320f4b7d0833fcbac4f3a84e010ca736138bfb73b454f104f564fdf18a8229a3bcd169
+runtime_base_image: xormon:2.3.21
+timescaledb_image: timescale/timescaledb:2.29.2-pg16
+timescaledb_index_digest: sha256:289d55704b1b3ee8263cd3805c6930f9cd54506835a8f19f9b85dad17d5c5a8a
+timescaledb_amd64_manifest: sha256:343e54b05d0b039b5867cf054a6422d595f598af93b94507d61f9addd4815fef
+postgresql_major: 16
+distribution: independent
+official_support: false

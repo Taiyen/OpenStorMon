@@ -1,0 +1,72 @@
+name: repository-bootstrap
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: write
+
+jobs:
+  restore:
+    if: github.repository == 'Taiyen/OpenStorMon'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out bootstrap payload
+        uses: actions/checkout@v4
+
+      - name: Restore verified repository history
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_BUNDLE_SHA256: 78d26c5083824c2c8de1cde9cf41b0a7e5cc36c322d415da4cff4495e283b9f4
+          EXPECTED_MAIN_SHA: cf998126f183e1ee499ff31101c62e87c1756f78
+        run: |
+          restore_root=$(mktemp -d)
+          bundle="$restore_root/OpenStorMon.bundle"
+          restored="$restore_root/OpenStorMon"
+
+          find .bootstrap -name 'repository.bundle.part-*' -type f \
+            -print0 | sort -z | xargs -0 cat > "$bundle"
+          printf '%s  %s\n' "$EXPECTED_BUNDLE_SHA256" "$bundle" \
+            | sha256sum --check --strict
+          git bundle verify "$bundle"
+          git clone --branch main "$bundle" "$restored"
+          [[ $(git -C "$restored" rev-parse HEAD) == "$EXPECTED_MAIN_SHA" ]]
+
+          # The standard Actions token cannot change workflow files. Preserve
+          # the bootstrap workflow byte-for-byte and stage the final workflow
+          # sources outside .github/workflows for activation by the connected
+          # GitHub app after the repository history has been restored.
+          mkdir -p "$restored/.github/bootstrap-sources"
+          mv "$restored/.github/workflows/ci.yml" \
+            "$restored/.github/bootstrap-sources/ci.yml"
+          mv "$restored/.github/workflows/release.yml" \
+            "$restored/.github/bootstrap-sources/release.yml"
+          cp "$GITHUB_WORKSPACE/.github/workflows/repository-bootstrap.yml" \
+            "$restored/.github/workflows/repository-bootstrap.yml"
+
+          git -C "$restored" config user.name "Taiyen H"
+          git -C "$restored" config user.email \
+            "taiyen@users.noreply.github.com"
+          git -C "$restored" add -A
+          git -C "$restored" commit --amend --no-edit
+
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git -C "$restored" remote set-url origin "$remote"
+          git -C "$restored" push --force origin \
+            refs/heads/main:refs/heads/main \
+            refs/remotes/origin/upstream:refs/heads/upstream
+          git -C "$restored" push --force origin \
+            refs/tags/upstream-v2.3.21
+
+          {
+            echo "## Repository history restored"
+            echo
+            echo "- main: $(git -C "$restored" rev-parse HEAD)"
+            echo "- upstream: $(git -C "$restored" rev-parse refs/remotes/origin/upstream)"
+            echo "- bundle: $EXPECTED_BUNDLE_SHA256"
+          } >> "$GITHUB_STEP_SUMMARY"

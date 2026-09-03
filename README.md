@@ -1,0 +1,79 @@
+# OpenStorMon
+
+OpenStorMon is an independently maintained modified version of XorMon. This
+release is based on the official XorMon 2.3.21 source and runtime and is
+maintained by Taiyen H. It is not an official XorMon or Xorux release and does
+not include official Xorux support.
+
+OpenStorMon and the corresponding XorMon-derived source are distributed under
+the GNU General Public License version 3 or, at your option, any later version
+(`GPL-3.0-or-later`). The original copyright, authorship and license notices are
+retained. See [LICENSE](LICENSE), [COPYRIGHT](COPYRIGHT), [NOTICE](NOTICE), and
+[MODIFICATIONS.md](MODIFICATIONS.md).
+
+The names XorMon and Xorux identify the upstream project and its owner. They are
+used only where necessary for attribution, provenance, compatibility and
+historical references.
+
+## Release baseline
+
+| Component | Version |
+| --- | --- |
+| OpenStorMon | `2.3.21-osm.1` |
+| XorMon upstream source/runtime | `2.3.21` |
+| TimescaleDB companion image | `2.29.2-pg16` |
+| PostgreSQL family | `16` |
+
+The TimescaleDB image is a separate third-party work and keeps its own name,
+copyright and license terms. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Distribution policy
+
+The OpenStorMon policy is deliberately opt-in. It is active only when the
+runtime contains:
+
+```text
+OPENSTORMON_DISTRIBUTION=independent
+```
+
+When the selector is absent or has another value, the original XorMon license
+parsing and RSA verification path remains in use.
+
+## Build
+
+Load the matching official runtime image as `xormon:2.3.21`, then run:
+
+```bash
+docker build -f Dockerfile.openstormon \
+  --build-arg XORMON_BASE_IMAGE=xormon:2.3.21 \
+  --build-arg OPENSTORMON_BUILD_VERSION=2.3.21-osm.1 \
+  -t openstormon:2.3.21-osm.1 .
+```
+
+For a daemonless reproducible overlay build, use
+`scripts/assemble-offline-image.py`. The official runtime archive must first
+match the SHA-512 recorded in [UPSTREAM.yml](UPSTREAM.yml).
+
+## Deployment
+
+The supported packaging in this repository is Docker Compose. Start with
+[deployment/README-DEPLOYMENT.md](deployment/README-DEPLOYMENT.md). Kubernetes
+manifests are not included in this release.
+
+## Source and release records
+
+- [PROVENANCE.md](PROVENANCE.md) records exact upstream artifacts and hashes.
+- [MODIFICATIONS.md](MODIFICATIONS.md) identifies the material modifications.
+- [BUILD-STATUS.md](BUILD-STATUS.md) records what was and was not verified.
+- GitHub Releases hold the offline container archives, SBOMs and checksums.
+
+## License
+
+OpenStorMon is a modified version of XorMon and is distributed under the GNU
+General Public License version 3 or later.
+
+The original copyright and license notices included with XorMon remain
+applicable to their respective source code. OpenStorMon is an independent
+project and is not an official release of XorMon.
+
+See [LICENSE](LICENSE) for the complete license terms.
