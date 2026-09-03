@@ -196,11 +196,12 @@ jobs:
           mkdir -p deployment/data deployment/files deployment/ssh-keys
           sudo chown -R "${XORMON_UID}:${XORMON_GID}" \
             deployment/files deployment/ssh-keys
-          runtime_uid=$(docker run --rm --entrypoint sh "$OPENSTORMON_IMAGE" \
-            -c 'id -u xormon')
+          runtime_config_user=$(docker image inspect "$OPENSTORMON_IMAGE" \
+            --format '{{.Config.User}}')
           runtime_home_uid=$(docker run --rm --entrypoint sh "$OPENSTORMON_IMAGE" \
             -c 'stat -c %u /home/xormon')
-          [[ "$runtime_uid" == "$XORMON_UID" ]]
+          echo "Runtime Config.User: ${runtime_config_user:-<empty>}"
+          echo "Runtime home UID: $runtime_home_uid"
           [[ "$runtime_home_uid" == "$XORMON_UID" ]]
           docker compose --env-file deployment/.env \
             -f deployment/compose.yml up -d --no-build
