@@ -60,7 +60,7 @@ jobs:
           test -n "$policy_path"
           node - "$policy_path" <<'NODE'
           const assert = require('node:assert/strict');
-          const { OpenStorMonPolicy } = require(process.argv[2]);
+          const { OpenStorMonPolicy } = require(require('node:path').resolve(process.argv[2]));
           assert.equal(OpenStorMonPolicy.enabled(), true);
           const data = OpenStorMonPolicy.licenseData();
           assert.equal(data.subject, 'OpenStorMon');
