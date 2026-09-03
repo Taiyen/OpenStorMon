@@ -65,12 +65,14 @@ grep -Fq 'Copyright (C) 2026 Taiyen H' COPYRIGHT
 grep -Fq 'Copyright (C) 2026 Xorux, s.r.o.' COPYRIGHT
 grep -Fq 'OPENSTORMON_DISTRIBUTION=independent' README.md
 grep -Fq 'OPENSTORMON_DISTRIBUTION=independent' deployment/.env.example
-grep -Fq 'XORMON_UID=1000' deployment/.env.example
-grep -Fq 'XORMON_GID=1000' deployment/.env.example
+grep -Fq 'XORMON_UID=1001' deployment/.env.example
+grep -Fq 'XORMON_GID=1001' deployment/.env.example
 grep -Fq 'openstormon:2.3.21-osm.1' deployment/compose.yml
 grep -Fq 'timescale/timescaledb:2.29.2-pg16' deployment/compose.yml
 grep -Fq 'org.opencontainers.image.licenses="GPL-3.0-or-later"' Dockerfile.openstormon
 grep -Fq 'https://github.com/Taiyen/OpenStorMon' Dockerfile.openstormon
+grep -Fq -- '--chown=1001:1001' Dockerfile.openstormon
+grep -Fq 'RUNTIME_UID = 1001' scripts/assemble-offline-image.py
 
 legacy_terms=(
   'XorMon Internal For'"k"

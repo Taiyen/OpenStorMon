@@ -16,6 +16,9 @@ This file marks the material changes made by Taiyen H to the official XorMon
 - Added deterministic build, offline image assembly and verification tooling.
 - Added a pinned Docker Compose deployment using PostgreSQL 16 and TimescaleDB
   2.29.2, plus install, verify and backup procedures.
+- Pre-created the inherited runtime home, PM2 and SSH directories with the
+  upstream-documented numeric ownership so the optional SSH-key bind mount
+  cannot cause a root-owned parent directory.
 - Added CI, release checks, SBOM generation, provenance records and private
   prerelease packaging.
 

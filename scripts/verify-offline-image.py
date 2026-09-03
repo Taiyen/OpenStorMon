@@ -13,6 +13,11 @@ import tarfile
 
 EXPECTED_TAG = "openstormon:2.3.21-osm.1"
 EXPECTED_VERSION = "2.3.21-osm.1"
+EXPECTED_RUNTIME_DIRECTORIES = {
+    "home/xormon": (1001, 1001, 0o750),
+    "home/xormon/.pm2": (1001, 1001, 0o700),
+    "home/xormon/.ssh": (1001, 1001, 0o700),
+}
 
 
 def digest_file(path: Path) -> str:
@@ -151,6 +156,7 @@ def verify_overlay(archive_path: Path, layer_name: str) -> None:
     opaque_markers = set()
     license_ui = False
     about_ui = False
+    runtime_directories: dict[str, tuple[int, int, int]] = {}
 
     with tarfile.open(archive_path, mode="r:*") as archive:
         layer_member = archive.getmember(layer_name)
@@ -159,11 +165,17 @@ def verify_overlay(archive_path: Path, layer_name: str) -> None:
             raise RuntimeError("unable to read internal overlay layer")
         with tarfile.open(fileobj=layer_stream, mode="r|") as layer:
             for member in layer:
+                name = normalized(member.name).rstrip("/")
+                if member.isdir() and name in EXPECTED_RUNTIME_DIRECTORIES:
+                    runtime_directories[name] = (
+                        member.uid,
+                        member.gid,
+                        member.mode & 0o777,
+                    )
                 if member.name.endswith("/.wh..wh..opq"):
-                    opaque_markers.add(normalized(member.name))
+                    opaque_markers.add(name)
                 if not member.isfile():
                     continue
-                name = normalized(member.name)
                 source = layer.extractfile(member)
                 if source is None:
                     continue
@@ -184,6 +196,10 @@ def verify_overlay(archive_path: Path, layer_name: str) -> None:
     missing = set(required) - found
     if missing:
         raise RuntimeError(f"overlay files are missing: {sorted(missing)}")
+    if runtime_directories != EXPECTED_RUNTIME_DIRECTORIES:
+        raise RuntimeError(
+            f"runtime directory ownership is incorrect: {runtime_directories}"
+        )
     expected_markers = {
         "app/server-nest/dist/.wh..wh..opq",
         "app/server-nest/client/.wh..wh..opq",

@@ -25,6 +25,8 @@ OPENSTORMON_VERSION = "2.3.21-osm.1"
 OPENSTORMON_TAG = f"openstormon:{OPENSTORMON_VERSION}"
 CREATED_BY = f"OpenStorMon overlay {OPENSTORMON_VERSION}"
 COMMENT = "Independent GPLv3-or-later derivative of XorMon; no official Xorux support"
+RUNTIME_UID = 1001
+RUNTIME_GID = 1001
 
 
 def parse_args() -> argparse.Namespace:
@@ -108,6 +110,24 @@ def add_opaque_marker(archive: tarfile.TarFile, directory: Path, epoch: int) -> 
     archive.addfile(marker)
 
 
+def add_runtime_directory(
+    archive: tarfile.TarFile,
+    directory: Path,
+    mode: int,
+    epoch: int,
+) -> None:
+    info = tarfile.TarInfo(directory.as_posix().rstrip("/") + "/")
+    info.type = tarfile.DIRTYPE
+    info.size = 0
+    info.mode = mode
+    info.uid = RUNTIME_UID
+    info.gid = RUNTIME_GID
+    info.uname = ""
+    info.gname = ""
+    info.mtime = epoch
+    archive.addfile(info)
+
+
 def build_layer(args: argparse.Namespace, output: Path) -> None:
     required_files = [
         (args.repository_root / "LICENSE", Path("app/LICENSE")),
@@ -119,6 +139,18 @@ def build_layer(args: argparse.Namespace, output: Path) -> None:
     ]
 
     with tarfile.open(output, mode="w", format=tarfile.PAX_FORMAT) as archive:
+        # The upstream SSH-key bind mount targets a home path not present in the
+        # static image. Pre-create its parent and PM2 state directory with the
+        # upstream-documented numeric runtime ownership.
+        for directory, mode in (
+            (Path("home/xormon"), 0o750),
+            (Path("home/xormon/.pm2"), 0o700),
+            (Path("home/xormon/.ssh"), 0o700),
+        ):
+            add_runtime_directory(
+                archive, directory, mode, args.source_date_epoch
+            )
+
         # Hide stale files from the official image before adding complete rebuilt trees.
         add_opaque_marker(archive, Path("app/server-nest/dist"), args.source_date_epoch)
         add_opaque_marker(archive, Path("app/server-nest/client"), args.source_date_epoch)

@@ -22,6 +22,9 @@ RUN --mount=type=cache,target=/root/.npm \
        OPENSTORMON_BUILD_VERSION="$OPENSTORMON_BUILD_VERSION" \
        npm run build
 
+RUN install -d -m 0750 /runtime-home \
+    && install -d -m 0700 /runtime-home/.pm2 /runtime-home/.ssh
+
 FROM ${XORMON_BASE_IMAGE} AS runtime
 
 ARG OPENSTORMON_BUILD_VERSION=2.3.21-osm.1
@@ -35,6 +38,7 @@ LABEL org.opencontainers.image.title="OpenStorMon" \
 
 ENV OPENSTORMON_DISTRIBUTION=independent
 
+COPY --from=builder --chown=1001:1001 /runtime-home/ /home/xormon/
 RUN rm -rf /app/server-nest/dist /app/server-nest/client
 COPY --from=builder /src/server-nest/dist /app/server-nest/dist
 COPY --from=builder /src/ui-react/build /app/server-nest/client
