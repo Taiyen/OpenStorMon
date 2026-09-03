@@ -1,0 +1,328 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openstormon-release
+  cancel-in-progress: false
+
+env:
+  OPENSTORMON_VERSION: 2.3.21-osm.1
+  OPENSTORMON_IMAGE: openstormon:2.3.21-osm.1
+  XORMON_RUNTIME_URL: https://sourceforge.net/projects/xormon/files/xormon-ng/2.30/xormon-ng-docker-2.3.21.tar.gz/download
+  XORMON_RUNTIME_SHA512: a6e46e14eaccdc9146b96d0f8186bd1be70973a6a61836fbd12dcc9342320f4b7d0833fcbac4f3a84e010ca736138bfb73b454f104f564fdf18a8229a3bcd169
+  TIMESCALE_IMAGE: timescale/timescaledb:2.29.2-pg16
+  TIMESCALE_INDEX_DIGEST: sha256:289d55704b1b3ee8263cd3805c6930f9cd54506835a8f19f9b85dad17d5c5a8a
+  TIMESCALE_AMD64_MANIFEST: sha256:343e54b05d0b039b5867cf054a6422d595f598af93b94507d61f9addd4815fef
+  SOURCE_DATE_EPOCH: '1788307200'
+
+jobs:
+  preflight:
+    if: github.repository == 'Taiyen/OpenStorMon'
+    runs-on: ubuntu-24.04
+    outputs:
+      build: ${{ steps.release-state.outputs.build }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Check release state
+        id: release-state
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(<VERSION)"
+          required_assets=(
+            SHA256SUMS
+            VERIFICATION-REPORT.md
+            openstormon-${OPENSTORMON_VERSION}-linux-amd64.spdx.json
+            openstormon-${OPENSTORMON_VERSION}-linux-amd64.tar.gz
+            openstormon-${OPENSTORMON_VERSION}-provenance.json
+            openstormon-deployment-${OPENSTORMON_VERSION}.tar.gz
+            openstormon-source-${OPENSTORMON_VERSION}.tar.gz
+            openstormon-third-party-licenses-${OPENSTORMON_VERSION}.txt
+            timescaledb-2.29.2-pg16-linux-amd64.spdx.json
+            timescaledb-2.29.2-pg16-linux-amd64.tar.xz
+            timescaledb-2.29.2-pg16-provenance.json
+          )
+
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            echo 'build=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          actual=$(gh release view "$tag" --json assets \
+            --jq '.assets[].name' | sort)
+          for asset in "${required_assets[@]}"; do
+            if ! grep -Fqx "$asset" <<<"$actual"; then
+              echo 'build=true' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo 'build=false' >> "$GITHUB_OUTPUT"
+
+  build-test-and-release:
+    needs: preflight
+    if: needs.preflight.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      actions: read
+      contents: write
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            server-nest/package-lock.json
+            ui-react/package-lock.json
+
+      - name: Check release readiness
+        run: scripts/check-release-readiness.sh
+
+      - name: Build and test backend
+        working-directory: server-nest
+        run: |
+          npm ci
+          npx jest --runInBand --roots=src --runTestsByPath \
+            src/config/entitlement/OpenStorMonPolicy.spec.ts
+          npm run build
+
+      - name: Verify compiled policy
+        env:
+          OPENSTORMON_DISTRIBUTION: independent
+        run: |
+          policy_path=$(find server-nest/dist -name OpenStorMonPolicy.js -print -quit)
+          test -n "$policy_path"
+          node - "$policy_path" <<'NODE'
+          const assert = require('node:assert/strict');
+          const { OpenStorMonPolicy } = require(process.argv[2]);
+          assert.equal(OpenStorMonPolicy.enabled(), true);
+          const data = OpenStorMonPolicy.licenseData();
+          assert.equal(data.subject, 'OpenStorMon');
+          assert.equal(data.edition, 'openstormon');
+          assert.equal(data.officialSupport, false);
+          assert.equal(data.technologies[0].technology, '*');
+          assert.equal(data.technologies[0].limit, -1);
+          assert.equal(data.technologies[0].publicAPI, true);
+          NODE
+
+      - name: Build and verify frontend
+        working-directory: ui-react
+        env:
+          OPENSTORMON_BUILD_VERSION: ${{ env.OPENSTORMON_VERSION }}
+        run: |
+          npm ci
+          npm run build
+          test -s build/third-party-licenses.txt
+          test -f build/openstormon-color.svg
+          test -f build/favicon.svg
+          test ! -e build/xormon-color.svg
+          test ! -e build/favicon.ico
+          grep -Fq '<title>OpenStorMon</title>' build/index.html
+          grep -R -Fq 'OpenStorMon' build/assets
+
+      - name: Download and verify official runtime
+        run: |
+          mkdir -p release work
+          curl --fail --location --retry 5 --retry-delay 5 \
+            --output work/xormon-ng-docker-2.3.21.tar.gz \
+            "$XORMON_RUNTIME_URL"
+          printf '%s  %s\n' "$XORMON_RUNTIME_SHA512" \
+            work/xormon-ng-docker-2.3.21.tar.gz | sha512sum --check --strict
+          gzip --test work/xormon-ng-docker-2.3.21.tar.gz
+
+      - name: Assemble and verify OpenStorMon image archive
+        run: |
+          python3 scripts/assemble-offline-image.py \
+            --base work/xormon-ng-docker-2.3.21.tar.gz \
+            --backend server-nest/dist \
+            --frontend ui-react/build \
+            --repository-root . \
+            --source-date-epoch "$SOURCE_DATE_EPOCH" \
+            --output "release/openstormon-${OPENSTORMON_VERSION}-linux-amd64.tar.gz"
+          python3 scripts/verify-offline-image.py \
+            "release/openstormon-${OPENSTORMON_VERSION}-linux-amd64.tar.gz"
+          docker load --input \
+            "release/openstormon-${OPENSTORMON_VERSION}-linux-amd64.tar.gz"
+          docker image inspect "$OPENSTORMON_IMAGE" \
+            > "release/openstormon-${OPENSTORMON_VERSION}-provenance.json"
+
+      - name: Fetch and verify TimescaleDB image archive
+        run: |
+          python3 scripts/fetch-timescaledb-image.py \
+            --tag 2.29.2-pg16 \
+            --output work/timescaledb-2.29.2-pg16-linux-amd64.tar.gz \
+            | tee work/timescaledb-fetch.log
+          grep -Fqx "upstream_index_digest=${TIMESCALE_INDEX_DIGEST}" \
+            work/timescaledb-fetch.log
+          grep -Fqx "upstream_amd64_manifest=${TIMESCALE_AMD64_MANIFEST}" \
+            work/timescaledb-fetch.log
+          gzip --test work/timescaledb-2.29.2-pg16-linux-amd64.tar.gz
+          docker load --input work/timescaledb-2.29.2-pg16-linux-amd64.tar.gz
+          docker image inspect "$TIMESCALE_IMAGE" \
+            > release/timescaledb-2.29.2-pg16-provenance.json
+          gzip --decompress --stdout \
+            work/timescaledb-2.29.2-pg16-linux-amd64.tar.gz \
+            | xz --threads=0 -6 \
+            > release/timescaledb-2.29.2-pg16-linux-amd64.tar.xz
+          xz --test release/timescaledb-2.29.2-pg16-linux-amd64.tar.xz
+
+      - name: Start and verify Docker Compose deployment
+        run: |
+          cp deployment/.env.example deployment/.env
+          db_password=$(openssl rand -hex 32)
+          app_secret=$(openssl rand -hex 32)
+          sed -i "s/REPLACE_WITH_STRONG_RANDOM_VALUE/$db_password/" deployment/.env
+          sed -i "s/REPLACE_WITH_INDEPENDENT_RANDOM_VALUE/$app_secret/" deployment/.env
+          sed -i 's/^APP_BIND_IP=.*/APP_BIND_IP=127.0.0.1/' deployment/.env
+          mkdir -p deployment/data deployment/files deployment/ssh-keys
+          sudo chown -R 1001:1001 deployment/files deployment/ssh-keys
+          docker compose --env-file deployment/.env \
+            -f deployment/compose.yml up -d --no-build
+
+          ready=false
+          for attempt in $(seq 1 120); do
+            if curl --insecure --fail --silent --show-error \
+              --max-time 10 https://127.0.0.1:8443/ >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 5
+          done
+          [[ "$ready" == true ]]
+          deployment/verify.sh
+
+      - name: Docker diagnostics on failure
+        if: failure()
+        run: |
+          docker compose --env-file deployment/.env \
+            -f deployment/compose.yml ps || true
+          docker compose --env-file deployment/.env \
+            -f deployment/compose.yml logs --no-color --tail=500 || true
+
+      - name: Stop Docker Compose deployment
+        if: always()
+        run: |
+          if [[ -f deployment/.env ]]; then
+            docker compose --env-file deployment/.env \
+              -f deployment/compose.yml down --remove-orphans || true
+          fi
+
+      - name: Generate OpenStorMon SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ env.OPENSTORMON_IMAGE }}
+          format: spdx-json
+          output-file: release/openstormon-${{ env.OPENSTORMON_VERSION }}-linux-amd64.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Generate TimescaleDB SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ env.TIMESCALE_IMAGE }}
+          format: spdx-json
+          output-file: release/timescaledb-2.29.2-pg16-linux-amd64.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Package source, deployment and verification records
+        run: |
+          git archive --format=tar \
+            --prefix="OpenStorMon-${OPENSTORMON_VERSION}/" HEAD \
+            | gzip -n \
+            > "release/openstormon-source-${OPENSTORMON_VERSION}.tar.gz"
+
+          package_root="work/OpenStorMon-deployment-${OPENSTORMON_VERSION}"
+          mkdir -p "$package_root"
+          cp -a deployment/. "$package_root/"
+          rm -rf "$package_root/.env" "$package_root/data" \
+            "$package_root/files" "$package_root/ssh-keys" "$package_root/backups"
+          cp LICENSE COPYRIGHT NOTICE MODIFICATIONS.md PROVENANCE.md \
+            THIRD_PARTY_NOTICES.md "$package_root/"
+          tar --sort=name --mtime="@${SOURCE_DATE_EPOCH}" \
+            --owner=0 --group=0 --numeric-owner \
+            -C work -cf - "$(basename "$package_root")" \
+            | gzip -n \
+            > "release/openstormon-deployment-${OPENSTORMON_VERSION}.tar.gz"
+
+          cp ui-react/build/third-party-licenses.txt \
+            "release/openstormon-third-party-licenses-${OPENSTORMON_VERSION}.txt"
+
+          {
+            printf '# OpenStorMon release verification\n\n'
+            printf -- '- Version: `%s`\n' "$OPENSTORMON_VERSION"
+            printf -- '- Source commit: `%s`\n' "$GITHUB_SHA"
+            printf -- '- Workflow run: `%s/actions/runs/%s`\n' \
+              "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+            printf -- '- Backend policy tests and production build: passed\n'
+            printf -- '- Frontend production build and identity checks: passed\n'
+            printf -- '- OpenStorMon OCI/Docker archive validation and load: passed\n'
+            printf -- '- TimescaleDB pinned digest validation and load: passed\n'
+            printf -- '- Docker Compose startup, database and HTTPS checks: passed\n'
+            printf -- '- SPDX JSON SBOM generation: passed\n'
+          } > release/VERIFICATION-REPORT.md
+
+          (
+            cd release
+            sha256sum \
+              openstormon-${OPENSTORMON_VERSION}-linux-amd64.spdx.json \
+              openstormon-${OPENSTORMON_VERSION}-linux-amd64.tar.gz \
+              openstormon-${OPENSTORMON_VERSION}-provenance.json \
+              openstormon-deployment-${OPENSTORMON_VERSION}.tar.gz \
+              openstormon-source-${OPENSTORMON_VERSION}.tar.gz \
+              openstormon-third-party-licenses-${OPENSTORMON_VERSION}.txt \
+              timescaledb-2.29.2-pg16-linux-amd64.spdx.json \
+              timescaledb-2.29.2-pg16-linux-amd64.tar.xz \
+              timescaledb-2.29.2-pg16-provenance.json \
+              VERIFICATION-REPORT.md \
+              > SHA256SUMS
+          )
+          (
+            cd release
+            sha256sum --check --strict SHA256SUMS
+          )
+
+      - name: Create tag and private prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v${OPENSTORMON_VERSION}"
+          git fetch --tags --force
+          if git rev-parse --verify "$tag^{commit}" >/dev/null 2>&1; then
+            [[ $(git rev-parse "$tag^{commit}") == "$GITHUB_SHA" ]]
+          else
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git tag --annotate "$tag" --message "OpenStorMon ${OPENSTORMON_VERSION}" "$GITHUB_SHA"
+            git push origin "$tag"
+          fi
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" release/* --clobber
+            gh release edit "$tag" \
+              --title "OpenStorMon ${OPENSTORMON_VERSION}" \
+              --notes-file ".github/RELEASE_NOTES_${OPENSTORMON_VERSION}.md" \
+              --prerelease
+          else
+            gh release create "$tag" release/* \
+              --verify-tag \
+              --title "OpenStorMon ${OPENSTORMON_VERSION}" \
+              --notes-file ".github/RELEASE_NOTES_${OPENSTORMON_VERSION}.md" \
+              --prerelease
+          fi

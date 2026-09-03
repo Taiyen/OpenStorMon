@@ -1,0 +1,56 @@
+name: openstormon
+
+services:
+  timescaledb:
+    image: timescale/timescaledb:2.29.2-pg16
+    pull_policy: never
+    init: true
+    restart: unless-stopped
+    shm_size: 4gb
+    ulimits:
+      core: 0
+    environment:
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      TZ: ${TZ}
+    volumes:
+      - ./data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME} -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    stop_grace_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: "5"
+
+  openstormon:
+    image: openstormon:2.3.21-osm.1
+    pull_policy: never
+    init: true
+    restart: unless-stopped
+    ulimits:
+      core: 0
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      OPENSTORMON_DISTRIBUTION: independent
+    volumes:
+      - ./files:/app/server-nest/files
+      - ./ssh-keys:/home/xormon/.ssh
+    ports:
+      - "${APP_BIND_IP}:${APP_PORT}:${APP_PORT}"
+      - "${APP_BIND_IP}:${AGENT_PORT}:8162"
+    stop_grace_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: "5"

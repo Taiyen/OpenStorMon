@@ -1,0 +1,46 @@
+# syntax=docker/dockerfile:1.7
+ARG XORMON_BASE_IMAGE=xormon:2.3.21
+
+FROM node:24-bookworm AS builder
+ARG SOURCE_DATE_EPOCH=1788307200
+ARG OPENSTORMON_BUILD_VERSION=2.3.21-osm.1
+WORKDIR /src
+
+COPY common ./common
+COPY server-nest ./server-nest
+COPY ui-react ./ui-react
+
+RUN --mount=type=cache,target=/root/.npm \
+    cd /src/server-nest \
+    && npm ci \
+    && npm run build
+
+RUN --mount=type=cache,target=/root/.npm \
+    cd /src/ui-react \
+    && npm ci \
+    && SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
+       OPENSTORMON_BUILD_VERSION="$OPENSTORMON_BUILD_VERSION" \
+       npm run build
+
+FROM ${XORMON_BASE_IMAGE} AS runtime
+
+ARG OPENSTORMON_BUILD_VERSION=2.3.21-osm.1
+LABEL org.opencontainers.image.title="OpenStorMon" \
+      org.opencontainers.image.version="$OPENSTORMON_BUILD_VERSION" \
+      org.opencontainers.image.licenses="GPL-3.0-or-later" \
+      org.opencontainers.image.description="Independent GPLv3-or-later derivative of XorMon; no official Xorux support" \
+      org.opencontainers.image.source="https://github.com/Taiyen/OpenStorMon" \
+      org.opencontainers.image.authors="Taiyen H" \
+      org.opencontainers.image.base.name="xormon:2.3.21"
+
+ENV OPENSTORMON_DISTRIBUTION=independent
+
+RUN rm -rf /app/server-nest/dist /app/server-nest/client
+COPY --from=builder /src/server-nest/dist /app/server-nest/dist
+COPY --from=builder /src/ui-react/build /app/server-nest/client
+COPY LICENSE /app/LICENSE
+COPY COPYRIGHT /app/COPYRIGHT
+COPY NOTICE /app/NOTICE
+COPY MODIFICATIONS.md /app/MODIFICATIONS.md
+COPY PROVENANCE.md /app/PROVENANCE.md
+COPY THIRD_PARTY_NOTICES.md /app/THIRD_PARTY_NOTICES.md

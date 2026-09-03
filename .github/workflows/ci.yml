@@ -1,0 +1,99 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  OPENSTORMON_VERSION: 2.3.21-osm.1
+  SOURCE_DATE_EPOCH: '1788307200'
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            server-nest/package-lock.json
+            ui-react/package-lock.json
+
+      - name: Check release readiness
+        run: scripts/check-release-readiness.sh
+
+      - name: Install backend dependencies
+        working-directory: server-nest
+        run: npm ci
+
+      - name: Test OpenStorMon policy
+        working-directory: server-nest
+        run: >-
+          npx jest --runInBand --roots=src --runTestsByPath
+          src/config/entitlement/OpenStorMonPolicy.spec.ts
+
+      - name: Build backend
+        working-directory: server-nest
+        run: npm run build
+
+      - name: Verify compiled policy
+        env:
+          OPENSTORMON_DISTRIBUTION: independent
+        run: |
+          policy_path=$(find server-nest/dist -name OpenStorMonPolicy.js -print -quit)
+          test -n "$policy_path"
+          node - "$policy_path" <<'NODE'
+          const assert = require('node:assert/strict');
+          const { OpenStorMonPolicy } = require(process.argv[2]);
+          assert.equal(OpenStorMonPolicy.enabled(), true);
+          const data = OpenStorMonPolicy.licenseData();
+          assert.equal(data.subject, 'OpenStorMon');
+          assert.equal(data.edition, 'openstormon');
+          assert.equal(data.officialSupport, false);
+          assert.equal(data.technologies[0].technology, '*');
+          assert.equal(data.technologies[0].limit, -1);
+          assert.equal(data.technologies[0].publicAPI, true);
+          NODE
+
+      - name: Install frontend dependencies
+        working-directory: ui-react
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: ui-react
+        env:
+          OPENSTORMON_BUILD_VERSION: ${{ env.OPENSTORMON_VERSION }}
+        run: npm run build
+
+      - name: Verify compiled frontend
+        run: |
+          test -s ui-react/build/third-party-licenses.txt
+          test -f ui-react/build/openstormon-color.svg
+          test -f ui-react/build/favicon.svg
+          test ! -e ui-react/build/xormon-color.svg
+          test ! -e ui-react/build/favicon.ico
+          grep -Fq '<title>OpenStorMon</title>' ui-react/build/index.html
+          grep -R -Fq 'OpenStorMon' ui-react/build/assets
+
+      - name: Validate Compose configuration
+        run: |
+          cp deployment/.env.example deployment/.env
+          trap 'rm -f deployment/.env' EXIT
+          docker compose --env-file deployment/.env \
+            -f deployment/compose.yml config --quiet

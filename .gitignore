@@ -1,0 +1,31 @@
+# Reproducible build output
+**/node_modules/
+server-nest/dist/
+ui-react/build/
+coverage/
+
+# Runtime state and secrets
+.env
+deployment/.env
+deployment/data/
+deployment/files/
+deployment/ssh-keys/
+deployment/backups/
+*.lic
+*.key
+*.pem
+
+# Deliverables are attached to releases, not committed to Git
+*.tar
+*.tar.gz
+*.tgz
+*.zip
+SHA256SUMS.generated
+
+# Local tooling
+.DS_Store
+*.log
+.cache/
+.tmp/
+__pycache__/
+*.py[cod]
