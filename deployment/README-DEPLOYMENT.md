@@ -36,9 +36,10 @@ Timescale community feature set。本部署固定同一 PostgreSQL 16 系列中�
 | 8162/TCP | Agent／Collector |
 | 5432/TCP | 僅 Compose 內部網路，不發布到主機 |
 
-`DB_DATABASE=xormon`、`XORMON_UID`、`XORMON_GID` 及
-`/home/xormon/.ssh` 是繼承自上游執行環境的相容性識別，不是遺漏的品牌名稱；
-修改它們可能破壞既有 migration、檔案權限或升級相容性。
+`DB_DATABASE=xormon`、`XORMON_UID=1000`、`XORMON_GID=1000` 及
+`/home/xormon/.ssh` 是繼承自上游執行環境的相容性識別，不是遺漏的品牌名稱。
+`install.sh` 會用這組 UID/GID 設定 `files/` 與 `ssh-keys/` 的擁有者；未先驗證
+新版上游 runtime user 前，不要任意修改，否則可能破壞 migration、檔案權限或升級相容性。
 
 ## Release 檔案
 

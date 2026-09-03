@@ -190,8 +190,18 @@ jobs:
           sed -i "s/REPLACE_WITH_STRONG_RANDOM_VALUE/$db_password/" deployment/.env
           sed -i "s/REPLACE_WITH_INDEPENDENT_RANDOM_VALUE/$app_secret/" deployment/.env
           sed -i 's/^APP_BIND_IP=.*/APP_BIND_IP=127.0.0.1/' deployment/.env
+          set -a
+          source deployment/.env
+          set +a
           mkdir -p deployment/data deployment/files deployment/ssh-keys
-          sudo chown -R 1001:1001 deployment/files deployment/ssh-keys
+          sudo chown -R "${XORMON_UID}:${XORMON_GID}" \
+            deployment/files deployment/ssh-keys
+          runtime_uid=$(docker run --rm --entrypoint sh "$OPENSTORMON_IMAGE" \
+            -c 'id -u xormon')
+          runtime_home_uid=$(docker run --rm --entrypoint sh "$OPENSTORMON_IMAGE" \
+            -c 'stat -c %u /home/xormon')
+          [[ "$runtime_uid" == "$XORMON_UID" ]]
+          [[ "$runtime_home_uid" == "$XORMON_UID" ]]
           docker compose --env-file deployment/.env \
             -f deployment/compose.yml up -d --no-build
 
@@ -213,7 +223,7 @@ jobs:
           docker compose --env-file deployment/.env \
             -f deployment/compose.yml ps || true
           docker compose --env-file deployment/.env \
-            -f deployment/compose.yml logs --no-color --tail=500 || true
+            -f deployment/compose.yml logs --no-color --tail=3000 || true
 
       - name: Stop Docker Compose deployment
         if: always()

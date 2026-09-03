@@ -37,6 +37,12 @@ mkdir -p data files ssh-keys backups
 chmod 700 ssh-keys backups
 chmod 750 files
 
+if [[ ! "$XORMON_UID" =~ ^[0-9]+$ || ! "$XORMON_GID" =~ ^[0-9]+$ ]]; then
+  echo "ERROR: XORMON_UID and XORMON_GID must be numeric." >&2
+  exit 1
+fi
+chown -R "$XORMON_UID:$XORMON_GID" files ssh-keys
+
 docker image inspect openstormon:2.3.21-osm.1 >/dev/null
 docker image inspect timescale/timescaledb:2.29.2-pg16 >/dev/null
 docker compose --env-file .env -f compose.yml config --quiet
