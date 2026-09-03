@@ -14,6 +14,8 @@ This file marks the material changes made by Taiyen H to the official XorMon
 - Added edition/support metadata and an explicit independent-project notice to
   the application UI.
 - Added deterministic build, offline image assembly and verification tooling.
+- Added explicit Nest build asset rules and release assertions for mail and
+  OIDC templates required at runtime.
 - Added a pinned Docker Compose deployment using PostgreSQL 16 and TimescaleDB
   2.29.2, plus install, verify and backup procedures.
 - Pre-created the inherited runtime home, PM2 and SSH directories with the

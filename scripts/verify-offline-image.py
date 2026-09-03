@@ -145,6 +145,18 @@ def verify_overlay(archive_path: Path, layer_name: str) -> None:
             b"OpenStorMon",
         ],
         "app/server-nest/dist/config/License.js": [b"OpenStorMonPolicy"],
+        "app/server-nest/dist/mail/templates/alerting-pure.hbs": [
+            b"LPAR2RRD ALERT",
+        ],
+        "app/server-nest/dist/mail/templates/alerting.hbs": [
+            b"OpenStorMon Alert",
+        ],
+        "app/server-nest/dist/service/oidc/loginSSO.html": [
+            b"OpenStorMon SSO",
+        ],
+        "app/server-nest/dist/service/oidc/userRoles.hbs": [
+            b"Parsed user roles",
+        ],
         "app/server-nest/dist/app.service.js": [b"officialSupport"],
         "app/NOTICE": [b"independently maintained modified version"],
         "app/MODIFICATIONS.md": [b"OpenStorMonPolicy"],

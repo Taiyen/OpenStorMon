@@ -26,6 +26,11 @@ required_files=(
   deployment/compose.yml
   server-nest/src/config/entitlement/OpenStorMonPolicy.ts
   server-nest/src/config/entitlement/OpenStorMonPolicy.spec.ts
+  server-nest/nest-cli.json
+  server-nest/src/mail/templates/alerting-pure.hbs
+  server-nest/src/mail/templates/alerting.hbs
+  server-nest/src/service/oidc/loginSSO.html
+  server-nest/src/service/oidc/userRoles.hbs
   ui-react/public/openstormon-color.svg
   ui-react/public/favicon.svg
 )
@@ -93,6 +98,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m py_compile \
   scripts/assemble-offline-image.py \
   scripts/fetch-timescaledb-image.py \
   scripts/verify-offline-image.py
+node -e "JSON.parse(require('node:fs').readFileSync('server-nest/nest-cli.json'))"
 node -e "JSON.parse(require('node:fs').readFileSync('server-nest/package.json'))"
 node -e "JSON.parse(require('node:fs').readFileSync('server-nest/package-lock.json'))"
 node -e "JSON.parse(require('node:fs').readFileSync('ui-react/package.json'))"
