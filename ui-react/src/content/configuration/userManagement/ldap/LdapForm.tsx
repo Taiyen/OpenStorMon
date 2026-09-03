@@ -32,7 +32,7 @@ const baseDnTip = <div className="input-tooltip-text">{<p>
 
 const requiredGroupTip = <p>
   Specify full DN of group required for users to log-in<br />
-  e.g. <span className="xm-tooltip-example">cn=Xormon Users,cn=Groups,dc=ad,dc=xorux,dc=com</span>
+  e.g. <span className="xm-tooltip-example">cn=OpenStorMon Users,cn=Groups,dc=example,dc=com</span>
 </p>;
 
 const LdapForm: FC<Props> = ({ ldap, tabLabel, onSave }) => {
@@ -253,7 +253,7 @@ const LdapForm: FC<Props> = ({ ldap, tabLabel, onSave }) => {
 
                   <Tooltip title={<p>
                     Specify full DN of group for readonly users<br />
-                    e.g. <span className="xm-tooltip-example">cn=Xormon Readonly,ou=groups,dc=ad,dc=xorux,dc=com</span>
+                    e.g. <span className="xm-tooltip-example">cn=OpenStorMon Readonly,ou=groups,dc=example,dc=com</span>
                   </p>}
                     placement="bottomLeft"
                     overlayClassName="input-tooltip"
@@ -576,7 +576,7 @@ const inputs: LdapInput[] = [
   //   label: "Required user group (optional)",
   //   info: <p>
   //     Specify full DN of group required for users to log-in<br />
-  //     e.g. <span className="xm-tooltip-example">cn=Xormon Users,cn=Groups,dc=ad,dc=xorux,dc=com</span>
+  //     e.g. <span className="xm-tooltip-example">cn=OpenStorMon Users,cn=Groups,dc=example,dc=com</span>
   //   </p>,
   //   formItem: {
   //     name: 'required_user_group',
@@ -590,7 +590,7 @@ const inputs: LdapInput[] = [
   //   label: "Readonly user group (optional)",
   //   info: <p>
   //     Specify full DN of group for readonly users<br />
-  //     e.g. <span className="xm-tooltip-example">cn=Xormon Readonly,ou=groups,dc=ad,dc=xorux,dc=com</span>
+  //     e.g. <span className="xm-tooltip-example">cn=OpenStorMon Readonly,ou=groups,dc=example,dc=com</span>
   //   </p>,
   //   formItem: {
   //     name: 'readonly_user_group',

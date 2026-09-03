@@ -15,12 +15,12 @@ const ExpImpCfg = () => {
         },
         {
           key: "import",
-          label: "Import XorMon Conf.",
+          label: "Import OpenStorMon Conf.",
           children: <ConfImport />,
         },
         {
           key: "export",
-          label: "Export XorMon Conf.",
+          label: "Export OpenStorMon Conf.",
           children: <ConfExport />,
         },
       ]}

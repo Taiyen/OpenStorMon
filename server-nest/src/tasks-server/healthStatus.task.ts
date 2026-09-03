@@ -580,25 +580,25 @@ export class HealthStatusTask implements OnApplicationShutdown, OnModuleInit {
 
     getMirrorMail(item: PartialObjectItem, entity: HsMirrorRelWiStates, settings: SettingsItem) {
         let link = URL.createHsLink(item.hw_type_entity.class, item.hw_type, item.label, item.item_id, settings);
-        const header = `XorMon HW Mirror Alert [${entity.severity}] ${entity.system_name}[${entity.source_vol_name}] -> ${entity.remote_system_name}[${entity.target_vol_name}]`;
+        const header = `OpenStorMon HW Mirror Alert [${entity.severity}] ${entity.system_name}[${entity.source_vol_name}] -> ${entity.remote_system_name}[${entity.target_vol_name}]`;
         const message = `
-                        <b>XorMon Alert</b><br>
+                        <b>OpenStorMon Alert</b><br>
                         Health status mirror event for system ${entity.system_name} to remote system ${entity.remote_system_name}<br>
                         Source volume ${entity.source_vol_name} to target volume ${entity.target_vol_name}<br>
                         Status changed from ${entity.stateBefore} to ${entity.stateAfter}<br>
-                        ${link ? "Check it out in the XorMon UI: <a href='" + link + "'>" + link + "</a>" : ""}
+                        ${link ? "Check it out in the OpenStorMon UI: <a href='" + link + "'>" + link + "</a>" : ""}
                         `;
         return [header, message];
     }
 
     getSnapshotMail(storage: PartialObjectItem, entity: HsSnapshotWiStates, settings: SettingsItem) {
         let link = URL.createHsLink(storage.hw_type_entity.class, storage.hw_type, storage.label, storage.item_id, settings);
-        const header = `XorMon HW Snapshot Alert [${entity.severity}] "${entity.name}" [${storage.label}]`;
+        const header = `OpenStorMon HW Snapshot Alert [${entity.severity}] "${entity.name}" [${storage.label}]`;
         const message = `
-                        <b>XorMon Alert</b><br>
+                        <b>OpenStorMon Alert</b><br>
                         Health status snapshot event ${entity.name} for storage ${storage.label}<br>
                         Status changed from ${entity.stateBefore} to ${entity.stateAfter}<br>
-                        ${link ? "Check it out in the XorMon UI: <a href='" + link + "'>" + link + "</a>" : ""}
+                        ${link ? "Check it out in the OpenStorMon UI: <a href='" + link + "'>" + link + "</a>" : ""}
                         `;
         return [header, message];
     }
@@ -607,9 +607,9 @@ export class HealthStatusTask implements OnApplicationShutdown, OnModuleInit {
         if (item.disabled) return [null, null];
 
         let link = URL.createHsLink(item.hw_type_entity.class, item.hw_type, item.label, item.item_id, settings);
-        const header = `XorMon HW Alert [${entity.status}] "${item.label}" [${entity.type === "health" ? "Health status event" : entity.type === "data" ? "Performance data event" : "Connection test event"}]`;
+        const header = `OpenStorMon HW Alert [${entity.status}] "${item.label}" [${entity.type === "health" ? "Health status event" : entity.type === "data" ? "Performance data event" : "Connection test event"}]`;
         const message = `
-                        <b>**XorMon Alert**</b><br>
+                        <b>**OpenStorMon Alert**</b><br>
                         ${entity.type === "health" ? "Health status event" : entity.type === "data" ? "Performance data event" : "Connection test event"} for device: ${item.label}<br>
                         ${descriptionMap[item.item_id] ? "Description: " + descriptionMap[item.item_id] + "<br>" : ""}
                         Class: ${item.hw_type_entity.class.slice(0, 1).toUpperCase() + item.hw_type_entity.class.slice(1)}<br>
@@ -618,10 +618,10 @@ export class HealthStatusTask implements OnApplicationShutdown, OnModuleInit {
                         Status changed ${backTo ? "back" : ""} to ${entity.status}<br>
                         <br>
                         Reason: ${entity.data ? entity.data.replaceAll("\n", "<br>") : ''}<br>
-                        ${link && entity.type === "health" ? "<br>Check it out in the XorMon UI: <a href='" + link + "'>" + link + "</a>" : ""}
+                        ${link && entity.type === "health" ? "<br>Check it out in the OpenStorMon UI: <a href='" + link + "'>" + link + "</a>" : ""}
                         `;
         const messageWithTags = `
-                        <b>**XorMon Alert**</b><br>
+                        <b>**OpenStorMon Alert**</b><br>
                         ${entity.type === "health" ? "Health status event" : entity.type === "data" ? "Performance data event" : "Connection test event"} for device: ${item.label}<br>
                         ${descriptionMap[item.item_id] ? "Description: " + descriptionMap[item.item_id] + "<br>" : ""}
                         ${tagsMap[item.item_id] ? "Tags: " + Array.from(tagsMap[item.item_id]).join(", ") + "<br>" : ""}
@@ -631,7 +631,7 @@ export class HealthStatusTask implements OnApplicationShutdown, OnModuleInit {
                         Status changed ${backTo ? "back" : ""} to ${entity.status}<br>
                         <br>
                         Reason: ${entity.data ? entity.data.replaceAll("\n", "<br>") : ''}<br>
-                        ${link && entity.type === "health" ? "<br>Check it out in the XorMon UI: <a href='" + link + "'>" + link + "</a>" : ""}
+                        ${link && entity.type === "health" ? "<br>Check it out in the OpenStorMon UI: <a href='" + link + "'>" + link + "</a>" : ""}
                         `;
 
         return [header, message, messageWithTags];

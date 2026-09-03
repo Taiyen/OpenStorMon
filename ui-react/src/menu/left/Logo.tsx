@@ -9,7 +9,7 @@ const Logo = () => {
   return (
     <Link className="logo" to="/" rel="noopener noreferrer">
       <div className="logo-container" style={{ marginTop: isFreeEdition ? "-10px" : 0 }}>
-        <img src={logoSrc} alt="xormon_logo" height={17} />
+        <img src={logoSrc} alt="OpenStorMon logo" height={17} />
         {isFreeEdition && <span className="logo-text">Free Edition</span>}
       </div>
     </Link>

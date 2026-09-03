@@ -82,7 +82,7 @@ const UploadCert: FC = () => {
   return (
     <Card className='xm-cert-card'>
       <div className='xm-cert-text_center'>
-        <Text>You can use your own SSL certificate for XorMon web UI.</Text>
+        <Text>You can use your own SSL certificate for the OpenStorMon web UI.</Text>
         <br />
         <Text>Upload private key and certificate in PEM format below.</Text>
         <br />

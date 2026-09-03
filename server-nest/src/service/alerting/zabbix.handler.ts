@@ -110,7 +110,7 @@ export class ZabbixHandler implements OnApplicationShutdown {
         zabbix_key: string;
         zabbix_msg?: string;
     }): Promise<void> {
-        await this.sendZabbixAlert(zabbixConfig, 'Test alert from XorMon');
+        await this.sendZabbixAlert(zabbixConfig, 'Test alert from OpenStorMon');
     }
 
 }

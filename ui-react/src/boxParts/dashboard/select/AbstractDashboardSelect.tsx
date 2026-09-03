@@ -551,8 +551,8 @@ export default abstract class AbstractDashboardSelect<P extends DashboardSelectP
               </div>)}
             </Space>
             <div className="xm-abstract-dashboard-select-modal__grafana-links">
-              <a href="https://xormon.com/grafana.php" target="_blank">XorMon to Grafana documentation</a>
-              {this.state.grafanaTrial && <a href="https://xormon.com/trial-form.php" target="_blank" className="xm-abstract-dashboard-select-modal__grafana-trial-link">Ask for XorMon REST API license</a>}
+              <a href="https://xormon.com/grafana.php" target="_blank">Upstream XorMon to Grafana documentation</a>
+              {this.state.grafanaTrial && <span className="xm-abstract-dashboard-select-modal__grafana-trial-link">REST API access is enabled by the OpenStorMon policy</span>}
             </div>
           </Collapse.Panel>
         </Collapse>

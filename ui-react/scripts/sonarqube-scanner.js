@@ -5,7 +5,7 @@ scanner(
     //login: "admin",
     //password: "ibm4you",
     options: {
-      'sonar.projectName': 'React UI for XorMon',
+      'sonar.projectName': 'OpenStorMon React UI',
       "sonar.sources": "./src",
       "sonar.login": 'admin',
       "sonar.password": "ibm4you"

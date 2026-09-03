@@ -54,7 +54,7 @@ export default class OpenShift extends AbstractContainer<OpenshiftProps> {
           <Checkbox />
         </Form.Item>
 
-        <p style={{ marginLeft: '1em' }}>Container statistics for Kubernetes / OpenShift can take up significant space in the XorMon database.</p>
+        <p style={{ marginLeft: '1em' }}>Container statistics for Kubernetes / OpenShift can take up significant space in the OpenStorMon database.</p>
 
       </Card>
 

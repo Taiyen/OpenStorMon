@@ -48,7 +48,7 @@ export default class ErrorBoundary extends React.Component<PropsWithChildren, Er
       const err = { error: { msg: error?.toString(), stack: error?.stack }, info };
       this.setState(err);
       if (GLOB.isProdEnv()) {
-        Log.warn('Have you reloaded the page after XorMon upgrade?', 0);
+        Log.warn('Have you reloaded the page after the OpenStorMon upgrade?', 0);
         try {
           const status = await DataService.checkVersionReload();
           if (status === 'reload')

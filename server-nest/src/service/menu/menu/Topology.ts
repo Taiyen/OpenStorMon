@@ -127,7 +127,7 @@ export class Topology {
   static getTopologyLicenseBox(technology: string): HtmlTextBox {
     return {
       type: BOX_TYPE.HtmlTextBox,
-      html: `To view topology, you must have purchased XorMon <a href="https://xormon.com/support-ng.php">${technology} edition</a>.<br><a href="https://xormon.com/Topology.php">Topology examples</a>`,
+      html: `Topology is unavailable under the active policy for ${technology}.<br><a href="https://xormon.com/Topology.php">Upstream topology examples</a>`,
     };
   }
 

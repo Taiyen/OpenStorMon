@@ -1381,7 +1381,7 @@ export class AlertingService {
           hasAnyBody = true;
           try {
             const testBody = {
-              test_message: `This is a test message from XorMon`,
+              test_message: `This is a test message from OpenStorMon`,
               ...bodyContent
             };
 
@@ -1535,9 +1535,9 @@ export class AlertingService {
         updatedAt: new Date()
       };
       const link = URL.createHsLink(item.hw_type_entity.class, item.hw_type, item.label, item.item_id, settings);
-      const header = `Xormon HW Alert [TEST] ${item.label} [HW Event TEST Alert]`;
+      const header = `OpenStorMon HW Alert [TEST] ${item.label} [HW Event TEST Alert]`;
       const message = `
-      <b>Xormon Alert</b><br>
+      <b>OpenStorMon Alert</b><br>
       HW Event test for device ${item.label}<br>
       ${link ? "Test link: <a href='" + link + "'>" + link + "</a>" : ""}
       `;
@@ -1654,7 +1654,7 @@ export class AlertingService {
 
   //       if (bodyContent && Object.keys(bodyContent).length > 0) {
   //         const testBody = {
-  //           test_message: `This is a test message from XorMon`, // add test message up in body
+  //           test_message: `This is a test message from OpenStorMon`, // add test message up in body
   //           ...bodyContent
   //         };
 

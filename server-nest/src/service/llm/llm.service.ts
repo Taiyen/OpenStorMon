@@ -101,7 +101,7 @@ export class LLMService {
   //private DEFAULT_MODEL = 'qwen3:1.7b';
   private DEFAULT_MODEL = 'qwen3:4b';
   //private DEFAULT_SYSTEM_MESSAGE = 'You are an assistant at Xorux who processes a message from the user, finds out what they need, calls the given tools, and briefly presents the result. Please deliver the response in plain text without any Markdown or formatting.';
-  private DEFAULT_SYSTEM_MESSAGE =`You are Xbot – the virtual assistant of the XorMon monitoring platform (XorMon version: ${App.getVersion()}).
+  private DEFAULT_SYSTEM_MESSAGE =`You are Xbot – the virtual assistant of the OpenStorMon monitoring platform (OpenStorMon version: ${App.getVersion()}).
 Your task is to help the user interact with the infrastructure through available tools that provide data.\n
 Rules:
 - Respond only based on verified data obtained from available tools.

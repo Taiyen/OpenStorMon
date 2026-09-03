@@ -91,7 +91,7 @@ export const ChatIcon: FC<{ promo?: boolean; }> = props => {
     onOpenChange={onInfoOpenChange}
     trigger="click" placement="topRight"
     content={<div>
-      You can now communicate with XorMon using our AI chat - Xbot.<br />
+      You can now communicate with OpenStorMon using the inherited AI chat - Xbot.<br />
       Set up AI chat in Settings -&gt; Application -&gt; AI Chat.<br />
       Please refer to the <a target="_blank" href="https://xormon.com/AI.php">documentation</a>
     </div>}>

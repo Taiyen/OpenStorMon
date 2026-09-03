@@ -334,10 +334,10 @@ export class MicroservicesService implements OnApplicationBootstrap {
       if (!agent.active) {
         this.logger.warn("Failed to start xormon-agent service");
       }
-      this.logger.log("Xormon-agent service started");
+      this.logger.log("OpenStorMon agent service started");
     } catch (e) {
       this.logger.warn("Failed to register xormon-agent service");
-      this.logger.warn(`[Xormon Agent]: ${e}`);
+      this.logger.warn(`[OpenStorMon Agent]: ${e}`);
     }
   }
 

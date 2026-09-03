@@ -132,7 +132,7 @@ export class AlertingController {
           detectionCapable: false,
           box: {
             type: BOX_TYPE.HtmlTextBox,
-            html: `Analyzer is not running! XorMon might be restarting or service requirements are not met, in which case follow <a href=${analyzerHelpLink}>troubleshooting</a>.`,
+            html: `Analyzer is not running! OpenStorMon might be restarting or service requirements are not met, in which case follow <a href=${analyzerHelpLink}>upstream troubleshooting</a>.`,
           } as HtmlTextBox
         }
       };
@@ -440,7 +440,7 @@ export class AlertingController {
 
     try {
       await this.mailService.verifyTransport();
-      await this.mailService.send(mails, "Test e-mail", "Test email from the XORMON monitoring system");
+      await this.mailService.send(mails, "Test e-mail", "Test email from the OpenStorMon monitoring system");
     } catch (e) {
       this.log.error("[MailTest]", e);
       throw new HttpException(

@@ -178,7 +178,7 @@ export const SsoOptions: FC = props => {
 
         <Tooltip
           title={<div>
-            External URL of XorMon server (hostname part of redirect URL registered at the Authorization Server) <br />
+            External URL of the OpenStorMon server (hostname part of the redirect URL registered at the Authorization Server) <br />
             e.g. if your proxy does not preserve host
           </div>}
         >

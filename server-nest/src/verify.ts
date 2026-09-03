@@ -546,10 +546,10 @@ async function checkTimescaleDBLicense(dbCon: Client) {
   } else {
     console.log("********** ERROR **********");
     console.log("You are using the wrong version of TimescaleDB.");
-    console.log("XorMon requires TimescaleDB Community Edition");
+    console.log("OpenStorMon requires the TimescaleDB community feature set");
     console.log("It is not possible to use the open-source version distributed under the Apache license...");
     console.log("Your TimescaleDB version: " + result.rows[0]["timescaledb.license"]);
-    console.log("Check product docu for more https://xormon.com/install-linux.php or contact us via support@xorux.com");
+    console.log("Review the OpenStorMon deployment guide and the TimescaleDB third-party notices.");
     return false;
   }
 }
@@ -804,4 +804,3 @@ async function checkEnv() {
 }
 
 checkEnv();
-

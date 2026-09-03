@@ -6,8 +6,8 @@ import StorHostCfg from "./StorHostCfg";
 const SanHostCfg: FC = () => <>
   <StorHostCfg deviceType={ClassKey.SAN} />
   <div className="xm-host-cfg-unsupported">
-    {`Brocade BNA monitoring not yet supported in XorMon.
-    It is, however, supported in our older products: XorMon Original and STOR2RRD.
+    {`Brocade BNA monitoring is not yet supported in OpenStorMon.
+    The upstream project supports it in older products: XorMon Original and STOR2RRD.
 
   `}
     Would you like to tell us your priorities? <a href="https://xormon.com/voting.php" target="_blank">Vote</a> for missing features and device support. More votes, higher priority.

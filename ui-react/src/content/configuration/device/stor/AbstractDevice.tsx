@@ -24,8 +24,8 @@ export abstract class AbstractDevice<P extends BaseDeviceProps, S = unknown> ext
       title: 'License restriction',
       width: "50em",
       content: <div>
-        You have reached the limit of devices that can be monitored by the free edition of XorMon.<br />
-        Contact us to get a trial license to fully test all the features of XorMon.<br />
+        You have reached the device limit of the inherited upstream free policy.<br />
+        Confirm that this container was built with the OpenStorMon distribution selector.<br />
         Use <a href='mailto:sales@xorux.com' target='_blank'>sales@xorux.com</a> or the <a href="https://xormon.com/trial-form.php" target="_blank">web form</a>.
       </div>,
       okText: 'Close'
@@ -37,8 +37,8 @@ export abstract class AbstractDevice<P extends BaseDeviceProps, S = unknown> ext
       title: 'License restriction',
       width: "50em",
       content: <div>
-        You have reached the limit of {softLimit.limit} {softLimit.subsystem}s that your XorMon license can cover.<br />
-        Contact us to upgrade your XorMon license.<br />
+        You have reached the limit of {softLimit.limit} {softLimit.subsystem}s allowed by the active policy.<br />
+        Review the OpenStorMon runtime selector and deployment logs.<br />
         Use <a href='mailto:sales@xorux.com' target='_blank'>sales@xorux.com</a> or the <a href="https://xormon.com/quote-form-ng.php" target="_blank">web form</a>.
       </div>,
       okText: 'Close'
@@ -140,4 +140,3 @@ export abstract class AbstractDevice<P extends BaseDeviceProps, S = unknown> ext
 
   abstract render(): ReactNode;
 }
-

@@ -2830,7 +2830,7 @@ export const generateHistoricalReportPage = async (request: Request, _class: str
       title: "Historical Reports",
       content: [{
         type: BOX_TYPE.HtmlTextBox,
-        html: `To view historical reports, you must have purchased XorMon ${label} edition. <a href="https://xormon.com/historical-reporting.php">Historical Reports</a>`,
+        html: `Historical reports are unavailable under the active policy for ${label}. <a href="https://xormon.com/historical-reporting.php">Upstream documentation</a>`,
       } as HtmlTextBox],
     }]);
   }

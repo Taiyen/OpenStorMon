@@ -39,7 +39,7 @@ export class LogService {
         // core services
         if (file.includes("backend")) {
           logs.push({
-            label: 'Xormon ' + number,
+            label: 'OpenStorMon ' + number,
             file: file,
             url: '/api/log/' + file.replace('.log', ''),
             type: LOG_TYPE.backend,

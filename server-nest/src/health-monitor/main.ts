@@ -135,12 +135,12 @@ abstract class HealthCheck {
       const instanceName = (customTab.length > 0) ? customTab : hostname;
 
       const { details, error } = data;
-      const subject = `XorMon Health Check, ${escapeHtml(instanceName)} (${ip}) ${(data.status === "ok") ? "OK" : "failed"}`;
+      const subject = `OpenStorMon Health Check, ${escapeHtml(instanceName)} (${ip}) ${(data.status === "ok") ? "OK" : "failed"}`;
 
       const body = `
       <html>
         <body>
-          <p>XorMon application Health Check for ${escapeHtml(instanceName)} (${ip}) ${(data.status === "ok") ? "OK" : "failed"}.</p>
+          <p>OpenStorMon application Health Check for ${escapeHtml(instanceName)} (${ip}) ${(data.status === "ok") ? "OK" : "failed"}.</p>
           ${(data.status !== "ok")
               ? "<p>Health check failed for: " + Object.keys(error).join(", ") + "</p>"
               : ""}

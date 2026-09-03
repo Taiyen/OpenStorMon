@@ -703,7 +703,7 @@ export class CustomGroupWrapper {
           {
             type: BOX_TYPE.HtmlTextBox,
             html: `You have reached max number of items in one custom group. Only <b>first ${max ? max : CustomGroupWrapper.DEFAULT_FREE_MAX_ITEMS
-              } items are graphed</b>.<br>It is a limitation of a <b>free XorMon</b> edition.<br>Unlimited number of items in a custom group is one of <a href="https://xormon.com/support-ng.php">benefits</a> of the Enterprise edition which is distributed to customers under support.`,
+              } items are graphed</b>.<br>The active policy limits this custom group. Review the OpenStorMon distribution selector and deployment logs.`,
           } as HtmlTextBox,
         ]
         : [box],

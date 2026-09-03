@@ -1,10 +1,10 @@
 {
-  "name": "xormon-backend",
-  "version": "2.3.21",
-  "description": "Xormon Server",
-  "author": "Xorux",
+  "name": "openstormon-backend",
+  "version": "2.3.21-osm.1",
+  "description": "OpenStorMon backend, derived from XorMon 2.3.21",
+  "author": "Taiyen H; original work by Xorux",
   "private": true,
-  "license": "GPLv3",
+  "license": "GPL-3.0-or-later",
   "bin": "./dist/main.js",
   "scripts": {
     "prebuild": "rimraf dist",

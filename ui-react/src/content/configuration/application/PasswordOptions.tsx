@@ -44,7 +44,7 @@ export const PasswordOptions: FC = props => {
       <Form.Item noStyle name={keys.get('ENABLED')} rules={[{ required: true, type: 'boolean' }]} valuePropName="checked">
         <Checkbox onChange={handleEnabledChange} />
       </Form.Item>
-      <div>Check to enforce password strength for XorMon users.</div>
+      <div>Check to enforce password strength for OpenStorMon users.</div>
     </Form.Item>
 
     <Form.Item label="Minimum length">

@@ -4,7 +4,7 @@ import { createContext, FC, PropsWithChildren, useCallback, useContext, useEffec
 import logoWhite from "src/assets/logo-white.svg";
 import { applyXmCssVars, THEMES, ThemeVars } from 'src/styles/variables';
 import { ThemeUtil } from 'src/util/ThemeUtil';
-import logoColor from "/xormon-color.svg";
+import logoColor from "/openstormon-color.svg";
 
 interface ThemeContextValue {
   // isDark: boolean;

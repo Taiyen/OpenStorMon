@@ -47,7 +47,7 @@ export class DataService {
   }
 
   static reloadUI() {
-    Log.warn('You are on different version of XorMon, reloading...');
+    Log.warn('You are on a different version of OpenStorMon, reloading...');
     setTimeout(() => {
       window.location.reload();
     }, 500);

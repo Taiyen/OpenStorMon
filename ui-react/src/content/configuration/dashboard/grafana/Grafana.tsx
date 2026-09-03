@@ -277,7 +277,7 @@ const Grafana = () => {
             </Space>
           </Form.Item>
         </Spin>
-        <a href="https://xormon.com/grafana.php" target="_blank">XorMon to Grafana documentation</a>
+        <a href="https://xormon.com/grafana.php" target="_blank">Upstream XorMon to Grafana documentation</a>
       </Card>
     </Form>
   );

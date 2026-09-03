@@ -382,7 +382,7 @@ export class Microservice {
   // appear in the services list (label hardcoded, status pulled from PM2).
   static virtualServices(): Record<string, { label: string; }> {
     return {
-      'linux-go-service': { label: 'Xormon OS Agent' },
+      'linux-go-service': { label: 'OpenStorMon OS Agent' },
     };
   }
 

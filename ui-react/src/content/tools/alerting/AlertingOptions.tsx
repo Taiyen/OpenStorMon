@@ -91,7 +91,7 @@ export const AlertingOptions: FC = props => {
 
     <Tooltip mouseLeaveDelay={0} overlayInnerStyle={{ width: 'max-content' }}
       title={<div>Links from alert emails will point to this page.</div>}>
-      <Form.Item name={keys.get('XORMON_URL')} label="XorMon web UI URL">
+      <Form.Item name={keys.get('XORMON_URL')} label="OpenStorMon web UI URL">
         <Input placeholder="https://xormon.example.com" />
       </Form.Item>
     </Tooltip>

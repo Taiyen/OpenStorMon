@@ -1787,7 +1787,7 @@ export class ConfigurationController {
   async mailTest(@Body() body: MailTestDTO): Promise<BasicResponseDTO> {
     try {
       await this.mailService.verifyTransport();
-      await this.mailService.send([body.mail], "Test e-mail", "Test email from the XORMON monitoring system");
+      await this.mailService.send([body.mail], "Test e-mail", "Test email from the OpenStorMon monitoring system");
     } catch (e) {
       let err = e.toString();
       if (e.library && e.reason) {

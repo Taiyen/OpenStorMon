@@ -37,7 +37,7 @@ const rule = "Don't give any specific advice, just refer to the documentation at
 
 export const DocumentationTool: ToolDefinition = {
   NAME: 'documentation',
-  DESCRIPTION: 'Obtaining information from the XorMon application documentation.',
+  DESCRIPTION: 'Obtaining information from the inherited OpenStorMon application documentation.',
   INPUT_SCHEMA: {
     type: 'object',
     properties: {
@@ -57,4 +57,3 @@ export const DocumentationTool: ToolDefinition = {
     }
   }
 };
-

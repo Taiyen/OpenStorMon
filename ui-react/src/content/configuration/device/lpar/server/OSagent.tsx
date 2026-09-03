@@ -41,7 +41,7 @@ interface OSstatusProps extends OSagentProps {
 const OsAgentDevice: FC<OSagentProps> = props => {
   return <div style={{ margin: '0 1em' }}>
     <h3>{props.name} configuration <XmHelp href={props.url} /></h3>
-    <p>This is an OS agent-based solution, no configuration is required in the XorMon.</p>
+    <p>This is an OS agent-based solution; no configuration is required in OpenStorMon.</p>
     <p>Make sure the "os_agent" service is running (Settings -&gt; Application -&gt;
       <Link to={RoutePath.SETTINGS + RoutePath.CONFIGURATION + RoutePath.SET_BACKEND}> Services</Link>).</p>
   </div>;

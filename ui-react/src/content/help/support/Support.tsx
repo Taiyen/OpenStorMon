@@ -9,39 +9,25 @@ const Support: FC = () => {
   return <Row className='xm-support' gutter={[6, 6]}>
     <Col span={12}>
       <Card style={{ height: '100%' }}>
-        <h1>Free Support</h1>
+        <h1>OpenStorMon support status</h1>
         <p>
-          Community{' '}
-          <a href='https://forum.xorux.com/' target='_blank' className='xm-support-link'>
-            forum
-          </a>{' '}or <a href="https://www.reddit.com/r/XorMon/" target="_blank" className='xm-support-link'>Reddit</a>{' '}
-          with our expert staff contributions.
+          OpenStorMon is independently maintained and does not include official Xorux support.
         </p>
         <p style={{ marginTop: 22 }}>
-          If you need to secure our response within 1 business day, you may consider{' '}
-          <a
-            href='https://xormon.com/support-ng.php'
-            target='_blank'
-            className='xm-support-link'
-          >
-            Premium Support.
-          </a>
+          Use the private project issue tracker and your internal operating procedure for this build.
         </p>
       </Card>
     </Col>
     <Col span={12}>
       <Card style={{ height: '100%' }}>
-        <h1>Premium Support</h1>
+        <h1>Upstream resources</h1>
         <p>
-          Customers under support get the{' '}
-          <a href='https://xormon.com/support-ng.php' target='_blank' className='xm-support-link'>
-            Enterprise edition
-          </a>{' '}
-          of the product with additional functionalities and extended support.
+          The upstream XorMon community and commercial resources apply to official upstream releases,
+          not to OpenStorMon modifications.
         </p>
-        <a href='https://xormon.com/quote-form-ng.php' target='_blank'>
+        <a href='https://github.com/Taiyen/OpenStorMon/issues' target='_blank'>
           <Button type='primary' style={{ width: '100%', marginTop: '4px', height: '35px' }}>
-            Get a quote
+            Open project issues
           </Button>
         </a>
       </Card>
@@ -50,7 +36,7 @@ const Support: FC = () => {
       <Card className='xm-support-card'>
         <FaQuestionCircle className={ThemeUtil.isDarkMode() ? 'xm-icon dark-mode' : 'xm-icon'} />
         <span className='xm-support-span'>
-          Do you have problem configuring Xorux products to your needs? Please check{' '}
+          For inherited configuration behavior, consult the upstream XorMon{' '}
           <a href='https://xormon.com/install-ng.php' target='_blank' className='xm-support-link'>
             installation guide
           </a>{' '}
@@ -77,9 +63,9 @@ const Support: FC = () => {
       <Card className='xm-support-card'>
         <FaAt className={ThemeUtil.isDarkMode() ? 'xm-icon dark-mode' : 'xm-icon'} />
         <span className='xm-support-span'>
-          Still in trouble? Send us the issue description with products version information to{' '}
-          <a href='mailto:support@xorux.com' className='xm-support-link'>
-            support@xorux.com
+          Report OpenStorMon-specific problems in the private{' '}
+          <a href='https://github.com/Taiyen/OpenStorMon/issues' target='_blank' className='xm-support-link'>
+            issue tracker
           </a>.
         </span>
       </Card>

@@ -113,7 +113,7 @@ export function Login() {
   const [isLogging, setIsLogging] = useState(false);
   useEffect(() => {
     if (globalThis.location.pathname.endsWith(RoutePath.LOGOUT))
-      globalThis.history.replaceState(null, "XorMon", GLOB.getPublicUrl() ? GLOB.getPublicUrl() : '/');
+      globalThis.history.replaceState(null, "OpenStorMon", GLOB.getPublicUrl() ? GLOB.getPublicUrl() : '/');
 
     userInputRef.current?.focus();
   }, []);
@@ -181,7 +181,7 @@ export function Login() {
     if (channel) channel.onmessage = (event: MessageEvent) => finish(event.data);
 
     const popup = globalThis.open('', '', 'height=500,width=500,scrollbars=1');
-    popup.document.title = 'XorMon SSO';
+    popup.document.title = 'OpenStorMon SSO';
     popup.document.body.textContent = 'Authorizing...';
     //Start the SSO login sequence using the request URL
     popup.location = GLOB.SERVER_URL + API_URL.OIDC + '/redirect';

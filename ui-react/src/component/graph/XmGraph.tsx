@@ -185,8 +185,8 @@ export const XmGraph: React.FC<GraphProps> = ({ ...props }) => {
       title: 'Download CSV',
       onClick: () => {
         if (!GLOB.isValidEnterprise()) {
-          Log.warn(<div style={{ width: '38em' }}>Export to CSV is available in the <strong>Enterprise Edition</strong> of XorMon.
-            <br />For more information, please visit our website <a href='https://xormon.com/support-ng.php' target="_blank" rel="noopener noreferrer">https://xormon.com/support-ng.php</a></div>);
+          Log.warn(<div style={{ width: '38em' }}>Export to CSV is unavailable in the currently selected OpenStorMon view.
+            <br />Review the active distribution policy or open an issue in the private OpenStorMon repository.</div>);
           return;
         }
         axios.post<Blob, AxiosResponse<Blob>, ExportTimeseriesRequestDTO>('/api/exporter/v1/timeseries',

@@ -273,7 +273,7 @@ export class Grafana {
               url: `${integration.protocol}://${integration.host}:${integration.port}/api/dashboards/db`,
               body: JSON.stringify({
                 ...response,
-                message: 'automatically imported XorMon Dashboard',
+                message: 'automatically imported OpenStorMon Dashboard',
                 folderUid: response.meta?.folderUid ?? undefined,
               }),
               timeout: 20000,
@@ -897,7 +897,7 @@ export class Grafana {
         },
         timezone: 'browser',
       },
-      message: 'automatically imported XorMon Dashboard',
+      message: 'automatically imported OpenStorMon Dashboard',
       overwrite: true,
       folderUid: dashboard.parent
         ? dashboard.parent.dashboard_folder_id

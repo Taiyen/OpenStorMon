@@ -3,7 +3,7 @@ import { FC } from "react"
 export const ImportDescription: FC = () => {
   return (
     <>
-      <h2>Import your existing LPAR2RRD and STOR2RRD devices configuration into XorMon</h2>
+      <h2>Import your existing LPAR2RRD and STOR2RRD device configuration into OpenStorMon</h2>
       <p>1. Export device configuration from your current LPAR2RRD or STOR2RRD appliance</p>
       <strong style={{ marginLeft: '30px' }}>Encrypted file transfer</strong>
       <ul>
@@ -46,7 +46,7 @@ export const ImportDescription: FC = () => {
         <a href="https://xormon.com/devices_export.php" target="_blank">Refer here</a>
       </div>
       <p>
-        2. Import device configuration to XorMon by clicking on the button below and following
+        2. Import device configuration to OpenStorMon by clicking on the button below and following
         the import form
       </p>
     </>

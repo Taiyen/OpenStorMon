@@ -13,5 +13,5 @@ export enum Label {
   SSH = 'SSH',
   UNISPHERE_CLI = 'Unisphere CLI',
   XORBOT = 'Xbot',
-  XORMON_NG = 'XorMon'
+  XORMON_NG = 'OpenStorMon'
 }

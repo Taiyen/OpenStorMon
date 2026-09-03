@@ -89,7 +89,7 @@ const ProxyAgent: FC = () => {
             children: (
               <ProxyAgentContext.Provider value={contextValue}>
                 <h2>Data Forwarding</h2>
-                <p>Configure data forwarding from the local appliance to a central XorMon appliance.</p>
+                <p>Configure data forwarding from the local appliance to a central OpenStorMon appliance.</p>
                 <Button
                   onClick={() => {
                     setIsNewItem(true)

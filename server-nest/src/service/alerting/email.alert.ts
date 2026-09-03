@@ -355,7 +355,7 @@ export class EmailAlert implements OnApplicationShutdown {
         const msLabel = metricSpecification.longLabel ? metricSpecification.longLabel : metricSpecification.label;
 
         const html = `
-                <b>XorMon Performance Alert: ${this.alertingGroup.label}</b><br>
+                <b>OpenStorMon Performance Alert: ${this.alertingGroup.label}</b><br>
                 Time: ${formattedDate} (${this.alertingGroup.created_by.timezone})<br>
                 ${subsystemsInfo}
                 ${deviceLabel}
@@ -367,7 +367,7 @@ export class EmailAlert implements OnApplicationShutdown {
                 ${itemLists.html}
                 <br><br>
               `;
-        let plainText = `Xormon Performance Alert: ${this.alertingGroup.label}\n`;
+        let plainText = `OpenStorMon Performance Alert: ${this.alertingGroup.label}\n`;
         plainText += `Metric: ${msLabel}\nLimit: ${this.alert.limitGreaterThan ? ">=" : "<="} ${limit}${alertLevel ? '\n' + alertLevel.replace('<br>', '') : ""}\n`;
         plainText += `Created by: ${this.alertingGroup.created_by.username}${userEmail}\n`;
         plainText += `${itemLists.plainText}\n\n`;
@@ -397,7 +397,7 @@ export class EmailAlert implements OnApplicationShutdown {
         const itemLists = this.makeAnomalyItemsList(graphData, valuePerId, singleItem, subsysParts, metricSpecification);
 
         const html = `
-                <b>XorMon Anomaly Alert: ${this.alertingGroup.label}</b><br>
+                <b>OpenStorMon Anomaly Alert: ${this.alertingGroup.label}</b><br>
                 Time: ${formattedDate} (${this.alertingGroup.created_by.timezone})<br>
                 ${subsystemsInfo}
                 ${deviceLabel}
@@ -409,7 +409,7 @@ export class EmailAlert implements OnApplicationShutdown {
                 ${itemLists.html}
                 <br><br>
               `;
-        let plainText = `XorMon Anomaly Alert: ${this.alertingGroup.label}\n`;
+        let plainText = `OpenStorMon Anomaly Alert: ${this.alertingGroup.label}\n`;
         plainText += `Metric: ${msLabel}${alertLevel ? '\n' + alertLevel.replace('<br>', '') : ""}\n`;
         plainText += `Created by: ${this.alertingGroup.created_by.username}${userEmail}\n`;
 
@@ -439,7 +439,7 @@ export class EmailAlert implements OnApplicationShutdown {
         const itemLists = this.makePredictiveItemsList(graphData, valuePerId, singleItem, subsysParts, metricSpecification);
 
         const html = `
-                <b>XorMon Predictive Alert: ${this.alertingGroup.label}</b><br>
+                <b>OpenStorMon Predictive Alert: ${this.alertingGroup.label}</b><br>
                 Time: ${formattedDate} (${this.alertingGroup.created_by.timezone})<br>
                 ${subsystemsInfo}
                 ${deviceLabel}
@@ -452,7 +452,7 @@ export class EmailAlert implements OnApplicationShutdown {
                 ${itemLists.html}
                 <br><br>
               `;
-        let plainText = `XorMon Predictive Alert: ${this.alertingGroup.label}\n`;
+        let plainText = `OpenStorMon Predictive Alert: ${this.alertingGroup.label}\n`;
         plainText += `Metric: ${msLabel}${alertLevel ? '\n' + alertLevel.replace('<br>', '') : ""}\n`;
         plainText += `Created by: ${this.alertingGroup.created_by.username}${userEmail}\n`;
 
@@ -481,7 +481,7 @@ export class EmailAlert implements OnApplicationShutdown {
         const msLabel = metricSpecification.longLabel ? metricSpecification.longLabel : metricSpecification.label;
 
         const html = `
-                <b>XorMon Ping Alert: ${this.alertingGroup.label}</b><br>
+                <b>OpenStorMon Ping Alert: ${this.alertingGroup.label}</b><br>
                 Time: ${formattedDate} (${this.alertingGroup.created_by.timezone})<br>
                 ${subsystemsInfo}
                 ${deviceLabel}
@@ -491,7 +491,7 @@ export class EmailAlert implements OnApplicationShutdown {
                 ${itemLists.html}
                 <br><br>
               `;
-        let plainText = `XorMon Ping Alert: ${this.alertingGroup.label}\n`;
+        let plainText = `OpenStorMon Ping Alert: ${this.alertingGroup.label}\n`;
         plainText += `Metric: ${msLabel}${alertLevel ? '\n' + alertLevel.replace('<br>', '') : ""}\n`;
         plainText += `Created by: ${this.alertingGroup.created_by.username}${userEmail}\n`;
         plainText += `${itemLists.plainText}\n\n`;
@@ -595,7 +595,7 @@ export class EmailAlert implements OnApplicationShutdown {
     }
 
     private alertSubject(kind: string, ctx: { alertLevel: string; sourceLabel: string; metricLabel: string; }, items: ObjectItem[]) {
-        return `${ctx.alertLevel}XorMon ${kind} Alert: ${this.alertingGroup.label}, ${ctx.sourceLabel} ${ctx.metricLabel} : ${items.map(item => item.label).join(' ')}`;
+        return `${ctx.alertLevel}OpenStorMon ${kind} Alert: ${this.alertingGroup.label}, ${ctx.sourceLabel} ${ctx.metricLabel} : ${items.map(item => item.label).join(' ')}`;
     }
 
     private logSent(mails: string[], ctx: { group: string; blameCreator: string; }, reason: string) {
@@ -712,7 +712,7 @@ export class EmailAlert implements OnApplicationShutdown {
             };
 
             graphData.alertingOptions = { ...graphData.alertingOptions, legendTitle: alertingOptions.legendTitle, limitText: alertingOptions.limitText };
-            const emailSubject = `${mailInfo.alertLevel}XorMon Performance Alert: ${this.alertingGroup.label}, ${EmailAlert.makePresentable(this.alertingGroup.subsystem)}:${metricSpecification.label}, ${parent}${itemToSend.label}, value: ${overlimit} (limit: ${limit})`;
+            const emailSubject = `${mailInfo.alertLevel}OpenStorMon Performance Alert: ${this.alertingGroup.label}, ${EmailAlert.makePresentable(this.alertingGroup.subsystem)}:${metricSpecification.label}, ${parent}${itemToSend.label}, value: ${overlimit} (limit: ${limit})`;
             const imagePath: string | undefined = this.includeGraph ? await this.makeGraphFile(graphData, this.alert.alerting_id, { uuid: itemToSend.item_id, label: metricInfo, metric: graphData.metrics[0] }) : undefined;
             const emailAttachments = imagePath ? [imagePath] : undefined;
             const reason = `${metricSpecification.label}= ${limit}, Item: ${itemToSend.label}`;

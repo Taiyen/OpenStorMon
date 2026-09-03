@@ -13,6 +13,7 @@ import { ObjectItem } from "@xormon/entity/objectItem.entity";
 import { FindOptionsWhere, In } from "typeorm";
 import { Subsystem } from "@xormon/entity/subsystem.entity";
 import { AgentMapping } from "@xormon/entity/agentMapping.entity";
+import { OpenStorMonPolicy } from "./entitlement/OpenStorMonPolicy";
 
 interface ILicenseBody {
     subjectName: string;
@@ -41,6 +42,8 @@ export interface ILicenseData {
     isTrial?: boolean;
     expirationDate?: string;
     technologies: ILicenseTechnology[];
+    edition?: 'openstormon' | 'upstream';
+    officialSupport?: boolean;
 }
 
 export interface ILicenseInfo {
@@ -50,6 +53,8 @@ export interface ILicenseInfo {
     expirationDate?: string;
     isTrial: boolean;
     technologies: ILicenseTechnology[];
+    edition?: 'openstormon' | 'upstream';
+    officialSupport?: boolean;
 }
 
 interface ILicense {
@@ -210,6 +215,10 @@ export class License {
     }
 
     public static async data(): Promise<ILicenseData> {
+        if (OpenStorMonPolicy.enabled()) {
+            return OpenStorMonPolicy.licenseData();
+        }
+
         try {
             const publicKey = await this.getPubKeyFile();
             const licenseFile = await this.getLicenseFile();

@@ -78,7 +78,7 @@ export const ChangeLogModal: FC<ModalProps & { timestamp: number; }> = ({ timest
     cancelText="Close" okButtonProps={{ style: { display: 'none' } }}
   >
     {title === LAST && <>
-      <div>View all release notes on XorMon's <a href="https://xormon.com/announcements.php" target="_blank">announcements</a> page.</div>
+      <div>View upstream XorMon historical release notes on its <a href="https://xormon.com/announcements.php" target="_blank">announcements</a> page.</div>
       <br />
     </>}
     <ChangeLog version={title === NEW ? GLOB.userInfo?.lastLoggedVersion : CHANGES[1].version} />

@@ -14,7 +14,7 @@ export default function About() {
 
   const dataVersions = [
     {
-      prop: 'XorMon',
+      prop: 'OpenStorMon',
       value: `${backend.docker ? 'docker/' : ''}${backend.version}`,
     },
     {
@@ -36,7 +36,7 @@ export default function About() {
 
   return (
     <div className='xm-backend'>
-      <h2>XorMon</h2>
+      <h2>OpenStorMon</h2>
       <gsVersion.Grid
         key={'versions'}
         columns={columnsVersions}

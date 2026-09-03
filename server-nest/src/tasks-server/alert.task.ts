@@ -68,7 +68,7 @@ export class AlertTask implements OnApplicationShutdown {
 
     await this.mailService.handleTransportStatus();
 
-    //alerting Xormon UI URL
+    // alerting OpenStorMon UI URL
     let settings = await Settings.get({
       keys: ['ALERTING_XORMON_URL']
     });
@@ -131,14 +131,14 @@ export class AlertTask implements OnApplicationShutdown {
       if (!hostcfgStatus.data && hostcfgStatus.lastData && new Date().getTime() - hostcfgStatus.lastData.getTime() >= HealthStatusMenu.LAST_DATA_UPDATE_LIMIT) {
         // send email
         const link = URL.createHsLink(hostcfgStatus._hostcfg.hw_type_entity.class, hostcfgStatus._hostcfg.hw_type, hostcfgStatus._hostcfg.label, hostcfgStatus._hostcfg.relations[0].item_id, settings);
-        queue.push(this.mailService.send(mails, `XorMon Performance Alert [error] ${hostcfgStatus._hostcfg.relations[0]._item.label}`, `
-            <b>XorMon Alert</b><br>
+        queue.push(this.mailService.send(mails, `OpenStorMon Performance Alert [error] ${hostcfgStatus._hostcfg.relations[0]._item.label}`, `
+            <b>OpenStorMon Alert</b><br>
             Device doesn't provide performance statistics for longer than 3 hour.<br>
             Check connection to the device under Settings -> Monitoring -> Device
-            ${link ? "Check it out in the XorMon UI: <a href='" + link + "'>" + link + "</a>" : ""}
+            ${link ? "Check it out in the OpenStorMon UI: <a href='" + link + "'>" + link + "</a>" : ""}
             `));
 
-        this.winstonLogger.info(`Xormon Performance Alert, Alert level:${Status.ERROR}, Item: ${hostcfgStatus._hostcfg.relations[0]._item.label}, Reason: Device doesn't provide performance statistics for longer than 1 hour`);
+        this.winstonLogger.info(`OpenStorMon Performance Alert, Alert level:${Status.ERROR}, Item: ${hostcfgStatus._hostcfg.relations[0]._item.label}, Reason: Device doesn't provide performance statistics for longer than 1 hour`);
         hostcfgStatus.perfTriggered = true;
         delete hostcfgStatus._hostcfg;
         await this.hostcfgstatusRepository.save(hostcfgStatus);
@@ -218,7 +218,7 @@ export class AlertTask implements OnApplicationShutdown {
         }
         for (const alert of syncToAlert) {
           await this.mailService.send(mails, `ProxySync Alert [error]`, `
-          <b>XorMon Alert</b><br>
+          <b>OpenStorMon Alert</b><br>
           ProxySync hasn't been updated for more than 1 hour<br>
           Host IP: <${alert.ip_host}><br>
           Last Connection: ${alert.updated_at}
@@ -298,4 +298,3 @@ export class AlertTask implements OnApplicationShutdown {
 
 //   return true;
 // }
-

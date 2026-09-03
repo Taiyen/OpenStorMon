@@ -4,8 +4,8 @@ export class ApiLicenseException extends HttpException {
     constructor(message?: string) {
         super({
             statusCode: HttpStatus.PAYMENT_REQUIRED,
-            error: "License for XorMon REST API is required",
-            message: message ? message : "You have no license for XorMon REST API, ask for the trial via https://xormon.com/trial-form.php"
+            error: "The active policy does not allow OpenStorMon REST API access",
+            message: message ? message : "REST API access is not enabled by the active distribution policy"
         }, HttpStatus.PAYMENT_REQUIRED);
     }
 }

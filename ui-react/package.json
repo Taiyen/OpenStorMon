@@ -1,9 +1,9 @@
 {
-    "name": "xormon-react",
-    "version": "0.1.0",
-    "author": "Xorux",
-    "description": "React UI for XorMon",
-    "license": "GPLv3",
+    "name": "openstormon-react",
+    "version": "2.3.21-osm.1",
+    "author": "Taiyen H; original work by Xorux",
+    "description": "OpenStorMon UI, derived from XorMon 2.3.21",
+    "license": "GPL-3.0-or-later",
     "private": true,
     "type": "module",
     "scripts": {

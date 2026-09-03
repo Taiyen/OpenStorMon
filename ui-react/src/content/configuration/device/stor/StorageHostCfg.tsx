@@ -8,11 +8,11 @@ const StorageHostCfg: FC = () => {
     <>
       <StorHostCfg deviceType={ClassKey.STORAGE} />
       <div className='xm-host-cfg-unsupported'>
-        Storage devices listed below are not yet supported in XorMon.
+        Storage devices listed below are not yet supported in OpenStorMon.
         <br />
         They are, however, supported in our older products:{' '}
         <a href='https://original.xormon.com/' target='_blank'>
-          XorMon Original
+          upstream XorMon Original
         </a>{' '}
         and{' '}
         <a href='https://stor2rrd.com' target='_blank'>

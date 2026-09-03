@@ -1322,7 +1322,7 @@ export class HealthStatus {
                     The status reported by the device itself.
                     <br>
                     <b>Connection</b><br>
-                    Communication status between XorMon and the device
+                    Communication status between OpenStorMon and the device
                     <br>
                     <b>Data</b><br>
                     Shows whether the device is sending data and indicates whether the data is current.`,
@@ -1333,7 +1333,7 @@ export class HealthStatus {
                     `,
             'Connection': `
                     <b>Connection</b><br>
-                    Communication status between XorMon and the device
+                    Communication status between OpenStorMon and the device
                     <br>
                     `,
             'Data': `

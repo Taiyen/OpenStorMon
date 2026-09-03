@@ -52,6 +52,8 @@ export class BackendDTO {
       expirationDate?: string;
       technologies: ILicenseTechnology[];
       isTrial?: boolean;
+      edition?: 'openstormon' | 'upstream';
+      officialSupport?: boolean;
     },
     limits?: HostcfgLimits;
     cert?: {

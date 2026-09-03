@@ -20,7 +20,7 @@ const ApiKeysDescription = () => {
     <>
       <h2>API Keys</h2>
       <p>
-        Use the button below to create API keys that can be used to authenticate to the XorMon public API.
+        Use the button below to create API keys that can be used to authenticate to the OpenStorMon public API.
         <br />
         <a href="/openapi.html" rel="noopener noreferrer" target="_blank">Public API</a>&#32;
         is only available to customers with <a href="https://xormon.com/support-ng.php" rel="noopener noreferrer" target="_blank">Premium Support</a>.

@@ -120,6 +120,9 @@ export class AppService implements OnModuleInit, OnApplicationShutdown, OnApplic
     // check licence data
     this.logger.log("[License]: checking license");
     const license = await License.data();
+    if (license.edition === 'openstormon') {
+      this.logger.log('[License] loaded: OpenStorMon policy (no official Xorux support)');
+    }
     if (!license.verified) {
       this.logger.log("[License] loaded: free");
       process.env['APP_FREE'] = "true";
@@ -758,7 +761,9 @@ export class AppService implements OnModuleInit, OnApplicationShutdown, OnApplic
         valid: data.verified,
         isTrial: data.isTrial,
         expirationDate: data.expirationDate,
-        technologies: data.technologies
+        technologies: data.technologies,
+        edition: data.edition ?? 'upstream',
+        officialSupport: data.officialSupport ?? true
       };
     } else {
       return {
@@ -767,7 +772,9 @@ export class AppService implements OnModuleInit, OnApplicationShutdown, OnApplic
         valid: false,
         isTrial: data.isTrial,
         expirationDate: data.expirationDate ? data.expirationDate : null,
-        technologies: data.technologies
+        technologies: data.technologies,
+        edition: data.edition ?? 'upstream',
+        officialSupport: data.officialSupport ?? false
       };
     }
   }

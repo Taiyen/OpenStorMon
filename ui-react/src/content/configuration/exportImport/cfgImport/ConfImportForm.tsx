@@ -142,7 +142,7 @@ const ConfImportForm: FC<Props> = ({ isModalOpen, setIsModalOpen }) => {
       {
         isModalOpen && (
           <XmModal
-            title="Import your XorMon Instance"
+            title="Import your OpenStorMon instance"
             open={isModalOpen}
             onOk={() => !isOpenPopup ? setIsOpenPopup(true) : null}
             onCancel={() => onCancel()}

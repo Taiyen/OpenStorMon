@@ -152,7 +152,7 @@ export async function makeHWInventory(itemId, hwType, tabKey = "Name", total = f
     columns[tabLabel].splice(0, 0, tabKey);
 
     if (total || group) {
-      columns[tabLabel].splice(1, 0, "XorMon Device");
+      columns[tabLabel].splice(1, 0, "OpenStorMon Device");
     }
   }
 

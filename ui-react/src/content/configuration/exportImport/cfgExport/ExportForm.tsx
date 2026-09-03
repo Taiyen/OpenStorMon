@@ -122,7 +122,7 @@ const ExportForm: FC<Props> = ({ isModalOpen, setIsModalOpen }) => {
       {
         isModalOpen && (
           <XmModal
-            title="Export your XorMon Instance"
+            title="Export your OpenStorMon instance"
             open={isModalOpen}
             onOk={() => onOk()}
             onCancel={() => onCancel()}

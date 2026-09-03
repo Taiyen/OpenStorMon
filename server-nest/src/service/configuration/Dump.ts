@@ -887,7 +887,7 @@ export class Dump {
         const reportItemsDbDaily = this.getSelfmonDBReportItems("day", { hwTypes }, offset = offset + linuxItemsLength);
         const dbItemsLength = reportItemsDbDaily.length + 1;
         const report = await Reporter.generateReport({
-            label: "XorMon VM",
+            label: "OpenStorMon VM",
             report_items:
                 [
                     ...reportItemsLinuxDaily,

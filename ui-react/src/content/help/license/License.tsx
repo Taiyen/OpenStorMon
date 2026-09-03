@@ -20,7 +20,8 @@ const License: FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const { backend } = info;
-  const { expirationDate, isTrial, subject } = backend?.premium;
+  const { expirationDate, isTrial, subject, edition, officialSupport } = backend?.premium;
+  const openStorMon = edition === 'openstormon';
   const free = backend?.free;
   const [limits, , isLoadingLimits] = useGetApiData<Limit[], LimitsResponseDTO>(
     `/api/info/limits`,
@@ -64,27 +65,33 @@ const License: FC = () => {
       <span>
         <h3>
           <UserOutlined style={{ fontSize: "20px" }} />
-          {free ? 'Free license'
+          {openStorMon ? 'OpenStorMon'
+            : free ? 'Free license'
             : <span>{titleText} Expiration date: <strong className={expCls}>{DateUtil.getShortDate(expirationDate)}</strong></span>
           }
         </h3>
       </span>
 
-      {!isTrial && !free && <LimitsTable data={limits} />}
-      <Button icon={<UploadOutlined />} onClick={showModal}>
+      {!openStorMon && !isTrial && !free && <LimitsTable data={limits} />}
+      {!openStorMon && <Button icon={<UploadOutlined />} onClick={showModal}>
         Upload license file
-      </Button>
+      </Button>}
       <p>
-        {!isTrial && <>License for: {subject}<br /></>}
-        {free ? 'Free edition ' : 'Unlicensed technologies '} <a href="https://xormon.com/support-ng.php" target="_blank">restrictions</a>
+        {openStorMon
+          ? <>Independent GPL-3.0-or-later derivative of XorMon 2.3.21. Official Xorux support: {officialSupport ? 'Yes' : 'No'}.</>
+          : <>
+            {!isTrial && <>License for: {subject}<br /></>}
+            {free ? 'Free edition ' : 'Unlicensed technologies '} <a href="https://xormon.com/support-ng.php" target="_blank">restrictions</a>
+          </>
+        }
       </p>
       <p>
-        {(isTrial || free) && <>
+        {!openStorMon && (isTrial || free) && <>
           Request to prolong <a href="https://xormon.com/trial-form.php" target="_blank">trial period</a>
         </>}
       </p>
       <p>
-        Get a quote via <a href={quoteMailLink} target="_blank">email</a>
+        {!openStorMon && <>Get a quote via <a href={quoteMailLink} target="_blank">email</a></>}
       </p>
 
       <h2>Monitored Devices</h2>
@@ -103,9 +110,11 @@ function Classes({ loading, data }: Readonly<{ loading: boolean; data: DeviceTab
         <DeviceTable key={cls.title} {...cls} />
       ))}
       <p>
-        Copyright &#169; {dayjs(import.meta.env.VITE_BUILD_DATE).year()} Xorux, <a href='https://xorux.com/' target="_blank">xorux.com</a>
+        OpenStorMon modifications Copyright &#169; {dayjs(import.meta.env.VITE_BUILD_DATE).year()} Taiyen H
         <br />
-        XorMon is distributed under GNU General Public License v3
+        Original XorMon work Copyright &#169; 2026 Xorux, s.r.o.; original notices retained.
+        <br />
+        OpenStorMon is distributed under GNU GPL version 3 or later and is not an official XorMon release.
       </p>
     </>
   );
