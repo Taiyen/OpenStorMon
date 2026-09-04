@@ -1,11 +1,27 @@
 # Build and verification status
 
-Release candidate: `OpenStorMon 2.3.21-osm.1`
+Release: `OpenStorMon 2.3.21-osm.1`
 
-This file distinguishes source-level verification performed in the development
-workspace from the live container acceptance performed by GitHub Actions. The
-release is not considered publishable until the `release` workflow completes
-all gates and attaches its generated verification report.
+## Release result
+
+The release engineering result is successful. Against commit
+`2f83c0e84923ff40f75d24f6f9ecff3033805871` on 2026-09-04:
+
+- [ci #8](https://github.com/Taiyen/OpenStorMon/actions/runs/33820434048)
+  completed successfully at 08:16:15 Asia/Taipei;
+- [release #8](https://github.com/Taiyen/OpenStorMon/actions/runs/33820434028)
+  completed successfully at 08:32:01 Asia/Taipei;
+- tag `v2.3.21-osm.1` and the
+  [private prerelease](https://github.com/Taiyen/OpenStorMon/releases/tag/v2.3.21-osm.1)
+  were created with every required asset.
+
+This means the source builds, automated tests, release media, image loading,
+delivered Compose deployment and basic service health were verified. It does
+not replace acceptance in the target enterprise environment. The release stays
+marked as prerelease until real device collection, ACL/API isolation,
+backup/restore, alert/report and capacity checks are completed. See
+[the release record](docs/RELEASE-ACCEPTANCE-2.3.21-osm.1.md) and
+[enterprise acceptance checklist](docs/ENTERPRISE-ACCEPTANCE-CHECKLIST.md).
 
 ## Source and local verification
 
@@ -26,26 +42,25 @@ The following checks were completed against the OpenStorMon source tree on
 The deterministic build timestamp for this release is
 `2026-09-02T00:00:00Z` (`SOURCE_DATE_EPOCH=1788307200`).
 
-## Release workflow gates
+## Completed release workflow gates
 
-The private GitHub `release` workflow independently performs all source builds
-and tests above, and then must also complete these live checks:
+The private GitHub `release` workflow independently repeated all source builds
+and tests above and completed these live checks:
 
-1. Verify the official XorMon 2.3.21 runtime archive SHA-512.
-2. Assemble and fully validate the OpenStorMon Docker/OCI archive.
-3. Load the OpenStorMon image into a real Docker daemon.
-4. Fetch the pinned linux/amd64 TimescaleDB image and verify both recorded
+1. Verified the official XorMon 2.3.21 runtime archive SHA-512.
+2. Assembled and fully validated the OpenStorMon Docker/OCI archive.
+3. Loaded the OpenStorMon image into a real Docker daemon.
+4. Fetched the pinned linux/amd64 TimescaleDB image and verified both recorded
    upstream digests.
-5. Start both images through the delivered Docker Compose configuration.
-6. Verify PostgreSQL 16, TimescaleDB 2.29.2, the `timescale` feature set, the
+5. Started both images through the delivered Docker Compose configuration.
+6. Verified PostgreSQL 16, TimescaleDB 2.29.2, the `timescale` feature set, the
    OpenStorMon selector and the HTTPS endpoint.
-7. Generate SPDX JSON SBOMs, third-party notices, image inspection records,
+7. Generated SPDX JSON SBOMs, third-party notices, image inspection records,
    checksums and a workflow-specific verification report.
-8. Create a private GitHub prerelease only after every preceding gate succeeds.
+8. Created the private GitHub prerelease only after every preceding gate passed.
 
-This development workspace does not provide a Docker daemon, so it cannot
-truthfully substitute for gates 3–6. The release workflow run and its
-`VERIFICATION-REPORT.md` asset are the authoritative live-container record.
+The attached `VERIFICATION-REPORT.md` and `SHA256SUMS` assets are the
+authoritative records for the generated release media.
 
 ## Upstream dependency audit snapshot
 
@@ -70,6 +85,5 @@ fix` is applied to a release build.
 | TimescaleDB index | `sha256:289d55704b1b3ee8263cd3805c6930f9cd54506835a8f19f9b85dad17d5c5a8a` |
 | TimescaleDB linux/amd64 manifest | `sha256:343e54b05d0b039b5867cf054a6422d595f598af93b94507d61f9addd4815fef` |
 
-Final archive sizes and SHA-256 values are generated during the successful
-release run and recorded in the attached `SHA256SUMS`; they are intentionally
-not predicted in source control.
+Final archive sizes and SHA-256 values are recorded in the attached
+`SHA256SUMS`; they are intentionally not duplicated in source control.

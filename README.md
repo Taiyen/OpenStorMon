@@ -27,6 +27,17 @@ historical references.
 The TimescaleDB image is a separate third-party work and keeps its own name,
 copyright and license terms. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+## Release status
+
+`v2.3.21-osm.1` passed the complete CI and release workflows on 2026-09-04 and
+was published as a private prerelease with the required offline images,
+deployment bundle, source archive, SBOMs, provenance records and checksums.
+
+This is a successful engineering release, but it remains a prerelease until the
+target enterprise environment completes device collection, access-control,
+backup/restore, capacity and operational acceptance. See the
+[release verification record](docs/RELEASE-ACCEPTANCE-2.3.21-osm.1.md).
+
 ## Distribution policy
 
 The OpenStorMon policy is deliberately opt-in. It is active only when the
@@ -59,6 +70,13 @@ match the SHA-512 recorded in [UPSTREAM.yml](UPSTREAM.yml).
 The supported packaging in this repository is Docker Compose. Start with
 [deployment/README-DEPLOYMENT.md](deployment/README-DEPLOYMENT.md). Kubernetes
 manifests are not included in this release.
+
+## Documentation
+
+The [documentation index](docs/README.md) links the release verification record,
+offline deployment guide, enterprise acceptance checklist, user guide and
+operations runbook. These post-release documents are maintained on `main`;
+the published `v2.3.21-osm.1` tag remains immutable.
 
 ## Source and release records
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Recorded the successful `v2.3.21-osm.1` CI, release workflow and private
+  prerelease result without moving the published tag.
+- Added a documentation index, release acceptance record, enterprise acceptance
+  checklist, user guide and operations runbook for internal deployment and
+  handover.
+
 ## 2.3.21-osm.1 - 2026-09-03
 
 - Established the independent OpenStorMon identity on the unmodified XorMon
