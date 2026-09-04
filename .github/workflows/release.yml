@@ -265,9 +265,8 @@ jobs:
 
           package_root="work/OpenStorMon-deployment-${OPENSTORMON_VERSION}"
           mkdir -p "$package_root"
-          cp -a deployment/. "$package_root/"
-          rm -rf "$package_root/.env" "$package_root/data" \
-            "$package_root/files" "$package_root/ssh-keys" "$package_root/backups"
+          git archive --format=tar HEAD:deployment \
+            | tar -xf - -C "$package_root"
           cp LICENSE COPYRIGHT NOTICE MODIFICATIONS.md PROVENANCE.md \
             THIRD_PARTY_NOTICES.md "$package_root/"
           tar --sort=name --mtime="@${SOURCE_DATE_EPOCH}" \
