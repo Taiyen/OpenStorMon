@@ -183,6 +183,17 @@ docker compose --env-file .env -f compose.yml exec -T timescaledb \
 4. 避免立刻提高設備帳號權限；先找出缺少的確切權限或連線條件。
 5. 修復後確認歷史缺口、告警恢復及 Dashboard 最新時間。
 
+### Hitachi VSP Export Tool／Java 採集故障與版本維護
+
+此項為選用設備接入方式，操作與掛載範例見 [部署文件的 Hitachi VSP 章節](../deployment/README-DEPLOYMENT.md#hitachi-vsp-選用接入外部-java-與-export-tool)。
+
+1. **設備韌體變更或新增設備**：記錄機型、Microcode、Export Tool／Export Tool 2 與 Java 版本，先取得相容工具、保留舊版本目錄與可回復設定；不可假定新 Export Tool 向下相容。確認效能監控授權、必要設備角色與網路連線。
+2. **Runtime 無法執行**：使用 `docker compose --env-file .env -f compose.yml exec -T openstormon /opt/hitachi/java/jre8/bin/java -version`（依實際路徑調整）；核對 Java 架構、完整目錄、符號連結、相依函式庫及權限。遇 `UnsupportedClassVersionError`，先比對設備／Export Tool 的 Java 要求，不直接改用最新版 Java。
+3. **Export Tool 無法啟動或沒有新資料**：檢查 `compose.yml` 中掛載是否生效、`/opt/hds/<microcode>` 內是否含完整工具、執行使用者能否讀取／寫入必要檔案，以及個別設備設定的 `java_path_export_tool`。執行產品設備連線測試，區分 Java、工具版本、效能授權、存取權限、網路及取樣設定；修正後觀察最新採集時間，而非僅檢查容器為 Running。
+4. **回復／異地還原**：還原已知可用的 `compose.yml` 與個別設備設定，重新備妥對應的 Java 與 Export Tool 目錄，確認來源、檔案校驗值、權限及採集能力。既有 `backup.sh` 只包含資料庫、`files/` 及環境設定，**不備份外部 `hitachi/` 工具目錄**；依部署者的軟體媒體／備份程序另行保管，不應認為資料庫還原就代表 Hitachi 收集已恢復。
+
+如需參考原廠操作資訊，請見 [XorMon Hitachi 監控](https://xormon.com/storage/monitoring/Hitachi/Hitachi-VSPG-VSP-HUS-AMS-HNAS-monitoring.php)與 [Export Tool 故障排除](https://xormon.com/Hitachi-CCI-Export-Tool_troubleshooting.php)。
+
 ## 9. 監控與紀錄
 
 至少監控容器狀態、HTTPS、資料庫健康、CPU、RAM、磁碟、資料成長、備份結果與設備
