@@ -111,6 +111,53 @@ sudo ./verify.sh
 
 管理介面為 `https://<主機位址>:8443/`。第一次登入後變更初始密碼。
 
+## Hitachi VSP 選用接入：外部 Java 與 Export Tool
+
+部分 Hitachi VSP 型號的效能資料收集需要 **Hitachi Export Tool／Export Tool 2** 與相容的 **Java Runtime**。這是可選的設備接入步驟；不監控這類設備時不必安裝 Java。依 [XorMon Hitachi VSP 監控說明](https://xormon.com/storage/monitoring/Hitachi/Hitachi-VSPG-VSP-HUS-AMS-HNAS-monitoring.php)，先確認型號、Firmware／Microcode、Export Tool 版本、效能監控授權與必要的設備權限。舊設備可能需 Java 8，部分新設備需 Java 11；**不可用單一 Java 版本套用所有設備**。
+
+以下是 OpenStorMon Docker Compose **選用的外部掛載方式**：保持正式發行的應用 Image 不變，由部署者管理 Java 和 Export Tool。這不是 [XorMon 官方 Java in Docker 文件](https://xormon.com/install-java-in-docker.php)所示的「重建含 Java 的 Image」流程，掛載後的實際收集能力仍需就各設備驗證。
+
+在部署主機的 `/opt/openstormon` 下自行建立下列**範例**目錄（不包含於 Release，也不要將第三方工具或 Runtime 提交到原始碼庫）：
+
+```text
+hitachi/
+├── java/
+│   └── jre8/                   # 範例：完整、相容的 Linux amd64 Java 8 Runtime
+└── export-tools/
+    └── 83-01-28/               # 範例：依設備 Microcode 命名
+        ├── runUnix.sh
+        └── lib/
+```
+
+取得設備廠商提供、與韌體相容的 Export Tool／Export Tool 2，按實際工具內容放到不同版本目錄；Java 請保留**完整 Runtime**（不只是 `bin/java`），確認其 Linux 架構、原生函式庫、執行權限及符號連結在容器內均可使用。來源、版本、授權與檔案校驗值應另外保存。安裝檔需允許容器內的執行使用者（預設 UID/GID `1001:1001`）讀取與進入；Export Tool 若需在其目錄寫入日誌／暫存檔，也須給予最小必要寫入權限。
+
+在**實際部署副本**的 `compose.yml`，於既有 `openstormon.volumes` **保留原兩行並增加**以下掛載（依所選 Java 版本修改路徑）：
+
+```yaml
+services:
+  openstormon:
+    volumes:
+      - ./files:/app/server-nest/files
+      - ./ssh-keys:/home/xormon/.ssh
+      - ./hitachi/java/jre8:/opt/hitachi/java/jre8:ro
+      - ./hitachi/export-tools:/opt/hds
+```
+
+以上僅展示該服務的 `volumes` 區塊，**不要用整段覆蓋正式的 `compose.yml`**。Java 以唯讀方式掛載；Export Tool 因部分版本可能在工具目錄產生輸出，範例未強制唯讀，請限制主機目錄可寫對象並依工具實際行為調整。若需同時使用不同 Java 版本，可再為另一完整 Runtime 增加一筆掛載，個別設備選擇相容路徑。部署時先確認相對路徑均存在且不是被 Docker 自動建立的空目錄。
+
+目前 `install.sh`、`verify.sh` 均明確使用 `-f compose.yml`，**不會自動載入另外建立的 `compose.override.yml`**。編輯部署副本後，於 `/opt/openstormon` 執行：
+
+```bash
+docker compose --env-file .env -f compose.yml config --quiet
+docker compose --env-file .env -f compose.yml up -d --no-build --force-recreate openstormon
+docker compose --env-file .env -f compose.yml exec -T openstormon /opt/hitachi/java/jre8/bin/java -version
+docker compose --env-file .env -f compose.yml exec -T openstormon test -r /opt/hds/83-01-28/runUnix.sh
+```
+
+將範例 Microcode 與 Java 目錄替換為實際版本；若 `java -version` 失敗，先檢查執行權限、Runtime 完整性、架構及系統函式庫，不應直接推定是設備問題。依原廠 [Hitachi Export Tool 故障排除](https://xormon.com/Hitachi-CCI-Export-Tool_troubleshooting.php)，可在 XorMon 相容的管理畫面使用 `Settings → Device → Storage → Advanced` 設定個別設備的 `java_path_export_tool`，例如 `/opt/hitachi/java/jre8/bin`；如有多版本設備，優先使用個別設備設定，不任意更換整套應用的 Java。也須核對設備設定中 Export Tool 所在目錄，例如 `/opt/hds/83-01-28`。
+
+最後使用設備連線測試確認 Java／Export Tool 能啟動、設備權限及必要連線有效，再觀察效能資料的**最新收集時間**與持續更新情形；僅有容器健康或 `config --quiet` 通過不能代表 Hitachi 已完成驗證。避免在 Shell 指令、日誌或問題單中暴露設備密碼。日後更換版本、停止採集與還原說明見 [維運手冊](../docs/OPERATIONS-RUNBOOK.md)。
+
 ## 驗收清單
 
 1. License／About 頁面顯示 `OpenStorMon` 與 `2.3.21-osm.1`。
