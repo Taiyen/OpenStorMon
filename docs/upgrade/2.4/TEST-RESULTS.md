@@ -77,3 +77,10 @@ also completed successfully for branch head `50be1bf69dfe0b1f8f156ff7dd964fc198a
   job results for actual outcomes and generated artifacts.
 - Real device sampling, enterprise TLS, LDAP/OIDC, external Hitachi facilities,
   live OTLP receipt and disconnected target operation require separate acceptance.
+
+Updated production npm audit after the Handlebars patch: backend 0 Critical,
+12 High, 15 Moderate and 1 Low; frontend 0 Critical, 3 High and 4 Low.
+Risk acceptance for remaining advisories and the full OS/base-image scan are
+separate from candidate functional acceptance. The upstream base sets
+`NODE_ENV=production`, so the build stage explicitly installs dev dependencies.
+The runtime retains its original production dependency set except Handlebars.

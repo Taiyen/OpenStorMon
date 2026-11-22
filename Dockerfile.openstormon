@@ -8,8 +8,8 @@ WORKDIR /src
 COPY common ./common
 COPY server-nest ./server-nest
 COPY ui-react ./ui-react
-RUN --mount=type=cache,target=/root/.npm cd server-nest && npm ci --no-audit --no-fund && npm run build
-RUN --mount=type=cache,target=/root/.npm cd ui-react && npm ci --no-audit --no-fund && npm run build
+RUN --mount=type=cache,target=/root/.npm cd server-nest && npm ci --include=dev --no-audit --no-fund && npm run build
+RUN --mount=type=cache,target=/root/.npm cd ui-react && npm ci --include=dev --no-audit --no-fund && npm run build
 
 FROM ${XORMON_BASE_IMAGE}
 ARG XORMON_BASE_IMAGE
