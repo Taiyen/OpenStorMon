@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Read-only archive audit. Does not extract or execute upstream files."""
-import collections
+import argparse
 import hashlib
 import json
 import pathlib
@@ -54,25 +54,36 @@ def inspect(archive, label):
     (ROOT / (label + "-excerpts.json")).write_text(json.dumps(excerpts, indent=2))
     return inventory, excerpts
 
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--package", choices=list(PACKAGES), required=True)
+parser.add_argument("--extract-source", action="store_true")
+args = parser.parse_args()
+source = {}
 for name, expected in PACKAGES.items():
+    if name != args.package:
+        continue
     destination = ROOT / name
     url = BASE + name + "/download"
     # Official SourceForge download service; avoid the HTML landing page.
     download_url = "https://downloads.sourceforge.net/project/xormon/xormon-ng/2.40/" + name
-    print("Downloading " + name, flush=True)
-    try:
-        final_url = subprocess.check_output([
+    if expected and destination.is_file() and hashlib.file_digest(destination.open("rb"), "sha256").hexdigest() == expected:
+        print("Reusing checksum-verified archive " + name, flush=True)
+        final_url = download_url
+    else:
+        print("Downloading " + name, flush=True)
+        try:
+            final_url = subprocess.check_output([
             "curl", "--fail", "--location", "--retry", "2", "--retry-delay", "5",
             "--connect-timeout", "30", "--max-time", "300", "--retry-max-time", "660",
             "--output", str(destination), "--write-out", "%{url_effective}",
             download_url,
-        ], text=True).strip()
-    except subprocess.CalledProcessError as error:
-        report["gate"] = "BLOCKED_ARTIFACT_DOWNLOAD"
-        report["packages"][name] = {"url": url, "download_url": download_url,
-            "status": "FAIL", "curl_exit_code": error.returncode}
-        (ROOT / "report.json").write_text(json.dumps(report, indent=2))
-        raise
+            ], text=True).strip()
+        except subprocess.CalledProcessError as error:
+            report["gate"] = "BLOCKED_ARTIFACT_DOWNLOAD"
+            report["packages"][name] = {"url": url, "download_url": download_url,
+                "status": "FAIL", "curl_exit_code": error.returncode}
+            (ROOT / "report.json").write_text(json.dumps(report, indent=2))
+            raise
     digest = hashlib.file_digest(destination.open("rb"), "sha256").hexdigest()
     verified = expected is not None and digest == expected
     report["packages"][name] = {"url": url, "final_url": final_url,
@@ -89,10 +100,28 @@ for name, expected in PACKAGES.items():
         for path, content in excerpts.items():
             if path.endswith(("package.json", "COPYRIGHT", "nest-cli.json")):
                 print(path + "\n" + content, flush=True)
-        print("SOURCE MICROSERVICES", json.dumps([p for p in source if "microservice" in p.lower()]), flush=True)
+        print("SOURCE MICROSERVICE FILE COUNT", len([p for p in source if "microservice" in p.lower()]), flush=True)
+        if args.extract_source:
+            target = pathlib.Path("work/upstream-source")
+            if target.exists():
+                raise ValueError("source extraction target already exists")
+            with tarfile.open(destination, "r:*") as tf:
+                tf.extractall(target, filter="data")
+            candidates = [p.parent for p in target.rglob("package.json") if p.parent.name == "server-nest"]
+            if len(candidates) != 1:
+                raise ValueError("could not identify a unique backend source directory")
+            backend = candidates[0]
+            package = json.loads((backend / "package.json").read_text())
+            if package.get("version") != "2.4.30":
+                raise ValueError("internal backend version mismatch")
+            if not (backend.parent / "ui-react/package.json").is_file():
+                raise ValueError("matching frontend source absent")
+            # Fixed package root is discovered from the verified archive, not assumed.
+            (ROOT / "source-root.json").write_text(json.dumps({"root": str(backend.parent.resolve())}))
     elif "docker" not in name:
         installer = inventory
-        print("INSTALLER ONLY PATHS", json.dumps([p for p in installer if p not in source][:200]), flush=True)
+        print("INSTALLER INVENTORY COUNT", len(installer), flush=True)
+        report["source_runtime_comparison"] = "NOT_RUN: independent package inventory"
     else:
         with tarfile.open(destination, "r:*") as outer:
             manifests = [m for m in outer if m.name.removeprefix("./") == "manifest.json"]
@@ -121,9 +150,8 @@ for name, expected in PACKAGES.items():
                         runtime[key] = record
             (ROOT / "docker-runtime-inventory.json").write_text(json.dumps(runtime, indent=2))
             (ROOT / "docker-runtime-excerpts.json").write_text(json.dumps(runtime_excerpts, indent=2))
-            missing = [p for p in runtime if "microservices" in p and p not in source]
-            print("RUNTIME MICROSERVICES ABSENT FROM SOURCE", json.dumps(missing[:300]), flush=True)
-            report["runtime_microservice_paths_absent_from_source"] = missing
+            print("RUNTIME INVENTORY COUNT", len(runtime), flush=True)
+            report["source_runtime_comparison"] = "NOT_RUN: compare the independent inventories before G1"
             for path, content in runtime_excerpts.items():
                 if path.endswith("package.json") and "node_modules" not in path:
                     print(path + "\n" + content, flush=True)
