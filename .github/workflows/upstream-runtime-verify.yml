@@ -1,0 +1,53 @@
+name: upstream-runtime-verify
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/upstream-runtime-verify.yml'
+      - 'scripts/inspect-upstream-runtime.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pinned-runtime-inspection:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      UPSTREAM_IMAGE: xorux/xormon-ng@sha256:7b7a0960e5476fd5b01b049c78a5fc98e63056ab3798d88e2c2be32cac5589c5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Pull publisher's verified linux amd64 digest
+        run: |
+          mkdir -p work/runtime-audit
+          docker pull --platform linux/amd64 "$UPSTREAM_IMAGE"
+          docker image inspect "$UPSTREAM_IMAGE" > work/runtime-audit/image-inspect.json
+          test "$(docker image inspect "$UPSTREAM_IMAGE" --format '{{.Architecture}}')" = amd64
+          docker create --name upstream-runtime-inspect --entrypoint /bin/true "$UPSTREAM_IMAGE"
+          docker export --output work/runtime-audit/rootfs.tar upstream-runtime-inspect
+      - name: Inspect internal version, files, ownership and license notices
+        run: python3 scripts/inspect-upstream-runtime.py
+      - name: Verify Node binary and ABI as root and explicit non-root UID
+        run: |
+          docker run --rm --network none --entrypoint node "$UPSTREAM_IMAGE" \
+            -p 'JSON.stringify({version:process.version,modules:process.versions.modules,platform:process.platform,arch:process.arch})' \
+            | tee work/runtime-audit/node-runtime.json
+          docker run --rm --network none --user 1001:1001 --entrypoint node "$UPSTREAM_IMAGE" --version
+      - name: Inventory runtime third-party packages
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ env.UPSTREAM_IMAGE }}
+          format: spdx-json
+          output-file: work/runtime-audit/runtime.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: Preserve immutable runtime evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: official-runtime-digest-audit
+          path: work/runtime-audit/*.json
+          retention-days: 30
+      - name: Remove disposable inspection container
+        if: always()
+        run: docker rm -f upstream-runtime-inspect || true
