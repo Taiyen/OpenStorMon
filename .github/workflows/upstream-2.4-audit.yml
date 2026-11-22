@@ -1,0 +1,24 @@
+name: upstream-2.4-audit
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/upstream-2.4-audit.yml'
+      - 'scripts/audit-upstream-2.4.py'
+      - 'docs/upgrade/2.4/**'
+permissions:
+  contents: read
+jobs:
+  inspect-official-packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect packages without executing upstream code
+        run: python3 scripts/audit-upstream-2.4.py
+      - name: Preserve audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upstream-2.4.30-audit
+          path: work/upstream-audit/*.json
+          retention-days: 30

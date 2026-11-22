@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Read-only archive audit. Does not extract or execute upstream files."""
+import collections
+import hashlib
+import json
+import pathlib
+import tarfile
+import urllib.request
+
+ROOT = pathlib.Path("work/upstream-audit")
+ROOT.mkdir(parents=True, exist_ok=True)
+BASE = "https://sourceforge.net/projects/xormon/files/xormon-ng/2.40/"
+PACKAGES = {
+    "xormon-ng-2.4.30-source.tar.gz": "5c52ef0a2124eff5801eca8fffffb14989b272dbf44e3baebc9d3f00fa1dac90",
+    "xormon-ng-2.4.30.tar.gz": None,
+    "xormon-ng-docker-2.4.30.tar.gz": "8f4f1297d5bf3df61c7df8db4a0926f5de54318af1d096d16a75c7d57e3848ad",
+}
+# Pins transcribed from SourceForge View details on 2026-11-23 Asia/Taipei.
+# No installer pin was obtained: its calculated hash is NOT a verified official hash.
+report = {"schema_version": 1, "official_hash_observed_date": "2026-11-23",
+          "packages": {}, "gate": "NOT_PASSED"}
+def canonical(name):
+    name = name.removeprefix("./").removeprefix("app/")
+    for anchor in ("server-nest/", "ui-react/", "common/"):
+        if anchor in name:
+            return name[name.index(anchor):]
+    return name
+
+def inspect(archive, label):
+    inventory, excerpts = {}, {}
+    with tarfile.open(archive, "r:*") as tf:
+        for member in tf:
+            if member.name.startswith("/") or ".." in pathlib.PurePosixPath(member.name).parts:
+                raise ValueError("unsafe archive member: " + member.name)
+            if not member.isfile():
+                continue
+            key = canonical(member.name)
+            record = {"size": member.size}
+            stream = tf.extractfile(member)
+            digest = hashlib.sha256()
+            capture = member.size < 100000 and (
+                member.name.endswith(("package.json", "COPYRIGHT", "LICENSE", "Dockerfile", "nest-cli.json"))
+                or "entrypoint" in member.name.lower())
+            chunks = []
+            while chunk := stream.read(1024 * 1024):
+                digest.update(chunk)
+                if capture:
+                    chunks.append(chunk)
+            record["sha256"] = digest.hexdigest()
+            inventory[key] = record
+            if capture:
+                excerpts[key] = b"".join(chunks).decode("utf-8", errors="replace")
+    (ROOT / (label + "-inventory.json")).write_text(json.dumps(inventory, indent=2))
+    (ROOT / (label + "-excerpts.json")).write_text(json.dumps(excerpts, indent=2))
+    return inventory, excerpts
+
+for name, expected in PACKAGES.items():
+    destination = ROOT / name
+    url = BASE + name + "/download"
+    request = urllib.request.Request(url, headers={"User-Agent": "OpenStorMon-upstream-audit/1"})
+    with urllib.request.urlopen(request, timeout=90) as response, destination.open("wb") as out:
+        final_url = response.url
+        while chunk := response.read(1024 * 1024):
+            out.write(chunk)
+    digest = hashlib.file_digest(destination.open("rb"), "sha256").hexdigest()
+    verified = expected is not None and digest == expected
+    report["packages"][name] = {"url": url, "final_url": final_url,
+        "bytes": destination.stat().st_size, "sha256": digest,
+        "official_sha256": expected, "verified": verified}
+    print(json.dumps({name: report["packages"][name]}), flush=True)
+    if expected is not None and not verified:
+        (ROOT / "report.json").write_text(json.dumps(report, indent=2))
+        raise SystemExit("Official SHA-256 mismatch")
+    inventory, excerpts = inspect(destination, name)
+    if "source" in name:
+        source = inventory
+        print("SOURCE PACKAGE EXCERPTS", flush=True)
+        for path, content in excerpts.items():
+            if path.endswith(("package.json", "COPYRIGHT", "nest-cli.json")):
+                print(path + "\n" + content, flush=True)
+        print("SOURCE MICROSERVICES", json.dumps([p for p in source if "microservice" in p.lower()]), flush=True)
+    elif "docker" not in name:
+        installer = inventory
+        print("INSTALLER ONLY PATHS", json.dumps([p for p in installer if p not in source][:200]), flush=True)
+    else:
+        with tarfile.open(destination, "r:*") as outer:
+            manifests = [m for m in outer if m.name.removeprefix("./") == "manifest.json"]
+            if not manifests:
+                raise SystemExit("Docker manifest.json absent; format needs review")
+            manifest = json.load(outer.extractfile(manifests[0]))
+            print("DOCKER MANIFEST", json.dumps(manifest), flush=True)
+            image = manifest[0]
+            config = json.load(outer.extractfile(image["Config"]))
+            print("DOCKER CONFIG", json.dumps(config), flush=True)
+            runtime = {}
+            runtime_excerpts = {}
+            for layer in image["Layers"]:
+                with tarfile.open(fileobj=outer.extractfile(layer), mode="r|*") as inner:
+                    for member in inner:
+                        key = canonical(member.name)
+                        if not key.startswith(("server-nest/", "common/")):
+                            continue
+                        if not member.isfile():
+                            continue
+                        record = {"size": member.size}
+                        if member.size < 100000 and (
+                            "entrypoint" in key.lower() or key.endswith("package.json")
+                            or "microservices" in key and key.endswith((".py", ".sh"))):
+                            runtime_excerpts[key] = inner.extractfile(member).read().decode("utf-8", errors="replace")
+                        runtime[key] = record
+            (ROOT / "docker-runtime-inventory.json").write_text(json.dumps(runtime, indent=2))
+            (ROOT / "docker-runtime-excerpts.json").write_text(json.dumps(runtime_excerpts, indent=2))
+            missing = [p for p in runtime if "microservices" in p and p not in source]
+            print("RUNTIME MICROSERVICES ABSENT FROM SOURCE", json.dumps(missing[:300]), flush=True)
+            report["runtime_microservice_paths_absent_from_source"] = missing
+            for path, content in runtime_excerpts.items():
+                if path.endswith("package.json") and "node_modules" not in path:
+                    print(path + "\n" + content, flush=True)
+report["gate"] = "ARCHIVES_INSPECTED_REVIEW_REQUIRED"
+report["limitations"] = [
+    "Installer calculated hash has not been matched to an independently observed official value.",
+    "Inventory differences alone do not prove missing corresponding source.",
+    "Layer inventory is diagnostic and is not a whiteout-aware reconstructed filesystem.",
+    "No upstream code executed; build, licensing and runtime acceptance are not passed."
+]
+(ROOT / "report.json").write_text(json.dumps(report, indent=2))
+print(json.dumps(report, indent=2), flush=True)
