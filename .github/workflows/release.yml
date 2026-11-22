@@ -56,6 +56,8 @@ jobs:
           docker load -i "$asset"
       - name: Run previous-version migration and restore rollback
         run: bash scripts/tests/test-upgrade-candidate.sh
+      - name: Create candidate output directory
+        run: mkdir -p release
       - name: Generate application image SBOM
         uses: anchore/sbom-action@v0
         with:
