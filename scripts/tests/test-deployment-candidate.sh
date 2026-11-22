@@ -43,18 +43,34 @@ export COMPOSE_PROJECT_NAME="$project"
 docker compose up -d --no-build
 wait_for_app
 OPENSTORMON_VERIFY_INSECURE=1 bash verify.sh
-status=$(curl -ksS -o /dev/null -w '%{http_code}' https://127.0.0.1:8443/api/otel/v1/licensed)
+base=https://127.0.0.1:8443
+response="$work/response.json"
+request() {
+  local label=$1
+  shift
+  status=$(curl -ksS --max-time 15 -o "$response" -w '%{http_code}' "$@")
+  printf '%s HTTP %s\n' "$label" "$status"
+}
+request 'Anonymous OTel endpoint' "$base/api/otel/v1/licensed"
 [[ $status == 401 || $status == 403 ]]
-status=$(curl -ksS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
-  -d '{"username":"openstormon-ci-missing-user","password":"invalid-ci-fixture"}' \
-  https://127.0.0.1:8443/api/session/v1/login)
+request 'Incorrect credentials' -H "Origin: $base" -H 'Sec-Fetch-Site: same-origin' \
+  -H 'Content-Type: application/json' -d '{"username":"xormon","password":"invalid-ci-fixture"}' \
+  "$base/api/session/v1/login"
 [[ $status == 401 ]]
-curl -kfsS -c "$work/cookies" -H 'Content-Type: application/json' \
-  -d '{"username":"xormon","password":"xormon"}' \
-  https://127.0.0.1:8443/api/session/v1/login \
-  | jq -e '.statusCode == 200' >/dev/null
-curl -kfsS -b "$work/cookies" https://127.0.0.1:8443/api/otel/v1/licensed \
-  | jq -e '.statusCode == 200 and .data == []' >/dev/null
+request 'Valid first-login credentials' -H "Origin: $base" -H 'Sec-Fetch-Site: same-origin' \
+  -c "$work/cookies" -H 'Content-Type: application/json' \
+  -d '{"username":"xormon","password":"xormon"}' "$base/api/session/v1/login"
+[[ $status == 200 || $status == 201 ]]
+jq -e '.statusCode == 200' "$response" >/dev/null || {
+  jq '{statusCode, dataType:(.data|type)}' "$response"
+  exit 1
+}
+request 'OTel without upstream entitlement' -b "$work/cookies" "$base/api/otel/v1/licensed"
+[[ $status == 200 ]]
+jq -e '.statusCode == 200 and .data == []' "$response" >/dev/null || {
+  jq '{statusCode, dataType:(.data|type), dataLength:(.data|length)}' "$response"
+  exit 1
+}
 docker compose exec -T timescaledb psql -XAt -v ON_ERROR_STOP=1 -U postgres -d xormon <<'SQL'
 CREATE SCHEMA verification;
 CREATE TABLE verification.fixture (value text);
