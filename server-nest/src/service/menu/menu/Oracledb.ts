@@ -1,22 +1,24 @@
-import { BOX_TYPE, CHART_TYPE, GRAPH_INTERVAL, METRIC_AGGREGATE } from '@xormon/common/constants/pageResponse.constants';
-import { MenuFolder, MenuItem, MenuLink, Newable } from '@xormon/common/menuResponse.dto';
-import { Box, ChartType, FourGraphBox, GraphBaseInterval, Metric, MultiGraphBox, Page, Tab } from '@xormon/common/pageResponse.dto';
+import { BOX_TYPE, CHART_TYPE, GRAPH_INTERVAL, METRIC_AGGREGATE } from '@const/pageResponse.constants';
+import { MenuFolder, MenuItem, MenuLink, Newable } from '@dto/menuResponse.dto';
+import { Box, ChartType, FourGraphBox, GraphBaseInterval, Metric, MultiGraphBox, Page, Tab } from '@dto/pageResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants'; import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants'; import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { In, IsNull, Not } from 'typeorm';
 import { HealthStatus } from './HealthStatus';
 import { getTableInfoFromJSON, Table } from './Table';
 import { Top } from './Top';
 import { AbstractFolder, AbstractPage } from "./AbstractMenu";
 import { Color } from '@const/color.constants';
-import { MPDefault, TabFactory } from './TabFactory';
+import { MPDefault, TabFactory, TabOptions } from './TabFactory';
 import { Summary } from './Summary';
 import { getDatabaseAgent, LinuxServerPage } from './Linux';
+import { Topology } from './Topology';
 import { filterChildren } from "../utils";
+import { ItemPropertiesWrapper } from "../../configuration/ItemPropertiesWrapper";
 
 // menu folders
 export class OracledbFolder extends AbstractFolder {
@@ -64,6 +66,7 @@ export class OracledbRootFolder extends OracledbFolder {
     menuItems.push(new MenuLink('Total', this.hwType + '/totalconfiguration', 'totalconfiguration'));
     menuItems.push(new MenuLink('Health Status', this.hwType + '/health-status', 'health-status'));
     menuItems.push(new MenuLink('DB TOP', this.hwType + '/top', 'top'));
+    menuItems.push(new MenuLink('Topology', this.hwType + '/topology', 'topology'));
 
     let path = this.hwType + '/hosts';
     menuItems.push(new MenuFolder("Hosts", path, this.hwType, "hosts", "true", OracledbHostsFolder));
@@ -230,10 +233,96 @@ export class OracledbOdbfolderFolder extends OracledbSubsystemFolder {
       .getRawOne();
 
     menuItems.push(new MenuLink('Summary', this.hwType + '/summary?item_id=' + this.itemId, 'summary'));
-    menuItems.push(new MenuLink('Configuration', this.hwType + '/configuration?item_id=' + this.itemId, 'configuration'));
-    //menuItems.push(new MenuLink('Health Status', this.hwType + '/health-status', 'health-status'));
-    menuItems.push(new MenuLink('Tablespaces', this.hwType + '/tablespaces?item_id=' + this.itemId, 'tablespaces'));
-    menuItems.push(new MenuLink('Datafiles', this.hwType + '/datafiles?item_id=' + this.itemId, 'datafiles'));
+    menuItems.push(new MenuLink('Configuration', this.hwType + '/configuration?item_id=' + this.itemId, 'configuration',));
+    menuItems.push(new MenuLink('Health Status', this.hwType + '/health-status-odb?item_id=' + this.itemId, 'health-status', this.itemId));
+    menuItems.push(new MenuLink('Tablespace', this.hwType + '/tablespaces?item_id=' + this.itemId, 'tablespaces'));
+    menuItems.push(new MenuLink('Datafile', this.hwType + '/datafiles?item_id=' + this.itemId, 'datafiles'));
+    menuItems.push(new MenuLink('Topology', this.hwType + '/topology?item_id=' + this.itemId, 'topology'));
+
+    const dataguards = await this.objectItemsRepository.find({
+      where: {
+        hw_type: this.hwType,
+        subsystem: 'dataguard',
+        parents: {
+          _parent: {
+            item_id: this.itemId
+          }
+        }
+      },
+      relations: {
+        parents: {
+          _parent: true
+        }
+      }
+    });
+    if (dataguards.length) {
+      let dataguardPath = this.hwType + '/dataguards' + (this.itemId !== null ? '?ids=' + this.itemId : '');
+      menuItems.push(new MenuFolder("Data Guard", dataguardPath, this.hwType, 'dataguard', this.itemId, OracledbDataguardsFolder));
+    }
+
+    const diskgroups = await this.objectItemsRepository.find({
+      where: {
+        hw_type: this.hwType,
+        subsystem: 'asmdiskgroup',
+        parents: {
+          _parent: {
+            item_id: this.itemId
+          }
+        }
+      },
+      relations: {
+        parents: {
+          _parent: true
+        }
+      }
+    });
+    if (true || diskgroups.length) {
+      let asmPath = this.hwType + '/asmdiskgroups' + (this.itemId !== null ? '?ids=' + this.itemId : '');
+      menuItems.push(new MenuFolder("ASM Diskgroup", asmPath, this.hwType, 'asmdiskgroup', this.itemId, OracledbAsmdiskgroupsFolder));
+
+      const disks = await this.objectItemsRepository.find({
+        where: {
+          hw_type: this.hwType,
+          subsystem: 'asmdisk',
+          parents: {
+            _parent: {
+              item_id: this.itemId
+            }
+          }
+        },
+        relations: {
+          parents: {
+            _parent: true
+          }
+        }
+      });
+      if (true || disks.length) {
+        let diskPath = this.hwType + '/asmdisks' + (this.itemId !== null ? '?ids=' + this.itemId : '');
+        menuItems.push(new MenuFolder("ASM Disk", diskPath, this.hwType, 'asmdisk', this.itemId, OracledbAsmdisksFolder));
+      }
+    }
+
+    const statements = await this.objectItemsRepository.find({
+      where: {
+        hw_type: this.hwType,
+        subsystem: 'sqlstat',
+        parents: {
+          _parent: {
+            item_id: this.itemId
+          }
+        }
+      },
+      relations: {
+        parents: {
+          _parent: true
+        }
+      }
+    });
+    //if (statements.length) {
+    let sqlPath = this.hwType + '/sqlstats' + (this.itemId !== null ? '?ids=' + this.itemId : '');
+    menuItems.push(new MenuFolder("SQL Statement", sqlPath, this.hwType, 'sqlstat', this.itemId, OracledbSqlstatsFolder));
+    //}
+
     for (let childSubsystem of subsystems) {
       let childSubsystemItems = await this.objectItemsRepository.find({
         where: {
@@ -438,10 +527,13 @@ export class OracledbInstanceFolder extends OracledbSubsystemFolder {
     menuItems.push(new MenuLink('Latency', this.hwType + '/latency?item_id=' + this.itemId, 'latency'));
 
     let datafilePath = this.hwType + '/datafiles' + (this.itemId !== null ? '?ids=' + this.itemId : '');
-    menuItems.push(new MenuFolder("Datafiles", datafilePath, this.hwType, 'datafile', this.itemId, OracledbDatafilesFolder));
+    menuItems.push(new MenuFolder("Datafile", datafilePath, this.hwType, 'datafile', this.itemId, OracledbDatafilesFolder));
     let tablespacePath = this.hwType + '/tablespaces' + (this.itemId !== null ? '?ids=' + this.itemId : '');
-    menuItems.push(new MenuFolder("Tablespaces", tablespacePath, this.hwType, 'tablespace', this.itemId, OracledbTablespacesFolder));
-    //menuItems.push(new MenuLink('Wait class', this.hwType + '/wait-class?item_id=' + this.itemId, 'wait-class'));
+    menuItems.push(new MenuFolder("Tablespace", tablespacePath, this.hwType, 'tablespace', this.itemId, OracledbTablespacesFolder));
+    let servicePath = this.hwType + '/services' + (this.itemId !== null ? '?ids=' + this.itemId : '');
+    menuItems.push(new MenuFolder("Service", servicePath, this.hwType, 'service', this.itemId, OracledbServicesFolder));
+    let waitclassPath = this.hwType + '/waitclasses' + (this.itemId !== null ? '?ids=' + this.itemId : '');
+    menuItems.push(new MenuFolder("Wait class", waitclassPath, this.hwType, 'waitclass', this.itemId, OracledbWaitclassesFolder));
 
     this.children = menuItems;
     return menuItems;
@@ -469,10 +561,13 @@ export class OracledbMultitenantInstanceFolder extends OracledbSubsystemFolder {
     menuItems.push(new MenuLink('Ratio', this.hwType + '/ratio?item_id=' + this.itemId, 'ratio'));
     menuItems.push(new MenuLink('Latency', this.hwType + '/latency?item_id=' + this.itemId, 'latency'));
     let datafilePath = this.hwType + '/datafiles' + (this.itemId !== null ? '?ids=' + this.itemId : '');
-    menuItems.push(new MenuFolder("Datafiles", datafilePath, this.hwType, 'datafile', this.itemId, OracledbDatafilesFolder));
+    menuItems.push(new MenuFolder("Datafile", datafilePath, this.hwType, 'datafile', this.itemId, OracledbDatafilesFolder));
     let tablespacePath = this.hwType + '/tablespaces' + (this.itemId !== null ? '?ids=' + this.itemId : '');
-    menuItems.push(new MenuFolder("Tablespaces", tablespacePath, this.hwType, 'tablespace', this.itemId, OracledbTablespacesFolder));
-    //menuItems.push(new MenuLink('Wait class', this.hwType + '/wait-class?item_id=' + this.itemId, 'wait-class'));
+    menuItems.push(new MenuFolder("Tablespace", tablespacePath, this.hwType, 'tablespace', this.itemId, OracledbTablespacesFolder));
+    let servicePath = this.hwType + '/services' + (this.itemId !== null ? '?ids=' + this.itemId : '');
+    menuItems.push(new MenuFolder("Service", servicePath, this.hwType, 'service', this.itemId, OracledbServicesFolder));
+    let waitclassPath = this.hwType + '/waitclasses' + (this.itemId !== null ? '?ids=' + this.itemId : '');
+    menuItems.push(new MenuFolder("Wait class", waitclassPath, this.hwType, 'waitclass', this.itemId, OracledbWaitclassesFolder));
 
     for (let childSubsystem of subsystems) {
 
@@ -530,22 +625,22 @@ export class OracledbTotalconfigurationPage extends OracledbPage {
 
     tabFactory.addTab('CPU', [
       { metric: 'CPUUsagePerSec', color: Color.metric.primary, default: MPDefault.AREA_STACKED },
-    ], undefined, undefined, true);
-    tabFactory.addTab('Block Changes', [
+    ], { setAggregated: true });
+    tabFactory.addTab('Block Change', [
       { metric: 'DBBlockChangesPerSec', color: Color.metric.primary, default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab('Logical Read', [
       { metric: 'LogicalReadsPerSec', color: Color.metric.primary, default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab('Used', [
       { metric: 'used', color: Color.metric.primary, default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab('Free', [
       { metric: 'free', color: Color.metric.primary, default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab('Log size', [
       { metric: 'log_capacity', color: Color.metric.primary, default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
 
     let serverTable = await gen_table('Main info', uuids[0], {
       'DB name': 'DB name',
@@ -582,6 +677,50 @@ export class OracledbTotalconfigurationPage extends OracledbPage {
   }
 }
 
+export class OracledbHealthstatusodbPage extends OracledbPage {
+  title: string = 'Health Status';
+
+  async getPage() {
+
+    let title = 'Health Status';
+    let tabs = [];
+    // hs per device
+    let healthStatus = await new HealthStatus().setAcl(this.request).useDeviceAliasColumn(true).useClickableAlias(false).useLinkToItem(true).getStatusByParametersParent("instance", "database", "Database", "oracledb", this.itemId);
+    tabs.push({
+      title: 'Instances',
+      content: [healthStatus],
+    });
+
+    let healthStatusServices = await new HealthStatus().setAcl(this.request).useDeviceAliasColumn(true).useClickableAlias(false).useLinkToItem(true).getStatusByParametersParent("service", "database", "Service", "oracledb", this.itemId);
+    tabs.push({
+      title: 'Services',
+      content: [healthStatusServices],
+    });
+
+    let healthStatusDiskGroup = await new HealthStatus().setAcl(this.request).useDeviceAliasColumn(true).useClickableAlias(false).useLinkToItem(true).getStatusByParametersParent("asmdiskgroup", "database", "ASM DiskGroup", "oracledb", this.itemId);
+    tabs.push({
+      title: 'ASM Disk Groups',
+      content: [healthStatusDiskGroup],
+    });
+
+    let healthStatusDisk = await new HealthStatus().setAcl(this.request).useDeviceAliasColumn(true).useClickableAlias(false).useLinkToItem(true).getStatusByParametersParent("asmdisk", "database", "ASM Disk", "oracledb", this.itemId);
+    tabs.push({
+      title: 'ASM Disks',
+      content: [healthStatusDisk],
+    });
+
+    let healthStatusDataguard = await new HealthStatus().setAcl(this.request).useDeviceAliasColumn(true).useClickableAlias(false).useLinkToItem(true).getStatusByParametersParent("dataguard", "database", "Dataguard", "oracledb", this.itemId);
+    tabs.push({
+      title: 'Dataguard',
+      content: [healthStatusDataguard],
+    });
+
+    this.page = new Page(title, tabs);
+    return this.page;
+  }
+}
+
+
 export class OracledbHealthstatusPage extends OracledbPage {
   title: string = 'Health Status';
 
@@ -595,10 +734,34 @@ export class OracledbHealthstatusPage extends OracledbPage {
       content: [healthStatus],
     });
 
+    let healthStatusServices = await new HealthStatus().setAcl(this.request).useDeviceAliasColumn(true).useClickableAlias(false).useLinkToItem(true).getStatusByParameters("service", "database", "Service", "oracledb");
+    tabs.push({
+      title: 'Services',
+      content: [healthStatusServices],
+    });
+
     const alertHistory = await gen_table('Alert History', this.itemId, { 'CREATION_TIME': 'Creation time', 'MESSAGE_LEVEL': 'Message level', 'MESSAGE_TYPE': 'Messagetype', 'RESOLUTION': 'Resolution', 'REASON': 'Reason' });
     tabs.push({
       title: 'Alert History',
       content: [alertHistory.generateBox()],
+    });
+
+    let healthStatusDiskGroup = await new HealthStatus().setAcl(this.request).useDeviceAliasColumn(true).useClickableAlias(false).useLinkToItem(true).getStatusByParametersParent("asmdiskgroup", "database", "ASM DiskGroup", "oracledb");
+    tabs.push({
+      title: 'ASM Disk Groups',
+      content: [healthStatusDiskGroup],
+    });
+
+    let healthStatusDisk = await new HealthStatus().setAcl(this.request).useDeviceAliasColumn(true).useClickableAlias(false).useLinkToItem(true).getStatusByParametersParent("asmdisk", "database", "ASM Disk", "oracledb");
+    tabs.push({
+      title: 'ASM Disks',
+      content: [healthStatusDisk],
+    });
+
+    let healthStatusDataguard = await new HealthStatus().setAcl(this.request).useDeviceAliasColumn(true).useClickableAlias(false).useLinkToItem(true).getStatusByParametersParent("dataguard", "database", "Dataguard", "oracledb");
+    tabs.push({
+      title: 'Dataguard',
+      content: [healthStatusDataguard],
     });
 
     this.page = new Page(title, tabs);
@@ -694,18 +857,55 @@ export class OracledbConfigurationPage extends OracledbSingleItemPage {
       content: [serverTable.generateBox()],
     });
 
+
+    const interconnect = await itemsPropertiesRepository.findOneBy({ item_id: id, property_name: 'Interconnect info' });
+    if (interconnect) {
+      serverTable = await gen_table('Interconnect info', id, {
+        'Instance': 'Instance',
+        'Host name': 'Host name',
+        'Status': 'Status',
+        'Interface': 'Interface',
+        'IP address': 'IP address',
+        'Is public': 'Public',
+      });
+
+      tabs.push({
+        title: 'Interconnect',
+        content: [serverTable.generateBox()],
+      });
+    }
+
+    const pdbInfo = await itemsPropertiesRepository.findOneBy({ item_id: id, property_name: 'PDB info' });
+    if (pdbInfo) {
+      serverTable = await gen_table('PDB info', id, {
+        'PDB': 'PDB',
+        'OPEN_MODE': 'Open mode',
+        'RESTRICTED': 'Restricted',
+        'PDB_TOTAL_SIZE_MB': 'Total size\n[MiB]',
+        'BLOCK_SIZE': 'Block size',
+        'APPLICATION_PDB': 'Application PDB',
+        'DBID': 'DBID',
+        'CON_UID': 'CON_UID',
+      });
+
+      tabs.push({
+        title: 'PDBs',
+        content: [serverTable.generateBox()],
+      });
+    }
+
     this.page = new Page(title, tabs);
     return this.page;
   }
 }
 
 export class OracledbDatafilesPage extends OracledbSingleItemPage {
-  title: string = 'Datafiles';
+  title: string = 'Datafile';
   subsystem: string = 'instance';
 
   async getPage() {
     let id = this.itemId;
-    let title = 'Datafiles';
+    let title = 'Datafile';
     let tabs = [];
 
     const itemsPropertiesRepository = getDataSource().getRepository(ItemProperty);
@@ -724,7 +924,7 @@ export class OracledbDatafilesPage extends OracledbSingleItemPage {
 
     let table = new Table();
     if (jsonBody || 'property_value' in jsonBody) {
-      const body = getTableInfoFromJSON(JSON.parse(jsonBody.property_value), tableDefinitions, confDefinitions);
+      const body = await getTableInfoFromJSON(JSON.parse(jsonBody.property_value), tableDefinitions, confDefinitions);
       table.fillTableAtOnce(body?.header, body?.rows);
     }
 
@@ -750,33 +950,33 @@ export class OracledbDatafilesPage extends OracledbSingleItemPage {
     const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, 'datafile', datafiles.map(i => i.item_id));
     tabFactory.addTab("Used %", [
       { metric: 'capacity_percent', default: MPDefault.LINE },
-    ], "Datafile", { label: "Tablespace", subsystem: "tablespace" }, true);
+    ], { label: "Datafile", parent: { label: "Tablespace", subsystem: "tablespace" }, setAggregated: true });
     tabFactory.addTab("Used", [
       { metric: 'capacity_used', default: MPDefault.AREA_STACKED },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Free", [
       { metric: 'capacity_free', default: MPDefault.AREA_STACKED },
-    ], "Datafile", { label: "Tablespace", subsystem: "tablespace" }, true);
+    ], { label: "Datafile", parent: { label: "Tablespace", subsystem: "tablespace" }, setAggregated: true });
     tabFactory.addTab("Total IO", [
       { metric: 'read', default: MPDefault.AREA_STACKED },
       { metric: 'write', default: MPDefault.AREA_STACKED },
-    ], "Datafile", { label: "Tablespace", subsystem: "tablespace" }, true);
+    ], { label: "Datafile", parent: { label: "Tablespace", subsystem: "tablespace" }, setAggregated: true });
     tabFactory.addTab("Read IO", [
       { metric: 'read', default: MPDefault.AREA_STACKED },
-    ], "Datafile", { label: "Tablespace", subsystem: "tablespace" }, true);
+    ], { label: "Datafile", parent: { label: "Tablespace", subsystem: "tablespace" }, setAggregated: true });
     tabFactory.addTab("Write IO", [
       { metric: 'write', default: MPDefault.AREA_STACKED },
-    ], "Datafile", { label: "Tablespace", subsystem: "tablespace" }, true);
+    ], { label: "Datafile", parent: { label: "Tablespace", subsystem: "tablespace" }, setAggregated: true });
     tabFactory.addTab("Total Latency", [
       { metric: 'latency_read', default: MPDefault.LINE },
       { metric: 'latency_write', default: MPDefault.LINE },
-    ], "Datafile", { label: "Tablespace", subsystem: "tablespace" }, true);
+    ], { label: "Datafile", parent: { label: "Tablespace", subsystem: "tablespace" }, setAggregated: true });
     tabFactory.addTab("Read Latency", [
       { metric: 'latency_read', default: MPDefault.LINE },
-    ], "Datafile", { label: "Tablespace", subsystem: "tablespace" }, true);
+    ], { label: "Datafile", parent: { label: "Tablespace", subsystem: "tablespace" }, setAggregated: true });
     tabFactory.addTab("Write Latency", [
       { metric: 'latency_write', default: MPDefault.LINE },
-    ], "Datafile", { label: "Tablespace", subsystem: "tablespace" }, true);
+    ], { label: "Datafile", parent: { label: "Tablespace", subsystem: "tablespace" }, setAggregated: true });
 
     tabs.push(...tabFactory.getTabs());
 
@@ -787,12 +987,12 @@ export class OracledbDatafilesPage extends OracledbSingleItemPage {
 }
 
 export class OracledbTablespacesPage extends OracledbSingleItemPage {
-  title: string = 'Tablespaces';
+  title: string = 'Tablespace';
   subsystem: string = 'instance';
 
   async getPage() {
     let id = this.itemId;
-    let title = 'Tablespaces';
+    let title = 'Tablespace';
     let tabs = [];
 
     const itemsPropertiesRepository = getDataSource().getRepository(ItemProperty);
@@ -830,33 +1030,33 @@ export class OracledbTablespacesPage extends OracledbSingleItemPage {
     const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, 'tablespace', datafiles.map(i => i.item_id));
     tabFactory.addTab("Used %", [
       { metric: 'capacity_percent', default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Used", [
       { metric: 'capacity_used', default: MPDefault.AREA_STACKED },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Free", [
       { metric: 'capacity_free', default: MPDefault.AREA_STACKED },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Total IO", [
       { metric: 'read', default: MPDefault.AREA_STACKED },
       { metric: 'write', default: MPDefault.AREA_STACKED },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Read IO", [
       { metric: 'read', default: MPDefault.AREA_STACKED },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Write IO", [
       { metric: 'write', default: MPDefault.AREA_STACKED },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Total Latency", [
       { metric: 'latency_read', default: MPDefault.LINE },
       { metric: 'latency_write', default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Read Latency", [
       { metric: 'latency_read', default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Write Latency", [
       { metric: 'latency_write', default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
 
     tabs.push(...tabFactory.getTabs());
 
@@ -874,7 +1074,7 @@ export class OracledbDatafilesFolder extends OracledbSubsystemFolder {
   async _get() {
     let menuItems = [];
 
-    menuItems.push(new MenuLink('Datafiles', this.hwType + '/datafiles?item_id=' + this.itemId, 'datafiles', this.itemId));
+    menuItems.push(new MenuLink('Datafile', this.hwType + '/datafiles?item_id=' + this.itemId, 'datafiles', this.itemId));
 
     let path = this.hwType + `/${this.subsystem}-items` + (this.itemId !== null ? '?ids=' + this.itemId : '');
     menuItems.push(new MenuFolder("Items", path, this.hwType, this.subsystem + "-items", this.itemId, OracledbDatafileitemsFolder));
@@ -904,7 +1104,7 @@ export class OracledbTablespacesFolder extends OracledbSubsystemFolder {
   async _get() {
     let menuItems = [];
 
-    menuItems.push(new MenuLink('Tablespaces', this.hwType + '/tablespaces?item_id=' + this.itemId, 'tablespaces', this.itemId));
+    menuItems.push(new MenuLink('Tablespace', this.hwType + '/tablespaces?item_id=' + this.itemId, 'tablespaces', this.itemId));
 
     let path = this.hwType + `/${this.subsystem}-items` + (this.itemId !== null ? '?ids=' + this.itemId : '');
     menuItems.push(new MenuFolder("Items", path, this.hwType, this.subsystem + "-items", this.itemId, OracledbTablespaceitemsFolder));
@@ -998,33 +1198,33 @@ export class OracledbDatafileitemPage extends OracledbSingleItemPage {
     const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, 'datafile', datafiles.map(i => i.item_id));
     tabFactory.addTab("Used %", [
       { metric: 'capacity_percent', default: MPDefault.LINE },
-    ], "Datafile", { label: "Tablespace", subsystem: "tablespace" }, true);
+    ], { label: "Datafile", parent: { label: "Tablespace", subsystem: "tablespace" }, setAggregated: true });
     tabFactory.addTab("Used", [
       { metric: 'capacity_used', default: MPDefault.AREA_STACKED },
-    ], "Datafile", { label: "Tablespace", subsystem: "tablespace" }, true);
+    ], { label: "Datafile", parent: { label: "Tablespace", subsystem: "tablespace" }, setAggregated: true });
     tabFactory.addTab("Free", [
       { metric: 'capacity_free', default: MPDefault.AREA_STACKED },
-    ], "Datafile", { label: "Tablespace", subsystem: "tablespace" }, true);
+    ], { label: "Datafile", parent: { label: "Tablespace", subsystem: "tablespace" }, setAggregated: true });
     tabFactory.addTab("Total IO", [
       { metric: 'read', default: MPDefault.AREA_STACKED },
       { metric: 'write', default: MPDefault.AREA_STACKED },
-    ], "Datafile", { label: "Tablespace", subsystem: "tablespace" }, true);
+    ], { label: "Datafile", parent: { label: "Tablespace", subsystem: "tablespace" }, setAggregated: true });
     tabFactory.addTab("Read IO", [
       { metric: 'read', default: MPDefault.AREA_STACKED },
-    ], "Datafile", { label: "Tablespace", subsystem: "tablespace" }, true);
+    ], { label: "Datafile", parent: { label: "Tablespace", subsystem: "tablespace" }, setAggregated: true });
     tabFactory.addTab("Write IO", [
       { metric: 'write', default: MPDefault.AREA_STACKED },
-    ], "Datafile", { label: "Tablespace", subsystem: "tablespace" }, true);
+    ], { label: "Datafile", parent: { label: "Tablespace", subsystem: "tablespace" }, setAggregated: true });
     tabFactory.addTab("Total Latency", [
       { metric: 'latency_read', default: MPDefault.LINE },
       { metric: 'latency_write', default: MPDefault.LINE },
-    ], "Datafile", { label: "Tablespace", subsystem: "tablespace" }, true);
+    ], { label: "Datafile", parent: { label: "Tablespace", subsystem: "tablespace" }, setAggregated: true });
     tabFactory.addTab("Read Latency", [
       { metric: 'latency_read', default: MPDefault.LINE },
-    ], "Datafile", { label: "Tablespace", subsystem: "tablespace" }, true);
+    ], { label: "Datafile", parent: { label: "Tablespace", subsystem: "tablespace" }, setAggregated: true });
     tabFactory.addTab("Write Latency", [
       { metric: 'latency_write', default: MPDefault.LINE },
-    ], "Datafile", { label: "Tablespace", subsystem: "tablespace" }, true);
+    ], { label: "Datafile", parent: { label: "Tablespace", subsystem: "tablespace" }, setAggregated: true });
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
 
     return this.page;
@@ -1050,33 +1250,810 @@ export class OracledbTablespaceitemPage extends OracledbSingleItemPage {
     const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, 'tablespace', datafiles.map(i => i.item_id));
     tabFactory.addTab("Used %", [
       { metric: 'capacity_percent', default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Used", [
       { metric: 'capacity_used', default: MPDefault.AREA_STACKED },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Free", [
       { metric: 'capacity_free', default: MPDefault.AREA_STACKED },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Total IO", [
       { metric: 'read', default: MPDefault.AREA_STACKED },
       { metric: 'write', default: MPDefault.AREA_STACKED },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Read IO", [
       { metric: 'read', default: MPDefault.AREA_STACKED },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Write IO", [
       { metric: 'write', default: MPDefault.AREA_STACKED },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Total Latency", [
       { metric: 'latency_read', default: MPDefault.LINE },
       { metric: 'latency_write', default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Read Latency", [
       { metric: 'latency_read', default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Write Latency", [
       { metric: 'latency_write', default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
+    this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
+
+    return this.page;
+  }
+}
+
+export class OracledbServicesFolder extends OracledbSubsystemFolder {
+  subsystem: string = 'service';
+  itemId: string;
+
+  // pages: items
+  async _get() {
+    let menuItems = [];
+
+    menuItems.push(new MenuLink('Service', this.hwType + '/services?item_id=' + this.itemId, 'services', this.itemId));
+
+    let path = this.hwType + `/${this.subsystem}-items` + (this.itemId !== null ? '?ids=' + this.itemId : '');
+    menuItems.push(new MenuFolder("Items", path, this.hwType, this.subsystem + "-items", this.itemId, OracledbServiceitemsFolder));
+
+    this.children = menuItems;
+
+    return menuItems;
+  }
+
+  async getChildren() {
+    let menuItems = [];
+    menuItems.push(...(await this._get()));
+
+    return menuItems;
+  }
+
+  async getChildrenAcl() {
+    return await filterChildren(this, OracledbServiceitemsFolder);
+  }
+}
+
+export class OracledbServiceitemsFolder extends OracledbItemsFolder {
+  subsystem: string = 'service';
+}
+
+export class OracledbWaitclassesFolder extends OracledbSubsystemFolder {
+  subsystem: string = 'waitclass';
+  itemId: string;
+
+  // pages: items
+  async _get() {
+    let menuItems = [];
+
+    menuItems.push(new MenuLink('Wait class', this.hwType + '/wait-class?item_id=' + this.itemId, 'wait-class', this.itemId));
+
+    let path = this.hwType + `/${this.subsystem}-items` + (this.itemId !== null ? '?ids=' + this.itemId : '');
+    menuItems.push(new MenuFolder("Items", path, this.hwType, this.subsystem + "-items", this.itemId, OracledbWaitclassitemsFolder));
+
+    this.children = menuItems;
+
+    return menuItems;
+  }
+
+  async getChildren() {
+    let menuItems = [];
+    menuItems.push(...(await this._get()));
+
+    return menuItems;
+  }
+
+  async getChildrenAcl() {
+    return await filterChildren(this, OracledbWaitclassitemsFolder);
+  }
+}
+
+export class OracledbWaitclassitemsFolder extends OracledbItemsFolder {
+  subsystem: string = 'waitclass';
+}
+
+function addWaitclassTabs(tabFactory: TabFactory, label?: string) {
+  const options: TabOptions = { label, parent: { label: "Instance", subsystem: "instance" }, setAggregated: true };
+  tabFactory.addTab("Wait Time", [
+    { metric: 'wait_time', default: MPDefault.AREA_STACKED },
+  ], options);
+  tabFactory.addTab("Wait Time (foreground)", [
+    { metric: 'wait_time_fg', default: MPDefault.AREA_STACKED },
+  ], options);
+  tabFactory.addTab("Wait", [
+    { metric: 'waits', default: MPDefault.AREA_STACKED },
+  ], options);
+  tabFactory.addTab("Avg Wait", [
+    { metric: 'avg_wait_ms', default: MPDefault.LINE },
+    { metric: 'avg_wait_ms_fg', default: MPDefault.LINE },
+  ], options);
+}
+
+export class OracledbWaitclassPage extends OracledbSingleItemPage {
+  title: string = 'Wait class';
+  subsystem: string = 'instance';
+
+  async getPage() {
+    let title = 'Wait class';
+    let tabs = [];
+
+    const classes = await this.objectItemsRepository.find({
+      where: {
+        hw_type: HwTypeKey.ORACLEDB,
+        subsystem: "waitclass",
+        parents: {
+          _parent: {
+            item_id: this.itemId,
+          },
+        },
+      },
+      relations: { parents: { _parent: true } }
+    });
+
+    const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, 'waitclass', classes.map(i => i.item_id));
+    addWaitclassTabs(tabFactory, "Wait class");
+
+    tabs.push(...tabFactory.getTabs());
+
+    this.page = new Page(title, tabs);
+    return this.page;
+  }
+}
+
+export class OracledbWaitclassitemPage extends OracledbSingleItemPage {
+  subsystem = 'waitclass';
+  title: string = 'Wait class';
+
+  async getPage() {
+    let title = this.title;
+    let tabs: Tab[] = [];
+
+    const classes = await this.objectItemsRepository.find({
+      where: {
+        hw_type: HwTypeKey.ORACLEDB,
+        subsystem: "waitclass",
+        item_id: this.itemId,
+      },
+      relations: { parents: { _parent: true } }
+    });
+
+    const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, 'waitclass', classes.map(i => i.item_id));
+    addWaitclassTabs(tabFactory);
+
+    this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
+
+    return this.page;
+  }
+}
+
+export class OracledbDataguardsFolder extends OracledbSubsystemFolder {
+  subsystem: string = 'dataguard';
+  itemId: string;
+
+  async _get() {
+    let menuItems = [];
+
+    menuItems.push(new MenuLink('Data Guard', this.hwType + '/dataguards?item_id=' + this.itemId, 'dataguards', this.itemId));
+
+    let path = this.hwType + `/${this.subsystem}-items` + (this.itemId !== null ? '?ids=' + this.itemId : '');
+    menuItems.push(new MenuFolder("Items", path, this.hwType, this.subsystem + "-items", this.itemId, OracledbDataguarditemsFolder));
+
+    this.children = menuItems;
+
+    return menuItems;
+  }
+
+  async getChildren() {
+    let menuItems = [];
+    menuItems.push(...(await this._get()));
+
+    return menuItems;
+  }
+
+  async getChildrenAcl() {
+    return await filterChildren(this, OracledbDataguarditemsFolder);
+  }
+}
+
+export class OracledbDataguarditemsFolder extends OracledbItemsFolder {
+  subsystem: string = 'dataguard';
+}
+
+function addDataguardTabs(tabFactory: TabFactory, label?: string) {
+  const options: TabOptions = { label, setAggregated: true };
+  tabFactory.addTab("Apply Lag", [
+    { metric: 'apply_lag', default: MPDefault.LINE },
+  ], options);
+  // transport = redo the standby has not received, apply = received but not applied yet
+  tabFactory.addTab("Gap", [
+    { metric: 'transport_gap', default: MPDefault.LINE },
+    { metric: 'apply_gap', default: MPDefault.LINE },
+  ], options);
+}
+
+export class OracledbDataguardsPage extends OracledbSingleItemPage {
+  title: string = 'Data Guard';
+  subsystem: string = 'odbfolder';
+
+  async getPage() {
+    let title = 'Data Guard';
+    let tabs = [];
+
+    const itemsPropertiesRepository = getDataSource().getRepository(ItemProperty);
+
+    tabs.push({
+      title: 'Configuration',
+      content: await getJSONTableBox(itemsPropertiesRepository, this.itemId, this.subsystem, {
+        'Data Guard': ['Role', 'Protection mode', 'Protection level', 'Switchover status', 'Open mode', 'Force logging', 'Flashback'],
+      })
+    });
+
+    tabs.push({
+      title: 'Destinations',
+      content: await getJSONTableBox(itemsPropertiesRepository, this.itemId, this.subsystem, {
+        'Data Guard destinations': ['db_unique_name', 'dest_id', 'status', 'gap_status', 'recovery_mode', 'archived_seq', 'applied_seq', 'error'],
+      })
+    });
+
+    const destinations = await this.objectItemsRepository.find({
+      where: {
+        hw_type: HwTypeKey.ORACLEDB,
+        subsystem: "dataguard",
+        parents: {
+          _parent: {
+            item_id: this.itemId,
+          },
+        },
+      },
+      relations: { parents: { _parent: true } }
+    });
+
+    const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, 'dataguard', destinations.map(i => i.item_id));
+    addDataguardTabs(tabFactory, "Standby");
+
+    tabs.push(...tabFactory.getTabs());
+
+    this.page = new Page(title, tabs);
+    return this.page;
+  }
+}
+
+export class OracledbDataguarditemPage extends OracledbSingleItemPage {
+  subsystem = 'dataguard';
+  title: string = 'Standby';
+
+  async getPage() {
+    let title = this.title;
+    let tabs: Tab[] = [];
+
+    const destinations = await this.objectItemsRepository.find({
+      where: {
+        hw_type: HwTypeKey.ORACLEDB,
+        subsystem: "dataguard",
+        item_id: this.itemId,
+      },
+      relations: { parents: { _parent: true } }
+    });
+
+    const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, 'dataguard', destinations.map(i => i.item_id));
+    addDataguardTabs(tabFactory);
+
+    this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
+
+    return this.page;
+  }
+}
+
+function addServiceTabs(tabFactory: TabFactory, label?: string) {
+  const options: TabOptions = { label, parent: { label: "Instance", subsystem: "instance" }, setAggregated: true };
+  tabFactory.addTab("Session", [
+    { metric: 'sessions', default: MPDefault.AREA_STACKED },
+  ], options);
+  tabFactory.addTab("Active/Blocked", [
+    { metric: 'sessions_active', default: MPDefault.LINE },
+    { metric: 'sessions_blocked', default: MPDefault.LINE },
+  ], options);
+  tabFactory.addTab("User Call", [
+    { metric: 'calls', default: MPDefault.AREA_STACKED },
+  ], options);
+  tabFactory.addTab("Transaction", [
+    { metric: 'commits', default: MPDefault.AREA_STACKED },
+    { metric: 'rollbacks', default: MPDefault.AREA_STACKED },
+  ], options);
+  tabFactory.addTab("Execution", [
+    { metric: 'executions', default: MPDefault.AREA_STACKED },
+  ], options);
+  tabFactory.addTab("Cursor", [
+    { metric: 'cursors', default: MPDefault.LINE },
+  ], options);
+  tabFactory.addTab("Logical Read", [
+    { metric: 'logical_reads', default: MPDefault.AREA_STACKED },
+  ], options);
+  tabFactory.addTab("Physical IO", [
+    { metric: 'read', default: MPDefault.AREA_STACKED },
+    { metric: 'write', default: MPDefault.AREA_STACKED },
+  ], options);
+  tabFactory.addTab("Redo", [
+    { metric: 'redo_size', default: MPDefault.AREA_STACKED },
+  ], options);
+  tabFactory.addTab("DB Time (AAS)", [
+    { metric: 'db_time', default: MPDefault.AREA_STACKED },
+  ], options);
+  tabFactory.addTab("AAS By Wait Class", [
+    { metric: 'db_cpu', default: MPDefault.AREA_STACKED },
+    { metric: 'wait_user_io', default: MPDefault.AREA_STACKED },
+    { metric: 'wait_concurrency', default: MPDefault.AREA_STACKED },
+    { metric: 'wait_cluster', default: MPDefault.AREA_STACKED },
+    { metric: 'wait_application', default: MPDefault.AREA_STACKED },
+  ], options);
+}
+
+export class OracledbServicesPage extends OracledbSingleItemPage {
+  title: string = 'Service';
+  subsystem: string = 'instance';
+
+  async getPage() {
+    let title = 'Service';
+    let tabs = [];
+
+    const services = await this.objectItemsRepository.find({
+      where: {
+        hw_type: HwTypeKey.ORACLEDB,
+        subsystem: "service",
+        parents: {
+          _parent: {
+            item_id: this.itemId,
+          },
+        },
+      },
+      relations: { parents: { _parent: true } }
+    });
+
+    const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, 'service', services.map(i => i.item_id));
+    addServiceTabs(tabFactory, "Service");
+
+    tabs.push(...tabFactory.getTabs());
+
+    this.page = new Page(title, tabs);
+    return this.page;
+  }
+}
+
+export class OracledbServiceitemPage extends OracledbSingleItemPage {
+  subsystem = 'service';
+  title: string = 'Service';
+
+  async getPage() {
+    let title = this.title;
+    let tabs: Tab[] = [];
+
+    const services = await this.objectItemsRepository.find({
+      where: {
+        hw_type: HwTypeKey.ORACLEDB,
+        subsystem: "service",
+        item_id: this.itemId,
+      },
+      relations: { parents: { _parent: true } }
+    });
+
+    const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, 'service', services.map(i => i.item_id));
+    addServiceTabs(tabFactory);
+
+    this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
+
+    return this.page;
+  }
+}
+
+export class OracledbSqlstatsFolder extends OracledbSubsystemFolder {
+  subsystem: string = 'sqlstat';
+  itemId: string;
+
+  async _get() {
+    let menuItems = [];
+
+    menuItems.push(new MenuLink('SQL Statement', this.hwType + '/sqlstats?item_id=' + this.itemId, 'sqlstats', this.itemId));
+
+    let path = this.hwType + `/${this.subsystem}-items` + (this.itemId !== null ? '?ids=' + this.itemId : '');
+    menuItems.push(new MenuFolder("Items", path, this.hwType, this.subsystem + "-items", this.itemId, OracledbSqlstatitemsFolder));
+
+    this.children = menuItems;
+
+    return menuItems;
+  }
+
+  async getChildren() {
+    let menuItems = [];
+    menuItems.push(...(await this._get()));
+
+    return menuItems;
+  }
+
+  async getChildrenAcl() {
+    return await filterChildren(this, OracledbSqlstatitemsFolder);
+  }
+}
+
+export class OracledbSqlstatitemsFolder extends OracledbItemsFolder {
+  subsystem: string = 'sqlstat';
+}
+
+function addSqlstatTabs(tabFactory: TabFactory, label: string = undefined, snippet: any) {
+  const options: TabOptions = { label, setAggregated: true, properties: [{ label: "Snippet", values: snippet }] };
+  tabFactory.addTab("Avg per execution", [
+    { metric: 'avg_elapsed_ms', default: MPDefault.LINE },
+    { metric: 'avg_cpu_ms', default: MPDefault.LINE },
+  ], options);
+  tabFactory.addTab("Load", [
+    { metric: 'elapsed_time', default: MPDefault.AREA_STACKED },
+    { metric: 'cpu_time', default: MPDefault.AREA_STACKED },
+  ], options);
+  tabFactory.addTab("Executions", [
+    { metric: 'executions', default: MPDefault.AREA_STACKED },
+  ], options);
+  tabFactory.addTab("IO", [
+    { metric: 'buffer_gets', default: MPDefault.AREA_STACKED },
+    { metric: 'disk_reads', default: MPDefault.AREA_STACKED },
+  ], options);
+  tabFactory.addTab("Rows", [
+    { metric: 'rows_processed', default: MPDefault.AREA_STACKED },
+  ], options);
+}
+
+export class OracledbSqlstatsPage extends OracledbSingleItemPage {
+  title: string = 'SQL Statement';
+  subsystem: string = 'odbfolder';
+
+  async getPage() {
+    let title = 'SQL Statement';
+    let tabs = [];
+
+    const itemsPropertiesRepository = getDataSource().getRepository(ItemProperty);
+
+    tabs.push({
+      title: 'Top SQL',
+      content: await getJSONTableBox(itemsPropertiesRepository, this.itemId, this.subsystem, {
+        'Top SQL': ['sql_id', 'sql_snippet', 'executions', 'elapsed_seconds', 'cpu_seconds', 'elapsed_per_exec',
+          'buffer_gets', 'disk_reads', 'rows_processed', 'last_active'],
+      })
+    });
+
+    const statements = await this.objectItemsRepository.find({
+      where: {
+        hw_type: HwTypeKey.ORACLEDB,
+        subsystem: "sqlstat",
+        parents: {
+          _parent: {
+            item_id: this.itemId,
+          },
+        },
+      },
+      relations: { parents: { _parent: true } }
+    });
+
+    const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, 'sqlstat', statements.map(i => i.item_id));
+
+    const jobCommands = await ItemPropertiesWrapper.getProperty(statements.map(job => job.item_id), 'sql_snip');
+    addSqlstatTabs(tabFactory, "Statement", jobCommands);
+
+    tabs.push(...tabFactory.getTabs());
+
+    this.page = new Page(title, tabs);
+    return this.page;
+  }
+}
+
+export class OracledbSqlstatitemPage extends OracledbSingleItemPage {
+  subsystem = 'sqlstat';
+  title: string = 'Statement';
+
+  async getPage() {
+    let title = this.title;
+    let tabs: Tab[] = [];
+
+    const itemsPropertiesRepository = getDataSource().getRepository(ItemProperty);
+
+    tabs.push({
+      title: 'SQL text',
+      content: await getJSONTableBox(itemsPropertiesRepository, this.itemId, this.subsystem, {
+        'sql_table': ['sql_id', 'sql_snippet', 'sql_text'],
+      })
+    });
+
+    const statements = await this.objectItemsRepository.find({
+      where: {
+        hw_type: HwTypeKey.ORACLEDB,
+        subsystem: "sqlstat",
+        item_id: this.itemId,
+      },
+      relations: { parents: { _parent: true } }
+    });
+
+    const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, 'sqlstat', statements.map(i => i.item_id));
+
+
+    const jobCommands = await ItemPropertiesWrapper.getProperty(statements.map(job => job.item_id), 'sql_snip');
+
+    addSqlstatTabs(tabFactory, "Statement", jobCommands);
+
+    tabs.push(...tabFactory.getTabs());
+
+    this.page = new Page(title, tabs);
+    return this.page;
+  }
+}
+
+export class OracledbAsmdiskgroupsFolder extends OracledbSubsystemFolder {
+  subsystem: string = 'asmdiskgroup';
+  itemId: string;
+
+  async _get() {
+    let menuItems = [];
+
+    menuItems.push(new MenuLink('ASM Diskgroup', this.hwType + '/asmdiskgroups?item_id=' + this.itemId, 'asmdiskgroups', this.itemId));
+
+    let path = this.hwType + `/${this.subsystem}-items` + (this.itemId !== null ? '?ids=' + this.itemId : '');
+    menuItems.push(new MenuFolder("Items", path, this.hwType, this.subsystem + "-items", this.itemId, OracledbAsmdiskgroupitemsFolder));
+
+    this.children = menuItems;
+
+    return menuItems;
+  }
+
+  async getChildren() {
+    let menuItems = [];
+    menuItems.push(...(await this._get()));
+
+    return menuItems;
+  }
+
+  async getChildrenAcl() {
+    return await filterChildren(this, OracledbAsmdiskgroupitemsFolder);
+  }
+}
+
+export class OracledbAsmdiskgroupitemsFolder extends OracledbItemsFolder {
+  subsystem: string = 'asmdiskgroup';
+}
+
+export class OracledbAsmdisksFolder extends OracledbSubsystemFolder {
+  subsystem: string = 'asmdisk';
+  itemId: string;
+
+  async _get() {
+    let menuItems = [];
+
+    menuItems.push(new MenuLink('ASM Disk', this.hwType + '/asmdisks?item_id=' + this.itemId, 'asmdisks', this.itemId));
+
+    let path = this.hwType + `/${this.subsystem}-items` + (this.itemId !== null ? '?ids=' + this.itemId : '');
+    menuItems.push(new MenuFolder("Items", path, this.hwType, this.subsystem + "-items", this.itemId, OracledbAsmdiskitemsFolder));
+
+    this.children = menuItems;
+
+    return menuItems;
+  }
+
+  async getChildren() {
+    let menuItems = [];
+    menuItems.push(...(await this._get()));
+
+    return menuItems;
+  }
+
+  async getChildrenAcl() {
+    return await filterChildren(this, OracledbAsmdiskitemsFolder);
+  }
+}
+
+export class OracledbAsmdiskitemsFolder extends OracledbItemsFolder {
+  subsystem: string = 'asmdisk';
+}
+
+function addAsmdiskgroupTabs(tabFactory: TabFactory, label?: string) {
+  const options: TabOptions = { label, setAggregated: true };
+  tabFactory.addSubtab("Capacity", "asmdiskgroup-capacity-percent", "Used %", [
+    { metric: 'capacity_percent', default: MPDefault.LINE },
+  ], options);
+  tabFactory.addSubtab("Capacity", "asmdiskgroup-capacity-total", "Total", [
+    { metric: 'capacity_total', default: MPDefault.LINE },
+  ], options);
+  tabFactory.addSubtab("Capacity", "asmdiskgroup-capacity-used", "Used", [
+    { metric: 'capacity_used', default: MPDefault.AREA_STACKED },
+  ], options);
+  tabFactory.addSubtab("Capacity", "asmdiskgroup-capacity-free", "Free", [
+    { metric: 'capacity_free', default: MPDefault.AREA_STACKED },
+  ], options);
+  tabFactory.addTab("Usable after a disk failure", [
+    { metric: 'usable_file', default: MPDefault.LINE },
+    { metric: 'required_mirror_free', default: MPDefault.LINE },
+  ], options);
+  tabFactory.addTab("Offline disks", [
+    { metric: 'offline_disks', default: MPDefault.LINE },
+  ], options);
+}
+
+export class OracledbAsmdiskgroupsPage extends OracledbSingleItemPage {
+  title: string = 'ASM Diskgroup';
+  subsystem: string = 'odbfolder';
+
+  async getPage() {
+    let title = 'ASM Diskgroup';
+    let tabs = [];
+
+    const itemsPropertiesRepository = getDataSource().getRepository(ItemProperty);
+
+    // the column definitions live on the subsystem they describe, not on the folder the property
+    // happens to be stored against -- this.subsystem is 'odbfolder' and knows nothing about them
+    tabs.push({
+      title: 'Diskgroups',
+      content: await getJSONTableBox(itemsPropertiesRepository, this.itemId, 'asmdiskgroup', {
+        'ASM diskgroups': ['name', 'state', 'type', 'offline_disks', 'capacity_total', 'capacity_used',
+          'capacity_free', 'capacity_percent', 'usable_file', 'required_mirror_free'],
+      })
+    });
+
+    const diskgroups = await this.objectItemsRepository.find({
+      where: {
+        hw_type: HwTypeKey.ORACLEDB,
+        subsystem: "asmdiskgroup",
+        parents: {
+          _parent: {
+            item_id: this.itemId,
+          },
+        },
+      },
+      relations: { parents: { _parent: true } }
+    });
+
+    const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, 'asmdiskgroup', diskgroups.map(i => i.item_id));
+    addAsmdiskgroupTabs(tabFactory, "Diskgroup");
+
+    tabs.push(...tabFactory.getTabs());
+
+    this.page = new Page(title, tabs);
+    return this.page;
+  }
+}
+
+export class OracledbAsmdiskgroupitemPage extends OracledbSingleItemPage {
+  subsystem = 'asmdiskgroup';
+  title: string = 'Diskgroup';
+
+  async getPage() {
+    let title = this.title;
+    let tabs: Tab[] = [];
+
+    const diskgroups = await this.objectItemsRepository.find({
+      where: {
+        hw_type: HwTypeKey.ORACLEDB,
+        subsystem: "asmdiskgroup",
+        item_id: this.itemId,
+      },
+      relations: { parents: { _parent: true } }
+    });
+
+    const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, 'asmdiskgroup', diskgroups.map(i => i.item_id));
+    addAsmdiskgroupTabs(tabFactory);
+
+    this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
+
+    return this.page;
+  }
+}
+
+function addAsmdiskTabs(tabFactory: TabFactory, label?: string) {
+  const parent = { label: "Diskgroup", subsystem: "asmdiskgroup" };
+  const options: TabOptions = { label, parent, setAggregated: true };
+  tabFactory.addSubtab("Capacity", "asmdisk-capacity-percent", "Used %", [
+    { metric: 'capacity_percent', default: MPDefault.LINE },
+  ], options);
+  tabFactory.addSubtab("Capacity", "asmdisk-capacity-total", "Total", [
+    { metric: 'capacity_total', default: MPDefault.LINE },
+  ], options);
+  tabFactory.addSubtab("Capacity", "asmdisk-capacity-used", "Used", [
+    { metric: 'capacity_used', default: MPDefault.AREA_STACKED },
+  ], options);
+  tabFactory.addSubtab("Capacity", "asmdisk-capacity-free", "Free", [
+    { metric: 'capacity_free', default: MPDefault.AREA_STACKED },
+  ], options);
+  tabFactory.addTab("Total IO", [
+    { metric: 'read', default: MPDefault.AREA_STACKED },
+    { metric: 'write', default: MPDefault.AREA_STACKED },
+  ], options);
+  tabFactory.addTab("Read IO", [
+    { metric: 'read', default: MPDefault.AREA_STACKED },
+  ], options);
+  tabFactory.addTab("Write IO", [
+    { metric: 'write', default: MPDefault.AREA_STACKED },
+  ], options);
+  tabFactory.addTab("Data", [
+    { metric: 'bytes_read', default: MPDefault.AREA_STACKED },
+    { metric: 'bytes_written', default: MPDefault.AREA_STACKED },
+  ], options);
+  tabFactory.addTab("Latency", [
+    { metric: 'latency_read', default: MPDefault.LINE },
+    { metric: 'latency_write', default: MPDefault.LINE },
+  ], options);
+  tabFactory.addTab("Hot/Cold IO", [
+    { metric: 'hot_read', default: MPDefault.AREA_STACKED },
+    { metric: 'hot_write', default: MPDefault.AREA_STACKED },
+    { metric: 'cold_read', default: MPDefault.AREA_STACKED },
+    { metric: 'cold_write', default: MPDefault.AREA_STACKED },
+  ], options);
+  tabFactory.addTab("Hot/Cold Data", [
+    { metric: 'hot_bytes_read', default: MPDefault.AREA_STACKED },
+    { metric: 'hot_bytes_written', default: MPDefault.AREA_STACKED },
+    { metric: 'cold_bytes_read', default: MPDefault.AREA_STACKED },
+    { metric: 'cold_bytes_written', default: MPDefault.AREA_STACKED },
+  ], options);
+  tabFactory.addTab("IO Errors", [
+    { metric: 'read_errs', default: MPDefault.LINE },
+    { metric: 'write_errs', default: MPDefault.LINE },
+  ], options);
+}
+
+export class OracledbAsmdisksPage extends OracledbSingleItemPage {
+  title: string = 'ASM Disk';
+  subsystem: string = 'odbfolder';
+
+  async getPage() {
+    let title = 'ASM Disk';
+    let tabs = [];
+
+    const itemsPropertiesRepository = getDataSource().getRepository(ItemProperty);
+
+    // as above: the definitions belong to 'asmdisk', not to the folder this.subsystem names
+    tabs.push({
+      title: 'Disks',
+      content: await getJSONTableBox(itemsPropertiesRepository, this.itemId, 'asmdisk', {
+        'ASM disks': ['name', 'diskgroup', 'path', 'failgroup', 'mode_status', 'state', 'header_status',
+          'redundancy', 'capacity_total', 'capacity_used', 'capacity_free', 'capacity_percent',
+          'read_errs', 'write_errs'],
+      })
+    });
+
+    const disks = await this.objectItemsRepository.find({
+      where: {
+        hw_type: HwTypeKey.ORACLEDB,
+        subsystem: "asmdisk",
+        parents: {
+          _parent: {
+            item_id: this.itemId,
+          },
+        },
+      },
+      relations: { parents: { _parent: true } }
+    });
+
+    const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, 'asmdisk', disks.map(i => i.item_id));
+    addAsmdiskTabs(tabFactory, "Disk");
+
+    tabs.push(...tabFactory.getTabs());
+
+    this.page = new Page(title, tabs);
+    return this.page;
+  }
+}
+
+export class OracledbAsmdiskitemPage extends OracledbSingleItemPage {
+  subsystem = 'asmdisk';
+  title: string = 'Disk';
+
+  async getPage() {
+    let title = this.title;
+    let tabs: Tab[] = [];
+
+    const disks = await this.objectItemsRepository.find({
+      where: {
+        hw_type: HwTypeKey.ORACLEDB,
+        subsystem: "asmdisk",
+        item_id: this.itemId,
+      },
+      relations: { parents: { _parent: true } }
+    });
+
+    const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, 'asmdisk', disks.map(i => i.item_id));
+    addAsmdiskTabs(tabFactory);
+
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
 
     return this.page;
@@ -1149,6 +2126,21 @@ export class OracledbSummaryPage extends OracledbSingleItemPage {
   }
 }
 
+export class OracledbTopologyPage extends OracledbSingleItemPage {
+  title: string = 'Topology';
+
+  async getPage() {
+    const item = this.itemId
+      ? await this.objectItemsRepository.findOneBy({ item_id: this.itemId })
+      : undefined;
+
+    this.page = new Page(this.title, [
+      await Topology.getTopologyRequestTab(this.hwType, item?.subsystem, this.itemId),
+    ]);
+    return this.page;
+  }
+}
+
 export class OracledbOsagentPage extends OracledbSingleItemPage {
   async getPage() {
     const agent = await getDatabaseAgent(this.itemId);
@@ -1164,16 +2156,22 @@ export class OracledbGlobalcachePage extends OracledbSingleItemPage {
   async getPage() {
     let title = 'Global cache';
     let tabs = [];
-    const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, "instance", [this.itemId]);
+    // Reached only from the Global Cache folder, which hangs off the odbfolder
+    // (:353) — so this.itemId is the DATABASE, not an instance. An odbfolder
+    // item owns no metrics table (PerformanceBuilder derives the table name
+    // from object_items.subsystem), so the charts have to run on its instance
+    // children. getAllDbs falls back to [item_id] when there are none.
+    const uuids = await getAllDbs(this.subsystem, this.hwType, this.itemId);
+    const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, "instance", uuids);
 
-    tabFactory.addTab('Avg get time', [
+    tabFactory.addTab('Avg Get Time', [
       { metric: 'GlobalCacheAverageCRGetTime', color: Color.metric.primary, default: MPDefault.LINE },
       { metric: 'GlobalCacheAverageCurrentGetTime', color: Color.metric.tertiary, default: MPDefault.LINE },
-    ]);
-    tabFactory.addTab('Blocks recieved', [
+    ], { label: "Instance", setAggregated: true });
+    tabFactory.addTab('Blocks Recieved', [
       { metric: 'GCCRBlockReceivedPerSecond', color: Color.metric.primary, default: MPDefault.LINE },
       { metric: 'GCCurrentBlockReceivedPerSecond', color: Color.metric.tertiary, default: MPDefault.LINE },
-    ]);
+    ], { label: "Instance", setAggregated: true });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -1182,19 +2180,25 @@ export class OracledbGlobalcachePage extends OracledbSingleItemPage {
 
 export class OracledbViewonePage extends OracledbSingleItemPage {
   subsystem = 'instance';
-  title: string = 'View one';
+  title: string = 'View One';
 
   async getPage() {
-    let title = 'View one';
+    let title = 'View One';
     let tabs = [];
-    const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, "instance", [this.itemId]);
+    // Reached only from the Global Cache folder, which hangs off the odbfolder
+    // (:353) — so this.itemId is the DATABASE, not an instance. An odbfolder
+    // item owns no metrics table (PerformanceBuilder derives the table name
+    // from object_items.subsystem), so the charts have to run on its instance
+    // children. getAllDbs falls back to [item_id] when there are none.
+    const uuids = await getAllDbs(this.subsystem, this.hwType, this.itemId);
+    const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, "instance", uuids);
 
-    tabFactory.addTab('View one', [
+    tabFactory.addTab('View One', [
       { metric: 'gccrblock2way', color: Color.metric.primary, default: MPDefault.LINE },
       { metric: 'gccurrentblock2way', color: Color.metric.secondary, default: MPDefault.LINE },
       { metric: 'gccrblock3way', color: Color.metric.tertiary, default: MPDefault.LINE },
       { metric: 'gccurrentblock3way', color: Color.metric.extended.first, default: MPDefault.LINE },
-    ]);
+    ], { label: "Instance", setAggregated: true });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -1203,14 +2207,20 @@ export class OracledbViewonePage extends OracledbSingleItemPage {
 
 export class OracledbViewtwoPage extends OracledbSingleItemPage {
   subsystem = 'instance';
-  title: string = 'View two';
+  title: string = 'View Two';
 
   async getPage() {
-    let title = 'View two';
+    let title = 'View Two';
     let tabs = [];
-    const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, "instance", [this.itemId]);
+    // Reached only from the Global Cache folder, which hangs off the odbfolder
+    // (:353) — so this.itemId is the DATABASE, not an instance. An odbfolder
+    // item owns no metrics table (PerformanceBuilder derives the table name
+    // from object_items.subsystem), so the charts have to run on its instance
+    // children. getAllDbs falls back to [item_id] when there are none.
+    const uuids = await getAllDbs(this.subsystem, this.hwType, this.itemId);
+    const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, "instance", uuids);
 
-    tabFactory.addTab('View two', [
+    tabFactory.addTab('View Two', [
       { metric: 'gccrblockbusy', color: Color.metric.primary, default: MPDefault.LINE },
       { metric: 'gccrblockcongested', color: Color.metric.tertiary, default: MPDefault.LINE },
       { metric: 'gccrgrant2way', color: Color.metric.secondary, default: MPDefault.LINE },
@@ -1219,7 +2229,7 @@ export class OracledbViewtwoPage extends OracledbSingleItemPage {
       { metric: 'gccurrentblockcongested', color: Color.metric.extended.third, default: MPDefault.LINE },
       { metric: 'gccurrentgrant2way', color: Color.metric.extended.fourth, default: MPDefault.LINE },
       { metric: 'gccurrentgrantcongested', color: Color.metric.extended.fifth, default: MPDefault.LINE },
-    ]);
+    ], { label: "Instance", setAggregated: true });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -1228,21 +2238,27 @@ export class OracledbViewtwoPage extends OracledbSingleItemPage {
 
 export class OracledbViewthreePage extends OracledbSingleItemPage {
   subsystem = 'instance';
-  title: string = 'View three';
+  title: string = 'View Three';
 
   async getPage() {
-    let title = 'View three';
+    let title = 'View Three';
     let tabs = [];
-    const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, "instance", [this.itemId]);
+    // Reached only from the Global Cache folder, which hangs off the odbfolder
+    // (:353) — so this.itemId is the DATABASE, not an instance. An odbfolder
+    // item owns no metrics table (PerformanceBuilder derives the table name
+    // from object_items.subsystem), so the charts have to run on its instance
+    // children. getAllDbs falls back to [item_id] when there are none.
+    const uuids = await getAllDbs(this.subsystem, this.hwType, this.itemId);
+    const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, "instance", uuids);
 
-    tabFactory.addTab('View three', [
+    tabFactory.addTab('View Three', [
       { metric: 'gccrblocklost', color: Color.metric.primary, default: MPDefault.LINE },
       { metric: 'gccurrentblocklost', color: Color.metric.tertiary, default: MPDefault.LINE },
       { metric: 'GlobalCacheBlocksLost', color: Color.metric.secondary, default: MPDefault.LINE },
       { metric: 'GlobalCacheBlocksCorrupted', color: Color.metric.extended.first, default: MPDefault.LINE },
       { metric: 'gccrfailure', color: Color.metric.extended.second, default: MPDefault.LINE },
       { metric: 'gccurrentretry', color: Color.metric.extended.third, default: MPDefault.LINE },
-    ]);
+    ], { label: "Instance", setAggregated: true });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -1251,14 +2267,20 @@ export class OracledbViewthreePage extends OracledbSingleItemPage {
 
 export class OracledbViewfourPage extends OracledbSingleItemPage {
   subsystem = 'instance';
-  title: string = 'View four';
+  title: string = 'View Four';
 
   async getPage() {
-    let title = 'View four';
+    let title = 'View Four';
     let tabs = [];
-    const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, "instance", [this.itemId]);
+    // Reached only from the Global Cache folder, which hangs off the odbfolder
+    // (:353) — so this.itemId is the DATABASE, not an instance. An odbfolder
+    // item owns no metrics table (PerformanceBuilder derives the table name
+    // from object_items.subsystem), so the charts have to run on its instance
+    // children. getAllDbs falls back to [item_id] when there are none.
+    const uuids = await getAllDbs(this.subsystem, this.hwType, this.itemId);
+    const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, "instance", uuids);
 
-    tabFactory.addTab('View four', [
+    tabFactory.addTab('View Four', [
       { metric: 'gccurrentsplit', color: Color.metric.primary, default: MPDefault.LINE },
       { metric: 'gccurrentmultiblockrequest', color: Color.metric.tertiary, default: MPDefault.LINE },
       { metric: 'gccurrentgrantbusy', color: Color.metric.secondary, default: MPDefault.LINE },
@@ -1266,7 +2288,7 @@ export class OracledbViewfourPage extends OracledbSingleItemPage {
       { metric: 'gccrmultiblockrequest', color: Color.metric.extended.second, default: MPDefault.LINE },
       { metric: 'gcbufferbusyacquire', color: Color.metric.extended.third, default: MPDefault.LINE },
       { metric: 'gcbufferbusyrelease', color: Color.metric.extended.fourth, default: MPDefault.LINE },
-    ]);
+    ], { label: "Instance", setAggregated: true });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -1275,16 +2297,22 @@ export class OracledbViewfourPage extends OracledbSingleItemPage {
 
 export class OracledbViewfivePage extends OracledbSingleItemPage {
   subsystem = 'instance';
-  title: string = 'View five';
+  title: string = 'View Five';
 
   async getPage() {
-    let title = 'View five';
+    let title = 'View Five';
     let tabs = [];
-    const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, "instance", [this.itemId]);
+    // Reached only from the Global Cache folder, which hangs off the odbfolder
+    // (:353) — so this.itemId is the DATABASE, not an instance. An odbfolder
+    // item owns no metrics table (PerformanceBuilder derives the table name
+    // from object_items.subsystem), so the charts have to run on its instance
+    // children. getAllDbs falls back to [item_id] when there are none.
+    const uuids = await getAllDbs(this.subsystem, this.hwType, this.itemId);
+    const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, "instance", uuids);
 
-    tabFactory.addTab('View five', [
+    tabFactory.addTab('View Five', [
       { metric: 'gcremaster', color: Color.metric.primary, default: MPDefault.LINE },
-    ]);
+    ], { label: "Instance", setAggregated: true });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -1300,16 +2328,14 @@ export class OracledbCapacityPage extends OracledbSingleItemPage {
     let tabs = [];
     const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, "instance", [this.itemId]);
 
-    tabFactory.addTab('Used', [
-      { metric: 'used', color: Color.metric.primary, default: MPDefault.AREA },
-      { metric: 'log_capacity', color: Color.metric.secondary, default: MPDefault.AREA },
-      { metric: 'temp_files', color: Color.metric.tertiary, default: MPDefault.AREA },
-      { metric: 'control_files', color: Color.metric.extended.first, default: MPDefault.AREA },
-      { metric: 'free', color: Color.metric.extended.second, default: MPDefault.AREA },
-    ]);
-    tabFactory.addTab('Recovery file destination', [
+    tabFactory.addTab('Total', [
+      { metric: 'used', color: Color.metric.primary, default: MPDefault.AREA_STACKED },
+      { metric: 'free', color: Color.metric.extended.second, default: MPDefault.AREA_STACKED },
+      { metric: 'temp_files', color: Color.metric.tertiary, default: MPDefault.AREA_STACKED },
+      { metric: 'log_capacity', color: Color.metric.secondary, default: MPDefault.AREA_STACKED },
+      { metric: 'control_files', color: Color.metric.extended.first, default: MPDefault.AREA_STACKED },
+      { metric: 'recoveryused', color: Color.metric.extended.third, default: MPDefault.AREA_STACKED },
       { metric: 'recoverysize', color: Color.metric.extended.fifth, default: MPDefault.LINE },
-      { metric: 'recoveryused', color: Color.metric.tertiary, default: MPDefault.AREA },
     ]);
 
     let serverTable = await gen_table('Online Redo Logs', this.itemId, {
@@ -1330,7 +2356,7 @@ export class OracledbCapacityPage extends OracledbSingleItemPage {
       content: [serverTable.generateBox()],
     });
 
-    this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
+    this.page = new Page(title, [].concat(...tabFactory.getTabs(), ...tabs));
     return this.page;
   }
 }
@@ -1354,31 +2380,31 @@ export abstract class OracledbHostPage extends OracledbSingleItemPage {
 
     tabFactory.addTab('CPU %', [
       { metric: 'HostCPUUtilization', color: Color.metric.primary, default: MPDefault.LINE },
-    ], "Instance", { label: 'Host', subsystem: 'host' }, aggregated);
+    ], { label: "Instance", parent: { label: 'Host', subsystem: 'host' }, setAggregated: aggregated });
 
     tabFactory.addTab('CPU', [
       { metric: 'CPUUsagePerSec', color: Color.metric.primary, default: MPDefault.AREA_STACKED },
-    ], "Instance", { label: 'Host', subsystem: 'host' }, aggregated);
+    ], { label: "Instance", parent: { label: 'Host', subsystem: 'host' }, setAggregated: aggregated });
 
     tabFactory.addTab('Block changes', [
       { metric: 'DBBlockChangesPerSec', color: Color.metric.primary, default: MPDefault.LINE },
-    ], "Instance", { label: 'Host', subsystem: 'host' }, aggregated);
+    ], { label: "Instance", parent: { label: 'Host', subsystem: 'host' }, setAggregated: aggregated });
 
     tabFactory.addTab('LogicalReadsPerSec', [
       { metric: 'LogicalReadsPerSec', color: Color.metric.primary, default: MPDefault.LINE },
-    ], "Instance", { label: 'Host', subsystem: 'host' }, aggregated);
+    ], { label: "Instance", parent: { label: 'Host', subsystem: 'host' }, setAggregated: aggregated });
 
     tabFactory.addTab('Used', [
       { metric: 'used', color: Color.metric.primary, default: MPDefault.LINE },
-    ], "Instance", { label: 'Host', subsystem: 'host' }, aggregated);
+    ], { label: "Instance", parent: { label: 'Host', subsystem: 'host' }, setAggregated: aggregated });
 
     tabFactory.addTab('Free', [
       { metric: 'free', color: Color.metric.primary, default: MPDefault.LINE },
-    ], "Instance", { label: 'Host', subsystem: 'host' }, aggregated);
+    ], { label: "Instance", parent: { label: 'Host', subsystem: 'host' }, setAggregated: aggregated });
 
     tabFactory.addTab('Log size', [
       { metric: 'log_capacity', color: Color.metric.primary, default: MPDefault.LINE },
-    ], "Instance", { label: 'Host', subsystem: 'host' }, aggregated);
+    ], { label: "Instance", parent: { label: 'Host', subsystem: 'host' }, setAggregated: aggregated });
 
     this.page = new Page('Summary', tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -1400,13 +2426,13 @@ export abstract class OracledbCpuPage extends OracledbSingleItemPage {
     const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, "instance", uuids);
     tabFactory.addTab('CPU %', [
       { metric: 'HostCPUUtilization', color: Color.metric.primary, default: MPDefault.LINE },
-    ], undefined, undefined, aggregated);
+    ], { setAggregated: aggregated });
     tabFactory.addTab('CPU', [
       { metric: 'CPUUsagePerSec', color: Color.metric.primary, default: this.total ? MPDefault.AREA_STACKED : MPDefault.LINE },
-    ], undefined, undefined, aggregated);
+    ], { setAggregated: aggregated });
     tabFactory.addTab('CPU Usage/Txn', [
       { metric: 'CPUUsagePerTxn', color: Color.metric.primary, default: MPDefault.LINE },
-    ], undefined, undefined, aggregated);
+    ], { setAggregated: aggregated });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -1429,11 +2455,11 @@ export class OracledbIoPage extends OracledbSingleItemPage {
     const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, "instance", uuids);
     tabFactory.addTab('Total', [
       { metric: 'IORequestsperSecond', color: Color.metric.primary, default: MPDefault.LINE },
-    ], undefined, undefined, aggregated);
+    ], { setAggregated: aggregated });
     tabFactory.addTab('Physical', [
       { metric: 'PhysicalReadsPerSec', color: Color.metric.iops.read, default: MPDefault.LINE },
       { metric: 'PhysicalWritesPerSec', color: Color.metric.iops.write, default: MPDefault.LINE }
-    ], undefined, undefined, aggregated);
+    ], { setAggregated: aggregated });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -1456,14 +2482,14 @@ export class OracledbDataPage extends OracledbSingleItemPage {
     const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, "instance", uuids);
     tabFactory.addTab('Total', [
       { metric: 'IOMegabytesperSecond', color: Color.metric.primary, default: MPDefault.LINE },
-    ], undefined, undefined, aggregated);
+    ], { setAggregated: aggregated });
     tabFactory.addTab('Redo', [
       { metric: 'RedoGeneratedPerSec', color: Color.metric.primary, default: MPDefault.LINE },
-    ], undefined, undefined, aggregated);
+    ], { setAggregated: aggregated });
     tabFactory.addTab('Physical Data', [
       { metric: 'PhysicalReadBytesPerSec', color: Color.metric.data.throughput.read, default: MPDefault.LINE },
       { metric: 'PhysicalWriteBytesPerSec', color: Color.metric.data.throughput.write, default: MPDefault.LINE }
-    ], undefined, undefined, aggregated);
+    ], { setAggregated: aggregated });
 
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
@@ -1485,12 +2511,12 @@ export class OracledbSgadataPage extends OracledbSingleItemPage {
       uuids = await getAllDbs(this.subsystem, this.hwType, this.itemId);
     }
     const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, "instance", uuids);
-    tabFactory.addTab('Block Changes', [
+    tabFactory.addTab('Block Change', [
       { metric: 'DBBlockChangesPerSec', color: Color.metric.primary, default: MPDefault.LINE },
-    ], undefined, undefined, aggregated);
-    tabFactory.addTab('Logical Reads', [
+    ], { setAggregated: aggregated });
+    tabFactory.addTab('Logical Read', [
       { metric: 'LogicalReadsPerSec', color: Color.metric.primary, default: MPDefault.LINE },
-    ], undefined, undefined, aggregated);
+    ], { setAggregated: aggregated });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -1519,9 +2545,32 @@ export class OracledbSessionPage extends OracledbSingleItemPage {
       { metric: 'ActiveSerialSessions', color: Color.metric.secondary, default: MPDefault.LINE },
       { metric: 'ActiveParallelSessions', color: Color.metric.extended.first, default: MPDefault.LINE },
       { metric: 'LogonsPerSec', color: Color.metric.extended.second, default: MPDefault.LINE },
-    ], undefined, undefined, aggregated);
+    ], { setAggregated: aggregated });
 
-    this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
+    tabFactory.addTab('Blocking', [
+      { metric: 'sessions_blocked', color: Color.metric.primary, default: MPDefault.LINE },
+      { metric: 'blocked_seconds_max', color: Color.metric.secondary, default: MPDefault.LINE },
+    ], { setAggregated: aggregated });
+
+    tabFactory.addTab('Long running', [
+      { metric: 'active_seconds_max', color: Color.metric.primary, default: MPDefault.LINE },
+      { metric: 'transaction_seconds_max', color: Color.metric.secondary, default: MPDefault.LINE },
+    ], { setAggregated: aggregated });
+
+    if (this.total !== true) {
+      const itemsPropertiesRepository = getDataSource().getRepository(ItemProperty);
+
+      tabs.push({
+        title: 'Blocking session',
+        content: await getJSONTableBox(itemsPropertiesRepository, this.itemId, this.subsystem, {
+          'Blocking sessions': ['waiter_sid', 'waiter_user', 'waiter_sql_id', 'event', 'seconds_blocked',
+            'blocker', 'blocker_user', 'blocker_sql_id', 'blocker_status'],
+        })
+      });
+
+    }
+
+    this.page = new Page(title, [].concat(...tabFactory.getTabs(), ...tabs));
     return this.page;
   }
 }
@@ -1543,17 +2592,17 @@ export class OracledbSqlqueryPage extends OracledbSingleItemPage {
     tabFactory.addTab('User', [
       { metric: 'UserTransactionPerSec', color: Color.metric.primary, default: MPDefault.LINE },
       { metric: 'UserCommitsPerSec', color: Color.metric.secondary, default: MPDefault.LINE }
-    ], undefined, undefined, aggregated);
-    tabFactory.addTab('Cursors', [
+    ], { setAggregated: aggregated });
+    tabFactory.addTab('Cursor', [
       { metric: 'OpenCursorsPerSec', color: Color.metric.primary, default: MPDefault.LINE },
       { metric: 'CurrentOpenCursorsCount', color: Color.metric.secondary, default: MPDefault.LINE }
-    ], undefined, undefined, aggregated);
+    ], { setAggregated: aggregated });
     tabFactory.addTab('Hard parse', [
       { metric: 'HardParseCountPerSec', color: Color.metric.primary, default: MPDefault.LINE },
-    ], undefined, undefined, aggregated);
-    tabFactory.addTab('Executions', [
+    ], { setAggregated: aggregated });
+    tabFactory.addTab('Execution', [
       { metric: 'ExecutionsPerSec', color: Color.metric.primary, default: MPDefault.LINE },
-    ], undefined, undefined, aggregated);
+    ], { setAggregated: aggregated });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -1576,7 +2625,7 @@ export class OracledbNetworkPage extends OracledbSingleItemPage {
     const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, "instance", uuids);
     tabFactory.addTab('Network', [
       { metric: 'NetworkTrafficVolumePerSec', color: Color.metric.primary, default: MPDefault.LINE },
-    ], undefined, undefined, aggregated);
+    ], { setAggregated: aggregated });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -1599,22 +2648,22 @@ export class OracledbRatioPage extends OracledbSingleItemPage {
     const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, "instance", uuids);
     tabFactory.addTab('Buffer Cache Hit', [
       { metric: 'BufferCacheHitRatio', color: Color.metric.primary, default: MPDefault.LINE },
-    ], undefined, undefined, aggregated);
+    ], { setAggregated: aggregated });
     tabFactory.addTab('PGA Cache Hit', [
       { metric: 'PGACacheHit', color: Color.metric.primary, default: MPDefault.LINE },
-    ], undefined, undefined, aggregated);
-    tabFactory.addTab('Memory Sorts', [
+    ], { setAggregated: aggregated });
+    tabFactory.addTab('Memory Sort', [
       { metric: 'MemorySortsRatio', color: Color.metric.primary, default: MPDefault.LINE },
-    ], undefined, undefined, aggregated);
+    ], { setAggregated: aggregated });
     tabFactory.addTab('Soft Parse', [
       { metric: 'SoftParseRatio', color: Color.metric.primary, default: MPDefault.LINE },
-    ], undefined, undefined, aggregated);
+    ], { setAggregated: aggregated });
     tabFactory.addTab('CPU Time', [
       { metric: 'DatabaseCPUTimeRatio', color: Color.metric.primary, default: MPDefault.LINE },
-    ], undefined, undefined, aggregated);
+    ], { setAggregated: aggregated });
     tabFactory.addTab('Wait Time', [
       { metric: 'DatabaseWaitTimeRatio', color: Color.metric.primary, default: MPDefault.LINE },
-    ], undefined, undefined, aggregated);
+    ], { setAggregated: aggregated });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -1635,22 +2684,22 @@ export class OracledbLatencyPage extends OracledbSingleItemPage {
       uuids = await getAllDbs(this.subsystem, this.hwType, this.itemId);
     }
     const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.ORACLEDB, "instance", uuids);
-    tabFactory.addTab('DB files read', [
+    tabFactory.addTab('DB Files Read', [
       { metric: 'dbfilescatteredread', color: Color.metric.primary, default: MPDefault.LINE },
       { metric: 'dbfilesequentialread', color: Color.metric.secondary, default: MPDefault.LINE }
-    ], undefined, undefined, aggregated);
-    tabFactory.addTab('DB files write', [
+    ], { setAggregated: aggregated });
+    tabFactory.addTab('DB Files Write', [
       { metric: 'dbfilesinglewrite', color: Color.metric.primary, default: MPDefault.LINE },
       { metric: 'dbfileparallelwrite', color: Color.metric.secondary, default: MPDefault.LINE }
-    ], undefined, undefined, aggregated);
-    tabFactory.addTab('LOG files write', [
+    ], { setAggregated: aggregated });
+    tabFactory.addTab('LOG Files Write', [
       { metric: 'logfilesync', color: Color.metric.primary, default: MPDefault.LINE },
       { metric: 'logfilesinglewrite', color: Color.metric.secondary, default: MPDefault.LINE },
       { metric: 'logfileparallelwrite', color: Color.metric.tertiary, default: MPDefault.LINE }
-    ], undefined, undefined, aggregated);
-    tabFactory.addTab('Flashback latency', [
+    ], { setAggregated: aggregated });
+    tabFactory.addTab('Flashback Latency', [
       { metric: 'flashbacklogfilesync', color: Color.metric.primary, default: MPDefault.LINE },
-    ], undefined, undefined, aggregated);
+    ], { setAggregated: aggregated });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -1953,11 +3002,18 @@ async function getJSONTableBox(IPRepo, itemId, subsystem, tableDefinitions) {
   for (const tableName of Object.keys(tableDefinitions)) {
     let table = new Table();
     let jsonBody = await IPRepo.findOneBy({ item_id: itemId, property_name: tableName });
-    if (!jsonBody || !('property_value' in jsonBody)) {
+    if (!jsonBody && !('property_value' in jsonBody)) {
       tableBoxes.push(...[]);
       continue;
     }
-    let body = getTableInfoFromJSON(JSON.parse(jsonBody.property_value), tableDefinitions[tableName], confDefinitions);
+    let parsed;
+    try {
+      parsed = JSON.parse(jsonBody.property_value);
+    } catch (e: any) {
+      console.error(`[Oracledb] property '${tableName}' of item ${itemId} is not valid JSON: ${e.message}`);
+      continue;
+    }
+    let body = await getTableInfoFromJSON(parsed, tableDefinitions[tableName], confDefinitions);
     table.fillTableAtOnce(body?.header, body?.rows);
     tableBoxes.push(table.generateBox());
   }

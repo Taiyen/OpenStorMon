@@ -1,6 +1,6 @@
 import { VeeamBRPage } from '../../base/VeeamBRPage';
-import { Box, Tab } from '@xormon/common/pageResponse.dto';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { Box, Tab } from '@dto/pageResponse.dto';
+import { ClassKey } from '@const/class.constants';
 import { TabFactory, MPDefault } from '../../../TabFactory';
 import { METRIC_SETS, SUBSYSTEM_TO_METRIC_SET } from '../../config/metrics';
 import { repositoryCategories, jobCategories } from '../../config/menu.config';
@@ -88,9 +88,7 @@ export class VeeamBRGraphPage extends VeeamBRPage {
       tabFactory.addTab(
         config.title,
         metrics,
-        undefined,
-        undefined,
-        config.aggregated !== false // Default to aggregated
+        { setAggregated: config.aggregated !== false } // Default to aggregated
       );
     }
 

@@ -1,5 +1,5 @@
-import { Box, Tab } from '@xormon/common/pageResponse.dto';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { Box, Tab } from '@dto/pageResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { MorpheusPage } from '../../base/MorpheusPage';
 import { Top } from '../../../Top';
 import { CustomTop } from '../../../CustomTop';

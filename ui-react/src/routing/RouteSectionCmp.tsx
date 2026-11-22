@@ -1,23 +1,17 @@
-import { FC, useEffect, useState } from "react";
-import { useLocation, useMatch } from "react-router-dom";
+import { FC } from "react";
+import { useMatch } from "react-router";
 import { AllType, isAllType, RoutePath } from "src/data/Routes";
-import NavigateRoute, { NavRouteProps } from "./NavigateRoute";
+import NavigateRoute from "./NavigateRoute";
+import { useNavProps } from "./useNavProps";
+
+function isDevice(section: string) {
+  const secPath = '/' + section;
+  return secPath !== RoutePath.DASHBOARD && secPath != RoutePath.CUSTOM_GROUPS && secPath !== RoutePath.SETTINGS;
+}
 
 export const RouteSectionCmp: FC = () => {
-  const { search } = useLocation();
   const match = useMatch(RoutePath.MATCH_SECTION_CMP);
-  const [navProps, setNavProps] = useState<NavRouteProps>();
-
-  useEffect(() => {
-    updateProps();
-  }, [match.params, search]);
-
-  function isDevice(section: string) {
-    const secPath = '/' + section;
-    return secPath !== RoutePath.DASHBOARD && secPath != RoutePath.CUSTOM_GROUPS && secPath !== RoutePath.SETTINGS;
-  }
-
-  function updateProps() {
+  const navProps = useNavProps(search => {
     const cls = match.params.section;
     let cmp = match.params.cmp;
     const cmpPath = '/' + cmp;
@@ -30,8 +24,8 @@ export const RouteSectionCmp: FC = () => {
       typeOrDevice = cmp;
       cmp = null;
     }
-    setNavProps({ clsName: cls, allType, typeOrDevice, itemName: cmp, search });
-  }
+    return { clsName: cls, allType, typeOrDevice, itemName: cmp, search };
+  }, [match.params]);
 
   return navProps && <NavigateRoute {...navProps} />;
-}
+};

@@ -10,6 +10,7 @@ import (
 	"myagent/model"
 	"myagent/system"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -94,10 +95,13 @@ type Manager struct {
 	bufferedConfigurations model.ConfigurationMetricsCollection
 	bufferedSysLogs        []model.SyslogEntry
 
-	lastFlush              time.Time
-	firstRun               bool
+	lastFlush time.Time
+	firstRun  bool
 
-	logger                 *logger.Logger
+	// used for aix mapping so linux doesnt trigger this
+	remapOnMapping bool
+
+	logger *logger.Logger
 }
 
 // mappingRetryInterval is how often the agent re-asks each server for its
@@ -126,7 +130,45 @@ func (m *Manager) Init() {
 	if err != nil {
 		m.logger.Error("Failed to load clients: %v", err)
 	}
+	m.remapOnMapping = mappingIsPower(m.system)
+	m.resolveMappings()
 	m.system.InitCollectorManager()
+}
+
+func mappingIsPower(s system.SystemInterface) bool {
+	if !s.GetMappingInformation() {
+		return false
+	}
+	req := s.BuildMappingRequest()
+	return req != nil && req.GetHwType() == "power"
+}
+
+func (m *Manager) resolveMappings() {
+	if !m.remapOnMapping {
+		return
+	}
+	req := m.system.BuildMappingRequest()
+	if req == nil {
+		return
+	}
+	ctx := context.Background()
+	for _, c := range m.clients {
+		c.ResolveMappingIfNeeded(ctx, req, 0)
+	}
+}
+
+func (m *Manager) clientTargetID(c *client.AgentClient) string {
+	if m.remapOnMapping {
+		if mapped := c.MappingID(); mapped != "" {
+			// power/AIX: the OS agent's data is keyed under the LPAR's
+			// "power_<uuid>" item id; the mapping service returns the bare uuid.
+			if !strings.HasPrefix(mapped, "power_") {
+				mapped = "power_" + mapped
+			}
+			return mapped
+		}
+	}
+	return m.system.GetHostId()
 }
 
 func (m *Manager) LoadClients() error {
@@ -199,13 +241,14 @@ func (m *Manager) RunDebugMode() error {
 		return fmt.Errorf("could not connect to any configured server, aborting")
 	}
 	m.clients = reachable
+	m.remapOnMapping = mappingIsPower(m.system)
 
 	// 2) Collect one minute of metric samples. A single Collect() blocks for
 	//    ~60s because the CPU collector runs `vmstat 60 2`, so this is already a
 	//    full minute of sampling.
 	m.system.InitCollectorManager()
 	fmt.Println("Connection OK. Collecting one minute of metric samples...")
-	col, archs, conf, sysLogs, err := m.system.Collect()
+	col, archs, conf, sysLogs, psSnaps, err := m.system.Collect()
 	if err != nil {
 		return fmt.Errorf("failed to collect metrics: %w", err)
 	}
@@ -247,6 +290,9 @@ func (m *Manager) RunDebugMode() error {
 	m.FlushBufferedMetrics()
 	if len(sysLogs) > 0 {
 		m.FlushBufferedSyslogs(sysLogs)
+	}
+	if len(psSnaps) > 0 {
+		m.FlushProcessSnapshots(psSnaps)
 	}
 
 	fmt.Println("Debug run complete.")
@@ -308,31 +354,13 @@ func (m *Manager) RefreshMappings() bool {
 	return newlyMapped
 }
 
-// archsWithMapping returns a copy of archs with the host's parent
-// architecture stamped with the given mapping ID. If mappingID is empty,
-// the original slice is returned unchanged.
-func (m *Manager) archsWithMapping(archs []model.Architecture, mappingID string) []model.Architecture {
-	if mappingID == "" {
-		return archs
-	}
-	hostID := m.system.GetHostId()
-	out := make([]model.Architecture, len(archs))
-	copy(out, archs)
-	for i := range out {
-		if out[i].GetItemID() == hostID {
-			out[i].SetAgentMapping(mappingID)
-		}
-	}
-	return out
-}
-
 func (m *Manager) CollectAndSendMetrics() {
 	// Resolve mapping concurrently so it never delays the collection start.
 	// The channel is buffered so the goroutine never leaks even if we return early.
 	mappingCh := make(chan bool, 1)
 	go func() { mappingCh <- m.RefreshMappings() }()
 
-	col, archs, conf, sysLogs, err := m.system.Collect()
+	col, archs, conf, sysLogs, psSnaps, err := m.system.Collect()
 	if err != nil {
 		m.logger.Error("Failed to collect metrics: %v", err)
 		return
@@ -366,6 +394,7 @@ func (m *Manager) CollectAndSendMetrics() {
 
 	m.AddConfigurations(conf)
 	m.AddSysLogs(sysLogs)
+	m.FlushProcessSnapshots(psSnaps)
 
 	if m.firstRun {
 		m.firstRun = false
@@ -409,6 +438,36 @@ func (m *Manager) AddConfigurations(confs model.ConfigurationMetricsCollection) 
 	}
 }
 
+func (m *Manager) FlushProcessSnapshots(snaps []model.ProcessSnapshot) {
+	if len(snaps) == 0 {
+		return
+	}
+	hostID := m.system.GetHostId()
+	for _, client := range m.clients {
+		id := hostID
+		toSend := snaps
+		if target := m.clientTargetID(client); target != hostID {
+			toSend = remapProcessSnapshots(snaps, hostID, target)
+			id = target
+		}
+
+		if err := client.SendProcessSnapshots(m.ctx, builders.ProcessSnapshotsToProtoBatch(toSend)); err != nil {
+			m.logger.Error("Failed to send process snapshots to client: %v", err)
+		} else {
+			m.logger.Info("Successfully sent %d process snapshots to client %s", len(toSend), id)
+		}
+	}
+}
+
+func remapProcessSnapshots(snaps []model.ProcessSnapshot, from, to string) []model.ProcessSnapshot {
+	out := make([]model.ProcessSnapshot, len(snaps))
+	for i, s := range snaps {
+		s.ItemId = model.RemapItemID(s.ItemId, from, to)
+		out[i] = s
+	}
+	return out
+}
+
 func (m *Manager) AddSysLogs(sysLogs []model.SyslogEntry) {
 	m.logger.Info("Adding %d syslogs to buffer", len(sysLogs))
 	m.lock.Lock()
@@ -435,19 +494,25 @@ func (m *Manager) AddMetricsSample(sample model.TimestampedMetricsCollection) {
 
 func (m *Manager) FlushBufferedMetrics() {
 
-	// Send the buffered metrics to each client
-	protoBatch, err := builders.BuildLinuxSystemMetricBatches(m.system.GetHostId(), m.bufferedMetricsSamples)
-	if err != nil {
-		m.logger.Error("Failed to build metric batch: %v", err)
-		return
-	}
+	hostID := m.system.GetHostId()
+	// HMC LPAR get the data re-keyed to the "power_..." id; the rest keep nohmc_. (aix agents)
 	for _, client := range m.clients {
+		id := hostID
+		samples := m.bufferedMetricsSamples
+		if target := m.clientTargetID(client); target != hostID {
+			samples = remapSamples(samples, hostID, target)
+			id = target
+		}
 
-		err := client.SendMetrics(m.ctx, protoBatch)
+		protoBatch, err := builders.BuildLinuxSystemMetricBatches(id, samples)
 		if err != nil {
+			m.logger.Error("Failed to build metric batch: %v", err)
+			continue
+		}
+		if err := client.SendMetrics(m.ctx, protoBatch); err != nil {
 			m.logger.Error("Failed to send metrics to client: %v", err)
 		} else {
-			m.logger.Info("Successfully sent metrics to client %s", m.system.GetHostId())
+			m.logger.Info("Successfully sent metrics to client %s", id)
 		}
 	}
 
@@ -455,17 +520,87 @@ func (m *Manager) FlushBufferedMetrics() {
 	m.bufferedMetricsSamples = []model.TimestampedMetricsCollection{}
 }
 
+// remapSamples returns a copy of the metric samples with every entity id
+// re-prefixed from `from` to `to`.
+func remapSamples(samples []model.TimestampedMetricsCollection, from, to string) []model.TimestampedMetricsCollection {
+	out := make([]model.TimestampedMetricsCollection, len(samples))
+	for i, s := range samples {
+		remapped := make(model.EntityMetricsCollection, len(s.Metrics))
+		for etype, mc := range s.Metrics {
+			nm := make(model.MetricsCollection, len(mc))
+			for uuid, set := range mc {
+				nm[model.RemapItemID(uuid, from, to)] = set
+			}
+			remapped[etype] = nm
+		}
+		out[i] = model.TimestampedMetricsCollection{Timestamp: s.Timestamp, Metrics: remapped}
+	}
+	return out
+}
+
+// remapConfigs returns a copy of the configuration collection with every item
+// id re-prefixed from `from` to `to`.
+func remapConfigs(confs model.ConfigurationMetricsCollection, from, to string) model.ConfigurationMetricsCollection {
+	out := make(model.ConfigurationMetricsCollection, len(confs))
+	for uuid, metrics := range confs {
+		out[model.RemapItemID(uuid, from, to)] = metrics
+	}
+	return out
+}
+
+// archsForClient re-keys the architectures for a client that mapped this agent.
+func (m *Manager) archsForClient(archs []model.Architecture, from, to, mappingID string) []model.Architecture {
+	if to == "" || to == from {
+		return archs
+	}
+	out := make([]model.Architecture, 0, len(archs))
+	for _, a := range archs {
+		ra := a.RemapID(from, to)
+		if a.GetItemID() == from {
+			ra.SetAgentMapping(mappingID)
+		}
+		out = append(out, ra)
+	}
+	return out
+}
+
+// archsWithMapping returns a copy of archs with the host's server architecture
+func (m *Manager) archsWithMapping(archs []model.Architecture, mappingID string) []model.Architecture {
+	if mappingID == "" {
+		return archs
+	}
+	hostID := m.system.GetHostId()
+	out := make([]model.Architecture, len(archs))
+	copy(out, archs)
+	for i := range out {
+		if out[i].GetItemID() == hostID {
+			out[i].SetAgentMapping(mappingID)
+		}
+	}
+	return out
+}
+
 func (m *Manager) FlushBufferedArchitectures() {
 	m.logger.Info("Flushing buffered architectures...,")
-	// Send the buffered architectures to each client
+	hostID := m.system.GetHostId()
 	for _, client := range m.clients {
+		var archs []model.Architecture
+		id := hostID
+		if m.remapOnMapping {
+			if target := m.clientTargetID(client); target != hostID {
+				id = target
+			}
+			archs = m.archsForClient(m.bufferedArchitectures, hostID, id, client.MappingID())
+		} else {
+			archs = m.archsWithMapping(m.bufferedArchitectures, client.MappingID())
+		}
 		m.logger.Debug("Flushing architectures to client: %v", client.GetClientConfig())
-		m.logger.Debug("Architectures to send: %d", len(m.bufferedArchitectures))
-		err := client.SendArchitecture(m.ctx, builders.ArchitectureToProtoArchBatch(m.archsWithMapping(m.bufferedArchitectures, client.MappingID())))
+		m.logger.Debug("Architectures to send: %d", len(archs))
+		err := client.SendArchitecture(m.ctx, builders.ArchitectureToProtoArchBatch(archs))
 		if err != nil {
 			m.logger.Error("Failed to send architectures to client: %v", err)
 		} else {
-			m.logger.Info("Successfully sent architectures to client %s, length: %d", m.system.GetHostId(), len(m.bufferedArchitectures))
+			m.logger.Info("Successfully sent architectures to client %s, length: %d", id, len(archs))
 		}
 	}
 
@@ -475,37 +610,57 @@ func (m *Manager) FlushBufferedArchitectures() {
 
 func (m *Manager) FlushBufferedConfigurations() {
 	m.logger.Info("Flushing buffered configurations...,")
-	// Send the buffered configurations to each client
+	hostID := m.system.GetHostId()
 	for _, client := range m.clients {
+		id := hostID
+		confs := m.bufferedConfigurations
+		if target := m.clientTargetID(client); target != hostID {
+			confs = remapConfigs(confs, hostID, target)
+			id = target
+		}
 		m.logger.Debug("Flushing configurations to client: %v", client.GetClientConfig())
-		m.logger.Debug("Configurations to send: %d", len(m.bufferedConfigurations))
-		err := client.SendConfigurationMetrics(m.ctx, builders.ConfCollectionToProtoConfBatch(m.bufferedConfigurations))
+		m.logger.Debug("Configurations to send: %d", len(confs))
+		err := client.SendConfigurationMetrics(m.ctx, builders.ConfCollectionToProtoConfBatch(confs))
 		if err != nil {
 			m.logger.Error("Failed to send configurations to client: %v", err)
 		} else {
-			m.logger.Info("Successfully sent configurations to client %s", m.system.GetHostId())
+			m.logger.Info("Successfully sent configurations to client %s", id)
 		}
 	}
 }
 
 func (m *Manager) FlushBufferedSyslogs(sysLogs []model.SyslogEntry) {
-	//batch by 1000 and send to each client
-	//cos of grpc message size limits and also we dont want to flood the network if there are a lot of syslogs
 	batchSize := 1000
+	hostID := m.system.GetHostId()
 	for _, client := range m.clients {
-		for i := 0; i < len(sysLogs); i += batchSize {
-			end := i + batchSize
-			if end > len(sysLogs) {
-				end = len(sysLogs)
+		entries := sysLogs
+		if m.remapOnMapping {
+			if target := m.clientTargetID(client); target != hostID {
+				entries = remapSyslogs(sysLogs, hostID, target)
 			}
-			batch := sysLogs[i:end]
+		}
+		for i := 0; i < len(entries); i += batchSize {
+			end := i + batchSize
+			if end > len(entries) {
+				end = len(entries)
+			}
+			batch := entries[i:end]
 			err := client.SendSysLogs(m.ctx, builders.SysLogEntriesToProtoSysLogBatch(batch))
 			if err != nil {
 				m.logger.Error("Failed to send syslogs to client: %v", err)
 			} else {
-				m.logger.Info("Successfully sent %d syslogs to client %s", len(batch), m.system.GetHostId())
+				m.logger.Info("Successfully sent %d syslogs to client %s", len(batch), hostID)
 			}
 		}
 	}
 
+}
+
+func remapSyslogs(entries []model.SyslogEntry, from, to string) []model.SyslogEntry {
+	out := make([]model.SyslogEntry, len(entries))
+	for i, e := range entries {
+		e.ItemId = model.RemapItemID(e.ItemId, from, to)
+		out[i] = e
+	}
+	return out
 }

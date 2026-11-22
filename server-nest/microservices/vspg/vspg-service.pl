@@ -3,11 +3,12 @@ use JSON;
 use strict;
 use warnings;
 use Data::Dumper;
-use FindBin;                
+use FindBin;
 use lib "$FindBin::Bin/"; # use lib in this folder
 use lib "../../../perl-modules";
 use Xormon;
 use VSPG;
+use OpsCenter;
 
 
 $SIG{CHLD} = 'IGNORE';
@@ -57,7 +58,7 @@ while ($client = $server->accept()) {
     my $data = "";
     $client->recv($data, 2048);
 
-    my $decoded = from_json($data);
+    my $decoded = decode_json($data);
 
     Xormon::log("Received task: ".$decoded->{task});
     my $response = '';
@@ -67,7 +68,7 @@ while ($client = $server->accept()) {
       $client->shutdown(SHUT_WR);
       my $cfg = $decoded->{data};
       my $xormon = Xormon->new("$client_address", $decoded->{jwt}, 'vspg',  $cfg->{hostcfg_id}, $cfg->{hostalias}, $cfg->{debug});
-      
+
       if (defined $decoded->{'destinations'}) {
         $xormon->setDestinations($decoded->{'destinations'});
       }
@@ -82,14 +83,24 @@ while ($client = $server->accept()) {
 
       # rucni spusteni microservice
       #
-
-      my $status = VSPG::collect($xormon,$cfg);
-      $xormon->endJob($decoded->{task}, $cfg->{hostalias}, $status, $$);
+      my $status;
+      if (defined $cfg->{accessMethod} && $cfg->{accessMethod} eq "opsCenter"){
+        $status = OpsCenter::collect($xormon,$cfg,"analyzer");
+        $xormon->endJob($decoded->{task}, $cfg->{hostalias}, $status, $$);
+      }
+      else{
+        $status = VSPG::collect($xormon,$cfg);
+        $xormon->endJob($decoded->{task}, $cfg->{hostalias}, $status, $$);
+      }
     }
     elsif ( $decoded->{task} eq "test" ) {
       my $cfg      = $decoded->{data};
-      VSPG::connection_test($client, $cfg);
-
+      if (defined $cfg->{accessMethod} && $cfg->{accessMethod} eq "opsCenter"){
+        OpsCenter::connection_test($client, $cfg, "analyzer");
+      }
+      else{
+        VSPG::connection_test($client, $cfg);
+      }
       $client->shutdown(SHUT_WR);
     }
     else {

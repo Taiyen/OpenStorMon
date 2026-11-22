@@ -1,11 +1,11 @@
 import { getDataSource } from '@xormon/config/dataSource';
 import { User } from '@xormon/service/users/User';
-import { ServerGroup } from '@xormon/entity/serverGroup.entity';
+import { ServerGroup } from '@entity/serverGroup.entity';
 import { Request } from 'express';
 import { getGroupFoldersMenu, UniversalGroupAbstractFolder } from './AbstractMenu';
-import { MenuItem, MenuLink, MenuFolder, Newable } from '@xormon/common/menuResponse.dto';
+import { MenuItem, MenuLink, MenuFolder, Newable } from '@dto/menuResponse.dto';
 import { TapeLibraryRepository } from './tapelibrary/repositories/TapeLibraryRepository';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { In } from 'typeorm';
 import { Tape as TapeConfig } from '@xormon/service/metrics/class/Tape';
 
@@ -24,6 +24,7 @@ const TAPE_LIBRARY_FOLDER_REGISTRY: Partial<Record<HwTypeKey, FolderResolverRef>
   [HwTypeKey.IBMTS4300]: { modulePath: './Ibmts4300', exportName: 'Ibmts4300LibraryFolder' },
   [HwTypeKey.IBMTS4500]: { modulePath: './Ibmts4500', exportName: 'Ibmts4500LibraryFolder' },
   [HwTypeKey.QUANTUMSCALAR]: { modulePath: './QuantumScalar', exportName: 'QuantumscalarLibraryFolder' },
+  [HwTypeKey.CYBERNETICSVTL]: { modulePath: './CyberneticsVtl', exportName: 'CyberneticsvtlLibraryFolder' },
 };
 
 const ensureTapeLibraryRegistryCoverage = (): void => {
@@ -94,7 +95,7 @@ export class TapeRootFolder extends UniversalGroupAbstractFolder {
       ensureTapeLibraryRegistryCoverage();
       const devices = await this.loadAllTapeDevices();
 
-      const groupMenuItems = await getGroupFoldersMenu(
+      const { groupItems, filterIds } = await getGroupFoldersMenu(
         this.request ?? request,
         'hw_type/tape/group',
         'group',
@@ -110,9 +111,9 @@ export class TapeRootFolder extends UniversalGroupAbstractFolder {
         );
       }
 
-      menuItems.push(...groupMenuItems);
+      menuItems.push(...groupItems);
 
-      for (const device of devices) {
+      for (const device of devices.filter(d => !filterIds.has(d.item_id))) {
         menuItems.push(this.buildDeviceFolder(device));
       }
 

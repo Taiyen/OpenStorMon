@@ -1,11 +1,12 @@
 import { TapeLibrarySectionPage } from '../../base/TapeLibrarySectionPage';
 import { TapeLibraryMenuType } from '../../constants/types';
 import { TapeLibraryRepository } from '../../repositories/TapeLibraryRepository';
-import { Tab, Box, TextBox } from '@xormon/common/pageResponse.dto';
-import { TABLE_STYLE_CLASS, TEXT_STYLE_CLASS, BOX_TYPE } from '@xormon/common/constants/pageResponse.constants';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
+import { TABLE_STYLE_CLASS, TEXT_STYLE_CLASS, BOX_TYPE } from '@const/pageResponse.constants';
 import { Table } from '@xormon/service/menu/menu/Table';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 import { Request } from 'express';
+import { Color } from '@const/color.constants';
 
 /**
  * Base class for individual tape library frame configuration page
@@ -441,10 +442,10 @@ export abstract class TapeLibraryFramePage extends TapeLibrarySectionPage {
    */
   protected getDoorStateColor(state: string): string | undefined {
     const stateColors = {
-      'closed': '#d4edda',       // Light green
-      'open': '#fff3cd',         // Light yellow
-      'not_available': '#f8f9fa', // Light gray
-      'error': '#f8d7da'         // Light red
+      'closed': Color.tape.door.closed,       // Light green
+      'open': Color.tape.door.open,         // Light yellow
+      'not_available': Color.tape.door.notAvailable, // Light gray
+      'error': Color.tape.door.error         // Light red
     };
 
     return stateColors[state?.toLowerCase()] || undefined;

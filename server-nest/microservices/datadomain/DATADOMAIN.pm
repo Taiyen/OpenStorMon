@@ -180,14 +180,14 @@ sub collect {
     if (defined $cfg->{"sshKeyFile"}){
       $key_file = $cfg->{"sshKeyFile"};
       if (-f "$key_file"){
-        $ssh = $ssh . "-i $key_file -p $cfg->{'sshPort'} $cfg->{'sshUsername'}" . "@" . $cfg->{'sshHost'};
+        $ssh = $ssh . "-i " . Xormon::shell_quote($key_file) . " -p " . Xormon::shell_quote($cfg->{'sshPort'}) . " -- " . Xormon::shell_quote("$cfg->{'sshUsername'}\@$cfg->{'sshHost'}");
       }
       else{
-        $ssh = $ssh . "-p $cfg->{'sshPort'} $cfg->{'sshUsername'}" . "@" . $cfg->{'sshHost'};
+        $ssh = $ssh . "-p " . Xormon::shell_quote($cfg->{'sshPort'}) . " -- " . Xormon::shell_quote("$cfg->{'sshUsername'}\@$cfg->{'sshHost'}");
       }
     }
     else{
-      $ssh = $ssh . "-p $cfg->{'sshPort'} $cfg->{'sshUsername'}" . "@" . $cfg->{'sshHost'};
+      $ssh = $ssh . "-p " . Xormon::shell_quote($cfg->{'sshPort'}) . " -- " . Xormon::shell_quote("$cfg->{'sshUsername'}\@$cfg->{'sshHost'}");
     }
   }
   else{
@@ -1247,14 +1247,14 @@ sub connection_test {
     if (defined $cfg->{"sshKeyFile"}){
       $key_file = $cfg->{"sshKeyFile"};
       if (-f "$key_file"){
-        $ssh = $ssh . "-i $key_file -p $cfg->{'sshPort'} $cfg->{'sshUsername'}" . "@" . $cfg->{'sshHost'};
+        $ssh = $ssh . "-i " . Xormon::shell_quote($key_file) . " -p " . Xormon::shell_quote($cfg->{'sshPort'}) . " -- " . Xormon::shell_quote("$cfg->{'sshUsername'}\@$cfg->{'sshHost'}");
       }
       else{
-        $ssh = $ssh . "-p $cfg->{'sshPort'} $cfg->{'sshUsername'}" . "@" . $cfg->{'sshHost'};
+        $ssh = $ssh . "-p " . Xormon::shell_quote($cfg->{'sshPort'}) . " -- " . Xormon::shell_quote("$cfg->{'sshUsername'}\@$cfg->{'sshHost'}");
       }
     }
     else{
-      $ssh = $ssh . "-p $cfg->{'sshPort'} $cfg->{'sshUsername'}" . "@" . $cfg->{'sshHost'};
+      $ssh = $ssh . "-p " . Xormon::shell_quote($cfg->{'sshPort'}) . " -- " . Xormon::shell_quote("$cfg->{'sshUsername'}\@$cfg->{'sshHost'}");
     }
   }
   else{
@@ -1610,7 +1610,8 @@ sub cmd {
       my $act_time = localtime();
       local $SIG{ALRM} = sub { die "$act_time: died in SIG ALRM"; };
       alarm($timeout);
-      $out = `$ssh $cmd 2>&1;echo \$? 2>&1`;
+      my $ssh_cmd_ct = "$ssh " . Xormon::shell_quote($cmd);
+      $out = `$ssh_cmd_ct 2>&1;echo \$? 2>&1`;
       my @parse_output = split("\n",$out);
       my $last = pop(@parse_output);
       if ( $last ne "0" ) {
@@ -1654,7 +1655,8 @@ sub cmd {
     }
     return $out;
   }
-  $out = `$ssh $cmd;echo \$?`;
+  my $ssh_cmd = "$ssh " . Xormon::shell_quote($cmd);
+  $out = `$ssh_cmd;echo \$?`;
   if (!defined $out){
     return 0;
   }
@@ -5579,7 +5581,6 @@ sub delete_unnecessary_items{
   }
   #print Dumper \%configuration_data;
 }
-
 
 
 1;

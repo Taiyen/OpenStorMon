@@ -464,6 +464,7 @@ export interface FortigateHaChecksum {
 export interface FortigateManagedSwitchPort {
   /** Interface name (FortiOS field `interface`). */
   interface_name?: string;
+  description?: string;
   status?: 'up' | 'down' | string;
   duplex?: 'full' | 'half' | string;
   /** Negotiated speed in Mbps (port-level value, not Gbps). */

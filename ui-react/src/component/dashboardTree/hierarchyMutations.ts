@@ -91,7 +91,7 @@ export async function createNode<T extends object>(
     ctx.setNodes(nodes);
   }
   await domain.reload();
-  if ('itemId' in fresh) GLOB.selectedItem.itemId === fresh.itemId && cfg.onCreated?.(child, type);
+  if (fresh && 'itemId' in fresh) GLOB.selectedItem.itemId === fresh.itemId && cfg.onCreated?.(child, type);
   else cfg.onCreated?.(child, type);
 }
 

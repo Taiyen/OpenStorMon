@@ -1,7 +1,7 @@
 import { DownOutlined } from '@ant-design/icons';
 import { PortHealthStatusDevice, PortHealthStatusPort } from '@dto/pageResponse.dto';
 import { Card } from 'antd';
-import { useContext, useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useLayoutEffect, useRef, useState, type JSX } from 'react';
 import { DomUtil } from 'src/util/DomUtil';
 import { GLOB } from 'src/util/Glob';
 import { ContextSanHS, getColor, Prop } from '../SanHealthStatus';
@@ -93,7 +93,7 @@ const DeviceStatus = ({ data, colors, hwType, toggleCollaps, collaps }: Props) =
               noNextLevel++;
               if (!p.some(key => key === prop)) {
                 const key = prop.replace("Color", "");
-                property.push({ key: key, val: [port[key]], hwType: data.label });
+                property.push({ key: key, val: [port[key]], device: data.label });
               }
               partOfLevel.push(color);
             }
@@ -137,7 +137,7 @@ const DeviceStatus = ({ data, colors, hwType, toggleCollaps, collaps }: Props) =
   };
   const handleFilter = () => {
     tabActivSet(hwType);
-    filterSet({ type: hwType, filter: [{ hwType: data.label, key: "", val: [] }] });
+    filterSet({ type: hwType, filter: [{ device: data.label, key: "", val: [] }] });
   };
   const title = <>
     <div className='title-container'>
@@ -152,9 +152,13 @@ const DeviceStatus = ({ data, colors, hwType, toggleCollaps, collaps }: Props) =
   </>;
 
   return <Card title={title} className={collaps ? "san-card san-card-collapsed" : "san-card san-card-open"} ref={cardRef} key={data.label + "-card"}>
-    {!collaps ? portsGrups.map((group, indx) => (
-      <DeviceTable key={indx} data={group} />
-    )) : null}
+    {!collaps ?
+      <div className='device-tables'>
+        {portsGrups.map((group, indx) => (
+          <DeviceTable key={indx} data={group} />
+        ))}
+      </div> :
+      null}
   </Card>;
 };
 

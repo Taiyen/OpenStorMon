@@ -1,5 +1,5 @@
-import { LDAP_GROUP_FILTER_TYPE, LDAP_PROTOCOL } from '@xormon/common/constants/ldap.constants';
-import { LdapGroupFilterType, LdapProtocol } from '@xormon/common/ldap.dto';
+import { LDAP_GROUP_FILTER_TYPE, LDAP_PROTOCOL } from '@const/ldap.constants';
+import { LdapGroupFilterType, LdapProtocol } from '@dto/ldap.dto';
 import { Column, CreateDateColumn, Entity, OneToMany, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
 import { LdapGroup } from './ldapGroup.entity';
 import { User } from './user.entity';
@@ -16,6 +16,14 @@ export class Ldap {
 
   @Column({ nullable: true })
   full_dn_auth: boolean;
+
+  /** Set means the server binds with this technical (service) account to search the directory. */
+  @Column({ nullable: true })
+  technical_dn: string;
+
+  /** AES encrypted, never leaves the server. */
+  @Column({ nullable: true })
+  technical_password: string;
 
   @Column("text", { array: true })
   url: string[];

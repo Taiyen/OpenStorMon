@@ -1,0 +1,321 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:xormon:pyxbot:agent:schema:object-ref",
+  "title": "ObjectRef (o_n) - one verified NG object as the thread knows it",
+  "description": "Created only by a tool from an NG answer (search, listing, relation, page context). A tool that works on one object accepts an o_n, never a raw item id from the model. The status separates a candidate the search returned from the object the turn is about: a claim may name only a determined or confirmed ref. Invariants: candidates_found always comes from the UNFILTERED search for the words (a scope the model adds narrows the listing, never the status); determined only when the unfiltered search matched exactly one object, or origin.how = page, or the narrowing word (platform, kind, parent) is literally in the user's sentence, which the loop hands to the tool; confirmed only by code - a picked option, or a free-text answer whose words match exactly one candidate's distinguishing words (name, platform, kind, parent; compared word by word, no regex). The model never promotes a ref.",
+  "$defs": {
+    "Parent": {
+      "type": "object",
+      "properties": {
+        "item_id": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ItemId"
+        },
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "platform": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "NG's platform of this object when the read named it; a parent may be on another platform than its child."
+        }
+      },
+      "required": [
+        "item_id",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "Origin": {
+      "type": "object",
+      "description": "The link between the user's words and this ref.",
+      "properties": {
+        "turn_seq": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+        },
+        "how": {
+          "enum": [
+            "named",
+            "address",
+            "page",
+            "relation_of",
+            "listed",
+            "picked",
+            "corrected",
+            "composer_pick",
+            "near_name"
+          ],
+          "description": "named: the user wrote a name that matched; address: an IP/WWN; page: the page the chat was opened from; relation_of: reached from another ref's relations; listed: a member of a listing or selection; picked: chosen by the user from a question; corrected: confirmed by a free-text answer whose words matched this candidate alone; composer_pick: picked in the editor while writing this sentence (or by a click on a name in an answer); confirms the identity of that occurrence only, never the operation; near_name: a name close to one no object wears (one or two slips of the hand), always a candidate offered to the person, never read as the name asked. A follow-up that reuses an existing ref ('its memory') creates no ref and therefore no origin; which ref a turn used is visible in TraceStep.refs_in and tool_calls.args."
+        },
+        "phrase": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200,
+          "description": "The user's words this ref answers, verbatim."
+        },
+        "from_ref": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/AnyRefId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The ref this one was reached from (relation_of, pronoun, listed)."
+        },
+        "matched_words": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "For how = corrected or determined-by-sentence: the words of the user's sentence that matched this ref's distinguishing words. Null otherwise."
+        }
+      },
+      "required": [
+        "turn_seq",
+        "how",
+        "phrase",
+        "from_ref",
+        "matched_words"
+      ],
+      "additionalProperties": false
+    },
+    "ObjectRef": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+        },
+        "item_id": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ItemId"
+        },
+        "class": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ClassKey"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "platform": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PlatformKey"
+        },
+        "kind": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/KindKey"
+        },
+        "name": {
+          "type": "string",
+          "description": "NG label as returned."
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Parent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "containers": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/Parent"
+          },
+          "description": "The objects NG lists once above this one (the datacenter, the cluster, the vCenter of a host), nearest first as NG lists them; the parent is not repeated. Read from NG only when objects wearing the same name had to be told apart, and absent until then."
+        },
+        "kind_label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "NG's own label of the object's kind (\"VM\", \"ESXi host\"), from the metadata NG lists for the platform; absent when NG gives none, and then the kind key is said."
+        },
+        "verified_by": {
+          "enum": [
+            "search",
+            "listing",
+            "relation",
+            "page",
+            "selection_member",
+            "user_pick",
+            "access_check"
+          ],
+          "description": "Which NG answer this ref was read from last."
+        },
+        "verified_at": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+        },
+        "status": {
+          "enum": [
+            "candidate",
+            "determined",
+            "confirmed"
+          ],
+          "description": "candidate: one of several unfiltered matches; determined: the only unfiltered match, or origin.how = page, or narrowed by a word literally in the user's sentence (origin.matched_words); confirmed: picked from a question or confirmed by a free-text answer matching exactly one candidate (origin.how = picked / corrected); confirmed also by composer_pick, once NG confirmed that the person sees the object picked in the editor. Set by code only."
+        },
+        "candidates_found": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt",
+          "description": "How many objects the same words matched in the UNFILTERED search that produced this ref; a scope the model added does not lower it. A value above 1 on a determined ref must be explained by origin (page, or matched_words)."
+        },
+        "origin": {
+          "$ref": "#/$defs/Origin"
+        },
+        "access_checked_at": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Last time NG confirmed the caller may still see this item (a read of stored data re-checks when older than the access-check interval)."
+        }
+      },
+      "required": [
+        "ref",
+        "item_id",
+        "class",
+        "platform",
+        "kind",
+        "name",
+        "parent",
+        "verified_by",
+        "verified_at",
+        "status",
+        "candidates_found",
+        "origin",
+        "access_checked_at"
+      ],
+      "additionalProperties": false
+    },
+    "ObjectRefSummary": {
+      "type": "object",
+      "description": "The short form a tool returns to the model: enough to choose, nothing to copy.",
+      "properties": {
+        "ref": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+        },
+        "name": {
+          "type": "string"
+        },
+        "class": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "platform": {
+          "type": "string"
+        },
+        "platform_label": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "NG's label of the platform; null when NG gives none."
+        },
+        "kind": {
+          "type": "string"
+        },
+        "kind_label": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "NG's label of the kind; null when NG gives none."
+        },
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "enum": [
+            "candidate",
+            "determined",
+            "confirmed"
+          ]
+        },
+        "measures": {
+          "type": "array",
+          "description": "Basic capabilities when the tool could fetch them in the same call: a few measure refs (m_/p_) with labels.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "ref": {
+                "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/MeasureRefId"
+              },
+              "label": {
+                "type": "string"
+              },
+              "unit": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "NG's unit key, as the offer of measures carries it."
+              },
+              "unit_shortcut": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The unit a person reads; null when NG prints none."
+              }
+            },
+            "required": [
+              "ref",
+              "label",
+              "unit",
+              "unit_shortcut"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "ui_path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The path of the object's page inside NG's UI; null when there is none."
+        }
+      },
+      "required": [
+        "ref",
+        "name",
+        "class",
+        "platform",
+        "platform_label",
+        "kind",
+        "kind_label",
+        "parent",
+        "status",
+        "ui_path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$ref": "#/$defs/ObjectRef"
+}

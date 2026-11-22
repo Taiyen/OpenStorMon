@@ -1,17 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ExporterValuesEnum, TOP_INTERVAL } from '@xormon/common/constants/exporter.constants';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { Top as TopEntity } from '@xormon/entity/top.entity';
+import { ExporterValuesEnum, TOP_INTERVAL } from '@const/exporter.constants';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { Top as TopEntity } from '@entity/top.entity';
 import { Architecture } from '@xormon/service/architecture/Architecture';
 import { BucketToOverride, Top } from '@xormon/service/menu/menu/Top';
 import { ClassKey } from "@const/class.constants";;;
 import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { FindManyOptions, LessThan, Repository } from 'typeorm';
 import { TaskMonitor } from './TaskMonitor';
-import { TargetDestination } from '@xormon/entity/targetDestination.entity';
-import { TargetDestinationHostcfg } from '@xormon/entity/targetDestinationHostcfg.entity';
+import { TargetDestination } from '@entity/targetDestination.entity';
+import { TargetDestinationHostcfg } from '@entity/targetDestinationHostcfg.entity';
 import { DestinationSender } from './destinationSender';
 import { PerformanceBuilder } from '@xormon/service/metrics/PerformanceBuilder';
 

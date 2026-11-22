@@ -8,6 +8,7 @@ use parent 'nutanix_entity_processor';
 use POSIX qw(ceil);
 use Xormon;
 use nutanix_adapter_factory;
+use nutanix_async;
 
 # Get entity type
 sub get_entity_type {
@@ -103,8 +104,12 @@ sub process_legacy {
     my $page = 1;
     my $continue_loop = 1;
 
+    # Collected rather than sent straight away: the stats calls are paced and
+    # retried as one batch in process_async_responses.
+    my @requests;
+
     while ($continue_loop) {
-        my $vdisks = $nutanix->getVdisks($api_version, $page_max, $page);
+        my $vdisks = $nutanix->getVdisks($api_version, $self->page_size(), $page);
         Xormon::keepLastResponse($vdisks, 'nutanix', $ctx->{hostcfg_id}, 'vdisks_' . $page);
 
         # Check if we should continue
@@ -121,14 +126,14 @@ sub process_legacy {
 
         for my $entity_index (0 .. $entity_count - 1) {
             my $vdisk = $entities->[$entity_index];
-            $self->process_vdisk($vdisk, $async, $api_version);
+            $self->process_vdisk($vdisk, \@requests, $api_version);
         }
 
         $page = $page + 1;
     }
 
     # Process async responses
-    $self->process_async_responses($async, $api_version);
+    $self->process_async_responses($async, \@requests, $api_version);
 
     return;
 }
@@ -137,7 +142,7 @@ sub process_legacy {
 sub should_continue_pagination_vdisk {
     my ($self, $response, $page, $api_version) = @_;
 
-    my $page_max = $self->ctx->{page_max};
+    my $page_max = $self->page_size();
 
     if ($api_version eq 'v4') {
         my $total = $response->{metadata}{totalAvailableResults};
@@ -184,7 +189,7 @@ sub should_continue_pagination_vdisk {
 sub get_entity_count_for_log_vdisk {
     my ($self, $response, $page, $api_version) = @_;
 
-    my $page_max = $self->ctx->{page_max};
+    my $page_max = $self->page_size();
 
     if ($api_version eq 'v4') {
         my $total = $response->{metadata}{totalAvailableResults};
@@ -226,7 +231,7 @@ sub get_entity_count_for_log_vdisk {
 
 # Process single virtual disk
 sub process_vdisk {
-    my ($self, $vdisk, $async, $api_version) = @_;
+    my ($self, $vdisk, $requests, $api_version) = @_;
 
     my $ctx = $self->ctx;
     # Use adapter matching actual data format
@@ -283,7 +288,7 @@ sub process_vdisk {
     );
 
     # Queue async performance requests
-    $self->queue_async_requests($vdisk_uuid, $async, $api_version);
+    $self->queue_async_requests($vdisk_uuid, $requests, $api_version);
 
     return;
 }
@@ -403,58 +408,58 @@ sub process_vdisk_stats_v4 {
         'controllerStorageTierSsdUsageBytes' => 'ssd_usage_bytes',
     );
 
-    # Build one stats request per vdisk and run them through HTTP::Async (up to
-    # async_slots concurrently) instead of serial blocking calls. Rate-limited
-    # responses (HTTP 429 / Nutanix PLAT-10003) are re-queued and retried with
-    # exponential backoff so the concurrency speed-up does not silently drop
-    # stats on rate-limited clusters.
-    my @pending = map {
+    # Build one stats request per vdisk and let nutanix_async pace and retry
+    # them: Prism Central rate-limits the v4 stats API with a token bucket, so
+    # a single burst reliably loses a few requests per cycle.
+    my @requests = map {
         $nutanix->getVMDiskPerfRequest($vdisk_infos->{$_}{vm_uuid}, $_, $timestamp_start, $timestamp_end, $interval)
     } keys %{$vdisk_infos};
 
     my $async_time = time();
-    my $processed = 0;
-    my $max_rounds = 4;
 
-    for (my $round = 1; @pending && $round <= $max_rounds; $round++) {
-        if ($round > 1) {
-            my $backoff = 2 ** ($round - 1);  # 2, 4, 8 seconds
-            $self->log_info("[VDISK v4 stats] retrying " . scalar(@pending) . " rate-limited request(s) in ${backoff}s (round $round/$max_rounds)");
-            sleep($backoff);
-        }
+    # Vdisks whose stats we could not get; they hold the collection watermark
+    # back so the next cycle asks for the same window again.
+    my %failed;
 
-        $async->add($_) for @pending;
-        @pending = ();
+    my $result = nutanix_async::send_paced({
+        async     => $async,
+        requests  => \@requests,
+        label     => '[VDISK v4 stats]',
+        # v4 only: this is the token bucket the pacing exists for.
+        paced     => 1,
+        log_info  => sub { $self->log_info($_[0]) },
+        log_error => sub { $self->log_error($_[0]) },
+        on_response => sub {
+            my ($response) = @_;
 
-        while (my $response = $async->wait_for_next_response) {
-            my $vdisk_uuid = $response->{_request}{_headers}{uuid};
-            my $rc = $response->{_rc} // 0;
+            my $vdisk_uuid = $response->request->header('uuid');
             my $content = $response->content // '';
 
-            # Retry on rate limit (HTTP 429 or Nutanix PLAT-10003 / RATE_LIMIT)
-            if ($rc == 429 || $content =~ /RATE_LIMIT|PLAT-10003|TOO MANY REQUESTS/i) {
-                push @pending, $response->{_request};
-                next;
+            if (($response->code // 0) != 200) {
+                $self->log_error($ctx->{data}{hostalias} . ": [Error] [VDISK v4 stats] Request: " . $response->request->uri . " Message: " . ($response->message // ''));
+                $failed{$vdisk_uuid} = 1 if defined $vdisk_uuid && nutanix_async::is_retriable($response);
+                return 0;
             }
-
-            if ($rc != 200) {
-                $self->log_error($ctx->{data}{hostalias} . ": [Error] [VDISK v4 stats] Request: " . $response->{_request}{_uri} . " Message: " . ($response->{_msg} // ''));
-                next;
-            }
-
-            $processed++;
 
             my $vdisk_perf = Nutanix::decode_json_eval($content);
 
             # v4 vdisk stats format: { data: { stats: [{ timestamp, metric1, metric2, ... }, ...] } }
             my $data = $vdisk_perf->{data};
-            if (!defined $data || ref($data) ne 'HASH' || exists $data->{error}) {
-                next;
+            if (!defined $data || ref($data) ne 'HASH') {
+                return 0;
+            }
+
+            # An error body is a failed read even though the status said 200,
+            # so it has to hold the watermark back. A merely empty one must
+            # not: that is what a vdisk with nothing to report looks like.
+            if (exists $data->{error}) {
+                $failed{$vdisk_uuid} = 1 if defined $vdisk_uuid;
+                return 0;
             }
 
             my $stats = $data->{stats};
             if (!defined $stats || ref($stats) ne 'ARRAY') {
-                next;
+                return 0;
             }
 
             # Resolve this vdisk's (container, vm) slot once so used bytes can be
@@ -511,21 +516,47 @@ sub process_vdisk_stats_v4 {
             if (defined $slot && defined $latest_used) {
                 $slot->{used} = ($slot->{used} // 0) + $latest_used;
             }
-        }
+
+            return 1;
+        },
+    });
+
+    for my $request (@{ $result->{failed_requests} }) {
+        my $vdisk_uuid = $request->header('uuid');
+        $failed{$vdisk_uuid} = 1 if defined $vdisk_uuid;
     }
 
-    if (@pending) {
-        $self->log_error("[VDISK v4 stats] " . scalar(@pending) . " request(s) still rate-limited after $max_rounds rounds; their stats are skipped this cycle");
-    }
+    $self->note_watermark(\%failed);
 
     my $async_duration = time() - $async_time;
-    $self->log_info("[VDISK v4 stats] processed $processed / $vdisk_count, async duration: $async_duration secs");
+    $self->log_info("[VDISK v4 stats] processed " . $result->{processed} . " / $vdisk_count, async duration: $async_duration secs");
 
     return;
 }
+
+# One stored timestamp covers every vdisk, so the next cycle may only resume
+# where the least complete vdisk ends. See nutanix_vm::note_watermark.
+sub note_watermark {
+    my ($self, $failed) = @_;
+
+    my $ctx = $self->ctx;
+    my $samples = $ctx->get_perf()->{'nutanix'}{'vdisk'} // {};
+
+    $ctx->note_perf_watermark('vdisk', $ctx->{timestamp_start_vdisk}) if keys %{$failed};
+
+    for my $uuid (keys %{$samples}) {
+        next if $failed->{$uuid};
+
+        my ($newest) = sort { $b <=> $a } keys %{ $samples->{$uuid} };
+        $ctx->note_perf_watermark('vdisk', $newest);
+    }
+
+    return;
+}
+
 # Queue async performance requests for vdisk
 sub queue_async_requests {
-    my ($self, $vdisk_uuid, $async, $api_version) = @_;
+    my ($self, $vdisk_uuid, $requests, $api_version) = @_;
 
     my $ctx = $self->ctx;
     my $nutanix = $ctx->get_nutanix();
@@ -538,22 +569,20 @@ sub queue_async_requests {
 
     # First metrics batch
     my $metrics = "controller_read_io_bandwidth_kBps,controller_write_io_bandwidth_kBps,controller_avg_io_latency_usecs";
-    $async->add(
-        $nutanix->getVdiskPerfRequest($vdisk_uuid, $metrics, $timestamp_start, $timestamp_end, $interval, $perf_api_version)
-    );
+    push @{$requests},
+        $nutanix->getVdiskPerfRequest($vdisk_uuid, $metrics, $timestamp_start, $timestamp_end, $interval, $perf_api_version);
 
     # Second metrics batch
     $metrics = "controller_num_io,controller_num_write_io,controller_num_read_io";
-    $async->add(
-        $nutanix->getVdiskPerfRequest($vdisk_uuid, $metrics, $timestamp_start, $timestamp_end, $interval, $perf_api_version)
-    );
+    push @{$requests},
+        $nutanix->getVdiskPerfRequest($vdisk_uuid, $metrics, $timestamp_start, $timestamp_end, $interval, $perf_api_version);
 
     return;
 }
 
-# Process async responses
+# Send the queued stats requests and process what comes back
 sub process_async_responses {
-    my ($self, $async, $api_version) = @_;
+    my ($self, $async, $requests, $api_version) = @_;
 
     my $ctx = $self->ctx;
     my $interval = $ctx->{interval};
@@ -561,7 +590,6 @@ sub process_async_responses {
     my $perf_hash = $ctx->get_perf();
 
     my $async_time = time();
-    $self->log_info($async->info);
 
     # Rate metrics that need division by interval
     my %division_metrics = (
@@ -573,57 +601,84 @@ sub process_async_responses {
     my $responses_key = ($api_version eq 'v1') ? 'statsSpecificResponses' : 'stats_specific_responses';
     my $start_time_key = ($api_version eq 'v1') ? 'startTimeInUsecs' : 'start_time_in_usecs';
 
-    while (my $response = $async->wait_for_next_response) {
-        if ($response->{_rc} != 200) {
-            $self->log_error($ctx->{data}{hostalias} . ": [Error] [VDISK] Request: " . $response->{_request}{_uri} . " Message: " . $response->{_msg});
-            next;
-        }
+    # Vdisks whose stats we could not get; they hold the collection watermark
+    # back so the next cycle asks for the same window again.
+    my %failed;
 
-        my $uuid = $response->{_request}{_headers}{uuid};
+    my $result = nutanix_async::send_paced({
+        async     => $async,
+        requests  => $requests,
+        label     => '[VDISK]',
+        # Only the v4 stats API has the token bucket worth pacing for; v1 and
+        # v2 go out at full speed unless a device actually answers 429.
+        paced     => ($api_version eq 'v4' ? 1 : 0),
+        log_info  => sub { $self->log_info($_[0]) },
+        log_error => sub { $self->log_error($_[0]) },
+        on_response => sub {
+            my ($response) = @_;
 
-        my $vdisk_perf = Nutanix::decode_json_eval($response->content);
-        my $responses = $vdisk_perf->{$responses_key};
+            my $uuid = $response->request->header('uuid');
 
-        if (!defined $responses || ref($responses) ne 'ARRAY') {
-            next;
-        }
-
-        my $response_count = scalar(@{$responses});
-        for my $response_index (0 .. $response_count - 1) {
-            my $vdisk_metrics = $responses->[$response_index];
-            my $metric_name = $vdisk_metrics->{metric};
-            my $start_time = ceil($vdisk_metrics->{$start_time_key} / 1000000);
-            my $values = $vdisk_metrics->{values};
-
-            if (!defined $values || ref($values) ne 'ARRAY') {
-                next;
+            if (($response->code // 0) != 200) {
+                $self->log_error($ctx->{data}{hostalias} . ": [Error] [VDISK] Request: " . $response->request->uri . " Message: " . ($response->message // ''));
+                $failed{$uuid} = 1 if defined $uuid && nutanix_async::is_retriable($response);
+                return 0;
             }
 
-            my $current_time = $start_time;
-            my $value_count = scalar(@{$values});
+            my $vdisk_perf = Nutanix::decode_json_eval($response->content);
+            my $responses = $vdisk_perf->{$responses_key};
 
-            for my $value_index (0 .. $value_count - 1) {
-                my $raw_value = $values->[$value_index];
-
-                if ($raw_value < 0) {
-                    $raw_value = 0;
-                }
-
-                my $result = $metrics_processor->transform_metric($metric_name, $raw_value);
-                $perf_hash->{'nutanix'}{'vdisk'}{$uuid}{$current_time}{$result->{label}} = $result->{value};
-
-                # Apply interval division for rate metrics
-                if (exists $division_metrics{$metric_name}) {
-                    $perf_hash->{'nutanix'}{'vdisk'}{$uuid}{$current_time}{$result->{label}} = $result->{value} / $interval;
-                }
-
-                $current_time = $current_time + $interval;
+            if (!defined $responses || ref($responses) ne 'ARRAY') {
+                return 0;
             }
-        }
+
+            my $response_count = scalar(@{$responses});
+            for my $response_index (0 .. $response_count - 1) {
+                my $vdisk_metrics = $responses->[$response_index];
+                my $metric_name = $vdisk_metrics->{metric};
+                my $start_time = ceil($vdisk_metrics->{$start_time_key} / 1000000);
+                my $values = $vdisk_metrics->{values};
+
+                if (!defined $values || ref($values) ne 'ARRAY') {
+                    next;
+                }
+
+                my $current_time = $start_time;
+                my $value_count = scalar(@{$values});
+
+                for my $value_index (0 .. $value_count - 1) {
+                    my $raw_value = $values->[$value_index];
+
+                    if ($raw_value < 0) {
+                        $raw_value = 0;
+                    }
+
+                    my $result = $metrics_processor->transform_metric($metric_name, $raw_value);
+                    $perf_hash->{'nutanix'}{'vdisk'}{$uuid}{$current_time}{$result->{label}} = $result->{value};
+
+                    # Apply interval division for rate metrics
+                    if (exists $division_metrics{$metric_name}) {
+                        $perf_hash->{'nutanix'}{'vdisk'}{$uuid}{$current_time}{$result->{label}} = $result->{value} / $interval;
+                    }
+
+                    $current_time = $current_time + $interval;
+                }
+            }
+
+            return 1;
+        },
+    });
+
+    for my $request (@{ $result->{failed_requests} }) {
+        my $uuid = $request->header('uuid');
+        $failed{$uuid} = 1 if defined $uuid;
     }
 
+    $self->note_watermark(\%failed);
+
     my $async_duration = time() - $async_time;
-    $self->log_info("[VDISK] Async duration: $async_duration secs");
+    $self->log_info("[VDISK] processed " . $result->{processed} . " / " . scalar(@{$requests})
+        . " request(s), async duration: $async_duration secs");
 
     return;
 }
@@ -683,6 +738,11 @@ sub emit_container_vm_capacity {
         next unless $ctx->is_saved($container_uuid);
 
         for my $vm_uuid (keys %{$containers->{$container_uuid}}) {
+            # ... and only for VMs that were collected -- a vdisk keeps its
+            # attached VM uuid even when the VM list came back empty, and an
+            # orphan parent fails the item_relations FK and drops the whole chunk
+            next unless $ctx->is_saved($vm_uuid);
+
             my $slot = $containers->{$container_uuid}{$vm_uuid};
             my $composite_id = $ctx->generate_container_vm_id($container_uuid, $vm_uuid);
 

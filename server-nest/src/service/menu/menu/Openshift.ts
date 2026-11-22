@@ -1,21 +1,23 @@
-import { BOX_TYPE, CHART_TYPE, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
-import { MenuFolder, MenuItem, MenuLink, Newable } from '@xormon/common/menuResponse.dto';
-import { ChartType, FourGraphBox, Metric, Page, Tab, TextBox } from '@xormon/common/pageResponse.dto';
+import { CHART_TYPE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
+import { MenuFolder, MenuItem, MenuLink, Newable } from '@dto/menuResponse.dto';
+import { Page, Tab, TextBox } from '@dto/pageResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { HostCfg } from '@xormon/entity/hostcfg.entity';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants'; import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
+import { HostCfg } from '@entity/hostcfg.entity';
+import { Request } from 'express';
+import { In } from 'typeorm';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
 import { Heatmap } from './Heatmap';
 import { Top } from './Top';
 import { ConfigurationTable } from './ConfigurationTable';
 import { Table } from './Table';
 import { URL } from './URL';
 import { Color } from '@const/color.constants';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
-import { AbstractFolder, AbstractPage } from './AbstractMenu';
+import { getGroupFoldersMenu, UniversalGroupAbstractFolder, UniversalGroupAbstractPage } from './AbstractMenu';
 import { Summary } from './Summary';
-import { GraphBuilder } from "./GraphBuilder";
+import { TabFactory } from "./TabFactory";
 import { HealthStatus } from "./HealthStatus";
 import { EventWrapper } from "./EventWrapper";
 import { Kubernetes } from "./Kubernetes";
@@ -23,7 +25,7 @@ import { Topology } from "./Topology";
 
 
 export namespace Openshift {
-  export class Folder extends AbstractFolder {
+  export class Folder extends UniversalGroupAbstractFolder {
     hwType: string = "openshift";
     hostcfgRepository = getDataSource().getRepository(HostCfg);
   }
@@ -32,8 +34,8 @@ export namespace Openshift {
     subsystem: string;
     itemId: string;
 
-    constructor(itemId?: string) {
-      super();
+    constructor(itemId?: string, request?: Request, group_id?: string) {
+      super(undefined, request, group_id);
       if (itemId !== null) {
         this.itemId = itemId;
       }
@@ -58,12 +60,15 @@ export namespace Openshift {
         menuItems.push(new MenuLink("VMs TOP", this.hwType + "/vms-top", "vms-top"));
       }
 
+      const { groupItems, filterIds } = await getGroupFoldersMenu(this.request, this.hwType + "/group", "group", GroupFolder, undefined, this.hwType);
+      menuItems.push(...groupItems);
+
       let subsystem_cluster = "cluster";
       let clusters = await this.objectItemsRepository.findBy({
         hw_type: this.hwType,
         subsystem: subsystem_cluster,
       });
-      for (let item of clusters) {
+      for (let item of clusters.filter(item => !filterIds.has(item.item_id))) {
         let path = this.hwType + "/" + subsystem_cluster + "?ids=" + item.item_id;
         menuItems.push(new MenuFolder(item.label, path, this.hwType, subsystem_cluster, item.item_id, ClusterFolder));
       }
@@ -90,6 +95,10 @@ export namespace Openshift {
   }
 
   export class ClusterFolder extends Kubernetes.ClusterFolder {
+    hwType = "openshift";
+  }
+
+  export class GroupFolder extends Kubernetes.GroupFolder {
     hwType = "openshift";
   }
 
@@ -126,8 +135,9 @@ export namespace Openshift {
         },
       });
       if (vmCheck) {
-        let path = this.hwType + "/vms?ids=" + this.itemId;
-        menuItems.push(new MenuFolder("VM", path, this.hwType, "vm", this.itemId, VmsFolder));
+        const groupedItemId = this.groupedItemId(this.itemId.toString());
+        let path = this.hwType + "/vms?ids=" + groupedItemId;
+        menuItems.push(new MenuFolder("VM", path, this.hwType, "vm", groupedItemId, VmsFolder));
       }
 
       return menuItems;
@@ -214,9 +224,9 @@ export namespace Openshift {
     hwType: string = "openshift";
   }
 
-  export class OPage extends AbstractPage {
+  export class OPage extends UniversalGroupAbstractPage {
     hwType: string = "openshift";
-    rootFolder: Newable<AbstractFolder> = RootFolder;
+    rootFolder: Newable<UniversalGroupAbstractFolder> = RootFolder;
   }
 
   export abstract class ItemPage extends OPage {
@@ -227,21 +237,19 @@ export namespace Openshift {
 
   export class NodePage extends Kubernetes.NodePage {
     subsystem: string = "node";
-    rootFolder: Newable<AbstractFolder> = RootFolder;
+    rootFolder: Newable<UniversalGroupAbstractFolder> = RootFolder;
   }
 
   export class ClustertotalsPage extends Kubernetes.ClustertotalsPage {
     hwType: string = "openshift";
-    rootFolder: Newable<AbstractFolder> = RootFolder;
+    rootFolder: Newable<UniversalGroupAbstractFolder> = RootFolder;
 
-    async getPage() {
-      const page = await super.getPage();
+    async getClusterTotalsTabs(clusterIds: string[]): Promise<Tab[]> {
+      const tabs = await super.getClusterTotalsTabs(clusterIds);
 
-      let vmsTab: Tab = {
-        title: "VM",
-        content: [],
-        subTabs: [],
-      };
+      if (!clusterIds.length) {
+        return tabs;
+      }
 
       const vms = await this.objectItemsRepository.find({
         relations: {
@@ -250,119 +258,47 @@ export namespace Openshift {
         where: {
           subsystem: "vm",
           parents: {
-            parent: this.itemId,
+            parent: In(clusterIds),
           },
         },
       });
 
       if (vms.length >= 1) {
         const vmIds = vms.map(vm => vm.item_id);
+        const vmTabFactory = new TabFactory(ClassKey.CONTAINER, HwTypeKey.OPENSHIFT, "vm", vmIds);
+        const vmOptions = { setAggregated: true, label: "VM" };
 
-        vmsTab.subTabs.push({
-          title: "CPU %",
-          tabId: "vms-cpu-percent",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [new Metrics.Metric("vm", "cpu_utilization_percent").getGraph(CHART_TYPE.line, false)],
-              uuids: vmIds,
-              aggregated: true,
-              label: "VM",
-            } as FourGraphBox,
-          ],
-        });
+        vmTabFactory.addSubtab("VM", "vms-cpu-percent", "CPU %", { metric: "cpu_utilization_percent", type: CHART_TYPE.line, stacked: false }, vmOptions);
+        vmTabFactory.addSubtab("VM", "vms-cpu", "CPU", { metric: "cpu_utilization_cores", type: CHART_TYPE.area, stacked: true }, vmOptions);
+        vmTabFactory.addSubtab("VM", "vms-memory", "Memory %", { metric: "memory_usage", type: CHART_TYPE.line, stacked: false }, vmOptions);
+        vmTabFactory.addSubtab("VM", "vms-memory", "Memory", { metric: "memory_used", type: CHART_TYPE.area, stacked: true }, vmOptions);
+        vmTabFactory.addSubtab("VM", "vms-data", "Data", [
+          { metric: "read", type: CHART_TYPE.area, stacked: true, order: -1 },
+          { metric: "write", type: CHART_TYPE.area, stacked: true, order: 1 },
+        ], vmOptions);
+        vmTabFactory.addSubtab("VM", "vms-io", "IO", [
+          { metric: "read_io", type: CHART_TYPE.area, stacked: true, order: -1 },
+          { metric: "write_io", type: CHART_TYPE.area, stacked: true, order: 1 },
+        ], vmOptions);
+        vmTabFactory.addSubtab("VM", "vms-latency", "Latency", [
+          { metric: "read_latency", type: CHART_TYPE.line, stacked: false, order: -1 },
+          { metric: "write_latency", type: CHART_TYPE.line, stacked: false, order: 1 },
+        ], vmOptions);
+        vmTabFactory.addSubtab("VM", "vms-lan", "LAN", [
+          { metric: "network_receive_bytes", type: CHART_TYPE.area, stacked: true, order: -1 },
+          { metric: "network_transmit_bytes", type: CHART_TYPE.area, stacked: true, order: 1 },
+        ], vmOptions);
 
-        vmsTab.subTabs.push({
-          title: "CPU",
-          tabId: "vms-cpu",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [new Metrics.Metric("vm", "cpu_utilization_cores").getGraph(CHART_TYPE.area, true)],
-              uuids: vmIds,
-              aggregated: true,
-              label: "VM",
-            } as FourGraphBox,
-          ],
-        });
-
-        vmsTab.subTabs.push({
-          title: "Memory %",
-          tabId: "vms-memory",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [new Metrics.Metric("vm", "memory_usage").getGraph(CHART_TYPE.line, false)],
-              uuids: vmIds,
-              aggregated: true,
-              label: "VM",
-            } as FourGraphBox,
-          ],
-        });
-
-        vmsTab.subTabs.push({
-          title: "Memory",
-          tabId: "vms-memory",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [new Metrics.Metric("vm", "memory_used").getGraph(CHART_TYPE.area, true)],
-              uuids: vmIds,
-              aggregated: true,
-              label: "VM",
-            } as FourGraphBox,
-          ],
-        });
-
-        vmsTab.subTabs.push({
-          title: "Data",
-          content: [
-            new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.OPENSHIFT, "vm")
-              .addItems(vmIds)
-              .addMetric("read", CHART_TYPE.area, true, -1)
-              .addMetric("write", CHART_TYPE.area, true, 1)
-              .setAggregated()
-              .generateGraph(),
-          ],
-        });
-        vmsTab.subTabs.push({
-          title: "IO",
-          content: [
-            new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.OPENSHIFT, "vm")
-              .addItems(vmIds)
-              .addMetric("read_io", CHART_TYPE.area, true, -1)
-              .addMetric("write_io", CHART_TYPE.area, true, 1)
-              .setAggregated()
-              .generateGraph(),
-          ],
-        });
-        vmsTab.subTabs.push({
-          title: "Latency",
-          content: [
-            new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.OPENSHIFT, "vm")
-              .addItems(vmIds)
-              .addMetric("read_latency", CHART_TYPE.line, false, -1)
-              .addMetric("write_latency", CHART_TYPE.line, false, 1)
-              .setAggregated()
-              .generateGraph(),
-          ],
-        });
-        vmsTab.subTabs.push({
-          title: "LAN",
-          content: [
-            new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.OPENSHIFT, "vm")
-              .addItems(vmIds)
-              .addMetric("network_receive_bytes", CHART_TYPE.area, true, -1)
-              .addMetric("network_transmit_bytes", CHART_TYPE.area, true, 1)
-              .setAggregated()
-              .generateGraph(),
-          ],
-        });
-
-        page.tabs.push(vmsTab);
+        tabs.push(...vmTabFactory.getTabs());
       }
 
-      return page;
+      return tabs;
+    }
+  }
+
+  export class GrouptotalsPage extends ClustertotalsPage {
+    async getClusterIds(): Promise<string[]> {
+      return this.getGroupItemIds('cluster');
     }
   }
 
@@ -375,16 +311,10 @@ export namespace Openshift {
       { subsystem: 'statefulset', label: 'Stateful Set' },
       { subsystem: 'standalonepod', label: 'Pod' },
     ];
-    rootFolder: Newable<AbstractFolder> = RootFolder;
+    rootFolder: Newable<UniversalGroupAbstractFolder> = RootFolder;
 
     async getPage(): Promise<Page> {
       const page = await super.getPage();
-
-      let vmsTab: Tab = {
-        title: "VM",
-        content: [],
-        subTabs: [],
-      };
 
       const vms = await this.objectItemsRepository.find({
         relations: {
@@ -400,109 +330,31 @@ export namespace Openshift {
 
       if (vms.length >= 1) {
         const vmIds = vms.map(vm => vm.item_id);
+        const vmTabFactory = new TabFactory(ClassKey.CONTAINER, HwTypeKey.OPENSHIFT, "vm", vmIds);
+        const vmOptions = { setAggregated: true, label: "VM" };
 
-        vmsTab.subTabs.push({
-          title: "CPU %",
-          tabId: "vms-cpu-percent",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [new Metrics.Metric("vm", "cpu_utilization_percent").getGraph(CHART_TYPE.line, false)],
-              uuids: vmIds,
-              aggregated: true,
-              label: "VM",
-            } as FourGraphBox,
-          ],
-        });
+        vmTabFactory.addSubtab("VM", "vms-cpu-percent", "CPU %", { metric: "cpu_utilization_percent", type: CHART_TYPE.line, stacked: false }, vmOptions);
+        vmTabFactory.addSubtab("VM", "vms-cpu", "CPU", { metric: "cpu_utilization_cores", type: CHART_TYPE.area, stacked: true }, vmOptions);
+        vmTabFactory.addSubtab("VM", "vms-memory", "Memory %", { metric: "memory_usage", type: CHART_TYPE.line, stacked: false }, vmOptions);
+        vmTabFactory.addSubtab("VM", "vms-memory", "Memory", { metric: "memory_used", type: CHART_TYPE.area, stacked: true }, vmOptions);
+        vmTabFactory.addSubtab("VM", "vms-data", "Data", [
+          { metric: "read", type: CHART_TYPE.area, stacked: true, order: -1 },
+          { metric: "write", type: CHART_TYPE.area, stacked: true, order: 1 },
+        ], vmOptions);
+        vmTabFactory.addSubtab("VM", "vms-io", "IO", [
+          { metric: "read_io", type: CHART_TYPE.area, stacked: true, order: -1 },
+          { metric: "write_io", type: CHART_TYPE.area, stacked: true, order: 1 },
+        ], vmOptions);
+        vmTabFactory.addSubtab("VM", "vms-latency", "Latency", [
+          { metric: "read_latency", type: CHART_TYPE.line, stacked: false, order: -1 },
+          { metric: "write_latency", type: CHART_TYPE.line, stacked: false, order: 1 },
+        ], vmOptions);
+        vmTabFactory.addSubtab("VM", "vms-lan", "LAN", [
+          { metric: "network_receive_bytes", type: CHART_TYPE.area, stacked: true, order: -1 },
+          { metric: "network_transmit_bytes", type: CHART_TYPE.area, stacked: true, order: 1 },
+        ], vmOptions);
 
-        vmsTab.subTabs.push({
-          title: "CPU",
-          tabId: "vms-cpu",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [new Metrics.Metric("vm", "cpu_utilization_cores").getGraph(CHART_TYPE.area, true)],
-              uuids: vmIds,
-              aggregated: true,
-              label: "VM",
-            } as FourGraphBox,
-          ],
-        });
-
-        vmsTab.subTabs.push({
-          title: "Memory %",
-          tabId: "vms-memory",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [new Metrics.Metric("vm", "memory_usage").getGraph(CHART_TYPE.line, false)],
-              uuids: vmIds,
-              aggregated: true,
-              label: "VM",
-            } as FourGraphBox,
-          ],
-        });
-
-        vmsTab.subTabs.push({
-          title: "Memory",
-          tabId: "vms-memory",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [new Metrics.Metric("vm", "memory_used").getGraph(CHART_TYPE.area, true)],
-              uuids: vmIds,
-              aggregated: true,
-              label: "VM",
-            } as FourGraphBox,
-          ],
-        });
-
-        vmsTab.subTabs.push({
-          title: "Data",
-          content: [
-            new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.OPENSHIFT, "vm")
-              .addItems(vmIds)
-              .addMetric("read", CHART_TYPE.area, true, -1)
-              .addMetric("write", CHART_TYPE.area, true, 1)
-              .setAggregated()
-              .generateGraph(),
-          ],
-        });
-        vmsTab.subTabs.push({
-          title: "IO",
-          content: [
-            new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.OPENSHIFT, "vm")
-              .addItems(vmIds)
-              .addMetric("read_io", CHART_TYPE.area, true, -1)
-              .addMetric("write_io", CHART_TYPE.area, true, 1)
-              .setAggregated()
-              .generateGraph(),
-          ],
-        });
-        vmsTab.subTabs.push({
-          title: "Latency",
-          content: [
-            new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.OPENSHIFT, "vm")
-              .addItems(vmIds)
-              .addMetric("read_latency", CHART_TYPE.line, false, -1)
-              .addMetric("write_latency", CHART_TYPE.line, false, 1)
-              .setAggregated()
-              .generateGraph(),
-          ],
-        });
-        vmsTab.subTabs.push({
-          title: "LAN",
-          content: [
-            new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.OPENSHIFT, "vm")
-              .addItems(vmIds)
-              .addMetric("network_receive_bytes", CHART_TYPE.area, true, -1)
-              .addMetric("network_transmit_bytes", CHART_TYPE.area, true, 1)
-              .setAggregated()
-              .generateGraph(),
-          ],
-        });
-
-        page.tabs.push(vmsTab);
+        page.tabs.push(...vmTabFactory.getTabs());
       }
 
       return page;
@@ -511,7 +363,7 @@ export namespace Openshift {
 
   export class PodPage extends Kubernetes.PodPage {
     hwType: string = "openshift";
-    rootFolder: Newable<AbstractFolder> = RootFolder;
+    rootFolder: Newable<UniversalGroupAbstractFolder> = RootFolder;
   }
 
   export class VmPage extends ItemPage {
@@ -533,84 +385,33 @@ export namespace Openshift {
         tabs.push(summary);
       }
 
-      tabs.push({
-        title: "CPU%",
-        content: [
-          new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.OPENSHIFT, "vm")
-            .addItems([this.itemId])
-            .addMetric("cpu_utilization_percent", CHART_TYPE.line, false)
-            .setLabel("VM")
-            .generateGraph(),
-        ],
-      });
-      tabs.push({
-        title: "CPU",
-        content: [
-          new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.OPENSHIFT, "vm")
-            .addItems([this.itemId])
-            .addMetric("cpu_utilization_cores", CHART_TYPE.line, false)
-            .setLabel("VM")
-            .generateGraph(),
-        ],
-      });
-      tabs.push({
-        title: "Memory",
-        content: [
-          new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.OPENSHIFT, "vm")
-            .addItems([this.itemId])
-            .addMetric("memory_used", CHART_TYPE.area, true, 0, Color.metric.memory.used)
-            .addMetric("memory_free", CHART_TYPE.area, true, 1, Color.metric.memory.free)
-            .addMetric("memory_total", CHART_TYPE.line, false, 1, Color.metric.memory.total)
-            .generateGraph(),
-        ],
-      });
-      const diskTab: Tab = {
-        title: "Disk",
-        content: [],
-        subTabs: [],
-      };
+      const tabFactory = new TabFactory(ClassKey.CONTAINER, HwTypeKey.OPENSHIFT, "vm", [this.itemId]);
+      tabFactory.addTab("CPU %", { metric: "cpu_utilization_percent", type: CHART_TYPE.line, stacked: false }, { label: "VM" });
+      tabFactory.addTab("CPU", { metric: "cpu_utilization_cores", type: CHART_TYPE.line, stacked: false }, { label: "VM" });
+      tabFactory.addTab("Memory %", { metric: "memory_usage", type: CHART_TYPE.line, stacked: false }, { label: "VM" });
+      tabFactory.addTab("Memory", [
+        { metric: "memory_used", type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.memory.used },
+        { metric: "memory_free", type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.memory.free },
+        { metric: "memory_total", type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.memory.total },
+      ]);
+      tabFactory.addSubtab("Disk", "disk-data", "Data", [
+        { metric: "read", type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.data.throughput.read },
+        { metric: "write", type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.data.throughput.write },
+      ]);
+      tabFactory.addSubtab("Disk", "disk-io", "IO", [
+        { metric: "read_io", type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.iops.read },
+        { metric: "write_io", type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.iops.write },
+      ]);
+      tabFactory.addSubtab("Disk", "disk-latency", "Latency", [
+        { metric: "read_latency", type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.data.latency.read },
+        { metric: "write_latency", type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.data.latency.write },
+      ]);
+      tabFactory.addTab("LAN", [
+        { metric: "network_receive_bytes", type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.network.throughput.read },
+        { metric: "network_transmit_bytes", type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.network.throughput.write },
+      ]);
 
-      diskTab.subTabs.push({
-        title: "Data",
-        content: [
-          new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.OPENSHIFT, "vm")
-            .addItems([this.itemId])
-            .addMetric("read", CHART_TYPE.line, false, -1, Color.metric.data.throughput.read)
-            .addMetric("write", CHART_TYPE.line, false, 1, Color.metric.data.throughput.write)
-            .generateGraph(),
-        ],
-      });
-      diskTab.subTabs.push({
-        title: "IO",
-        content: [
-          new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.OPENSHIFT, "vm")
-            .addItems([this.itemId])
-            .addMetric("read_io", CHART_TYPE.line, false, -1, Color.metric.iops.read)
-            .addMetric("write_io", CHART_TYPE.line, false, 1, Color.metric.iops.write)
-            .generateGraph(),
-        ],
-      });
-      diskTab.subTabs.push({
-        title: "Latency",
-        content: [
-          new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.OPENSHIFT, "vm")
-            .addItems([this.itemId])
-            .addMetric("read_latency", CHART_TYPE.line, false, -1, Color.metric.data.latency.read)
-            .addMetric("write_latency", CHART_TYPE.line, false, 1, Color.metric.data.latency.write)
-            .generateGraph(),
-        ],
-      });
-      tabs.push(diskTab);
-      tabs.push({
-        title: "LAN",
-        content: [
-          new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.OPENSHIFT, "vm")
-            .addItems([this.itemId])
-            .addMetric("network_receive_bytes", CHART_TYPE.line, false, -1, Color.metric.network.throughput.read)
-            .addMetric("network_transmit_bytes", CHART_TYPE.line, false, 1, Color.metric.network.throughput.write)
-            .generateGraph(),
-        ],
-      });
+      tabs.push(...tabFactory.getTabs());
 
       this.page = new Page(title, tabs);
       return this.page;
@@ -737,12 +538,12 @@ export namespace Openshift {
 
   export class PodoverviewPage extends Kubernetes.PodoverviewPage {
     hwType: string = "openshift";
-    rootFolder: Newable<AbstractFolder> = RootFolder;
+    rootFolder: Newable<UniversalGroupAbstractFolder> = RootFolder;
   }
 
   export class ContainerPage extends Kubernetes.ContainerPage {
     hwType: string = "openshift";
-    rootFolder: Newable<AbstractFolder> = RootFolder;
+    rootFolder: Newable<UniversalGroupAbstractFolder> = RootFolder;
   }
 
   export class DeploymentPage extends Kubernetes.DeploymentPage {
@@ -753,7 +554,7 @@ export namespace Openshift {
     childSubsystems = [
       { subsystem: 'replicaset', label: 'Replica Set' },
     ];
-    rootFolder: Newable<AbstractFolder> = RootFolder;
+    rootFolder: Newable<UniversalGroupAbstractFolder> = RootFolder;
   }
 
   export class StatefulsetPage extends Kubernetes.StatefulsetPage {
@@ -764,7 +565,7 @@ export namespace Openshift {
     childSubsystems = [
       { subsystem: 'pod', label: 'Pod' },
     ];
-    rootFolder: Newable<AbstractFolder> = RootFolder;
+    rootFolder: Newable<UniversalGroupAbstractFolder> = RootFolder;
   }
 
   export class ReplicasetPage extends Kubernetes.ReplicasetPage {
@@ -775,7 +576,7 @@ export namespace Openshift {
     childSubsystems = [
       { subsystem: 'pod', label: 'Pod' },
     ];
-    rootFolder: Newable<AbstractFolder> = RootFolder;
+    rootFolder: Newable<UniversalGroupAbstractFolder> = RootFolder;
   }
 
   export class CronjobPage extends Kubernetes.CronjobPage {
@@ -786,7 +587,7 @@ export namespace Openshift {
     childSubsystems = [
       { subsystem: 'job', label: 'Job' },
     ];
-    rootFolder: Newable<AbstractFolder> = RootFolder;
+    rootFolder: Newable<UniversalGroupAbstractFolder> = RootFolder;
   }
 
   export class JobPage extends Kubernetes.JobPage {
@@ -794,7 +595,7 @@ export namespace Openshift {
     subsystem: string = 'job';
     subsystemLabel: string = 'Job';
     withItemId = true;
-    rootFolder: Newable<AbstractFolder> = RootFolder;
+    rootFolder: Newable<UniversalGroupAbstractFolder> = RootFolder;
   }
 
   export class DaemonsetPage extends Kubernetes.DaemonsetPage {
@@ -802,12 +603,12 @@ export namespace Openshift {
     subsystem: string = 'daemonset';
     subsystemLabel: string = 'Daemon Set';
     withItemId = true;
-    rootFolder: Newable<AbstractFolder> = RootFolder;
+    rootFolder: Newable<UniversalGroupAbstractFolder> = RootFolder;
   }
 
   export class HeatmapPage extends Kubernetes.HeatmapPage {
     hwType: string = "openshift";
-    rootFolder: Newable<AbstractFolder> = RootFolder;
+    rootFolder: Newable<UniversalGroupAbstractFolder> = RootFolder;
 
     async getPage() {
       const page = await super.getPage();
@@ -931,17 +732,9 @@ export namespace Openshift {
       });
       const itemIds = clusters.map(cluster => cluster.item_id);
 
-      tabs.push({
-        title: 'Events',
-        content: [
-          new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.OPENSHIFT, 'cluster')
-            .addItems(itemIds)
-            .addMetric('events', CHART_TYPE.line, false)
-            .setAggregated()
-            .setLabel("Cluster")
-            .generateGraph()
-        ]
-      });
+      const tabFactory = new TabFactory(ClassKey.CONTAINER, HwTypeKey.OPENSHIFT, 'cluster', itemIds);
+      tabFactory.addTab('Events', { metric: 'events', type: CHART_TYPE.line, stacked: false }, { setAggregated: true, label: 'Cluster' });
+      tabs.push(...tabFactory.getTabs());
 
       tabs.push(
         await EventWrapper.generateTab(ClassKey.CONTAINER, this.hwType, 'cluster', 'ocp_event', undefined, 'Events detail')
@@ -984,23 +777,4 @@ export namespace Openshift {
     }
   }
 
-  export class Metrics {
-    static Metric = class extends Metric {
-      constructor(subsystem: string, metric: string) {
-        super();
-        this.metric = metric;
-        const definition = MetricsWrapper.getMetric(ClassKey.CONTAINER, HwTypeKey.OPENSHIFT, subsystem, metric);
-        if (definition) {
-          Object.assign(this, definition);
-        }
-      }
-      getGraph(type: ChartType, stacked?: boolean, order?: number, color?: string) {
-        this.type = type;
-        this.stacked = stacked ? stacked : false;
-        this.order = order ? order : 0;
-        this.color = color ? color : undefined;
-        return this;
-      }
-    };
-  }
 }

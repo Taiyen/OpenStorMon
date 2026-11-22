@@ -1,15 +1,17 @@
-import { UNIT_PREFIX } from "@xormon/common/constants/pageResponse.constants"
-import { SHORTCUT, UNIT } from "@xormon/common/constants/subsystemMetricsResponse.constants"
+import { UNIT_PREFIX } from "@const/pageResponse.constants";
+import { SHORTCUT, UNIT } from "@const/subsystemMetricsResponse.constants";
 import { IMetricType, IStatusDefinition } from "./Classes"
-import { ITechnology, Item } from "@xormon/common/architecture.dto"
-import { ObjectItem } from "@xormon/entity/objectItem.entity"
-import { HwTypeKey } from "@xormon/common/constants/hwTypeKey.constants"
-import { ClassKey } from "@xormon/common/constants/class.constants"
-import { ItemRelation } from "@xormon/entity/itemRelation.entity"
+import { ITechnology, Item } from "@dto/architecture.dto";
+import { ObjectItem } from "@entity/objectItem.entity";
+import { HwTypeKey } from "@const/hwTypeKey.constants";
+import { ClassKey } from "@const/class.constants";
+import { ItemRelation } from "@entity/itemRelation.entity";
 import e from "express";
+import { ALERT_CONST } from "../../common/constants/alerting.constants";
 
 export enum MetricTypeKey {
     MEMORY = 'memory',
+    MEMORY_SPEED = 'memory_speed',
     CAPACITY = 'capacity',
     CAPACITY_VOLUME = 'capacity_volume',
     CPU_CORE = 'cpu_core',
@@ -27,6 +29,8 @@ export enum MetricTypeKey {
     PSI_PERCENT = 'psi_percent',
     BLOCK_SIZE = 'block_size',
     SESSION = 'session',
+    CONNECTIONS = 'connections',
+    CONNECTIONS_PER_SECOND = 'connections_per_second',
     POWER = 'power',
     TEMPERATURE = 'temperature',
     VOLTAGE = 'voltage',
@@ -56,6 +60,14 @@ export const metricTypes: { [key in MetricTypeKey]: IMetricType } = {
         shortcut: SHORTCUT.bytes,
         defaultPrefix: UNIT_PREFIX.gibi,
         defaultPrecision: 0,
+    },
+    memory_speed: {
+        metricTypeLabel: 'Memory MHz',
+        metricType: 'memory_speed',
+        unit: UNIT.hertz,
+        shortcut: SHORTCUT.hertz,
+        defaultPrefix: UNIT_PREFIX.mega,
+        defaultPrecision: 1
     },
     capacity: {
         metricTypeLabel: 'Capacity',
@@ -190,6 +202,21 @@ export const metricTypes: { [key in MetricTypeKey]: IMetricType } = {
         unit: UNIT.sessions,
         shortcut: SHORTCUT.sessions,
         defaultPrecision: 0
+    },
+    connections: {
+        metricTypeLabel: 'Connections',
+        metricType: 'connections',
+        unit: UNIT.connections,
+        shortcut: SHORTCUT.connections,
+        defaultPrecision: 0
+    },
+    connections_per_second: {
+        metricTypeLabel: 'Connections per second',
+        metricType: 'connections_per_second',
+        unit: UNIT.connections_per_second,
+        unitLabel: 'Connections/sec',
+        shortcut: SHORTCUT.connections_per_second,
+        defaultPrecision: 1
     },
     power: {
         metricTypeLabel: 'Power',
@@ -467,8 +494,8 @@ export const getStatusDefinitions = (incClass?: string, incHwType?: string): { [
 
 export const getPingableDefinitions = (incClass?: string): { hwtypes: string[], classes: string[] } => {
     let pingable: { hwtypes: string[], classes: string[] } = {
-        classes: [],
-        hwtypes: [],
+        classes: [ALERT_CONST.CIP_CLASS],
+        hwtypes: [ALERT_CONST.CIP_HW_TYPE],
     };
     let _ClassesDef = getClassDefinitions();
 
@@ -493,7 +520,6 @@ export const getPingableDefinitions = (incClass?: string): { hwtypes: string[], 
             }
         }
     }
-
     return pingable;
 }
 
@@ -657,7 +683,9 @@ export const addRootParent = (items: Array<Item & any>) => {
     return items;
 }
 
-export const getParentPerItem = (items: ObjectItem[]): { [item_id: string]: ObjectItem; } => {
+export type RootParents = { [item_id: string]: ObjectItem; };
+
+export const getParentPerItem = (items: ObjectItem[]): RootParents => {
     const parentPerItem = {};
     for (const item of items) {
         const parents = (item.parents ?? []).map(relation => relation._parent).filter(Boolean);
@@ -696,6 +724,9 @@ export const ObjectItemToArchItem = (items: ObjectItem[], search?: boolean): Ite
             class: item.hw_type_entity ? item.hw_type_entity.class : undefined,
             parents: hasParents(item.parents)
                 ? ObjectItemToArchItem(item.parents.filter(parent => parent._parent !== null && parent._parent !== undefined).map(parent => parent._parent))
+                : undefined,
+            deleted: item.deletedAt !== undefined
+                ? item.deletedAt !== null
                 : undefined
         };
         if (search) {
@@ -715,7 +746,10 @@ export const ObjectItemToArchItem = (items: ObjectItem[], search?: boolean): Ite
                 health_status: healthItem ? healthItem.status : null,
                 host_wwns: item.mappings
                     .filter(item => item.target === true)
-                    .map(item => item.wwn)
+                    .map(item => item.wwn),
+                power_state: item.subsystem === 'vm'
+                    ? item.properties.find(item => item.property_name === 'power_state')?.property_value ?? ''
+                    : ''
             };
             result.tags_labels = item.tag_value_items?.map(item => item.tagValue.value === 'self' ? item.tagValue.tagLabel.label : `${item.tagValue.tagLabel.label}:${item.tagValue.value}`);
             result.custom_links = (item.custom_links ?? []).map((link) => ({

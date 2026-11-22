@@ -5,14 +5,12 @@ export class BackendService {
   label: string;
   microservice: string;
   active: boolean;
-  version: string;
   script?: string;
   pid?: number;
-  monitor?: {
-    memory_byte: number;
-    cpu_percent: number;
-  };
   debug?: boolean;
+  cpuSeconds?: number | null;
+  memory?: number | null;
+  uptime?: number | null;
 }
 
 interface Tables {
@@ -70,7 +68,7 @@ export class BackendDTO {
     port: number;
     database: string;
     version: string;
-    edition: string;
+    // edition: string;
     tables?: Tables;
   };
 }

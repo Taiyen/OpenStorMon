@@ -10,6 +10,205 @@ interface Change {
  */
 export const CHANGES: Change[] = [
   {
+    version: '2.4',
+    content: <div>
+      <h2>2.4.0</h2>
+
+      <h4>Support for new technologies</h4>
+      <ul>
+        <li><b>Server</b>
+          <ul>
+            <li><a target="_blank" href="https://xormon.com/server/monitoring/Huawei-FusionCompute/Huawei-FusionCompute-monitoring.php">Huawei FusionCompute</a></li>
+          </ul>
+          <br />
+        </li>
+
+        <li><b>Server Processor</b>
+          <ul>
+            <li><a target="_blank" href="https://xormon.com/Server-service-procesor-monitoring.php#DellOpenManage">Dell OpenManage</a></li>
+            <li><a target="_blank" href="https://xormon.com/Server-service-procesor-monitoring.php#Supermicro">Supermicro BMC</a></li>
+            <li><a target="_blank" href="https://xormon.com/Server-service-procesor-monitoring.php#CiscoUCS">Cisco UCS</a></li>
+          </ul>
+          <br />
+        </li>
+
+
+        <li><b>Storage</b>
+          <ul>
+            <li><a target="_blank" href="https://xormon.com/storage/monitoring/Hitachi/Hitachi-VSPG-VSP-HUS-AMS-HNAS-monitoring.php#HitachiOpsCenter">Hitachi Ops Center</a></li>
+            <li><a target="_blank" href="https://xormon.com/storage/monitoring/Cloudian/Cloudian-monitoring.php">Cloudian</a></li>
+            <li><a target="_blank" href="https://xormon.com/storage/monitoring/iXsystems/FreeNAS-TrueNAS-monitoring.php#SCALE">TrueNAS SCALE</a></li>
+          </ul>
+          <br />
+        </li>
+
+        <li><b>LAN</b>
+          <ul>
+            <li><a target="_blank" href="https://xormon.com/LAN-performance-monitoring.php#HPEJuniper">HPE Juniper</a></li>
+            <li><a target="_blank" href="https://xormon.com/LAN-performance-monitoring.php#F5BigIP">F5 Big-IP</a></li>
+            <li><a target="_blank" href="https://xormon.com/LAN-performance-monitoring.php#PaloAlto">Palo Alto</a></li>
+          </ul>
+          <br />
+        </li>
+
+        <li><b>Tape</b>
+          <ul>
+            <li><a target="_blank" href="https://xormon.com/Tape-Library-monitoring.php#Cybernetics">Cybernetics ISAN VTL</a></li>
+          </ul>
+        </li>
+      </ul>
+
+      <h4>Major feature enhancements</h4>
+      <ul>
+        <li><a target="_blank" href="https://xormon.com/OpenTelemetry-monitoring.php">OpenTelemetry</a> exporter</li>
+        <li><a target="_blank" href="https://xormon.com/AI.php">AI chat</a>: significantly enhanced</li>
+        <li>Oracle DB: <a target="_blank" href="https://xormon.com/database/monitoring/Oracle-DB/Oracle-monitoring-XorMon-240.php">substantial enhancements and optimizations</a></li>
+        <li><a target="_blank" href="https://xormon.com/Topology.php">Topology</a>: noticeably enhanced with the preview panel</li>
+        <li>LAN: <a target="_blank" href="https://xormon.com/LAN-NetFlow.php">NetFlow / sFlow</a> support</li>
+      </ul>
+
+      <h4>Other feature enhancements</h4>
+      <ul>
+        <li><b>Server</b>
+          <ul>
+            <li>RHV/OLVM/oVirt: NIC utilization and drop graphs, VM counts in totals</li>
+            <li>RHV/OLVM/oVirt: Topology added</li>
+            <li>Linux: Topology added (physical SAN and logical server x volume)</li>
+            <li>VMware has consolidated the vCenter and Cluster Total menus, grouping tabs under subtabs</li>
+            <li>Windows: <a target="_blank" href="https://xormon.com/Windows-Topology.php">Topology</a> added (physical SAN and logical server vrs storage volume)</li>
+            <li>XenServer / XCP-ng: Topology added</li>
+            <li>Nutanix: host network throughput, memory usage %, host and VM NIC tables (Nutanix API v4)</li>
+          </ul>
+          <br />
+        </li>
+        <li><b>OS Agent</b>
+          <ul>
+            <li>XorMon agent:
+              <ul>
+                <li><a target="_blank" href="https://xormon.com/install-agent.php#AIX-XorMon">XorMon AIX agent</a> has been released</li>
+                <li><a target="_blank" href="https://xormon.com/Process-list-snapshot.php">Process list snapshot</a> in new tab 'PS Snap' (once an hour, one week retention)</li>
+                <li>Process "ps -ef" collector when a CPU alert threshold is reached</li>
+              </ul>
+            </li>
+            <li>Solaris agent: Error log implemented</li>
+            <li>Disk multipath error-based alerting was added</li>
+            <li>New OS agent health status dashboard: UI &#10145; Dashboard &#10145; Health Status &#10145; OS agent</li>
+            <li>Multipath topology</li>
+            <br />
+          </ul>
+
+        </li>
+        <li><b>Storage</b>
+          <ul>
+            <li>NetApp new metrics (tabs):
+              <ul>
+                <li>CIFS shares</li>
+                <li>CIFS sessions</li>
+                <li>NFS export policies</li>
+                <li>NFS sessions</li>
+                <li>Quotas with usage for Qtrees</li>
+                <li>Mount path column in the Volume tab</li>
+              </ul>
+            </li>
+            <li>Dell EMC PowerMAX / VMAX:
+              <ul>
+                <li>Volume (T-DEV) capacity added</li>
+                <li><a target="_blank" href="https://xormon.com/copyservices-monitoring.php">Mirroring</a> support</li>
+                <li>Mapping added: Pool &#10145; Volume, and Volume &#10145; T-DEV</li>
+                <li>Replication lag monitoring (IO, Data, Cycle Time, RDF Response, Time Write Pending)</li>
+                <li>Configuration tables added: T-DEV and volume details</li>
+                <li>Mixed SRP (FBA/CKD) support added</li>
+                <li>WWN information added: T-DEV (WWN) and Hosts (WWN)</li>
+                <li>Backup IP support for data collection – backup IP used when instance switches from active to passive mode</li>
+                <li>Added used_capacity_before_reduction for volumes in DRP Pools</li>
+              </ul>
+            </li>
+            <li>Dell EMC Unity new metrics:
+              <ul>
+                <li>SMB (CIFS) and NFS protocol latency per Storage Processor — total, read and write — on the Node pages</li>
+                <li>Filesystem latency (client response time) — total, read and write</li>
+                <li>NAS server and NAS pool latency — total, read and write — aggregated from their file systems</li>
+                <li>Write cache dirty data on the Node pages</li>
+              </ul>
+            </li>
+            <li>IBM DS8000:
+              <ul>
+                <li>Data collection for pool virtual capacity fixed</li>
+                <li>Separate physical and logical capacity metrics added for Pools, Volumes, Volume Groups and Devices</li>
+              </ul>
+            </li>
+            <li>EverPure Storage FlashArray:
+              <ul>
+                <li>Added split latency metrics — SAN, Service, and Queue write latency</li>
+                <li>Fixed ActiveCluster read metrics for hosts, host groups, volumes, and pods to correctly reflect local array activity. Previously, mirrored items from the remote array were counted twice, resulting in inflated read value</li>
+              </ul>
+            </li>
+            <li>Dell EMC Unity fix: performance and capacity metrics were not collected on Unity OE 5.5 and newer due to a rejected metric path</li>
+            <li>Dell EMC ECS: enhancements to bucket/namespace monitoring</li>
+            <li>IBM FlashSystem: enhanced topology diagrams showing mdisks mapping to <a target="_blank" href="https://xormon.com/IBM-FlashSystem-back-end-storage-mapping.php">back-end storage volumes</a> (typically SVC setup)</li>
+            <li>IBM Spectrum Scale (GPFS): CES service state and addresses in the node configuration, node IO, data and latency tabs</li>
+            <li>Fujitsu ETERNUS: fixed SSH connection failure on RHEL 9 with old IPSSH-7.0.0 firmware (legacy SSH-RSA host key algorithm, AES128-CBC cipher)</li>
+            <li>NetApp E/F-series: added snapshot monitoring</li>
+          </ul>
+          <br />
+        </li>
+        <li><b>Database</b>
+          <ul>
+            <li><a target="_blank" href="https://xormon.com/database/monitoring/Oracle-DB/Oracle-monitoring-XorMon-240.php">Oracle DB</a>:
+              <ul>
+                <li><a target="_blank" href="https://xormon.com/database/monitoring/Oracle-DB/Oracle-ASM-monitoring.php">ASM monitoring</a> includes topology</li>
+                <li><a target="_blank" href="https://xormon.com/database/monitoring/Oracle-DB/Oracle-SQL-statements-monitoring.php">SQL statements</a></li>
+                <li>70% of original metrics are saved as 1-minute samples instead of 5-minute samples as before</li>
+                <li>Most queries have been adjusted and optimised, and the monitoring impact is much lower despite many new queries</li>
+                <li>Latency graphs under 'Instances' have been completely rebuilt</li>
+                <li>Added: Alert history, Session, Service, SQL Query, Waitclass, DataGuard</li>
+              </ul>
+            </li>
+          </ul>
+          <br />
+        </li>
+        <li><b>Network</b>
+          <ul>
+            <li><a target="_blank" href="https://xormon.com/LAN-Topology.php">LAN topology</a> (based on MAC address): Switch &#10145; Host</li>
+            <li>LAN + SAN: a new 'Total' menu item where the graphs, which were previously in the 'Data', 'Packet' and 'System' tabs, are consolidated</li>
+            <li>FortiGate: minor enhancements to alerting and FortiGate port aliases added to the UI presentation</li>
+          </ul>
+          <br />
+        </li>
+        <li><b>Cloud, Container</b>
+          <ul>
+            <li>AWS Cloud: refactored, no need to install awscli anymore, much faster data processing</li>
+            <li>Docker grouping added</li>
+          </ul>
+          <br />
+        </li>
+        <li><b>Product</b>
+          <ul>
+            <li>Dashboard: possibility to put there alerting tables</li>
+            <li>Dashboard: new device-based <a target="_blank" href="https://xormon.com/dashboard.php#dashboard-templates">templates</a></li>
+            <li>Dashboard: <a target="_blank" href="https://xormon.com/dashboard.php#dashboard-autoplay">autoplay</a></li>
+            <li>Alerting: new <a target="_blank" href="https://xormon.com/alerting.php#Timeline">timeline view</a> to see each alert activation over time</li>
+            <li>CMDB: tags can be used for selections</li>
+            <li>Custom groups: nested custom groups with their own total aggregated data</li>
+            <li>Topology VM – Volume: Volumes that are not monitored storage devices in XorMon are presented in the topology under the 'Unknown Volumes' group with their volume ID</li>
+            <li>AD/LDAP: support for items that are managed by a technical account</li>
+            <li>Grouping: It is possible to switch between having an item in only the group or having it in the group and the main menu</li>
+            <li><a target="_blank" href="https://xormon.com/alerting.php#CustomIP">Custom</a> Host and IP ping alerting</li>
+            <li>A new <a target="_blank" href="https://xormon.com/Trends.php">trends summary</a> page for all clusters, nodes and VMs under each technology</li>
+            <li><a target="_blank" href="https://xormon.com/tagging.php">Tags</a> can be selected using a regular expression, new items can be assigned to tags automatically then as they are created</li>
+            <li>A new <a target="_blank" href="https://xormon.com/grafana.php">Grafana</a> integration way with a XorMon Grafana plugin and direct configuration of everything inside the Graphana UI</li>
+            <li>A new feature called <a target="_blank" href="https://xormon.com/Performance-view.php">Performance Views</a> for Server, SAN, LAN, Storage</li>
+          </ul>
+          <br />
+        </li>
+      </ul >
+
+      <p>
+        Check the XorMon <a target="_blank" href="https://xormon.com/roadmap.php">roadmap</a> to see what else is coming soon
+      </p>
+    </div >
+  },
+  {
     version: '2.3',
     content: <div>
       <h2>2.3.0</h2>
@@ -58,7 +257,7 @@ export const CHANGES: Change[] = [
               <ul>
                 <li><a target="_blank" href="https://xormon.com/IBM-Power-Systems-Resource-Groups.php">Resource Groups</a> support</li>
                 <li><a target="_blank" href="https://xormon.com/reporter.php">Reporter</a>: IBM Power Enterprise Pools 2.0 support</li>
-                <li><a href="AIX-WLM-monitoring.php">AIX WLM</a> support (through the <a target="_blank" href="https://xormon.com/server/monitoring/AIX/AIX-monitoring-agent.php">OS agent</a>)</li>
+                <li><a target="_blank" href="https://xormon.com/AIX-WLM-monitoring.php">AIX WLM</a> support (through the <a target="_blank" href="https://xormon.com/server/monitoring/AIX/AIX-monitoring-agent.php">OS agent</a>)</li>
               </ul>
             </li>
             <li>VMware
@@ -206,7 +405,7 @@ export const CHANGES: Change[] = [
         <li><a target="_blank" href="https://xormon.com/Server-service-procesor-monitoring.php#HPEOneView">HPE OneView</a></li>
       </ul>
       <p>
-        Note: <b>Node.js v24</b> is required for this XorMon version, upgrade to it before XorMon v2.2.0 upgrade as per<a href="https://xormon.com/upgrade-nodejs-v24.php">this docu</a>.
+        Note: <b>Node.js v24</b> is required for this XorMon version, upgrade to it before XorMon v2.2.0 upgrade as per<a target="_blank" href="https://xormon.com/upgrade-nodejs-v24.php">this docu</a>.
       </p>
       <br />
       <h4>Feature enhancements</h4>
@@ -417,7 +616,7 @@ export const CHANGES: Change[] = [
       </p>
 
       <div className="text-center">
-        <iframe width="500" height="300" src="https://www.youtube.com/embed/wvgsQ7ZSVRo?si=PBLBo3Sv7dqh0mzK" title="XorMon v2.0" frameBorder="0" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowFullScreen></iframe>
+        <iframe width="500" height="300" src="https://www.youtube.com/embed/wvgsQ7ZSVRo?si=PBLBo3Sv7dqh0mzK" title="XorMon v2.0" style={{ border: 0 }} allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowFullScreen></iframe>
       </div>
       <br />
 
@@ -566,211 +765,6 @@ export const CHANGES: Change[] = [
       </ul>
       ... and many many minor enhancements and bug fixes.
     </div>
-  },
-  {
-    version: '1.9',
-    content: <div>
-      <h3>1.9.0</h3>
-
-      <h4>Support for new technologies</h4>
-      <ul>
-        <li>IBM Storage Scale (GPFS)</li>
-        <li>IBM Elastic Storage Server (ESS)</li>
-        <li>Pure Storage FlashBlade</li>
-        <li><a href="https://xormon.com/Skytap-performance-monitoring.php" target="_blank">Skytap</a></li>
-        <li><a href="https://xormon.com/Backup-performance-monitoring.php#Veeam" target="_blank">Veeam Backup & Replication</a></li>
-        <li><a href="https://xormon.com/Server-service-procesor-monitoring.php" target="_blank">Server service</a> processor monitoring (HPE iLO)</li>
-        <li>VMware Tanzu</li>
-      </ul>
-
-      <h4>Major feature enhancements</h4>
-      <ul>
-        <li><a href="https://xormon.com/ping-test.php" target="_blank">VM availability</a> checks via 'ping'</li>
-        <li>A <a href="https://xormon.com/Summary.php" target="_blank">summary page</a> with performance graphs, configuration tables and alerting data for every monitored item such as  VM, storage, server ...</li>
-        <li>AIX: filesystem <a href="https://xormon.com/IBM-Power-SAN-Topology.php" target="_blank">topology</a> mapping AIX (Filesystem &#10145; Volume Group &#10145; Disk &#10145; Storage &#10145; Pool &#10145; Volume)</li>
-        <li>AIX: <a href="https://xormon.com/error-log-monitoring.php" target="_blank">error log</a> collection and presentation in the UI (requires LPAR2RRD OS agent 8.1.0+)</li>
-      </ul>
-
-      <h4>Minor feature enhancements</h4>
-      <ul>
-        <li>Storage
-          <ul>
-            <li>Storage <a href="https://xormon.com/copyservices-monitoring.php" target="_blank">copy services</a> alerting has been implemented</li>
-            <li>Storage <a href="https://xormon.com/copyservices-monitoring.php" target="_blank">copy services</a> were improved regarding freeze time</li>
-            <li>IBM FlashSystem: support for child pools as a new subsystem</li>
-            <li>IBM DS8k, FlashSystem: <a href="https://xormon.com/Storage_sfp_power_supported_devices.php" target="_blank">SFP Power</a> graphs added</li>
-            <li>Dell EMC Isilon: added tier monitoring (active and cloud)</li>
-            <li>Huawei OceanStor, Dorado, Pacific, OceanProtect, OceanDisk, A-series : LDAP user authentication support</li>
-            <li>IBM Storage Protect (TSM): added SUR usage metrics for IBM Spectrum Protect Suite (SUR) licensed servers</li>
-          </ul>
-        </li>
-        <li>Network
-          <ul>
-            <li>SAN: <a href="https://xormon.com/SAN_SFP-Power.php" target="_blank">SFP Power</a> Total graphs were added</li>
-            <li>LAN: ability to group LAN switches into user defined groups with presentation totals per a group</li>
-          </ul>
-        </li>
-        <li>OS agent
-          <ul>
-            <li>IBM i OS agent: now includes <a href="https://xormon.com/multipath.php" target="_blank">disk multipath</a> information, similar to AIX/Linux (upgrade to agent v1.9.0)</li>
-            <li>AIX/Linux OS agent: sends connected data to the server randomly every 10 - 19 mins (before 20 - 29 mins)</li>
-            <li>AIX/Linux 'JOB' & IBMi 'WRKACTJOB' data retention increased from 7 to 30 days, added new monthly graphs</li>
-          </ul>
-        </li>
-        <li>Cloud
-          <ul>
-            <li>AWS: OS agent mapping for running AWS EC2 Linuxes (OS agent data mapped to the AWS ESC2 menu structure)</li>
-            <li>AWS: support for RDS and API</li>
-            <li>Google Cloud: OS agent mapping</li>
-            <li>IBM Cloud: many enhancements especially in CPU monitoring (requires LPAR2RRD OS agent 8.1.0+)</li>
-          </ul>
-        </li>
-        <li>Server
-          <ul>
-            <li>VMware Custom Groups: added a VM capacity table and configuration</li>
-            <li>VMware: <a href="https://xormon.com/VMware-CPU-monitoring.php#CPUCoStop" target="_blank">CPU CoStop</a> monitoring</li>
-            <li>VMware: CPU core graphs under ESXi</li>
-            <li>VMware VM Memory graph: added memory allocation</li>
-          </ul>
-        </li>
-        <li>Product
-          <ul>
-            <li><a href="https://xormon.com/exporter.php" target="_blank">Exporter</a>: added the ability to select MAX, AVG, or LAST values per a defined time period</li>
-            <li>HW alert history log added</li>
-            <li>All tables can be exported directly to CSV, PDF, or JSON. If you use filtering, only filtered data will be exported</li>
-            <li><a href="https://xormon.com/proxy-agent.php" target="_blank">Proxy</a>: table showing the status of proxy syncing and its alerting if there has been no new data for the last hour</li>
-            <li><a href="https://xormon.com/CFG-Tracker.php" target="_blank">CFG Tracker</a>: ability to set and save filters</li>
-            <li>Kubernetes, VMware Tanzu, RedHat OpenShift: decreased max number of monitored clusters in the free edition from 8 to 4</li>
-          </ul>
-        </li>
-      </ul>
-      Numerous minor enhancements and bug fixes have been made.<br />
-      <br />
-      You can check what is going on soon in XorMon in the <a href="https://xormon.com/roadmap.php" target="_blank">roadmap</a>
-    </div>
-  },
-  {
-    version: '1.8',
-    content: <div>
-      <h3>v1.8.0 (20th Feb 2025)</h3>
-
-      <h4>Support for new technologies</h4>
-      <ul>
-        <li>IBM Z Mainframe</li>
-        <li>Veritas NetBackup</li>
-        <li>ExaGrid Tiered Backup Storage</li>
-        <li>iXsystems FreeNAS, TrueNAS</li>
-        <li>Hitachi Virtual Storage Platform One (VSP One) Block</li>
-        <li>Fujitsu ETERNUS</li>
-      </ul>
-
-      <h4>Feature enhancements</h4>
-      <ul>
-        <li><a href="https://xormon.com/grafana.php" target="_blank">Grafana</a> integration</li>
-        <li>Filtering in the left tree menu</li>
-        <li>Reporter: ability to exclude items from selections</li>
-        <li><a href="https://xormon.com/filesystem-monitoring.php" target="_blank">Filesystem usage</a> graphs (total,used,free), integration with alerting, reporting and exporting</li>
-        <li><a href="https://xormon.com/users.php" target="_blank">Users</a>: read-only role, user locking</li>
-        <li>SSL communication support between the OS agent and XorMon server (use -x when you running the OS agent)</li>
-        <li>VMware: mapping table: VM disks ➡ datastore and storage devices</li>
-        <li>IBM i OS agent: implemented support for reporting, exporting and alerting</li>
-        <li>Storage capacity prediction graphs: implemented total capacity per storage device (previously only per pool prediction was available)</li>
-        <li>Volume multipath: storage volumes assigned to VMs are visible in the "Volume" VM tab</li>
-        <li>Item Select: ability to exclude items from already selected set of items</li>
-        <li>UI <a href="https://xormon.com/search-application.php" target="_blank">Search</a> feature enhanced with IP, MAC, WWN and Volume ID search capabilities</li>
-        <li>Dell EMC Power MAX: support for 10.2+ firmwares</li>
-        <li>Tag support in the REST API</li>
-        <li>SSL communication support between the OS agent and XorMon server (use -x when you running the OS agent)</li>
-        <li>OS agent sends MAC and WWN of all interfaces, they are accessible through the UI Search feature</li>
-        <li>Broadcom SANnav: events and zoning setup are presented in the application</li>
-        <li>IBM FlashSystem / Storwize / SVC: storage firmware 8.7+ support, older XorMon versions do not support it</li>
-        <li>IBM Flash System / Storwize: support for <a href="https://xormon.com/copyservices-monitoring.php" target="_blank">copy services</a> (mirroring)</li>
-      </ul>
-
-      <h4>Many fixes especially for</h4>
-      <ul>
-        <li>IBM Storage Protect (TSM): include many smaller enhancements</li>
-        <li>Hitachi HCP</li>
-        <li>VMware</li>
-        <li>Hitachi VSP</li>
-      </ul>
-
-      <h4>Licensing changes</h4>
-      <ul>
-        <li>Storage: 8 storage devices limit (it was 12)</li>
-        <li>Backup devices: 4 devices limit (it was 1)</li>
-      </ul>
-
-    </div>
-  },
-  {
-    version: '1.7',
-    content: <div>
-      <h3>v1.7.0 (10th Dec 2024)</h3>
-
-      <h4>Support for new technologies</h4>
-
-      <ul>
-        <li>IBM Cloud</li>
-        <li>IBM Storage Protect (formerly IBM Spectrum Protect, TSM)</li>
-        <li>IBM DS8000</li>
-        <li>Ceph</li>
-        <li>IBM Storage Defender Data Protect</li>
-        <li>HPE Alletra MP</li>
-      </ul>
-
-      <h4>Feature enhancements</h4>
-
-      <ul>
-        <li><a href="https://xormon.com/dark-mode.php" target="_blank">UI dark mode</a> as a user option</li>
-        <li><a href="https://xormon.com/search.php" target="_blank">UI search</a> per IP address</li>
-        <li><a href="https://xormon.com/CFG-Tracker.php" target="_blank">CFG Tracker</a>: easy tracking all configuration changes mainly on VMs, containers and volumes</li>
-        <li><a href="https://xormon.com/IBM-Power-SAN-Topology.php" target="_blank">IBM Power Topology</a>: LPAR ➡ VIO ➡ FC adapter ➡ SAN switch</li>
-        <li><a href="https://xormon.com/VMware-Topology.php" target="_blank">VMware Topology</a>: schemas are presented on cluster, datastore and VM levels</li>
-        <li><a href="https://xormon.com/Nutanix-Topology.php" target="_blank">Nutanix Topology</a> schemas</li>
-        <li>Nutanix: capacity per cluster, host and disk</li>
-        <li>VMware: TOP Datastore: Used Space % added</li>
-        <li>Microsoft Azure agent 2 support</li>
-        <li><a href="https://xormon.com/vm-migration.php" target="_blank">VM migration</a> CPU graphs for IBM Power System, Nutanix and Proxmox</li>
-        <li><a href="https://xormon.com/alerting.php#builder" target="_blank">Alerting</a>: new API for user defined connections to 3rd party tools</li>
-        <li><a href="https://xormon.com/graphing.php" target="_blank">Graphs</a>: switch between stacked and line graphic mode in each graph</li>
-        <li>Filesystem global tables per technology</li>
-        <li>ACL enhancements, possibility to export/import ACL rules, rules are available via the REST API</li>
-        <li>EMC Unity: total is now block + FS (before FS was not considered in total)</li>
-        <li>Dell EMC PowerMAX: <a href="https://xormon.com/SAN_Topology-storage.php" target="_blank">Topology</a> support</li>
-        <li>Dell EMC Isilon: add node table to configuration page</li>
-        <li>Dell Compellent: add back-end statistics for Pool (IO, DATA)</li>
-        <li><a href="https://xormon.com/copyservices-monitoring.php" target="_blank">Copy services</a> (mirroring) support for:</li>
-        <ul>
-          <li>HPE 3PAR / Alletra 9000 / Alletra MP</li>
-          <li>Huawei OceanStor / Dorado</li>
-          <li>IBM DS8000</li>
-        </ul>
-        <li>Significant speed up of loading aggregated graphs with many items (3 - 6x faster now)</li>
-      </ul>
-
-      Many other small changes and bug fixes were done.
-    </div>
-  },
-  {
-    version: '1.6',
-    content: <div>
-      <h3>v1.6.0 (19th Sep 2024)</h3>
-      The main enhancements include support for new monitored devices and further feature improvements.
-      <h4>Support for new technologies</h4>
-      <ul>
-        <li>IBM Power Enterprise Pools 2.0 (PEP2.0)</li>
-        <li>oVirt / Red Hat Virtualization (RHV) / OLVM</li>
-        <li>Solaris CDOM / LDOM / Zone</li>
-        <li>Broadcom (Brocade) SANnav</li>
-        <li>Synology</li>
-        <li>Dell EMC² Unity</li>
-        <li>DataCore SANsymphony</li>
-        <li>Huawei OceanStor Pacific</li>
-        <li>Huawei OceanStor Pacific NAS</li>
-        <li>Huawei OceanProtect Backup Storage</li>
-      </ul>
-    </div>
-  },
+  }
 
 ] as const;

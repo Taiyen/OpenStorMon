@@ -34,7 +34,8 @@ export enum FileType {
   CONF = 'conf',
   ARCH = 'arch',
   PERF = 'perf',
-  EVENT = 'event'
+  EVENT = 'event',
+  LOG = 'log'
 }
 
 /**
@@ -52,6 +53,8 @@ export class ServiceClient {
   private msDataProcessing: DataProcessingService;
   private destinationService: DestinationService;
   private jobUniquePid: number;
+  /** item_id -> hw_type and subsystem, filled by `saveArchitecture` */
+  private itemMapping = new Map<string, { hwType: string; subsystem: string }>();
 
   /**
    * Creates an instance of ServiceClient.
@@ -110,11 +113,11 @@ export class ServiceClient {
    * @param data - Data to be batched and saved.
    * @param saveFunction - Function to call for saving each batch.
    * @param logPrefix - Prefix for logging each batch processing step.
-   * @param type - Type of file (ARCH, CONF, PERF, HS)
+   * @param type - Type of file (ARCH, CONF, PERF, HS, EVENT, LOG)
    * @returns Response indicating success or failure.
    */
   private async processAndSaveBatches(
-    data: Record<string, any>,
+    data: any[] | Record<string, any>,
     saveFunction: (batchData: any) => Promise<BasicResponseDTO>,
     logPrefix: string,
     type: FileType
@@ -171,11 +174,11 @@ export class ServiceClient {
   /**
    * Helper method to save error data when API calls fail
    * @param data - Data that failed to save
-   * @param type - Type of file (ARCH, CONF, PERF, HS)
+   * @param type - Type of file (ARCH, CONF, PERF, HS, EVENT, LOG)
    * @param statusCode - HTTP status code of the error
    */
   private async saveErrorFileOnFailure(
-    data: Record<string, any> | HealthStatusItem[],
+    data: any[] | Record<string, any> | HealthStatusItem[],
     type: FileType,
     statusCode: number
   ): Promise<void> {
@@ -184,8 +187,8 @@ export class ServiceClient {
         type,
         'json',
         data,
-        this.props.data.microservice,
-        this.props.data.hostcfg_id,
+        this.props.data.microservice ?? '',
+        this.props.data.hostcfg_id ?? '',
         statusCode
       );
     } catch (error) {
@@ -198,9 +201,14 @@ export class ServiceClient {
    * @param type - Type of data (e.g., ARCH, CONF, PERF).
    * @param data - Data to be saved.
    */
-  private async saveFileWithBackup(type: FileType, data: Record<string, any>): Promise<void> {
-    const format = 'json';
-    await this.fileService.keepLastFile(type, format, data, this.props.data.microservice, this.props.data.hostcfg_id);
+  private async saveFileWithBackup(type: FileType, data: any[] | Record<string, any>): Promise<void> {
+    await this.fileService.keepLastFile(
+      type,
+      'json',
+      data,
+      this.props.data.microservice ?? '',
+      this.props.data.hostcfg_id ?? ''
+    );
   }
 
   /**
@@ -222,7 +230,13 @@ export class ServiceClient {
     let errorMessage: string | null = null;
 
     try {
-      await this.fileService.keepLastFile(type, format, data, this.props.data.microservice, this.props.data.hostcfg_id);
+      await this.fileService.keepLastFile(
+        type,
+        format,
+        data,
+        this.props.data.microservice ?? '',
+        this.props.data.hostcfg_id ?? ''
+      );
     } catch (error) {
       this.logger.error(`[${logPrefix}] Error in keepLastFile: ${error.message}`);
       statusCode = 500;
@@ -259,19 +273,65 @@ export class ServiceClient {
    * @returns The response from the server indicating success or failure.
    */
   public async saveArchitecture(data: any[] | Record<string, any>): Promise<BasicResponseDTO> {
+    this.updateItemMapping(data);
     await this.saveFileWithBackup(FileType.ARCH, data);
     return await this.processAndSaveBatches(data, this.configurationService.saveArchitecture.bind(this.configurationService), 'saveArchitecture', FileType.ARCH);
   }
 
   /**
+   * Remembers hw_type and subsystem of every architecture item, so `saveConfJSON` can send them
+   * (same as `mapping` in Perl `Xormon.pm`).
+   */
+  private updateItemMapping(data: any[] | Record<string, any>): void {
+    const visit = (entry: any) => {
+      if (Array.isArray(entry)) {
+        entry.forEach(visit);
+      } else if (entry && typeof entry === 'object' && entry.item_id && entry.subsystem) {
+        this.itemMapping.set(entry.item_id, {
+          hwType: entry.hw_type || this.props.data.microservice,
+          subsystem: entry.subsystem,
+        });
+      }
+    };
+    visit(Array.isArray(data) ? data : Object.values(data ?? {}));
+  }
+
+  /**
    * Saves data in JSON format and keeps track of the latest file.
+   * Items known from `saveArchitecture` are sent grouped by hw_type and subsystem (needed for configuration change detection),
+   * the rest without them.
    * @param type - The type of data (e.g., 'conf', 'perf').
    * @param data - The configuration data to be saved.
    * @returns Indicates success or failure of saving the file.
    */
   public async saveConfJSON(data: Record<string, any>, type: FileType = FileType.CONF): Promise<BasicResponseDTO> {
     await this.saveFileWithBackup(type, data);
-    return await this.processAndSaveBatches(data, this.configurationService.saveConfJSON.bind(this.configurationService), 'saveConfJSON', type);
+
+    const groups = new Map<string, { hwType?: string; subsystem?: string; data: Record<string, any> }>();
+    for (const itemId of Object.keys(data ?? {})) {
+      const mapping = this.itemMapping.get(itemId);
+      const key = mapping ? `${mapping.hwType}\u0000${mapping.subsystem}` : '';
+      let group = groups.get(key);
+      if (!group) {
+        group = { hwType: mapping?.hwType, subsystem: mapping?.subsystem, data: {} };
+        groups.set(key, group);
+      }
+      group.data[itemId] = data[itemId];
+    }
+
+    let result: BasicResponseDTO = { statusCode: 200 };
+    for (const group of groups.values()) {
+      const response = await this.processAndSaveBatches(
+        group.data,
+        (batch) => this.configurationService.saveConfJSON(batch, group.hwType, group.subsystem),
+        'saveConfJSON',
+        type
+      );
+      if (!UtilityFunctions.isSuccessStatusCode(response.statusCode)) {
+        result = response;
+      }
+    }
+    return result;
   }
 
   /**
@@ -299,13 +359,28 @@ export class ServiceClient {
   }
 
   /**
-   * Saves the architecture configuration to the server.
-   * @param data - The architecture data to be saved.
+   * Saves events to the metrics-server (`POST /api/event/`).
+   * @param data - Event records to persist.
    * @returns The response from the server indicating success or failure.
    */
   public async saveEvents(data: any[] | Record<string, any>): Promise<BasicResponseDTO> {
     await this.saveFileWithBackup(FileType.EVENT, data);
     return await this.processAndSaveBatches(data, this.configurationService.saveEvents.bind(this.configurationService), 'saveEvents', FileType.EVENT);
+  }
+
+  /**
+   * Saves logs to the metrics-server (`POST /api/log/`). Same contract as Perl `$xormon->saveLog()`.
+   * Each record: `{ item_id, time, message, severity, metadata? }`. `time` is unix epoch seconds.
+   * Call after `saveArchitecture`. Empty input is a no-op.
+   * @param logs - Log records to persist.
+   * @returns The response from the server indicating success or failure.
+   */
+  public async saveLog(logs: any[]): Promise<BasicResponseDTO> {
+    if (!logs?.length) {
+      return new BasicResponseDTO(200);
+    }
+    await this.saveFileWithBackup(FileType.LOG, logs);
+    return await this.processAndSaveBatches(logs, this.configurationService.saveLog.bind(this.configurationService), 'saveLog', FileType.LOG);
   }
 
   /**
@@ -443,28 +518,33 @@ export class ServiceClient {
   }
 
   /**
-   * Queues SQL commands for execution via the task queue.
-   * Forwards the same request to configured destinations (e.g. central site)
-   * so continuous aggregate refreshes triggered by a remote collector are
-   * executed where the forwarded perf data actually lives.
+   * Queues a continuous aggregate refresh for delayed data. Instead of exposing raw SQL, this posts a
+   * predefined `aggregate_custom` task whose payload is consumed by AggregationTask.handleCustomAggregation
+   * on the backend (which builds the actual refresh_continuous_aggregate calls from these fields).
    *
-   * @param sqlCommands - Array of SQL commands to execute.
-   * @param useTransaction - Whether to execute commands in a transaction (default: false).
-   * @param priority - Task priority (default: 5).
+   * The same request is forwarded to configured destinations (e.g. central site) so refreshes triggered
+   * by a remote collector run where the forwarded perf data actually lives.
+   *
+   * @param hwType - Hardware type (e.g., 'ibmts4500')
+   * @param subsystem - Subsystem type ('device', 'drive', 'accessor', etc.)
+   * @param reportTime - Time of the report (ISO string or Date)
+   * @param views - Array of view intervals to refresh (e.g., ['5m', '1h'])
+   * @param priority - Task priority (default: 5)
    * @returns The response from the local server (destination forwarding errors are logged only).
    */
-  public async queueSqlCommands(
-    sqlCommands: string[],
-    useTransaction: boolean = false,
+  public async queueAggregateRefresh(
+    hwType: string,
+    subsystem: string,
+    reportTime: string | Date,
+    views: string[] = ['5m', '1h'],
     priority: number = 5
   ): Promise<BasicResponseDTO> {
     const taskPayload = {
-      type: 'sql_commands',
-      payload: {
-        sqlCommands: sqlCommands,
-        useTransaction: useTransaction
-      },
-      priority: priority
+      hwType,
+      subsystem,
+      reportTime,
+      views,
+      priority
     };
 
     let localStatusCode = 200;
@@ -474,15 +554,15 @@ export class ServiceClient {
     try {
       const response = await this.jobService['apiService'].post('/api/task-queue', taskPayload);
       localStatusCode = response.statusCode || 200;
-      localMessage = response.message || 'SQL commands queued successfully';
+      localMessage = response.message || 'Aggregate refresh queued successfully';
     } catch (error) {
       localStatusCode = error?.statusCode || 500;
-      localError = error?.message || 'Failed to queue SQL commands';
+      localError = error?.message || 'Failed to queue aggregate refresh';
     }
 
-    // Forward to destinations (central site) regardless of local outcome.
-    // Mirrors DataProcessingService.storeData behavior so refresh requests
-    // reach the same backend that received forwarded perf data.
+    // Forward to destinations (central site) regardless of local outcome, mirroring
+    // DataProcessingService.storeData so refresh requests reach the same backend that
+    // received the forwarded perf data.
     if (this.props.destinations && this.props.destinations.length > 0) {
       try {
         await this.destinationService.sendToDestinations(
@@ -491,7 +571,7 @@ export class ServiceClient {
           taskPayload
         );
       } catch (error) {
-        this.logger?.error(`[queueSqlCommands] Destination forwarding failed: ${error.message}`);
+        this.logger?.error(`[queueAggregateRefresh] Destination forwarding failed: ${error.message}`);
       }
     }
 
@@ -499,57 +579,5 @@ export class ServiceClient {
       return { statusCode: localStatusCode, error: localError };
     }
     return { statusCode: localStatusCode, message: localMessage };
-  }
-
-  /**
-   * Queues a continuous aggregate refresh for a specific time range.
-   * This is used when delayed data arrives and needs to be included in aggregations.
-   *
-   * @param hwType - Hardware type (e.g., 'ibmts4500')
-   * @param subsystem - Subsystem type ('device', 'drive', 'accessor', etc.)
-   * @param reportTime - Time of the report (ISO string or Date)
-   * @param views - Array of view intervals to refresh (e.g., ['5m', '1h'])
-   * @param priority - Task priority (default: 5)
-   * @returns The response from the server
-   */
-  public async queueAggregateRefresh(
-    hwType: string,
-    subsystem: string,
-    reportTime: string | Date,
-    views: string[] = ['5m', '1h'],
-    priority: number = 5
-  ): Promise<BasicResponseDTO> {
-    try {
-      const reportDate = new Date(reportTime);
-
-      // Calculate time range for refresh (start of hour to end of hour)
-      const startTime = new Date(reportDate);
-      startTime.setMinutes(0, 0, 0);
-      const endTime = new Date(startTime);
-      endTime.setHours(endTime.getHours() + 1);
-
-      // Format timestamps for PostgreSQL: YYYY-MM-DD HH:MM:SS (without T and Z)
-      const startTimeStr = startTime.toISOString().replace('T', ' ').substring(0, 19);
-      const endTimeStr = endTime.toISOString().replace('T', ' ').substring(0, 19);
-
-      const sqlCommands: string[] = [];
-
-      for (const view of views) {
-        const viewName = `metrics.metrics_${hwType}_${subsystem}_${view}`;
-        sqlCommands.push(
-          `CALL refresh_continuous_aggregate('${viewName}', '${startTimeStr}', '${endTimeStr}');`
-        );
-      }
-
-     // console.log(`[ServiceClient] [queueAggregateRefresh] Queuing aggregate refresh for ${hwType}_${subsystem} (${startTimeStr} - ${endTimeStr})`);
-
-      return await this.queueSqlCommands(sqlCommands, false, priority);
-    } catch (error) {
-     // console.error(`[ServiceClient] [queueAggregateRefresh] Error queuing aggregate refresh: ${error.message}`);
-      return {
-        statusCode: error?.statusCode || 500,
-        error: error?.message || 'Failed to queue aggregate refresh'
-      };
-    }
   }
 }

@@ -11,6 +11,7 @@ import { ReportItem } from './reportItem.entity';
 import { HwEventDeviceGroup } from './deviceGroupHwAlerting.entity';
 import { ItemPropertyChangeFilterRule } from './itemPropertyChangeFilterRule.entity';
 import { DashboardCustomGraph } from "./dashboardCustomGraph.entity";
+import { OtelExportSelection } from './otelExportSelection.entity';
 
 @Entity({ name: 'item_groups', synchronize: false })
 export class ItemGroup {
@@ -36,6 +37,11 @@ export class ItemGroup {
     default: false
   })
   intersection: boolean;
+
+  @Column({
+    default: false
+  })
+  withDeleted: boolean;
 
   @OneToMany(() => ItemGroupItem, (itemGroupItems) => itemGroupItems._item_group)
   items?: ItemGroupItem[];
@@ -69,4 +75,13 @@ export class ItemGroup {
 
   @OneToOne(() => DashboardCustomGraph, (dashboardCustomGraph) => dashboardCustomGraph._item_group, { cascade: true, onDelete: 'CASCADE' })
   dashboardCustomGraph?: DashboardCustomGraph;
+
+  @ManyToOne(() => OtelExportSelection, (selection) => selection.groups, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'otel_selection_id' })
+  _otel_selection?: OtelExportSelection;
+
+  @Column({
+    nullable: true
+  })
+  otel_selection_id?: string;
 }

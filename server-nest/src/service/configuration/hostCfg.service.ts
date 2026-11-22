@@ -1,17 +1,17 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { HostcfgDefinition, HostCfgDTO } from "@xormon/common/hostCfgResponse.dto";
-import { HostCfg } from "@xormon/entity/hostcfg.entity";
-import { HostcfgRelation } from "@xormon/entity/hostcfgRelation.entity";
+import { HostcfgDefinition, HostCfgDTO } from "@dto/hostCfgResponse.dto";
+import { HostCfg } from "@entity/hostcfg.entity";
+import { HostcfgRelation } from "@entity/hostcfgRelation.entity";
 import { In, Repository } from "typeorm";
 import { Crypto } from "./Crypto";
 import { getDataSource } from '@xormon/config/dataSource';
-import { MicroserviceJobStatus } from "@xormon/entity/microserviceJobsStatus.entity";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
+import { MicroserviceJobStatus } from "@entity/microserviceJobsStatus.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
 import { rootSubsystems, isRootSubsystem, findRootSubsystem } from "../metrics/Definitions";
 import { License } from "@xormon/config/License";
 import { Architecture } from "../architecture/Architecture";
-import { ACLTreeCache } from '@xormon/entity/aclTreeCache.entity';
+import { ACLTreeCache } from '@entity/aclTreeCache.entity';
 import { XormonException } from "@xormon/exception/xormon.exception";
 import { v4 as uuidv4 } from 'uuid';
 import { FabricService } from "./fabric.service";
@@ -19,16 +19,17 @@ import { MenuGroupService } from "./menuGroup.service";
 import { Audit } from "./Audit";
 import { MetricsTableService } from "../metrics/metricsTable.service";
 import { Microservice } from "../microservices/Microservice";
-import { EventEmitter2 } from "@nestjs/event-emitter";
 import { createVendorMapFromObject, describeMetaData, getHwTypeByVendorDevice, HwTypeVendorMap } from "../public/hostcfg/publicApiMap";
-import { HwTypeKey } from "@xormon/common/constants/hwTypeKey.constants";
+import { HwTypeKey } from "@const/hwTypeKey.constants";
 import { App } from "./App";
-import { JobStatus } from "@xormon/common/microserviceJob.dto";
-import { WebsocketMessage, WebsocketReloadData } from "@xormon/common/websocketMessage.dto";
+import { PM } from "./PM";
+import { JobStatus } from "@dto/microserviceJob.dto";
 import { CustomGroup } from "../../entity/customGroup.entity";
 import { MicroservicesService } from "../microservices/microservices.service";
-import { CustomLink } from "@xormon/entity/customLink.entity";
+import { CustomLink } from "@entity/customLink.entity";
 import { PasswordUtil } from "../../common/util/PasswordUtil";
+import { ConfigurationService } from "./configuration.service";
+import { isOverLimit } from "../../common/util/LicenseUtil";
 
 @Injectable()
 export class HostCfgService {
@@ -42,8 +43,8 @@ export class HostCfgService {
         private readonly fabricService: FabricService,
         private readonly menugroupService: MenuGroupService,
         private readonly metricsTableService: MetricsTableService,
-        private eventEmitter: EventEmitter2,
         private readonly microserviceService: MicroservicesService,
+        private readonly configurationService: ConfigurationService,
     ) { }
 
     async getHostCfgData(_class?: string, hw_type?: string): Promise<HostCfg[]> {
@@ -107,33 +108,32 @@ export class HostCfgService {
         const limits = await License.getLimits();
 
         if (limits[hwTypeDef.class]) {
-            if (limits[hwTypeDef.class].limit !== undefined) {
-                // limit per class
-                const hostcfgsByClass = (await this.getHostCfgs(hwTypeDef.class)).filter(hostcfg => hostcfg.disabled === false);
-                if (limits[hwTypeDef.class].limit !== undefined && limits[hwTypeDef.class].limit !== -1 && hostcfgsByClass.length >= limits[hwTypeDef.class].limit) {
-                    throw new XormonException("You can only have " + limits[hwTypeDef.class].limit + " devices " + text, HttpStatus.PAYMENT_REQUIRED);
+            // the most specific limit wins: subtype -> hw_type -> class
+            const classLimits = limits[hwTypeDef.class];
+            const hwTypeLimits = classLimits['hwTypes']?.[hwTypeDef.hw_type];
+            const type = hostcfg.data.licType;
+            const subTypeLimit = type ? hwTypeLimits?.types?.[type] : undefined;
+
+            const hostcfgs = await this.getHostCfgs(hwTypeDef.class);
+
+            if (subTypeLimit !== undefined) {
+                // limit per subtype
+                if (isOverLimit(limits, hostcfgs, hwTypeDef.class, hwTypeDef.hw_type, type)) {
+                    throw new XormonException("You can only have " + subTypeLimit + " " + type + " devices " + text, HttpStatus.PAYMENT_REQUIRED);
                 }
-                else if (limits[hwTypeDef.class].softLimit?.exceeded) {
-                    throw new XormonException(`You have exceeded your license limit ${limits[hwTypeDef.class].softLimit.limit} ${limits[hwTypeDef.class].softLimit.subsystem}s`, HttpStatus.PAYMENT_REQUIRED);
-                }
-            } else if (limits[hwTypeDef.class]['hwTypes'][hwTypeDef.hw_type]) {
-                const hostcfgs = (await this.getHostCfgs(undefined, hwTypeDef.hw_type)).filter(hostcfg => hostcfg.disabled === false);
+            } else if (hwTypeLimits) {
                 // limit per hw_type
-                if (limits[hwTypeDef.class]['hwTypes'][hwTypeDef.hw_type]['limit'] !== undefined && limits[hwTypeDef.class]['hwTypes'][hwTypeDef.hw_type]['limit'] !== -1 && hostcfgs.length >= limits[hwTypeDef.class]['hwTypes'][hwTypeDef.hw_type]['limit']) {
-                    throw new XormonException("You can only have " + limits[hwTypeDef.class]['hwTypes'][hwTypeDef.hw_type].limit + " devices " + text, HttpStatus.PAYMENT_REQUIRED);
+                if (isOverLimit(limits, hostcfgs, hwTypeDef.class, hwTypeDef.hw_type)) {
+                    throw hwTypeLimits.softLimit?.exceeded
+                        ? new XormonException(`You have exceeded your license limit ${hwTypeLimits.softLimit.limit} ${hwTypeLimits.softLimit.subsystem}s`, HttpStatus.PAYMENT_REQUIRED)
+                        : new XormonException("You can only have " + hwTypeLimits.limit + " devices " + text, HttpStatus.PAYMENT_REQUIRED);
                 }
-                else if (limits[hwTypeDef.class]['hwTypes'][hwTypeDef.hw_type].softLimit?.exceeded) {
-                    throw new XormonException(`You have exceeded your license limit ${limits[hwTypeDef.class]['hwTypes'][hwTypeDef.hw_type].softLimit.limit} ${limits[hwTypeDef.class]['hwTypes'][hwTypeDef.hw_type].softLimit.subsystem}s`, HttpStatus.PAYMENT_REQUIRED);
-                }
-                // limit per type
-                if (limits[hwTypeDef.class]['hwTypes'][hwTypeDef.hw_type]['types']) {
-                    const type = hostcfg.data.licType;
-                    if (type && limits[hwTypeDef.class]['hwTypes'][hwTypeDef.hw_type]['types'][type]) {
-                        const hostcfgsByType = hostcfgs.filter(hostcfg => hostcfg.data['licType'] && hostcfg.data['licType'].toLowerCase() == type.toLowerCase());
-                        if (limits[hwTypeDef.class]['hwTypes'][hwTypeDef.hw_type]['types'][type] !== -1 && hostcfgsByType.length >= limits[hwTypeDef.class]['hwTypes'][hwTypeDef.hw_type]['types'][type]) {
-                            throw new XormonException("You can only have " + limits[hwTypeDef.class]['hwTypes'][hwTypeDef.hw_type]['types'][type] + " " + type + " devices " + text, HttpStatus.PAYMENT_REQUIRED);
-                        }
-                    }
+            } else {
+                // limit per class
+                if (isOverLimit(limits, hostcfgs, hwTypeDef.class)) {
+                    throw classLimits.softLimit?.exceeded
+                        ? new XormonException(`You have exceeded your license limit ${classLimits.softLimit.limit} ${classLimits.softLimit.subsystem}s`, HttpStatus.PAYMENT_REQUIRED)
+                        : new XormonException("You can only have " + classLimits.limit + " devices " + text, HttpStatus.PAYMENT_REQUIRED);
                 }
             }
         }
@@ -175,6 +175,7 @@ export class HostCfgService {
                         hostcfg_id: saved.hostcfg_id
                     }))
                 );
+                this.configurationService.syncCustomLinksForHostcfg(saved.hostcfg_id);
             }
             // hide password
             saved.data = Crypto.hidePasswords(saved.data);
@@ -228,17 +229,13 @@ export class HostCfgService {
                     }))
                 );
             }
+            this.configurationService.syncCustomLinksForHostcfg(hostcfg_id);
 
             // rename item
             this.renameItem(updated.hostcfg_id, updated.label);
 
-            // reload hs in gui
-            this.eventEmitter.emit('reload', {
-                event: 'reload',
-                data: {
-                    type: 'health-status'
-                },
-            } as WebsocketMessage<WebsocketReloadData>);
+            // reload hs in gui; over IPC so sibling workers notify their own clients too
+            PM.sendMessage('backend', { action: 'refresh-health-status' });
 
             return [true, old];
         } else {
@@ -386,7 +383,7 @@ export class HostCfgService {
             return null;
         }
 
-        const updated = await this.hostCfgRepository.save({ hostcfg_id: hostcfg_id, ...hostcfg, data: { ...row.data, ...hostcfg.data } });
+        const updated = await this.hostCfgRepository.save({ ...hostcfg, hostcfg_id: hostcfg_id, data: { ...row.data, ...hostcfg.data } });
         return [updated, row];
     }
 

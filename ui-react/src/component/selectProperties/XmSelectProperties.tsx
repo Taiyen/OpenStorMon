@@ -15,8 +15,8 @@ export const XmSelectProperties: FC<XmSelectPropertiesProps> = ({ propertyOption
 
   useEffect(() => {
     setShowAll(prev => prev || propertyOptions?.length && (
-      !(propertyOptions?.some((prop) => prop.base.isMandatory) && propertyOptions?.some(p => !p.base.isMandatory)) // has no optional
-      || props.value?.some(k => propertyOptions?.some(o => !o.base.isMandatory && o.value === k)) // has selected optional
+      (// has no optional
+      !(propertyOptions?.some((prop) => prop.base.isMandatory) && propertyOptions?.some(p => !p.base.isMandatory)) || props.value?.some(k => propertyOptions?.some(o => !o.base.isMandatory && o.value === k))) // has selected optional
     ));
   }, [propertyOptions, props.value]);
 

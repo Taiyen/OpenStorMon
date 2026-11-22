@@ -1,33 +1,36 @@
 import { Injectable, OnApplicationShutdown } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { isNewerVersion } from '@xormon/common/publicUrl';
-import { SettingsItem } from '@xormon/common/settings.dto';
+import { isNewerVersion } from '@common/publicUrl';
+import { SettingsItem } from '@dto/settings.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { AlertingHistory } from '@xormon/entity/alertingHistory.entity';
-import { HealthStatus } from '@xormon/entity/healthStatus.entity';
-import { HealthStatusMirrorRel } from '@xormon/entity/healthStatusMirrorRel.entity';
-import { Heatmap } from '@xormon/entity/heatmap.entity';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { ItemPropertyChange } from '@xormon/entity/itemPropertyChange.entity';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
-import { MicroserviceJobStatus } from '@xormon/entity/microserviceJobsStatus.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { ReportFile } from '@xormon/entity/reportFile.entity';
-import { StorageMapping } from '@xormon/entity/storageMapping.entity';
-import { TaskQueue } from '@xormon/entity/taskQueue.entity';
+import { AlertingHistory } from '@entity/alertingHistory.entity';
+import { HealthStatus } from '@entity/healthStatus.entity';
+import { HealthStatusMirrorRel } from '@entity/healthStatusMirrorRel.entity';
+import { Heatmap } from '@entity/heatmap.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { ItemPropertyChange } from '@entity/itemPropertyChange.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
+import { MicroserviceJobStatus } from '@entity/microserviceJobsStatus.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { ReportFile } from '@entity/reportFile.entity';
+import { StorageMapping } from '@entity/storageMapping.entity';
+import { TaskQueue } from '@entity/taskQueue.entity';
 import { App } from '@xormon/service/configuration/App';
 import { Settings } from '@xormon/service/configuration/Settings';
 import { LoggerFactory } from '@xormon/service/log/WinstonLogger';
 import { ReportFileTools } from '@xormon/service/reporter/ReportFileTools';
-import { resolve } from 'path';
+import { Reporter } from '@xormon/service/reporter/Reporter';
+import { readdir, rm, stat } from 'fs/promises';
+import { join, resolve } from 'path';
 import { In, LessThanOrEqual, MoreThanOrEqual, Not, Repository, IsNull } from 'typeorm';
 import * as winston from 'winston';
 import { getCurrentProcessId, getMasterProcessId } from './task-queue/masterProcess';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { DeleteLater } from '@xormon/entity/deleteLater.entity';
-import { StorageGroupDevice } from '@xormon/entity/storageGroupDevice.entity';
 import { Top } from '@xormon/entity/top.entity';
 import { LogAix } from '@xormon/entity/logAix.entity';
+import { PingStatus } from '@xormon/entity/pingStatus.entity';
+import { DeleteLater } from '@entity/deleteLater.entity';
+import { StorageGroupDevice } from '@entity/storageGroupDevice.entity';
 import { getCustomCleanupByInterval } from "../service/metrics/Definitions";
 import { ItemInterface } from "../entity/itemInterface.entity";
 import { ItemIp } from "../entity/itemIp.entity";
@@ -35,7 +38,9 @@ import { SnapshotEntity } from "../entity/snapshot.entity";
 import { AgentMapping } from "../entity/agentMapping.entity";
 
 const HOUR = 1;
+const DAY = 24;
 const DAYANDAHALF = 36;
+const TWODAYS = 2 * 24;
 const WEEK = 7 * 24;
 const MONTH = 30 * 24;
 const MONTHANDAHALF = 45 * 24;
@@ -69,6 +74,7 @@ export class CleanupTask implements OnApplicationShutdown {
     @InjectRepository(TaskQueue) private taskQueueRepository: Repository<TaskQueue>,
     @InjectRepository(DeleteLater) private deleteLaterRepository: Repository<DeleteLater>,
     @InjectRepository(LogAix) private logAixRepository: Repository<LogAix>,
+    @InjectRepository(PingStatus) private pingStatusRepository: Repository<PingStatus>,
     @InjectRepository(ItemIp) private itemIpRepository: Repository<ItemIp>,
     @InjectRepository(ItemInterface) private itemInterfaceRepository: Repository<ItemInterface>,
     @InjectRepository(SnapshotEntity) private healthStatusSnapshotRepository: Repository<SnapshotEntity>,
@@ -141,19 +147,20 @@ export class CleanupTask implements OnApplicationShutdown {
         console.error("[Cleanup] Failed jobs cleanup" + e);
       }
 
-      this.cleanHealthStatus(this.calcTime(MONTH));
-      this.cleanHealthStatusMirrorRel(this.calcTime(HALFADAY));
-      this.cleanHealthStatusSnapshot(this.calcTime(HALFADAY));
+      this.cleanHealthStatus(this.calcTime(MONTH)).catch();
+      this.cleanHealthStatusMirrorRel(this.calcTime(HALFADAY)).catch();
+      this.cleanHealthStatusSnapshot(this.calcTime(HALFADAY)).catch();
       //Object items and closely related stuff that makes sense to execute on the same ids as heatmap, item properties etc.
       //this.cleanUpInactiveObjectItems(this.calcTime(YEAR), excludeList);
-      this.cleanUpHeatmap(this.calcTime(WEEK));
+      this.cleanUpHeatmap(this.calcTime(WEEK)).catch();
       //this.cleanUpItemsRelations(this.calcTime(DAYANDAHALF));
-      this.cleanMicroserviceJobsStatus(this.calcTime(WEEK));
-      this.cleanReports(this.calcTime(MONTHANDAHALF));
-      this.cleanTmpReports(this.calcTime(DAYANDAHALF));
-      this.cleanUpStorageMapping(this.calcTime(HALFADAY));
-      this.cleanConfingTracker();
-      this.cleanAixLog(this.calcTime(MONTH));
+      this.cleanMicroserviceJobsStatus(this.calcTime(WEEK)).catch();
+      this.cleanUpStorageMapping(this.calcTime(HALFADAY)).catch();
+      this.cleanConfingTracker().catch();
+      this.cleanAixLog(this.calcTime(MONTH)).catch();
+      this.cleanReports(this.calcTime(MONTHANDAHALF)).catch();
+      this.cleanAlertAttachements(this.calcTime(TWODAYS)).catch();
+      this.cleanTmpReports(this.calcTime(DAYANDAHALF)).catch();
     } else {
       return;
     }
@@ -168,6 +175,94 @@ export class CleanupTask implements OnApplicationShutdown {
       await this.setSettings();
       await this.cleanUpInactiveObjectItems(this.calcTime(YEAR), excludeList);
 
+    } else {
+      return;
+    }
+  }
+
+  async handleCleanHealthStatus() {
+    if (!App.isProduction() && !(await App.isMaster())) {
+      return;
+    }
+    if (!process.env['APP_DEMO']) {
+      this.cleanHealthStatus(this.calcTime(MONTH));
+    } else {
+      return;
+    }
+  }
+
+  async handleCleanHealthStatusMirrorRel() {
+    if (!App.isProduction() && !(await App.isMaster())) {
+      return;
+    }
+    if (!process.env['APP_DEMO']) {
+      this.cleanHealthStatusMirrorRel(this.calcTime(HALFADAY));
+    } else {
+      return;
+    }
+  }
+
+  async handleCleanUpHeatmap() {
+    if (!App.isProduction() && !(await App.isMaster())) {
+      return;
+    }
+    if (!process.env['APP_DEMO']) {
+      this.cleanUpHeatmap(this.calcTime(WEEK));
+    } else {
+      return;
+    }
+  }
+
+  async handleCleanMicroserviceJobsStatus() {
+    if (!App.isProduction() && !(await App.isMaster())) {
+      return;
+    }
+    if (!process.env['APP_DEMO']) {
+      this.cleanMicroserviceJobsStatus(this.calcTime(WEEK));
+    } else {
+      return;
+    }
+  }
+
+  async handleCleanUpStorageMapping() {
+    if (!App.isProduction() && !(await App.isMaster())) {
+      return;
+    }
+    if (!process.env['APP_DEMO']) {
+      this.cleanUpStorageMapping(this.calcTime(HALFADAY));
+    } else {
+      return;
+    }
+  }
+
+  async handleCleanConfingTracker() {
+    if (!App.isProduction() && !(await App.isMaster())) {
+      return;
+    }
+    if (!process.env['APP_DEMO']) {
+      this.cleanConfingTracker();
+    } else {
+      return;
+    }
+  }
+
+  async handleCleanAixLog() {
+    if (!App.isProduction() && !(await App.isMaster())) {
+      return;
+    }
+    if (!process.env['APP_DEMO']) {
+      this.cleanAixLog(this.calcTime(MONTH));
+    } else {
+      return;
+    }
+  }
+
+  async handleCleanPingStatus() {
+    if (!App.isProduction() && !(await App.isMaster())) {
+      return;
+    }
+    if (!process.env['APP_DEMO']) {
+      this.cleanPingStatus(this.calcTime(DAY));
     } else {
       return;
     }
@@ -201,6 +296,40 @@ export class CleanupTask implements OnApplicationShutdown {
     }
   }
 
+
+  async handleDiskDeletions() {
+    if (!App.isProduction() && !(await App.isMaster())) {
+      return;
+    }
+
+    if (!process.env['APP_DEMO']) {
+      try {
+        await this.cleanReports(this.calcTime(MONTHANDAHALF));
+      } catch (e) {
+        this.winstonLogger.error("[Cleanup] Failed reports cleanup" + e);
+      }
+      try {
+        await this.cleanExportFilesDisk(this.calcTime(MONTHANDAHALF));
+      } catch (e) {
+        this.winstonLogger.error("[Cleanup] Failed cleanExportFilesDisk cleanup" + e);
+      }
+      try {
+        await this.cleanAlertAttachements(this.calcTime(TWODAYS));
+      } catch (e) {
+        this.winstonLogger.error("[Cleanup] Failed cleanAlertAttachements cleanup" + e);
+      }
+      try {
+        await this.cleanTmpReports(this.calcTime(DAYANDAHALF));
+      } catch (e) {
+        this.winstonLogger.error("[Cleanup] Failed tmp reports cleanup" + e);
+      }
+
+    } else {
+      return;
+    }
+
+  }
+
   async setSettings(override: boolean = false) {
     if (!this.settings || override) {
       const settings = await Settings.get({
@@ -221,8 +350,7 @@ export class CleanupTask implements OnApplicationShutdown {
     try {
       fnct(val);
     } catch (error) {
-      let err = error.toString().split('\n');
-      this.winstonLogger.log('error', `Failed with error: ${err[0]}`);
+      this.winstonLogger.log('error', `Failed with error: ${error}`);
     }
   }
 
@@ -264,6 +392,9 @@ export class CleanupTask implements OnApplicationShutdown {
   }
 
   async cleanIpsAndInterfaces() {
+    if (process.env['APP_DEMO'] || (!App.isProduction() && !(await App.isMaster()))) {
+      return;
+    }
     const paramSize = 5000;
 
     const ifaceStart = Date.now();
@@ -281,12 +412,11 @@ export class CleanupTask implements OnApplicationShutdown {
             LIMIT :paramSize
           )`, { paramSize })
           .execute();
-        this.winstonLogger.log('info', `[CleanupTask] Deleting interfaces count: ${result.affected} (${Date.now() - ifaceStart}ms)`);
+        //this.winstonLogger.log('info', `[CleanupTask] Deleting interfaces count: ${result.affected} (${Date.now() - ifaceStart}ms)`);
         if (!result.affected) break;
       }
     } catch (error) {
-      const err = (error as Error).toString().split('\n');
-      this.winstonLogger.error('error', `[CleanupTask] cleanIpsAndInterfaces interfaces failed after ${Date.now() - ifaceStart}ms: ${err[0]}`);
+      this.winstonLogger.error('error', `[CleanupTask] cleanIpsAndInterfaces interfaces failed after ${Date.now() - ifaceStart}ms: ${error}`);
     }
 
     const ipStart = Date.now();
@@ -304,99 +434,154 @@ export class CleanupTask implements OnApplicationShutdown {
             LIMIT :paramSize
           )`, { paramSize })
           .execute();
-        this.winstonLogger.log('info', `[CleanupTask] Deleting IPs count: ${result.affected} (${Date.now() - ipStart}ms)`);
+        //this.winstonLogger.log('info', `[CleanupTask] Deleting IPs count: ${result.affected} (${Date.now() - ipStart}ms)`);
         if (!result.affected) break;
       }
     } catch (error) {
-      const err = (error as Error).toString().split('\n');
-      this.winstonLogger.error('error', `[CleanupTask] cleanIpsAndInterfaces IPs failed after ${Date.now() - ipStart}ms: ${err[0]}`);
+      this.winstonLogger.error('error', `[CleanupTask] cleanIpsAndInterfaces IPs failed after ${Date.now() - ipStart}ms: ${error}`);
     }
   }
 
   async cleanReports(date: string) {
-    let tableRes = await this.ReportFileRepository.find({
-      select: ["report_file_id", 'relative_path'],
-      where: { created_at: LessThanOrEqual(new Date(date)) }
-    });
-    let reportFileIds = tableRes.map(file => file.report_file_id);
-    let files = tableRes.map(file => file.relative_path);
+    const olderThan = new Date(date);
 
-    if (reportFileIds) {
-      let ids = await this.ReportFileRepository.delete({ report_file_id: In(reportFileIds) });
-      this.winstonLogger.log('info', '[CleanupTask] Report Files deleted info ' + JSON.stringify(reportFileIds) + '\nList of affected IDs:\n' + ids);
+    await this.cleanExpiredReportFiles(olderThan);
+    await this.cleanReportFilesDisk(olderThan);
+  }
+
+  private async cleanExpiredReportFiles(olderThan: Date) {
+    const reportFiles = await this.ReportFileRepository.find({
+      select: ["report_file_id", 'relative_path'],
+      where: { created_at: LessThanOrEqual(olderThan) }
+    });
+
+    if (reportFiles.length === 0) {
+      return;
     }
 
-    if (files.length > 0) {
-      let fs = require('fs');
-      let reporterFilesDir = resolve('./files/reporter');
-      let fileError = "";
-      let fileSuccess = "";
+    const failedIds = new Set<string>();
+    let removed = 0;
 
-      for (const file of files) {
-        let filePath = `${reporterFilesDir}/${file}`;
-        fs.stat(filePath, function (errStat, stats) {
-          if (!errStat) {
-            fs.unlink(filePath, function (errUnlk) {
-              if (errUnlk) {
-                fileError += file + " ";
-              } else {
-                fileSuccess += file + " ";
-              }
-            });
-          } else {
-            fileError += file + " ";
-          }
-        });
+    for (const reportFile of reportFiles) {
+      if (!reportFile.relative_path) {
+        continue;
       }
+      try {
+        await rm(Reporter.getReportFilePath(reportFile), { force: true });
+        removed++;
+      } catch (error) {
+        failedIds.add(reportFile.report_file_id);
+        this.winstonLogger.log('error', `[CleanupTask] Reporter file deletion failed for ${reportFile.relative_path}: ${error}`);
+      }
+    }
 
-      if (fileError !== "") {
-        this.winstonLogger.log('error', `[CleanupTask] Reporter file deletion failed for:\n ${fileError}`);
+    const idsToDelete = reportFiles
+      .map(reportFile => reportFile.report_file_id)
+      .filter(id => !failedIds.has(id));
+    let deletedRows = 0;
+
+    for (const bundle of await this.getAllBundles(idsToDelete, 10000)) {
+      if (bundle.length === 0) {
+        continue;
       }
-      if (fileSuccess !== "") {
-        this.winstonLogger.log('info', `[CleanupTask] Reporter file deletion succeeded for:\n ${fileSuccess}`);
+      const result = await this.ReportFileRepository.delete({ report_file_id: In(bundle) });
+      deletedRows += result.affected ?? 0;
+    }
+
+    this.winstonLogger.log('info', `[CleanupTask] Reports older than ${olderThan.toISOString()}: ${removed} files removed, ${deletedRows} rows deleted, ${failedIds.size} failures.`);
+  }
+
+  private async cleanReportFilesDisk(olderThan: Date) {
+    try {
+      const removed = await ReportFileTools.clearExportDir(olderThan);
+
+      if (removed > 0) {
+        this.winstonLogger.log('info', `[CleanupTask] ${removed} orphaned Reporter files older than ${olderThan.toISOString()} were removed from the export directory.`);
       }
+    } catch (error) {
+      if (error.code === 'ENOENT') {
+        return;
+      }
+      this.winstonLogger.log('error', `[CleanupTask] Orphaned Reporter file cleanup failed: ${error}`);
     }
   }
 
+  async cleanExportFilesDisk(date: string) {
+    const olderThan = new Date(date);
+    const exporterFilesDir = resolve('./files/exporter');
+    let removed = 0;
 
-  async cleanHealthStatus(date: string) {
     try {
-      let tableRes = await this.HealthStatus.find({
-        select: ["item_id"],
-        where: { updatedAt: LessThanOrEqual(new Date(date)) }
-      });
+      const directoryContent = await readdir(exporterFilesDir, { withFileTypes: true });
 
-      let ids = tableRes.map(item => item.item_id);
-      //console.log(ids);
+      for (const dirent of directoryContent) {
+        if (!dirent.isFile()) {
+          continue;
+        }
+        const filePath = join(exporterFilesDir, dirent.name);
+        try {
+          const fileStat = await stat(filePath);
+          if (fileStat.ctime >= olderThan) {
+            continue;
+          }
+          await rm(filePath, { force: true });
+          removed++;
+        } catch (error) {
+          this.winstonLogger.log('error', `[CleanupTask] Exporter file deletion failed for ${dirent.name}: ${error}`);
+        }
+      }
 
-      if (ids) {
-        let hsItems = await this.HealthStatus.delete({ item_id: In(ids) });
-        this.winstonLogger.log('info', '[CleanupTask] Health status deleted info ' + JSON.stringify(hsItems) + '\nList of affected IDs:\n' + ids);
+      if (removed > 0) {
+        this.winstonLogger.log('info', `[CleanupTask] ${removed} Exporter files older than ${olderThan.toISOString()} were removed from the export directory.`);
       }
     } catch (error) {
-      let err = error.toString().split('\n');
-      this.winstonLogger.log('error', `[CleanupTask] Failed with error: ${err[0]}`);
+      if (error.code === 'ENOENT') {
+        return;
+      }
+      this.winstonLogger.log('error', `[CleanupTask] Exporter file cleanup failed: ${error}`);
     }
+  }
+
+  async cleanAlertAttachements(date: string) {
+    const fs = require('fs');
+    const attachmentsDir = resolve('./files/alerting/tmp');
+    const olderThan = new Date(date);
+    let deletedCount = 0;
+
+    try {
+      const fileNames = await fs.promises.readdir(attachmentsDir);
+
+      for (const fileName of fileNames) {
+        const filePath = `${attachmentsDir}/${fileName}`;
+        try {
+          const fileStat = await fs.promises.stat(filePath);
+          if (!fileStat.isFile() || fileStat.mtime >= olderThan) {
+            continue;
+          }
+          await fs.promises.rm(filePath, { force: true });
+          deletedCount++;
+        } catch (error) {
+          this.winstonLogger.log('error', `[CleanupTask] Alerting attachment deletion failed for ${fileName}: ${error}`);
+        }
+      }
+
+      if (deletedCount) {
+        this.winstonLogger.log('info', `[CleanupTask] Alerting attachments deleted: ${deletedCount} (older than ${olderThan.toISOString()})`);
+      }
+    } catch (error) {
+      if (error.code === 'ENOENT') {
+        return;
+      }
+      this.winstonLogger.log('error', `[CleanupTask] Alerting attachments cleanup failed with error: ${error}`);
+    }
+  }
+
+  async cleanHealthStatus(date: string) {
+    await this.deleteOlderThan(this.HealthStatus, 'updated_at', new Date(date), 'health status');
   }
 
   async cleanAixLog(date: string) {
-    try {
-      let tableRes = await this.logAixRepository.find({
-        select: ["item_id"],
-        where: { time: LessThanOrEqual(new Date(date)) }
-      });
-
-      let ids = tableRes.map(item => item.item_id);
-      //console.log(ids);
-
-      if (ids) {
-        let logItems = await this.logAixRepository.delete({ item_id: In(ids) });
-        this.winstonLogger.log('info', '[CleanupTask] Aix Logs deleted info ' + JSON.stringify(logItems) + '\nList of affected IDs:\n' + ids);
-      }
-    } catch (error) {
-      let err = error.toString().split('\n');
-      this.winstonLogger.log('error', `[CleanupTask] Aix Logs Failed with error: ${err[0]}`);
-    }
+    await this.deleteOlderThan(this.logAixRepository, 'time', new Date(date), 'Aix Logs');
   }
 
   async cleanHealthStatusSnapshot(date: string) {
@@ -404,49 +589,47 @@ export class CleanupTask implements OnApplicationShutdown {
       let hsItems = await this.healthStatusSnapshotRepository.delete({ updated_at: LessThanOrEqual(new Date(date)) });
       this.winstonLogger.log('info', '[CleanupTask] Health status snapshot deleted info ' + JSON.stringify(hsItems));
     } catch (error) {
-      let err = error.toString().split('\n');
-      this.winstonLogger.log('error', `[CleanupTask] Failed with error: ${err[0]}`);
+      this.winstonLogger.log('error', `[CleanupTask] Failed with error: ${error}`);
     }
   }
 
   async cleanHealthStatusMirrorRel(date: string) {
-    try {
-      let hsItems = await this.healthStatusMirrorRelRepository.delete({ updatedAt: LessThanOrEqual(new Date(date)) });
-      this.winstonLogger.log('info', '[CleanupTask] Health status mirror deleted info ' + JSON.stringify(hsItems));
-    } catch (error) {
-      let err = error.toString().split('\n');
-      this.winstonLogger.log('error', `[CleanupTask] Failed with error: ${err[0]}`);
-    }
+    await this.deleteOlderThan(this.healthStatusMirrorRelRepository, 'updated_at', new Date(date), 'health status mirror');
+  }
+
+  async cleanPingStatus(date: string) {
+    await this.deleteOlderThan(this.pingStatusRepository, 'updated_at', new Date(date), 'ping status');
   }
   async cleanJobs() {
     const paramSize = 5000;
 
     try {
       const count = await this.objectItemsRepository.count({
-        where: { updatedAt: LessThanOrEqual(new Date(this.calcTime(MONTH))), subsystem: 'job' }, withDeleted: true
+        where: { updatedAt: LessThanOrEqual(new Date(this.calcTime(MONTH))), subsystem: In(['job', 'sqlstat']) }, withDeleted: true
       });
 
       for (let skip = 0; skip <= count; skip += paramSize) {
 
         const frequentItems = await this.objectItemsRepository.find({
           select: ["item_id"],
-          where: { updatedAt: LessThanOrEqual(new Date(this.calcTime(MONTH))), subsystem: 'job' },
+          where: { updatedAt: LessThanOrEqual(new Date(this.calcTime(MONTH))), subsystem: In(['job', 'sqlstat']) },
           take: paramSize,
           skip: skip,
-          withDeleted: true
+          withDeleted: true,
+          order: { item_id: "ASC" },
         }
         );
         try {
-          this.winstonLogger.log('info', `[CleanupTask] Deleting jobs count: ${frequentItems.length} `);
+          //this.winstonLogger.log('info', `[CleanupTask] Deleting jobs count: ${frequentItems.length} `);
           await this.objectItemsRepository.delete(frequentItems.map(item => item.item_id));
         } catch (e) {
-          this.winstonLogger.log('info', `[CleanupTask] Deleting jobs failed`);
+          let err = e.toString().split('\n');
+          this.winstonLogger.error('error', `[CleanupTask] Deleting jobs failed with error: ${err[0]}`);
         }
       }
 
     } catch (error) {
-      let err = error.toString().split('\n');
-      this.winstonLogger.error('error', `[CleanupTask] Failed with error: ${err[0]}`);
+      this.winstonLogger.error('error', `[CleanupTask] Failed with error: ${error}`);
     }
   }
 
@@ -461,43 +644,44 @@ export class CleanupTask implements OnApplicationShutdown {
       return;
     }
 
+    const maxRows = 100000;
+    let total = 0;
+
     const customCleanup = getCustomCleanupByInterval();
     for (const interval in customCleanup) {
-
+      if (total >= maxRows) {
+        break;
+      }
       if (!interval || +interval < 1) {
         continue;
       }
-      const paramSize = 5000;
+      const paramSize = 10000;
+      const where = { updatedAt: LessThanOrEqual(new Date(this.calcTime(undefined, +interval))), hw_type: In(customCleanup[interval].hwtypes), subsystem: In(customCleanup[interval].subsystems) };
 
       try {
-        const count = await this.objectItemsRepository.count({
-          where: { updatedAt: LessThanOrEqual(new Date(this.calcTime(undefined, +interval))), hw_type: In(customCleanup[interval].hwtypes), subsystem: In(customCleanup[interval].subsystems) }, withDeleted: true
-        });
-        if (count <= 0) {
-          continue;
-        }
-
-        for (let skip = 0; skip <= count; skip += paramSize) {
-
+        while (total < maxRows) {
           const frequentItems = await this.objectItemsRepository.find({
             select: ["item_id"],
-            where: { updatedAt: LessThanOrEqual(new Date(this.calcTime(undefined, +interval))), hw_type: In(customCleanup[interval].hwtypes), subsystem: In(customCleanup[interval].subsystems) },
-            take: paramSize,
-            skip: skip,
+            where,
+            take: Math.min(paramSize, maxRows - total),
+            order: { item_id: "ASC" },
             withDeleted: true
+          });
+          if (!frequentItems.length) {
+            break;
           }
-          );
           try {
-            this.winstonLogger.log('info', `[CleanupTask] Deleting custom jobs count: ${frequentItems.length} `);
+            //this.winstonLogger.log('info', `[CleanupTask] Deleting custom jobs count: ${frequentItems.length} `);
             await this.objectItemsRepository.delete(frequentItems.map(item => item.item_id));
           } catch (e) {
-            this.winstonLogger.log('info', `[CleanupTask] Deleting custom jobs failed`);
+            this.winstonLogger.error('info', `[CleanupTask] Deleting custom jobs failed with error: ${e}`);
+            break;
           }
+          total += frequentItems.length;
         }
 
       } catch (error) {
-        let err = error.toString().split('\n');
-        this.winstonLogger.error('error', `[CleanupTask] Deleting custom jobs failed with error: ${err[0]}`);
+        this.winstonLogger.error('error', `[CleanupTask] Deleting custom jobs failed with error: ${error}`);
       }
     }
   }
@@ -512,7 +696,8 @@ export class CleanupTask implements OnApplicationShutdown {
         const frequentItems = await this.deleteLaterRepository.find({
           select: ["item_id"],
           take: paramSize,
-          skip: skip
+          skip: skip,
+          order: { item_id: "ASC" },
         });
         const frequentItemIds = frequentItems.map(item => item.item_id);
         try {
@@ -531,7 +716,7 @@ export class CleanupTask implements OnApplicationShutdown {
   }
 
   async cleanUpInactiveObjectItems(date: string, excludeList: { subsystems: string[], hw_types: string[]; }) {
-    const paramSize = 5000;
+    const paramSize = 10000;
 
     if (!+this.settings.GLOB_DATA_RETENTION || +this.settings.GLOB_DATA_RETENTION < 1) {
       return;
@@ -558,19 +743,14 @@ export class CleanupTask implements OnApplicationShutdown {
           checkTime,
           ['container', 'pod'],
         ]);
-        console.log(res);
         if (!res || res.length !== 2 || res[0].length === 0) {
           break;
         }
 
-        this.winstonLogger.log(
-          'info',
-          `[CleanupTask] Deleted ${res.rowCount} rows`
-        );
+        //this.winstonLogger.log( 'info', `[CleanupTask] Deleted ${res.rowCount} rows`);
       }
     } catch (error) {
-      let err = error.toString().split('\n');
-      this.winstonLogger.log('error', `[CleanupTask] Failed with error: ${err[0]}`);
+      this.winstonLogger.log('error', `[CleanupTask] Failed with error: ${error}`);
     }
 
     try {
@@ -582,7 +762,7 @@ export class CleanupTask implements OnApplicationShutdown {
           AND subsystem != ALL($2)
           AND hw_type != ALL($3)
           AND deleted_at IS NOT NULL
-        LIMIT 5000
+        LIMIT 10000
         FOR UPDATE SKIP LOCKED
       )
       DELETE FROM object_items
@@ -600,14 +780,13 @@ export class CleanupTask implements OnApplicationShutdown {
           break;
         }
 
-        this.winstonLogger.log(
-          'info',
-          `[CleanupTask] Deleted ${res.rowCount} rows`
-        );
+        //this.winstonLogger.log(
+        //  'info',
+        //  `[CleanupTask] Deleted ${res.rowCount} rows`
+        //);
       }
     } catch (error) {
-      let err = error.toString().split('\n');
-      this.winstonLogger.log('error', `[CleanupTask] Failed with error: ${err[0]}`);
+      this.winstonLogger.log('error', `[CleanupTask] Failed with error: ${error}`);
     }
   }
 
@@ -671,8 +850,7 @@ export class CleanupTask implements OnApplicationShutdown {
         dupesOut.push(...idsToDelete.filter(item => disabledIds.indexOf(item) == -1));
       }
     } catch (error) {
-      let err = error.toString().split('\n');
-      this.winstonLogger.log('error', `[CleanupTask] Failed with error: ${err[0]}`);
+      this.winstonLogger.log('error', `[CleanupTask] Failed with error: ${error}`);
 
       return [];
     }
@@ -684,8 +862,7 @@ export class CleanupTask implements OnApplicationShutdown {
         this.winstonLogger.log('info', `[CleanupTask] Object Items set to deleted for time [${checkTime}] ` + JSON.stringify(setToDeleted) + '\nList of affected IDs:\n' + dupesOut);
       }
     } catch (error) {
-      let err = error.toString().split('\n');
-      this.winstonLogger.log('error', `[CleanupTask] Setting items to deleted failed with an error: ${err[0]}`);
+      this.winstonLogger.log('error', `[CleanupTask] Setting items to deleted failed with an error: ${error}`);
     }
   }
 
@@ -704,12 +881,14 @@ export class CleanupTask implements OnApplicationShutdown {
         this.winstonLogger.log('info', '[CleanupTask] Storage mapping items deleted info ' + JSON.stringify(storMap) + '\nList of affected IDs:\n' + ids);
       }
     } catch (error) {
-      let err = error.toString().split('\n');
-      this.winstonLogger.log('error', `[CleanupTask] Failed with error: ${err[0]}`);
+      this.winstonLogger.log('error', `[CleanupTask] Failed with error: ${error}`);
     }
   }
 
   async cleanUpStorageMappingByAge() {
+    if (process.env['APP_DEMO'] || (!App.isProduction() && !(await App.isMaster()))) {
+      return;
+    }
     const paramSize = 5000;
 
     try {
@@ -724,10 +903,11 @@ export class CleanupTask implements OnApplicationShutdown {
           select: ["item_id", "wwn"],
           where: { updatedAt: LessThanOrEqual(checkTime) },
           take: paramSize,
-          skip: skip
+          skip: skip,
+          order: { item_id: "ASC" },
         });
         try {
-          this.winstonLogger.log('info', `[CleanupTask] Deleting storage mappings count: ${frequentItems.length} `);
+          //this.winstonLogger.log('info', `[CleanupTask] Deleting storage mappings count: ${frequentItems.length} `);
           await this.storageMappingRepository.remove(frequentItems);
         } catch (e) {
           this.winstonLogger.log('info', `[CleanupTask] Deleting storage mappings failed`);
@@ -735,12 +915,14 @@ export class CleanupTask implements OnApplicationShutdown {
       }
 
     } catch (error) {
-      let err = error.toString().split('\n');
-      this.winstonLogger.error('error', `[CleanupTask] Storage mapping age cleanup failed with error: ${err[0]}`);
+      this.winstonLogger.error('error', `[CleanupTask] Storage mapping age cleanup failed with error: ${error}`);
     }
   }
 
   async cleanUpAgentMappingByAge() {
+    if (process.env['APP_DEMO'] || (!App.isProduction() && !(await App.isMaster()))) {
+      return;
+    }
     const paramSize = 5000;
 
     try {
@@ -755,10 +937,11 @@ export class CleanupTask implements OnApplicationShutdown {
           select: ["item_id", "agent_id"],
           where: { updatedAt: LessThanOrEqual(checkTime) },
           take: paramSize,
-          skip: skip
+          skip: skip,
+          order: { item_id: "ASC" },
         });
         try {
-          this.winstonLogger.log('info', `[CleanupTask] Deleting agent mappings count: ${frequentItems.length} `);
+          // this.winstonLogger.log('info', `[CleanupTask] Deleting agent mappings count: ${frequentItems.length} `);
           await this.agentMappingRepository.remove(frequentItems);
         } catch (e) {
           this.winstonLogger.log('info', `[CleanupTask] Deleting agent mappings failed`);
@@ -766,8 +949,7 @@ export class CleanupTask implements OnApplicationShutdown {
       }
 
     } catch (error) {
-      let err = error.toString().split('\n');
-      this.winstonLogger.error('error', `[CleanupTask] Agent mapping age cleanup failed with error: ${err[0]}`);
+      this.winstonLogger.error('error', `[CleanupTask] Agent mapping age cleanup failed with error: ${error}`);
     }
   }
 
@@ -783,8 +965,7 @@ export class CleanupTask implements OnApplicationShutdown {
       const history = await this.alertingHistoryRepository.delete({ triggeredAt: LessThanOrEqual(checkTime) });
       this.winstonLogger.log('info', `[CleanupTask] Alerting history(check time ${checkTime}) ` + JSON.stringify(history));
     } catch (error) {
-      let err = error.toString().split('\n');
-      this.winstonLogger.log('error', `[CleanupTask] Alerting history Failed with error: ${err[0]}`);
+      this.winstonLogger.log('error', `[CleanupTask] Alerting history Failed with error: ${error}`);
     }
   }
 
@@ -798,15 +979,15 @@ export class CleanupTask implements OnApplicationShutdown {
       const frequentItems = await this.heatmapRepository.find({
         where: { updatedAt: LessThanOrEqual(new Date(date)) },
         take: paramSize,
-        skip: skip
+        skip: skip,
+        order: { item_id: "ASC" },
       });
       try {
         let heatmap = await this.heatmapRepository.remove(frequentItems);
-        this.winstonLogger.log('info', '[CleanupTask] Old Heatmap items deleted info ' + JSON.stringify(heatmap));
+        //        this.winstonLogger.log('info', '[CleanupTask] Old Heatmap items deleted info ' + JSON.stringify(heatmap));
 
       } catch (error) {
-        let err = error.toString().split('\n');
-        this.winstonLogger.log('error', `[CleanupTask] Failed with error: ${err[0]}`);
+        this.winstonLogger.log('error', `[CleanupTask] Failed with error: ${error}`);
       }
     }
   }
@@ -844,8 +1025,7 @@ export class CleanupTask implements OnApplicationShutdown {
 
       }
     } catch (error) {
-      let err = error.toString().split('\n');
-      this.winstonLogger.log('error', `[CleanupTask] Failed with error: ${err[0]}`);
+      this.winstonLogger.log('error', `[CleanupTask] Failed with error: ${error}`);
     }
   }
 
@@ -862,11 +1042,7 @@ export class CleanupTask implements OnApplicationShutdown {
 
   async cleanUpItemsRelations(date: string) {
 
-    if (!App.isProduction() && !(await App.isMaster())) {
-      return;
-    }
-
-    if (process.env['APP_DEMO']) {
+    if (process.env['APP_DEMO'] || (!App.isProduction() && !(await App.isMaster()))) {
       return;
     }
 
@@ -878,7 +1054,8 @@ export class CleanupTask implements OnApplicationShutdown {
         const parentRows = await this.ItemRelationsRepository.query(`
           WITH bundle AS
           (
-            SELECT   ir.parent
+            SELECT   ir.parent,
+                     ir.child
             FROM     item_relations ir
             WHERE    ir.updated_at < Now() - interval '1 hour'
             AND      ir.origin = 'parent'
@@ -887,22 +1064,29 @@ export class CleanupTask implements OnApplicationShutdown {
                         SELECT 1
                         FROM   object_items oi
                         WHERE  oi.item_id = ir.parent
+                        AND    oi.deleted_at IS NULL
                         AND    oi.updated_at > ir.updated_at + interval '30 minutes' )
-            ORDER BY ir.parent limit $1 FOR UPDATE skip LOCKED )
+            AND      NOT EXISTS
+                     (
+                        SELECT 1
+                        FROM   object_items oi
+                        WHERE  oi.item_id = ir.child
+                        AND    oi.deleted_at IS NOT NULL )
+            ORDER BY ir.parent,
+                     ir.child limit $1 FOR UPDATE skip LOCKED )
           DELETE
           FROM      item_relations
           USING     bundle
           WHERE     item_relations.parent = bundle.parent
-          AND       item_relations.origin = 'parent'
+          AND       item_relations.child = bundle.child
           returning 1
         `, [paramSize]);
 
-        this.winstonLogger.log('info', `[CleanupTask] Item relations parents deleted: ${parentRows.length} (${Date.now() - start}ms)`);
+        //this.winstonLogger.log('info', `[CleanupTask] Item relations parents deleted: ${parentRows.length} (${Date.now() - start}ms)`);
         if (!parentRows || parentRows.length < 3) break;
       }
     } catch (error) {
-      const err = (error as Error).toString().split('\n');
-      this.winstonLogger.log('error', `[CleanupTask] cleanUpItemsRelations parents failed after ${Date.now() - start}ms: ${err[0]}`);
+      this.winstonLogger.log('error', `[CleanupTask] cleanUpItemsRelations parents failed after ${Date.now() - start}ms: ${error}`);
     }
 
     try {
@@ -910,7 +1094,8 @@ export class CleanupTask implements OnApplicationShutdown {
         const childRows = await this.ItemRelationsRepository.query(`
           WITH bundle AS
           (
-            SELECT   ir.child
+            SELECT   ir.parent,
+                     ir.child
             FROM     item_relations ir
             WHERE    ir.updated_at < Now() - interval '1 hour'
             AND      ir.origin = 'child'
@@ -919,23 +1104,29 @@ export class CleanupTask implements OnApplicationShutdown {
                         SELECT 1
                         FROM   object_items oi
                         WHERE  oi.item_id = ir.child
+                        AND    oi.deleted_at IS NULL
                         AND    oi.updated_at > ir.updated_at + interval '30 minutes' )
+            AND      NOT EXISTS
+                     (
+                        SELECT 1
+                        FROM   object_items oi
+                        WHERE  oi.item_id = ir.parent
+                        AND    oi.deleted_at IS NOT NULL )
             ORDER BY ir.parent,
                      ir.child limit $1 FOR UPDATE skip LOCKED )
           DELETE
           FROM      item_relations
           USING     bundle
-          WHERE     item_relations.child = bundle.child
-          AND       item_relations.origin = 'child'
+          WHERE     item_relations.parent = bundle.parent
+          AND       item_relations.child = bundle.child
           returning 1
         `, [paramSize]);
 
-        this.winstonLogger.log('info', `[CleanupTask] Item relations children deleted: ${childRows}  (${Date.now() - start}ms)`);
+        //this.winstonLogger.log('info', `[CleanupTask] Item relations children deleted: ${childRows.length} (${Date.now() - start}ms)`);
         if (!childRows || childRows.length < 3) break;
       }
     } catch (error) {
-      const err = (error as Error).toString().split('\n');
-      this.winstonLogger.log('error', `[CleanupTask] cleanUpItemsRelations children failed after ${Date.now() - start}ms: ${err[0]}`);
+      this.winstonLogger.log('error', `[CleanupTask] cleanUpItemsRelations children failed after ${Date.now() - start}ms: ${error}`);
     }
   }
 
@@ -984,36 +1175,69 @@ export class CleanupTask implements OnApplicationShutdown {
       }
 
     } catch (error) {
-      let err = error.toString().split('\n');
-      this.winstonLogger.log('error', `[CleanupTask] Failed with error: ${err[0]}`);
+      this.winstonLogger.log('error', `[CleanupTask] Failed with error: ${error}`);
+    }
+  }
+
+  async cleanPowerState() {
+    if (!App.isProduction() && !(await App.isMaster()) && !process.env['APP_DEMO']) {
+      return;
+    }
+
+    const paramSize = 10000;
+    const start = Date.now();
+    try {
+      while (true) {
+        const result = await this.ItemPropertiesRepository
+          .createQueryBuilder()
+          .delete()
+          .from(ItemProperty)
+          .where(`property_name = 'power_state'`)
+          .andWhere(`item_id IN (
+            SELECT ip.item_id
+            FROM item_properties ip
+            INNER JOIN object_items oi ON ip.item_id = oi.item_id
+            WHERE oi.subsystem = 'vm'
+              AND oi.updated_at < NOW() - interval '6 hours'
+              AND ip.property_name = 'power_state'
+            LIMIT :paramSize
+          )`, { paramSize })
+          .execute();
+        //       this.winstonLogger.log('info', `[CleanupTask] Deleting power_state count: ${result.affected} (${Date.now() - start}ms)`);
+        if (!result.affected) break;
+      }
+    } catch (error) {
+      this.winstonLogger.error('error', `[CleanupTask] cleanPowerState failed after ${Date.now() - start}ms: ${error}`);
     }
   }
 
   async cleanConfingTracker() {
-    if (!+this.settings.GLOB_CONF_CHANGES_RETENTION || +this.settings.GLOB_CONF_CHANGES_RETENTION < 1) {
+    if (!+this?.settings?.GLOB_CONF_CHANGES_RETENTION || +this.settings.GLOB_CONF_CHANGES_RETENTION < 1) {
       return;
     }
 
     const checkTime = new Date(this.calcTime(+this.settings.GLOB_CONF_CHANGES_RETENTION * 24));
-    const paramSize = 5000;
-    const count = await this.itemPropertyChangeRepository.count({
-      where: { timestamp: LessThanOrEqual(new Date(checkTime)) }
-    });
+    await this.deleteOlderThan(this.itemPropertyChangeRepository, 'timestamp', checkTime, 'item property changes');
+  }
 
-    for (let skip = 0; skip <= count; skip += paramSize) {
-
-      const frequentItems = await this.itemPropertyChangeRepository.find({
-        where: { timestamp: LessThanOrEqual(new Date(checkTime)) },
-        take: paramSize,
-        skip: skip
-      });
-      try {
-        await this.itemPropertyChangeRepository.remove(frequentItems); //has to be remove, id is not unique enough
-        this.winstonLogger.log('info', `[CleanupTask] Item property changes repository deleted info (CHECK TIME: ${checkTime}) `);
-      } catch (error) {
-        let err = error.toString().split('\n');
-        this.winstonLogger.log('error', `[CleanupTask] Failed with error: ${err[0]}`);
+  private async deleteOlderThan(repository: Repository<any>, column: string, olderThan: Date, label: string, maxRows = 100000) {
+    const batchSize = 5000;
+    const table = repository.metadata.tablePath;
+    const start = Date.now();
+    let total = 0;
+    try {
+      while (total < maxRows) {
+        const [, affected] = await repository.query(
+          `DELETE FROM ${table} WHERE ctid IN (SELECT ctid FROM ${table} WHERE "${column}" <= $1 LIMIT $2)`,
+          [olderThan, batchSize]
+        );
+        total += affected;
+        if (affected < batchSize) break;
       }
+      const capped = total >= maxRows ? `, hit the ${maxRows} cap` : ''; //failsafe for big envs
+      //this.winstonLogger.log('info', `[CleanupTask] Deleted ${total} ${label} older than ${olderThan.toISOString()} (${Date.now() - start}ms${capped})`);
+    } catch (error) {
+      this.winstonLogger.log('error', `[CleanupTask] Deleting ${label} failed after ${total} rows (${Date.now() - start}ms): ${error}`);
     }
   }
 
@@ -1068,8 +1292,7 @@ export class CleanupTask implements OnApplicationShutdown {
       );
       this.winstonLogger.log('info', `[CleanupTask] Ensured index ${indexName} on item_relations(child)`);
     } catch (error) {
-      const err = (error as Error).toString().split('\n');
-      this.winstonLogger.log('error', `[CleanupTask] Failed to ensure index ${indexName}: ${err[0]}`);
+      this.winstonLogger.log('error', `[CleanupTask] Failed to ensure index ${indexName}: ${error}`);
     }
   }
 
@@ -1082,9 +1305,18 @@ export class CleanupTask implements OnApplicationShutdown {
       return;
     }
     try {
-      await this.taskQueueRepository.delete({ createdAt: LessThanOrEqual(new Date(Date.now() - 1000 * 60 * 60)) });
-    } catch {
-
+      await this.taskQueueRepository.manager.transaction(async (manager) => {
+        await manager.query(`SET LOCAL statement_timeout = '15min'`);
+        await manager.query(`
+          DELETE FROM queue.task_queue
+          WHERE id IN (
+            SELECT id FROM queue.task_queue
+            WHERE created_at <= $1 AND status <> 'running'
+            FOR UPDATE SKIP LOCKED
+          )`, [new Date(Date.now() - 1000 * 60 * 60)]);
+      });
+    } catch (error) {
+      this.winstonLogger.log('error', `[CleanupTask] Failed to clean old tasks from task queue: ${error}`);
     }
   }
 }

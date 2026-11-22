@@ -1,0 +1,271 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:xormon:pyxbot:agent:schema:call-context",
+  "title": "CallContext - who is calling, on which installation, in which thread and turn",
+  "description": "Issued by Nest for every call into the agent (ask, data read, MCP tool call). Every tool requires it, the NG client is built only from it (together with the credentials that travel beside it, never inside it), sub-calls inherit it, and every stored artefact is owned by a thread or a tool context whose row carries the StoredContext part. v1 trust: the transport is protected by the service bearer token that only Nest holds, and the agent checks issued_at / expires_at on entry; the signature is optional and off in v1. If it is switched on, the HMAC is computed over the exact bytes Nest serialised (AskRequest.context_raw), never over a canonicalised form. None of this replaces NG's own permission checks, which the temporary API key enforces at the public API.",
+  "$defs": {
+    "Client": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "ng-ui",
+            "mcp-client",
+            "harness",
+            "dev"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "Signature": {
+      "type": "object",
+      "description": "Not verified: the agent refuses a context that carries a signature.",
+      "properties": {
+        "alg": {
+          "const": "HMAC-SHA256"
+        },
+        "key_id": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonEmptyString"
+        },
+        "value": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Sha256Hex"
+        }
+      },
+      "required": [
+        "alg",
+        "key_id",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "StoredContext": {
+      "type": "object",
+      "description": "The ownership part of a context: installation, user and the owning thread or tool context. It is NOT stored as a copy on every record; the owner row (threads / mcp_contexts) carries installation_id and user_id and a read joins the record to its owner before comparing with the live context.",
+      "properties": {
+        "installation_id": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonEmptyString"
+        },
+        "user_id": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+        },
+        "thread_id": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mcp_context_id": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/McpContextId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "turn_seq": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "channel": {
+          "enum": [
+            "chat",
+            "mcp",
+            "dev"
+          ]
+        }
+      },
+      "required": [
+        "installation_id",
+        "user_id",
+        "thread_id",
+        "mcp_context_id",
+        "turn_seq",
+        "channel"
+      ],
+      "additionalProperties": false
+    },
+    "CallContext": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": "agent.call-context/1"
+        },
+        "installation_id": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonEmptyString",
+          "description": "Stable identifier of this NG installation, issued by Nest. Two installations sharing one agent database must never share it."
+        },
+        "user_id": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt",
+          "description": "NG user id. An account id and nothing else: no name, no e-mail."
+        },
+        "group_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+          },
+          "uniqueItems": true,
+          "description": "The user's NG group ids at issue time. Informative for the agent's own ownership checks; NG enforces data visibility by the API key, not by this list."
+        },
+        "thread_id": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The chat thread. Null on the MCP channel, where mcp_context_id takes its place."
+        },
+        "mcp_context_id": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/McpContextId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "turn_seq": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The turn this call belongs to. Null for a data read outside a turn and for MCP calls."
+        },
+        "timezone": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/IanaTimezone",
+          "description": "The user's zone as NG stores it (user.timezone); calendar periods are computed in it."
+        },
+        "channel": {
+          "enum": [
+            "chat",
+            "mcp",
+            "dev"
+          ],
+          "description": "dev marks a direct developer call that bypasses Nest; such calls never count as a production path in a measurement."
+        },
+        "client": {
+          "$ref": "#/$defs/Client"
+        },
+        "issued_at": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+        },
+        "expires_at": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs",
+          "description": "Short: minutes, not hours. A context outlives neither the request that carries it nor the temporary key it is paired with."
+        },
+        "nonce": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "Optional in v1; used only together with the signature."
+        },
+        "signature": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Signature"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional (v1: absent or null). See Signature."
+        },
+        "ui_base": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Where NG's UI is reached from outside it (NG's ALERTING_XORMON_URL), for a client outside NG that cannot open a page by its path alone. Optional: the agent accepts it before Nest sends it."
+        }
+      },
+      "required": [
+        "schema_version",
+        "installation_id",
+        "user_id",
+        "group_ids",
+        "thread_id",
+        "mcp_context_id",
+        "turn_seq",
+        "timezone",
+        "channel",
+        "client",
+        "issued_at",
+        "expires_at"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "channel": {
+                "const": "mcp"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "mcp_context_id": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "channel": {
+                "const": "chat"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "thread_id": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "$ref": "#/$defs/CallContext"
+}

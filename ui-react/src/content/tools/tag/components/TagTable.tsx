@@ -6,24 +6,26 @@ import {
 } from '@ant-design/icons';
 import { Item } from '@dto/architecture.dto';
 import { BasicResponseDTO } from '@dto/basicResponse.dto';
-import { Tag, TagWithValueIndicator } from '@dto/tag.dto';
+import { Tag } from '@dto/tag.dto';
 import { Button, Popconfirm } from 'antd';
 import { AxiosError } from 'axios';
 import { FC, useContext, useState } from 'react';
-import { GridScope } from 'src/component/grid/Grid';
-import { ColProps, IGridEntry } from "src/component/grid/gridTypes";
+import { SCOPE_LOCK_TAG_TEXT, XmScopeLock } from 'src/component/scopeLock/XmScopeLock';
+import { XmTableScope } from 'src/component/table/XmTable';
+import { ColProps, XmTableEntry } from "src/component/table/tableTypes";
 import { useSearchStore } from 'src/content/search/store/useSearchStore';
 import { Log } from 'src/service/log.service';
 import { GLOB } from 'src/util/Glob';
 import { deleteTagApi, getDataItemsByIdTagsApi } from '../api/TagsApi';
 import { TagContext } from '../context/tagContext';
 import { truncateForConfirm } from '../helpers/functions';
+import { TagRow } from '../interfaces/interface';
 import TagDescription from './TagDescription';
 import TagItemsTable from './TagItemsTable/TagItemsTable';
 import './TagTable.less';
 
 interface Props {
-  dataTags: TagWithValueIndicator[];
+  dataTags: TagRow[];
   isLoadingData: boolean;
 }
 
@@ -35,7 +37,7 @@ const TagTable: FC<Props> = ({ dataTags, isLoadingData }) => {
     setModalStatus,
     expandRowKeys,
     setExpandRowKeys,
-    setItemsData,
+    resetTagDetail,
     isUserAdminGroup,
   } = useContext(TagContext);
 
@@ -43,7 +45,7 @@ const TagTable: FC<Props> = ({ dataTags, isLoadingData }) => {
 
   const { includeSelf, name } = modalStatus;
 
-  const restColumns: ColProps<TagWithValueIndicator & IGridEntry>[] = [
+  const restColumns: ColProps<TagRow & XmTableEntry>[] = [
     {
       title: name === 'Tag' ? 'Tag' : 'Category',
       dataIndex: 'label',
@@ -77,7 +79,9 @@ const TagTable: FC<Props> = ({ dataTags, isLoadingData }) => {
       align: 'center',
       render: (_, record) =>
         dataTags.length >= 1 ? (
-          isUserAdminGroup ? (
+          record.nodelete ? (
+            <XmScopeLock tooltip={SCOPE_LOCK_TAG_TEXT} style={{ fontSize: '14px' }} />
+          ) : isUserAdminGroup ? (
             <Popconfirm
               title={
                 <>
@@ -102,7 +106,7 @@ const TagTable: FC<Props> = ({ dataTags, isLoadingData }) => {
     },
   ];
 
-  const viewColumn: ColProps<TagWithValueIndicator & IGridEntry> = {
+  const viewColumn: ColProps<TagRow & XmTableEntry> = {
     title: 'View',
     dataIndex: 'items',
     className: 'xm-col',
@@ -118,19 +122,19 @@ const TagTable: FC<Props> = ({ dataTags, isLoadingData }) => {
     ),
   };
 
-  const columns = name === 'Tag' ? [...restColumns, viewColumn] : restColumns;
+  const columns = name === 'Tag' ? [...restColumns.slice(0, -1), viewColumn, ...restColumns.slice(-1)] : restColumns;
 
   const { setLabelTag, setIsModalOpen } = useContext(TagContext);
 
-  const [gs] = useState(() => new GridScope<TagWithValueIndicator>());
+  const [tscope] = useState(() => new XmTableScope<TagRow>());
 
   const [isModalTable, setIsModalTable] = useState(false);
   const [dataItems, setDataItems] = useState<Item[]>([]);
   const [isLoadingItemsData, setIsLoadingItemsData] = useState(false);
 
-  const handleEdit = (record: TagWithValueIndicator) => {
+  const handleEdit = (record: TagRow) => {
     const { label, has_values, tag_id, include_self } = record;
-    setItemsData([]);
+    resetTagDetail();
     setLabelTag(label);
     setModalStatus({
       name: include_self ? 'Tag' : 'Category',
@@ -177,7 +181,7 @@ const TagTable: FC<Props> = ({ dataTags, isLoadingData }) => {
     }
   };
 
-  const expandedRowRender = (record: TagWithValueIndicator, _: number, indent) => (
+  const expandedRowRender = (record: TagRow, _: number, indent) => (
     <TagDescription dataTag={record} indent={indent} />
   );
 
@@ -198,13 +202,13 @@ const TagTable: FC<Props> = ({ dataTags, isLoadingData }) => {
         setIsModalTable={setIsModalTable}
         labelTag={labelTag}
       />
-      <gs.Grid
+      <tscope.XmTable
         // className={name === 'Tag' ? 'hide-expand-icon-cell' : ''}
         renderProps={{ noClipboard: true }}
-        size='small'
         dataSource={dataTags}
         columns={columns}
         rowKey={'tag_id'}
+        rowClassName={(record: TagRow) => (record.nodelete ? 'xm-scope-locked-row' : '')}
         loading={isLoadingData}
         style={{ minWidth: 300 }}
         pagination={false}
@@ -214,11 +218,11 @@ const TagTable: FC<Props> = ({ dataTags, isLoadingData }) => {
               expandedRowRender: expandedRowRender,
               expandedRowKeys: expandRowKeys,
               rowExpandable: ({ include_self }) => !include_self,
+              onExpand,
             }
             : null
         }
-        onExpand={onExpand}
-        topOffset={140}
+        fillHeight
       />
     </div>
   );

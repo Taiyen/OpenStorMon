@@ -28,7 +28,7 @@ my $server = IO::Socket->new(
   LocalHost => Xormon::getServiceHost(),
   LocalPort => $port,
   ReusePort => 1,
-  Listen    => 5,
+  Listen    => $Xormon::LISTEN_BACKLOG,
 ) || die "Can't open socket: $@";
 Xormon::log("Service listening on port $port");
 
@@ -37,10 +37,12 @@ my $client;
 # waiting for a new client connection
 while ( $client = $server->accept() ) {
 
-  my $pid;
-  unless ( defined( $pid = fork() ) ) {
-    Xormon::error("Wait for fork");
+  my $pid = fork();
+  unless ( defined $pid ) {
+    # without the next, the parent would fall into the child branch (undef == 0) and exit
+    Xormon::error("Fork failed: $!");
     sleep 5;
+    next;
   }
 
   if ( $pid == 0 ) {
@@ -59,11 +61,12 @@ while ( $client = $server->accept() ) {
     #   }
     # }
 
-    # read up to 2048 characters from the connected client
-    my $data = "";
-    $client->recv( $data, 2048 );
-
-    my $decoded = from_json($data);
+    my $data = Xormon::recvTask($client);
+    my $decoded = eval { decode_json($data) };
+    unless ( ref($decoded) eq "HASH" ) {
+      Xormon::error( "Invalid task message from " . $client->peerhost() . ": " . ( $@ || "not a JSON object" ) );
+      exit();
+    }
     my $cfg     = $decoded->{data};
     $logger = XormonLogger->new( 'postgres', $cfg->{hostcfg_id}, $cfg->{hostalias} );
     $logger->info("Connection from $client_address:$client_port");
@@ -87,21 +90,24 @@ while ( $client = $server->accept() ) {
         $xormon->setDestinations( $decoded->{'destinations'} );
       }
 
-      # get data from technology
+      # a die inside the fetch must not skip endJob, otherwise the job stays "running" and blocks a slot
+      my $rc = eval {
+        # get data from technology
+        my $dataToBackend = api2json( $xormon, $cfg );
 
-      my $dataToBackend = api2json( $xormon, $cfg );
-
-      #print Dumper $dataToBackend;
-      # testing
-      #sleep(30);
-
-      # send data to backend
-      my $rc = $xormon->saveJSON2($dataToBackend);
+        #print Dumper $dataToBackend;
+        # send data to backend
+        $xormon->saveJSON2($dataToBackend);
+      };
+      if ($@) {
+        $logger->error( "Task [fetch] for " . $cfg->{hostalias} . " failed: $@" );
+      }
 
       ############################### END AGENT SECTION ###############################
 
       # status code
       my $status;
+      $rc //= "";
       if ( $rc eq "201" ) {
         $status = "successful";
       }
@@ -323,7 +329,7 @@ sub get_data {
 
   my $dbh        = DBI->connect( "DBI:Pg:dbname=$_db_name;host=$_ip;port=$_port", "$_username", "$_password", { PrintError => 0 } );
   my %queries    = get_queries();
-  my @perf_types = ( "_dbs", "_cluster", "_locks", "_sessions", "_wait_event" );
+  my @perf_types = ( "_dbs", "_cluster", "_health", "_locks", "_sessions", "_wait_event" );
 
   my $time_is_now = time;
   my $err         = 0;
@@ -370,8 +376,14 @@ sub get_data {
       . "b.buffers_clean, "
       . "c.buffers_written AS buffers_checkpoint, "
       . "c.num_requested AS checkpoints_req, "
-      . "c.num_timed AS checkpoints_timed "
+      . "c.num_timed AS checkpoints_timed, "
+      . "c.write_time AS checkpoint_write_time, "
+      . "c.sync_time AS checkpoint_sync_time "
       . "FROM pg_stat_bgwriter b, pg_stat_checkpointer c;";
+  }
+  if ( defined $pg_server_version and $pg_server_version >= 120000 ) {
+    # checksum_failures exists since PG12; NULL when data checksums are disabled
+    $queries{_dbs} = "SELECT datid, datname, blks_read, blks_hit, tup_returned, tup_fetched, tup_inserted, tup_updated, tup_deleted, xact_commit, xact_rollback, deadlocks, temp_files,temp_bytes, COALESCE(checksum_failures, 0) AS checksum_failures, pg_database_size(datname) as \"size\" FROM pg_stat_database;";
   }
 
   if ( $type eq "PERF" ) {
@@ -407,6 +419,13 @@ sub get_data {
     $temp_hash{data}    = $array;
     $temp_hash{db_name} = $_db_name;
     push( @pre_conf, \%temp_hash );
+
+    my $dt_array = get_query_result( $dbh, "_deadtuples", $queries{_deadtuples} );
+    my %dt_hash;
+    $dt_hash{type}    = "_deadtuples";
+    $dt_hash{data}    = $dt_array;
+    $dt_hash{db_name} = $_db_name;
+    push( @pre_conf, \%dt_hash );
   }
 
   # clean up
@@ -566,6 +585,15 @@ sub make_perf {
     elsif ( $row_type->{type} eq "_cluster" ) {
       $perf{_cluster} = $row_type->{data}->[0];
     }
+    elsif ( $row_type->{type} eq "_health" ) {
+      # cluster-wide health gauges, merged into the _cluster (dbfolders) metrics
+      my $health = $row_type->{data}->[0];
+      if ( defined $health and ref($health) eq "HASH" ) {
+        for my $key ( keys %{$health} ) {
+          $perf{_cluster}{$key} = $health->{$key};
+        }
+      }
+    }
   }
 
   $perf{_info}{timestamp}     = time;
@@ -577,7 +605,12 @@ sub make_perf {
 sub get_queries {
   my %queries = (
     "_dbs"        => "SELECT datid, datname, blks_read, blks_hit, tup_returned, tup_fetched, tup_inserted, tup_updated, tup_deleted, xact_commit, xact_rollback, deadlocks, temp_files,temp_bytes, pg_database_size(datname) as \"size\" FROM pg_stat_database;",
-    "_cluster"    => "SELECT buffers_backend, buffers_clean, buffers_checkpoint, checkpoints_req, checkpoints_timed FROM pg_stat_bgwriter;",
+    "_cluster"    => "SELECT buffers_backend, buffers_clean, buffers_checkpoint, checkpoints_req, checkpoints_timed, checkpoint_write_time, checkpoint_sync_time FROM pg_stat_bgwriter;",
+    "_health"     => "SELECT (SELECT max(age(datfrozenxid)) FROM pg_database) AS frozen_xid_age,
+                             (SELECT COALESCE(round(extract(epoch FROM now() - min(prepared))), 0) FROM pg_prepared_xacts) AS oldest_prepared_age,
+                             (SELECT count(*) FROM pg_replication_slots WHERE NOT active) AS inactive_slots,
+                             (SELECT CASE WHEN pg_is_in_recovery() THEN 0 ELSE (SELECT COALESCE(max(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)), 0) FROM pg_replication_slots) END) AS slot_retained_bytes,
+                             (SELECT failed_count FROM pg_stat_archiver) AS archiver_failed_count;",
     "_main"       => "show all;",
     "_hostname"   => "select pg_read_file('/etc/hostname') as hostname;",
     "_locks"      => "SELECT database,locktype,granted FROM pg_locks;",
@@ -585,13 +618,21 @@ sub get_queries {
     "_wait_event" => "SELECT datid, datname, wait_event_type, wait_event FROM pg_stat_activity WHERE wait_event_type != 'undefined' AND wait_event != 'undefined';",
 
     #  "_vacuum"     => "SELECT datid, datname, phase FROM pg_stat_progress_vacuum WHERE phase != 'undefined';",
-    "_relations" => "SELECT nspname AS \"Namespace\", relname AS \"Name\", relkind AS \"Type\",
-                             pg_relation_size(C.oid) AS \"Size\", relpages AS \"Pages\",reltuples AS \"Rows\"
+    "_relations" => "SELECT nspname AS \"Namespace\", C.relname AS \"Name\", relkind AS \"Type\",
+                             pg_relation_size(C.oid) AS \"Size\", relpages AS \"Pages\",reltuples AS \"Rows\",
+                             COALESCE(S.n_dead_tup, 0) AS \"Dead tuples\"
                       FROM pg_class C
                       LEFT JOIN pg_namespace N ON (N.oid = C.relnamespace)
+                      LEFT JOIN pg_stat_all_tables S ON (S.relid = C.oid)
                       WHERE nspname NOT IN ('pg_catalog', 'information_schema')
                       ORDER BY pg_relation_size(C.oid) DESC
-                      LIMIT 50;"
+                      LIMIT 50;",
+    "_deadtuples" => "SELECT schemaname AS \"Namespace\", relname AS \"Name\",
+                             n_dead_tup AS \"Dead tuples\", n_live_tup AS \"Live tuples\",
+                             COALESCE(to_char(greatest(last_autovacuum, last_vacuum), 'YYYY-MM-DD HH24:MI'), 'never') AS \"Last vacuum\"
+                      FROM pg_stat_user_tables
+                      ORDER BY n_dead_tup DESC
+                      LIMIT 20;"
   );
 
   return %queries;
@@ -675,6 +716,15 @@ sub make_conf {
       $conf{$uuid}{ip_address} = $ip;
       $conf{$uuid}{relations}  = encode_json( \@array );
     }
+    elsif ( $row_type->{type} eq "_deadtuples" ) {
+      my @array;
+      foreach my $row ( @{ $row_type->{data} } ) {
+        my %hash_row = %{$row};
+        push( @array, \%hash_row );
+      }
+      my $uuid = PostgreSQL::md5_string( $full_db_names{ $row_type->{db_name} } . "-$alias" );
+      $conf{$uuid}{deadtuples} = encode_json( \@array );
+    }
     elsif ( $row_type->{type} eq "_hostname" ) {
       $conf{$cluster_id}{hostname} = defined $row_type->{data} ? chomp( $row_type->{data}[0]{hostname} ) : "";
     }
@@ -733,7 +783,7 @@ sub prepare_perf {
     "label"      => $_alias,
     "hw_type"    => "POSTGRES",
     "subsystem"  => "DBFOLDERS",
-    "parents"    => [$cluster_id],
+    "parents"    => [],
     "hostcfg_id" => $_parent
   );
   $json{postgres}{'dbfolders'}{$cluster_id}{ $_act_perf->{_info}->{timestamp} } = $_act_perf->{'_cluster'};

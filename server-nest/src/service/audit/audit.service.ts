@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Audit } from '@xormon/entity/audit.entity';
+import { Audit } from '@entity/audit.entity';
 import { Repository } from 'typeorm';
-import { AuditEvent } from "@xormon/entity/auditEvent.entity";
+import { AuditEvent } from "@entity/auditEvent.entity";
 
 @Injectable()
 export class AuditService {

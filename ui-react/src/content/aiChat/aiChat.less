@@ -1,44 +1,413 @@
-@import '/node_modules/@chatscope/chat-ui-kit-styles/dist/default/styles.css';
+// Xbot chat, built on Ant Design X — no third-party chat kit stylesheet needed anymore.
+
+// one line, cut with an ellipsis
+.xm-chat-one-line() {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 
 body .xm-chat {
-  // width: 30em;
-  // height: 460px;
+  width: 100%;
   height: 100%;
   display: flex;
   flex-direction: column;
+  min-height: 0;
+  min-width: 0;
 
-  .cs-main-container--responsive {
-    flex-grow: 1;
+  &-conversation {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
 
-    .cs-chat-container {
-      flex-grow: 1;
+  &-toolbar {
+    // the buttons drop their labels when the toolbar is narrow (below)
+    container: xm-chat-toolbar / inline-size;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 0 4px;
+    border-bottom: 1px solid var(--ant-color-border-secondary);
+  }
 
-      .cs-message-list {
-        flex-grow: 1;
-      }
+  &-topic {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    // a little off the window's grey edge, so the title and its date do not touch it
+    padding-inline-start: 6px;
+
+    &-name {
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    &-empty {
+      font-weight: 400;
+      color: var(--ant-color-text-tertiary);
+    }
+
+    &-time {
+      font-size: 0.75em;
+      opacity: 0.6;
+      line-height: 1.2;
     }
   }
 
+  &-actions {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 6px;
+
+    svg {
+      font-size: 1.2em;
+    }
+  }
+
+  &-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  &-bubbles {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+  }
+
+  // the bubble's own inline styles (AIChatConversation.tsx ANSWER_BUBBLE) set the rest
+  &-answer-body,
+  &-answer-bubble {
+    width: 100%;
+    box-sizing: border-box;
+    overflow-x: hidden;
+  }
+
+  &-avatar {
+    background-color: var(--ant-color-primary);
+    color: var(--ant-color-white);
+  }
+
+  // the chat's own sentences in a bubble (a refusal, a lost connection): plain words, their line breaks kept
+  &-plain {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  // read out by a screen reader, never seen
+  &-heard {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  &-error {
+    color: var(--ant-color-error);
+    border-color: var(--ant-color-error-border);
+  }
+
+  &-sender {
+    flex: 0 0 auto;
+  }
+
+  // The offer floats above the input so typed text never moves; picked names sit below it, one line each.
+  &-composer {
+    position: relative;
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+
+  &-composer-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  &-composer-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  &-composer-note {
+    .xm-chat-one-line();
+    font-size: 0.8em;
+    color: var(--ant-color-text-secondary);
+  }
+
+  &-suggest-popup {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    z-index: 20;
+    // never taller than a share of a short window, where the full height would reach past its top
+    max-height: min(260px, 40vh);
+    margin-bottom: 4px;
+    padding: 4px 0;
+    overflow-y: auto;
+    font-size: 0.85em;
+    background: var(--ant-color-bg-elevated);
+    border: 1px solid var(--ant-color-border-secondary);
+    border-radius: var(--ant-border-radius-lg);
+    box-shadow: var(--ant-box-shadow-secondary);
+  }
+
+  // The Objects button's search (ObjectSearch.tsx): its own field on top of the offer, which stays while the list
+  // under it scrolls.
+  &-object-search {
+    padding-top: 0;
+  }
+
+  // the asked words in an object's name, marked so it shows why it was found
+  &-suggest-hit {
+    font-weight: 600;
+    color: var(--ant-color-text);
+  }
+
+  &-object-search-field {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    width: calc(100% - 16px);
+    margin: 6px 8px 4px;
+
+    svg {
+      color: var(--ant-color-text-tertiary);
+    }
+  }
+
+  &-suggest-group {
+    padding: 4px 10px 2px;
+    font-size: 0.85em;
+    font-weight: 600;
+    color: var(--ant-color-text-tertiary);
+  }
+
+  &-suggest-item {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    padding: 4px 10px;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--ant-color-fill-tertiary);
+    }
+  }
+
+  &-suggest-item-active,
+  &-suggest-item-active:hover {
+    background: var(--ant-control-item-bg-active);
+  }
+
+  &-suggest-item-name {
+    .xm-chat-one-line();
+    flex: 0 1 auto;
+    color: var(--ant-color-text);
+  }
+
+  &-suggest-item-meta {
+    .xm-chat-one-line();
+    flex: 1 1 auto;
+    font-size: 0.9em;
+    color: var(--ant-color-text-secondary);
+  }
+
+  &-suggest-all {
+    margin-top: 2px;
+    border-top: 1px solid var(--ant-color-border-secondary);
+    color: var(--ant-color-primary);
+  }
+
+  &-suggest-note {
+    padding: 2px 10px;
+    font-size: 0.85em;
+    font-style: italic;
+    color: var(--ant-color-text-tertiary);
+  }
+
+  &-suggest-button-wrap {
+    display: inline-flex;
+    flex: 0 0 auto;
+  }
+
+  &-suggest-button {
+    color: var(--ant-color-text-secondary);
+  }
+
+  &-selected-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    min-width: 0;
+    font-size: 0.8em;
+    color: var(--ant-color-text-secondary);
+  }
+
+  &-selected-row-label {
+    font-weight: 600;
+  }
+
+  &-selected-row-chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 0 6px;
+    border: 1px solid var(--ant-color-border-secondary);
+    border-radius: var(--ant-border-radius-sm);
+    background: var(--ant-color-fill-quaternary);
+    color: var(--ant-color-text);
+
+    > span,
+    > s {
+      .xm-chat-one-line();
+    }
+  }
+
+  // A pick the service refused: still there, so the person sees which one, but it does not go with the message.
+  &-selected-row-struck {
+    border-style: dashed;
+    color: var(--ant-color-text-tertiary);
+  }
+
+  &-selected-row-remove,
+  &-selected-row-again,
+  &-forget {
+    flex: 0 0 auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: var(--ant-color-text-tertiary);
+    cursor: pointer;
+
+    &:hover {
+      color: var(--ant-color-primary);
+    }
+  }
+
+  &-selected-row-again {
+    text-decoration: underline;
+  }
+
+  &-forget {
+    font-style: normal;
+  }
+
+  // a plain round button around the avatar; its light blue follows the theme's own colour
   &-icon {
     position: absolute;
     bottom: 10px;
     right: 10px;
     z-index: 999;
-    background-color: color-mix(in srgb, rgb(156, 181, 214) 80%, transparent);
-    //opacity: 0.8;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
     cursor: pointer;
 
-    svg {
-      // margin-top: 10px;
+    .ant-avatar {
+      background-color: color-mix(in srgb, color-mix(in srgb, var(--ant-color-primary) 45%, var(--ant-color-bg-container)) 80%, transparent);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ant-color-primary);
+      outline-offset: 2px;
+    }
+  }
+
+  // The hint over the icon, shown once to each person (XbotHint.tsx): a small bubble whose tip points at the icon.
+  &-hint {
+    position: absolute;
+    right: 10px;
+    bottom: 66px;
+    z-index: 999;
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+    max-width: 260px;
+    padding: 8px 6px 8px 12px;
+    border: 1px solid var(--ant-color-border-secondary);
+    border-radius: var(--ant-border-radius-lg);
+    background: var(--ant-color-bg-elevated);
+    box-shadow: var(--ant-box-shadow-secondary);
+    color: var(--ant-color-text);
+    animation: xm-chat-hint-in 0.3s ease-out;
+
+    // the tip: a turned square under the bubble, above the middle of the icon
+    &::after {
+      content: "";
+      position: absolute;
+      right: 16px;
+      bottom: -6px;
+      width: 10px;
+      height: 10px;
+      border-right: 1px solid var(--ant-color-border-secondary);
+      border-bottom: 1px solid var(--ant-color-border-secondary);
+      background: var(--ant-color-bg-elevated);
+      transform: rotate(45deg);
+    }
+
+    &-text {
+      padding: 0;
+      border: 0;
+      background: none;
+      font: inherit;
+      color: inherit;
+      text-align: left;
+      cursor: pointer;
+
+      &:hover {
+        color: var(--ant-color-primary);
+      }
+    }
+
+    &-close {
+      flex: none;
+      padding: 2px 4px;
+      border: 0;
+      background: none;
+      color: var(--ant-color-text-tertiary);
+      cursor: pointer;
+
+      &:hover {
+        color: var(--ant-color-text);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
     }
   }
 
   &-disclaimer {
-    //height: 1em;
     text-align: center;
     font-size: 0.9em;
     align-content: flex-end;
-    margin: 0.5em 0 -0.5em 0;
+    // the chat is only ever in the popover
+    margin: 0 0 -0.5em;
+    padding-top: 0.5em;
+    background-color: var(--ant-color-bg-elevated);
 
     .ant-btn {
       padding: 0;
@@ -47,26 +416,35 @@ body .xm-chat {
     }
   }
 
+  // Bubble list drops its flex-grow so starter prompts sit right under the greeting, not near the composer.
+  &-body-starters .xm-chat-bubbles {
+    flex: 0 0 auto;
+  }
+
   &-popover {
-    z-index: 999;
+    // declared on body (App.less) next to the splitter layers it has to cover
+    z-index: var(--xm-z-chat-window);
     min-height: 150px;
 
+    // Border + shadow (from Ant tokens) so the floating window reads against light and dark alike; the grab bars
+    // below sit on its edges.
     .ant-popover-container {
+      position: relative;
       height: 100%;
       display: flex;
       flex-direction: column;
+      border: 1px solid var(--ant-color-border-secondary);
+      box-shadow: var(--ant-box-shadow-secondary);
 
-      .ant-popover-title {
-        >.xm-chat-header {
+      .ant-popover-title > .xm-chat-header {
+        display: flex;
+        width: 100%;
+        align-items: center;
+        justify-content: space-between;
+
+        > .title {
           display: flex;
-          width: 100%;
-          align-items: center;
-          justify-content: space-between;
-
-          >.title {
-            display: flex;
-            gap: 7px;
-          }
+          gap: 7px;
         }
       }
 
@@ -74,52 +452,52 @@ body .xm-chat {
         display: flex;
         flex-direction: column;
         flex-grow: 1;
-      }
-
-      .ant-popover-content {
+        min-height: 0;
         background-color: var(--xm-xbot-body-bg-color);
-
-        .cs-main-container {
-          border-color: var(--xm-xbot-border-color);
-
-          .cs-conversation-header {
-            background-color: var(--xm-xbot-header-bg-color);
-            color: var(--xm-color-text);
-            border-color: var(--xm-xbot-border-color);
-
-            &__user-name,
-            &__info {
-              background-color: var(--xm-xbot-header-bg-color);
-              color: var(--xm-color-text);
-            }
-
-            &__info {
-              opacity: 0.6;
-            }
-          }
-
-          .cs-message-list {
-            background-color: var(--xm-xbot-body-bg-color);
-          }
-
-          .cs-message-input {
-            border-color: var(--xm-xbot-border-color);
-            background-color: var(--xm-xbot-body-bg-color);
-            color: var(--xm-color-text)
-          }
-        }
-
-        .xm-chat-disclaimer {
-          background-color: var(--ant-color-bg-elevated);
-          margin: 0 0 -0.5em;
-          padding-top: 0.5em;
-        }
       }
     }
 
+    .ai-chat-wrapper {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    // Invisible bars over the window's left edge, top edge and top-left corner: drag one to resize.
+    .xm-chat-resize {
+      position: absolute;
+      z-index: 2;
+
+      &-left {
+        top: 0;
+        bottom: 0;
+        left: -4px;
+        width: 8px;
+        cursor: ew-resize;
+      }
+
+      &-top {
+        top: -4px;
+        left: 0;
+        right: 0;
+        height: 8px;
+        cursor: ns-resize;
+      }
+
+      &-corner {
+        top: -4px;
+        left: -4px;
+        width: 14px;
+        height: 14px;
+        cursor: nwse-resize;
+      }
+    }
+
+    // as large as the screen allows, the chat icon below it and the head on the screen even when it is low
     &-enlarged {
       width: 97vw !important;
-      height: 90vh !important;
+      height: min(90vh, calc(100vh - 76px)) !important;
 
       .ai-chat-wrapper {
         width: 100% !important;
@@ -128,42 +506,301 @@ body .xm-chat {
     }
   }
 
-  &-actions {
-    svg {
-      font-size: 1.5em;
+  // Colors use Ant tokens throughout so both themes follow the rest of XorMon.
+
+  &-block-export {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 2px;
+
+    .ant-btn {
+      font-size: 0.85em;
+      color: var(--ant-color-text-secondary);
     }
   }
 
-  &-suggestion {
-    a {
-      border: 1px solid #acd;
-      font-size: 0.9em;
-      padding: 0.25em 0.5em;
+  // Right or wrong, under one answer (AnswerFeedback.tsx).
+  &-feedback {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+
+    .ant-btn {
+      color: var(--ant-color-text-secondary);
+
+      svg {
+        font-size: 1.15em;
+      }
+
+      &:hover {
+        color: var(--ant-color-primary);
+      }
     }
   }
 
-  .cs-message__html-content {
-    font-size: 0.9em;
+  &-feedback-icons {
+    display: flex;
+    align-items: center;
+    gap: 2px;
   }
 
-  .cs-message--outgoing {
-    justify-content: flex-start;
+  &-feedback-note {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1 1 200px;
+    min-width: 0;
+  }
+
+  &-feedback-thanks {
+    font-size: 0.85em;
+    color: var(--ant-color-text-secondary);
+  }
+
+  // What the bot made of the question, and the sentences to ask next.
+
+  &-answer-chrome {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    width: 100%;
     max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  &-suggests {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 0;
+  }
+
+  &-suggest {
+    max-width: 100%;
+    padding: 4px 12px;
+    border: 1px solid var(--ant-color-border-secondary);
+    border-radius: var(--ant-border-radius);
+    background: var(--ant-color-bg-container);
+    color: var(--ant-color-text);
+    font: inherit;
+    font-size: 0.85em;
+    line-height: 1.5;
+    text-align: start;
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--ant-color-primary);
+      color: var(--ant-color-primary);
+    }
+  }
+
+  &-suggest-quiet {
+    cursor: default;
+    opacity: 0.65;
+
+    &:hover {
+      border-color: var(--ant-color-border-secondary);
+      color: var(--ant-color-text);
+    }
+  }
+
+  // The bar stays one line — wrapping into a paragraph would read as content, not thread state.
+
+  &-asking-about {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    // a little off the window's grey edges, as the title above them
+    padding: 4px 6px;
+    font-size: 0.85em;
+    border-bottom: 1px solid var(--ant-color-border-secondary);
+  }
+
+  &-asking-about-text {
+    .xm-chat-one-line();
   }
 }
 
-.xm-chat-history {
-  .cs-conversation {
-    padding: 0.25em 0.675em;
-    background-color: var(--ant-color-bg-base);
+.xm-chat-history .ant-modal-body {
+  max-height: 60vh;
+  overflow: auto;
+}
+
+// The smallest chat window: the toolbar buttons keep their frame and icon, the topic keeps its room.
+@container xm-chat-toolbar (max-width: 300px) {
+  .xm-chat-action-label {
+    display: none;
+  }
+}
+
+// The welcome (StarterPrompts.tsx): who answers and from what, its "what can I do" a link in the sentence, then
+// the example questions as quiet rows, the page's object's first. Colours come from Ant tokens only, so light and
+// dark follow the theme. Side padding keeps the cards' focus ring inside the scroll box, which would clip it.
+
+body .xm-chat-starters {
+  // Primary pulled toward the text colour: lighter in dark, deeper in light, readable on both.
+  --xm-chat-starter-accent: color-mix(in srgb, var(--ant-color-primary) 60%, var(--ant-color-text));
+
+  container: xm-chat-starters / inline-size;
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 4px;
+
+  .xm-chat-welcome-title {
+    margin: 0 0 2px;
+    font-size: 1.25em;
+    font-weight: 600;
+    color: var(--ant-color-text);
+  }
+
+  .xm-chat-welcome-text {
+    margin: 0;
+    color: var(--ant-color-text-secondary);
+  }
+
+  .xm-chat-welcome-link {
+    padding: 0;
+    font: inherit;
+    color: var(--ant-color-link);
+    cursor: pointer;
+    background: none;
+    border: none;
 
     &:hover {
-      background-color: var(--xm-bg-color-table-header);
+      text-decoration: underline;
     }
 
-    .cs-conversation__name,
-    .cs-conversation__info {
-      color: var(--ant-color-text);
+    &:focus-visible {
+      outline: 2px solid var(--xm-chat-starter-accent);
+      outline-offset: 1px;
     }
+  }
+
+  .xm-chat-starters-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .xm-chat-starters-title {
+    margin: 0 0 2px;
+    font-size: 0.9em;
+    font-weight: 400;
+    line-height: var(--ant-line-height);
+    color: var(--ant-color-text-secondary);
+  }
+
+  // the page's object's questions are the main group: the text's own colour, a touch more weight
+  .xm-chat-welcome + .xm-chat-starters-group:not(:last-child) .xm-chat-starters-title {
+    font-weight: 600;
+    color: var(--ant-color-text);
+  }
+
+  .xm-chat-starters-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .xm-chat-starters-cell {
+    display: flex;
+    min-width: 0;
+  }
+
+  .xm-chat-starters-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 5px 8px;
+    border: none;
+    border-radius: var(--ant-border-radius);
+    background: transparent;
+    color: var(--ant-color-text);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    transition: background-color var(--ant-motion-duration-mid), color var(--ant-motion-duration-mid);
+
+    &:hover {
+      background: var(--ant-color-fill-tertiary);
+      color: var(--ant-color-primary);
+    }
+
+    &:active {
+      background: var(--ant-color-fill-secondary);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--xm-chat-starter-accent);
+      outline-offset: 1px;
+    }
+  }
+
+  .xm-chat-starters-item-icon {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    color: var(--ant-color-text-tertiary);
+    font-size: 14px;
+  }
+
+  .xm-chat-starters-item:hover .xm-chat-starters-item-icon {
+    color: inherit;
+  }
+
+  // Same height as the icon, so the icon sits on the first line when the text wraps.
+  .xm-chat-starters-item-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    line-height: 20px;
+    overflow-wrap: anywhere;
+  }
+}
+
+// Two columns once the window is wide (enlarged), one in the default narrow window.
+@container xm-chat-starters (min-width: 560px) {
+  body .xm-chat-starters .xm-chat-starters-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+// antd's popover shadow is disabled here so it isn't drawn twice (the box above already has one).
+body .ant-popover.xm-chat-popover {
+  filter: none;
+}
+
+// The hint over the chat icon comes in softly, rising a little.
+@keyframes xm-chat-hint-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
   }
 }

@@ -169,22 +169,19 @@ sub fetch_cluster_perf {
         return;
     }
 
-    # V1/V2/V3: Storage metrics
-    my $metrics = "storage.usage_bytes,storage.free_bytes,storage.capacity_bytes";
-    my $cluster_perf = $nutanix->getClusterPerf(
-        $cluster_uuid,
-        $metrics,
-        $timestamp_start,
-        $timestamp_end,
-        $interval,
-        $perf_api_version
+    # V1/V2/V3: total and SSD-tier storage in one request -- the legacy stats
+    # endpoint takes a comma-separated metric list, so splitting these into two
+    # calls only doubled the requests against the cluster
+    my $metrics = join(',',
+        'storage.usage_bytes',
+        'storage.free_bytes',
+        'storage.capacity_bytes',
+        'storage_tier.ssd.usage_bytes',
+        'storage_tier.ssd.free_bytes',
+        'storage_tier.ssd.capacity_bytes',
     );
 
-    $self->process_cluster_perf_data($cluster_uuid, $cluster_perf, $perf_api_version);
-
-    # SSD storage metrics
-    $metrics = "storage_tier.ssd.usage_bytes,storage_tier.ssd.free_bytes,storage_tier.ssd.capacity_bytes";
-    $cluster_perf = $nutanix->getClusterPerf(
+    my $cluster_perf = $nutanix->getClusterPerf(
         $cluster_uuid,
         $metrics,
         $timestamp_start,
@@ -423,7 +420,7 @@ sub build_uuid_mapping {
     my $continue_loop = 1;
 
     while ($continue_loop) {
-        my $clusters = $nutanix->getClusters('v4', $page_max, $page);
+        my $clusters = $nutanix->getClusters('v4', $self->page_size('v4'), $page);
         Xormon::keepLastResponse($clusters, 'nutanix', $ctx->{hostcfg_id}, 'clusters_' . $page);
 
         if (!$self->should_continue_pagination($clusters, $page)) {

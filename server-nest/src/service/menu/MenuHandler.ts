@@ -1,13 +1,32 @@
 import { getDataSource } from '@xormon/config/dataSource';
 import * as Menu from './menu/Menu';
-import { HwType } from '@xormon/entity/hwType.entity';
-import { MenuItem } from '@xormon/common/menuResponse.dto';
+import { HwType } from '@entity/hwType.entity';
+import { MenuItem } from '@dto/menuResponse.dto';
 import { Request } from 'express';
-import { Page, Tab } from '@xormon/common/pageResponse.dto';
+import { Page, Tab } from '@dto/pageResponse.dto';
 import { FolderDefinition, PageDefinition } from './menu/MenuDefinitions';
 import { NotFoundException } from "@nestjs/common";
+import { GraphTableProperty } from '@dto/pageResponse.dto';
+import { GraphBuilder } from './menu/GraphBuilder';
+import { Topology } from './menu/Topology';
+import { AgentMapping } from '@entity/agentMapping.entity';
+import { LinuxServerPage } from './menu/Linux';
 
 type ClassCheckType = 'storage' | 'san' | 'lan';
+
+/**
+ * Implemented by page classes that build a PerformanceBox and can expose
+ * the ingredients (candidate item ids, properties, filterProperties) used
+ * to construct it, without going through the full getPage() rendering.
+ */
+export interface HasPerformanceIngredients {
+    buildBoxIngredients(tab?: string): Promise<{
+        itemIds: string[];
+        properties: GraphTableProperty[];
+        filterProperties: string[];
+        builder: GraphBuilder;
+    }>;
+}
 
 export class MenuHandler {
 
@@ -93,9 +112,9 @@ export class MenuHandler {
                 }
 
                 if (tab) {
-                    return await page.getTab(tab) as ContentType;
+                    return Topology.fillTopologyHelp(await page.getTab(tab)) as ContentType;
                 } else {
-                    return await page.getPage() as ContentType;
+                    return Topology.fillTopologyHelp(await page.getPage()) as ContentType;
                 }
             }
         } catch (e) {
@@ -111,6 +130,56 @@ export class MenuHandler {
 
     async getTab(pageType: string, itemId: string, tab: string): Promise<Tab> {
         return await this.getContent<Tab>(pageType, itemId, tab);
+    };
+
+    async getPerformanceIngredients(pageType: string, itemId: string, group_id?: string, tab?: string): Promise<{ itemIds: string[]; properties: GraphTableProperty[]; filterProperties: string[] }> {
+        itemId = itemId && itemId !== '' ? itemId : null;
+        let pageTypeFormatted = this.formatTypeName(pageType);
+
+        let page: PageDefinition;
+        try {
+            if (this.useFactory) {
+                page = await this.getPageViaFactory(pageType, itemId, group_id);
+            }
+            else if (this.isExist('Page', pageTypeFormatted)) {
+                page = this.namespace
+                    ? new (<any>Menu)[this.hwTypeHandlerName][pageTypeFormatted + 'Page'](itemId, this.request, group_id)
+                    : new (<any>Menu)[this.hwTypeHandlerName + pageTypeFormatted + 'Page'](itemId, this.request, group_id);
+            } else {
+                const classCheck = await this.isStorageOrSan();
+                if (classCheck) {
+                    page = this.getClassPageHandler(classCheck, pageType, itemId, group_id);
+                }
+            }
+
+            if (page === undefined) {
+                console.error(`[MenuHandlerError] [Handler: ${this.hwTypeHandlerName + pageTypeFormatted + 'Page'}] No handler found`)
+                throw new NotFoundException(`[MenuHandlerError] [Handler: ${this.hwTypeHandlerName + pageTypeFormatted + 'Page'}] No handler found`);
+            }
+
+            let ingredientsPage = page as unknown as HasPerformanceIngredients;
+            if (typeof ingredientsPage.buildBoxIngredients !== 'function' && itemId) {
+                // tabs of a mapped OS agent (e.g. Job) are merged into the page by AgentMappingInterceptor,
+                // so their performance boxes are built by the agent's page, not by the page itself
+                const agentMapping = await getDataSource().getRepository(AgentMapping).findOne({ where: { item_id: itemId } });
+                if (agentMapping && agentMapping.type !== 'windows' && !agentMapping.agent_id.startsWith('as400_')) {
+                    ingredientsPage = new LinuxServerPage(agentMapping.agent_id, this.request);
+                }
+            }
+            if (typeof ingredientsPage.buildBoxIngredients !== 'function') {
+                throw new NotFoundException(`[MenuHandlerError] [Handler: ${this.hwTypeHandlerName + pageTypeFormatted + 'Page'}] does not support performance filtering`);
+            }
+
+            const { itemIds, properties, filterProperties } = await ingredientsPage.buildBoxIngredients(tab);
+            return { itemIds, properties, filterProperties };
+        } catch (e) {
+            if (e instanceof NotFoundException) {
+                throw e;
+            }
+            console.error(e);
+            console.error(`[MenuHandlerError] [HwTypeHandlerName: ${this.hwTypeHandlerName} PagerType: ${pageTypeFormatted}] error: ${e}`)
+            throw new Error(`[MenuHandlerError] [HwTypeHandlerName: ${this.hwTypeHandlerName} PagerType: ${pageTypeFormatted}] error: ${e}`);
+        }
     };
 
     async getFolder(folderType: string, ids: string, acl: boolean = false, group_id?: string): Promise<MenuItem[]> {

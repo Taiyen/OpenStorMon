@@ -1,0 +1,312 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:xormon:pyxbot:agent:schema:ask-request",
+  "title": "AskRequest - the minimal /ask contract between Nest and the agent (N2a)",
+  "description": "One user turn. Nest builds it from the browser's request (message, thread, turn token, page context), adds the context and the credentials, and posts it to the agent with the service bearer token. The non-streaming answer is one Message (urn:...:message); the streaming answer is a sequence of StreamEvents (urn:...:stream-event) ending in done, cancelled or error. Nest waits at most 120 s (longer than the profile's turn_timeout_s of 90 s, so the agent ends a turn before Nest gives up). The browser never sees this shape: it talks to Nest's own route and receives only messages, events and data pages.",
+  "$defs": {
+    "PageContext": {
+      "type": "object",
+      "description": "What the page the chat was opened from is about. It seeds a candidate object ref with origin 'page' so a short first sentence needs no name; it never determines a target by itself. Mirrors XbotPageContext (common/pyxbot-agent.dto.ts).",
+      "properties": {
+        "item_id": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ItemId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "platform": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "class": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "window": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "preset": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "start": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "end": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "page": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "AnswerToQuestion": {
+      "type": "object",
+      "description": "The user answered a question block by clicking an option (or typing). The loop resolves it against the stored question before the model sees anything, so a picked object ref becomes 'confirmed' by code.",
+      "properties": {
+        "question_id": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/QuestionId"
+        },
+        "option_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "free_text": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "question_id",
+        "option_id",
+        "free_text"
+      ],
+      "additionalProperties": false
+    },
+    "Utf16Range": {
+      "type": "object",
+      "description": "Half-open range in UTF-16 code units of message, as a browser measures a string (JS String.length, slice). Never an index into a Python str: the service encodes message as utf-16-le and slices 2*start:2*end. A range that splits a surrogate pair is invalid.",
+      "properties": {
+        "start": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2000
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "additionalProperties": false
+    },
+    "BindingTarget": {
+      "type": "object",
+      "description": "The one NG object the person picked for this occurrence. Only item_id decides; platform and kind are the client's hints for its own line and are read again from NG.",
+      "properties": {
+        "item_id": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ItemId"
+        },
+        "platform": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PlatformKey"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/KindKey"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "item_id",
+        "platform",
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "Binding": {
+      "type": "object",
+      "description": "An explicit identification by the signed-in person of one occurrence of a name in message: the range, the exact text there, and the object it means. It confirms the identity of that occurrence, never the operation. The service checks that text is exactly what stands in message at range; it never looks for a name in the sentence on its own.",
+      "properties": {
+        "type": {
+          "const": "object"
+        },
+        "range": {
+          "$ref": "#/$defs/Utf16Range"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "target": {
+          "$ref": "#/$defs/BindingTarget"
+        }
+      },
+      "required": [
+        "type",
+        "range",
+        "text",
+        "target"
+      ],
+      "additionalProperties": false
+    },
+    "AskRequest": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": "agent.ask/1"
+        },
+        "context": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:call-context"
+        },
+        "credentials": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:credentials"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000,
+          "description": "The user's sentence. Empty only together with answer_to."
+        },
+        "turn_token": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 80,
+          "description": "Client-side token naming this turn; the same token sent twice is one turn (idempotent), a newer token on the same thread cancels the running one."
+        },
+        "page_context": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PageContext"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "answer_to": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnswerToQuestion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "bindings": {
+          "anyOf": [
+            {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "$ref": "#/$defs/Binding"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional: the objects the person picked in the editor for occurrences of names in message, in the order of the text and not overlapping. Left out (or null) by a caller that has none, so an older caller passes unchanged."
+        },
+        "stream": {
+          "type": "boolean",
+          "description": "False for P1 (one Message back); true asks for StreamEvents."
+        },
+        "dev_options": {
+          "anyOf": [
+            {
+              "type": "object",
+              "description": "Only honoured on channel dev: replay directory, recording flag, forced model profile. Ignored and reported on any other channel.",
+              "additionalProperties": true
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "context_raw": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Always null: the agent verifies no signature and refuses a context_raw."
+        }
+      },
+      "required": [
+        "schema_version",
+        "context",
+        "credentials",
+        "message",
+        "turn_token",
+        "page_context",
+        "answer_to",
+        "stream",
+        "dev_options"
+      ],
+      "additionalProperties": false
+    },
+    "AskError": {
+      "type": "object",
+      "description": "A refusal of the whole request before any turn started (bad context, bad signature, missing credentials, thread busy on a wait policy). A turn that started and failed answers with a Message in state error instead.",
+      "properties": {
+        "schema_version": {
+          "const": "agent.ask/1"
+        },
+        "error": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ErrorBody"
+        }
+      },
+      "required": [
+        "schema_version",
+        "error"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$ref": "#/$defs/AskRequest"
+}

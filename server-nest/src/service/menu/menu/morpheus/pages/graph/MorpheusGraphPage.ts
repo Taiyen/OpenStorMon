@@ -1,4 +1,4 @@
-import { Tab, Box } from '@xormon/common/pageResponse.dto';
+import { Tab, Box } from '@dto/pageResponse.dto';
 import { MorpheusPage } from '../../base/MorpheusPage';
 import { Summary } from '../../../Summary';
 

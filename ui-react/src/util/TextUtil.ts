@@ -13,7 +13,7 @@ export abstract class TextUtil {
    * @param space Adds indentation, white space, and line break characters to the return-value JSON text to make it easier to read, default is set to 2
    * @returns formatted string
    */
-  static formatJSON(json, replacer?: (string | number)[], space: string | number = 2) {
+  static formatJSON(json, replacer?: (string | number)[], space: string | number = TextUtil.DEFAULT_JSON_SPACE) {
     let replacedObj = json;
     if (replacer) {
       const replacedStr = JSON.stringify(json, replacer);
@@ -22,6 +22,10 @@ export abstract class TextUtil {
     return JSON.stringify(replacedObj, TextUtil.hideKeysReplacer, space);
   }
 
+  /**
+   * Indentation of {@link TextUtil.formatJSON} output
+   */
+  static readonly DEFAULT_JSON_SPACE = 2;
   static readonly OBJ_REGEX = /^\s*\{.*\}\s*$/;
   static readonly VALUE_REMOVED = "-=removed=-";
   /**
@@ -51,6 +55,10 @@ export abstract class TextUtil {
    * Default max length of text to keep untrimmed
    */
   static readonly DEFAULT_TRIM_LENGTH = 32;
+  /**
+   * Marks the cut in trimmed text
+   */
+  static readonly ELLIPSIS = '…';
 
   /**
    * Returns text shorten to maxLength characters with '...' in middle
@@ -61,7 +69,7 @@ export abstract class TextUtil {
   static trimMiddle<T>(text: T, maxLength = TextUtil.DEFAULT_TRIM_LENGTH) {
     if (typeof text !== 'string' || text?.length < maxLength || maxLength < 3) return text;
     const halfMaxLength = Math.floor((maxLength - 1) / 2);
-    return text.substring(0, halfMaxLength) + '…' + text.substring(text.length - halfMaxLength);
+    return text.substring(0, halfMaxLength) + TextUtil.ELLIPSIS + text.substring(text.length - halfMaxLength);
   }
 
   /**
@@ -72,7 +80,7 @@ export abstract class TextUtil {
    */
   static trimEnd<T>(text: T, maxLength = TextUtil.DEFAULT_TRIM_LENGTH) {
     if (typeof text !== 'string' || text?.length < maxLength || maxLength < 3) return text;
-    return text.substring(0, maxLength) + '…';
+    return text.substring(0, maxLength) + TextUtil.ELLIPSIS;
   }
 
   /**
@@ -102,7 +110,7 @@ export abstract class TextUtil {
 
       div.innerHTML = renderToMeasureHTML(text as ReactElement);
     }
-    else div.innerHTML = String(text);
+    else div.textContent = String(text);
     div.style.width = String(width || 'auto');
     div.style.font = font;
     return div.clientWidth;

@@ -2,20 +2,17 @@ import { Subsystem } from "@dto/architecture.dto";
 import { ConfigurationChange, ConfigurationChangesDTO } from "@dto/configurationChanges.dto";
 import { ConfigurationChangesBox } from "@dto/pageResponse.dto";
 import { SettingKey } from "@dto/settings.dto";
-import { Card, InputNumber, Tabs } from "antd";
+import { Card, InputNumber } from "antd";
 import dayjs, { Dayjs } from "dayjs";
-import { FC, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { XmButton } from "src/component/button/XmButton";
-import XmTabsSticky from "src/component/stickyTab/XmTabsSticky";
 import { Log } from "src/service/log.service";
 import { getSettings, saveSettings } from "src/service/settings.service";
 import { getApi } from "src/util/apiCalls";
 import { GLOB } from 'src/util/Glob';
 import { getAllSubsystems } from "../alerting/alertingService";
-import CfgFilter from "./CfgFilter/CfgFilters";
 import useCfgFilterStore from "./CfgFilterStore";
 import './CfgTracker.less';
-import { CFGTrackerTable } from "./CFGTrackerTable";
 
 interface ISubsystem extends Subsystem {
   hw_type_label?: string;
@@ -33,6 +30,7 @@ export interface ComponentProps {
   onRangeChange: (range?: { start: Dayjs, end: Dayjs; }) => void;
   isLoading: boolean;
   showTechnologyColumn?: boolean;
+  exportLabel?: string;
 }
 
 // Can be same ref for all instances of cfgTrackerWrapper
@@ -55,6 +53,7 @@ type Props = Partial<{
   params: ApiParams; // Filter Tab prop
   isNew: boolean; // Filter Tab prop
   showTechnologyColumn?: boolean; // Filter Tab prop
+  exportLabel: string; // Filter Tab prop
 }>;
 
 export default function cfgTrackerWrapper(Component: React.ComponentType<ComponentProps>) {
@@ -116,7 +115,8 @@ export default function cfgTrackerWrapper(Component: React.ComponentType<Compone
       } catch (error) {
         Log.error('Failed to fetch configuration changes', error);
       } finally {
-        setIsLoading(false);
+        // Aborted = superseded by a newer range; `?.` because the `formSaved` effect passes no signal.
+        if (!signal?.aborted) setIsLoading(false);
       }
     }, [isNew, range, params, box, setItems, setIsLoading]);
 
@@ -149,66 +149,7 @@ export default function cfgTrackerWrapper(Component: React.ComponentType<Compone
   return Wrapper;
 }
 
-export const CFGTrackerWithTabs: FC<ComponentProps> = ({ items, isLoading, onRangeChange, range }) => {
-  const [prevItems, setPrevItems] = useState<ConfigurationChange[]>();
-  const menuData = useRef<Tab[]>([]);
-
-  if (items !== prevItems && !isLoading) {
-    setPrevItems(items);
-    menuData.current = [
-      { key: 'all', label: 'All', items },
-      ...[...new Set(items.map(obj => obj.hw_type))].map(
-        val => ({
-          key: val,
-          label: val,
-          items: items.filter(item => item.hw_type == val)
-        })
-      )
-    ];
-  }
-
-  return (
-    <XmTabsSticky
-      items={[{
-        key: 'default',
-        label: 'Change Tracker',
-        className: 'xm-cfg-tracker xm-cfg-tracker-top-menu',
-        children:
-          <Tabs
-            defaultActiveKey='all'
-            className='xm-cfg-tracker-left-menu'
-            tabPlacement="start"
-            items={menuData.current.map(item => ({
-              ...item,
-              children:
-                <CFGTrackerTable
-                  items={item.items}
-                  isLoading={isLoading}
-                  showTechnologyColumn={item.key == 'all'}
-                  onRangeChange={onRangeChange}
-                  range={range}
-                />
-            }))}
-          />
-      },
-      {
-        key: "filters",
-        label: "Filters",
-        className: "xm-cfg-tracker-top-menu",
-        children: <CfgFilter />
-      },
-      {
-        key: "options",
-        label: "Options",
-        className: "xm-cfg-tracker-top-menu",
-        children: <SetRetentionModal />
-      }
-      ]}
-    />
-  );
-};
-
-function SetRetentionModal() {
+export function SetRetentionModal() {
   const [retention, setRetention] = useState<number>();
   const [isLoading, setIsLoading] = useState(true);
 
@@ -243,9 +184,13 @@ function SetRetentionModal() {
   return (
     <Card title="Retention">
       <span>Set retention: </span>
-      <InputNumber placeholder='' min={1} disabled={!isAdmin || readonly || isLoading} value={retention} onChange={handleChange} />
+      <InputNumber placeholder='' min={0} disabled={!isAdmin || readonly || isLoading} value={retention} onChange={handleChange} />
       <span> days</span>
       <XmButton type="primary" className="xm-btn-retention" onClick={handleOk} disabled={!isAdmin || isLoading}>Save</XmButton>
+      <div className="xm-retention-desc">
+        How long is information about configuration changes stored in the database before it is deleted?<br />
+        Set 0 for indefinite duration.
+      </div>
     </Card>
   );
 }

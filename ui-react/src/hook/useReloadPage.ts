@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { reloadPage } from "src/menu/left/SideNavBar";
+import { reloadPage } from "src/util/reloadPage";
 
 const activeReloads: number[] = [];
 let interval = 0;

@@ -1,18 +1,146 @@
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
 import { Brackets, ILike, In } from "typeorm";
 import { getDataSource } from "@xormon/config/dataSource";
 import { San, Storage } from '@xormon/service/metrics/Classes';
-import { HwType } from "@xormon/entity/hwType.entity";
-import { Item } from "@xormon/common/architecture.dto";
+import { HwType } from "@entity/hwType.entity";
+import { Item } from "@dto/architecture.dto";
 import { URL } from '@xormon/service/menu/menu/URL';
-import { TagValueItem } from "@xormon/entity/tagValueItem.entity";
+import { TagValueItem } from "@entity/tagValueItem.entity";
 import { ItemRegexWrapper } from "../architecture/ItemRegexWrapper";
-import { ParentRegex, ParentTag } from "@xormon/common/customGroup.dto";
-import { Tag } from "@xormon/entity/tag.entity";
-import { TagValue } from "@xormon/entity/tagValue.entity";
+import { ParentRegex, ParentTag } from "@dto/customGroup.dto";
+import { Tag } from "@entity/tag.entity";
+import { TagValue } from "@entity/tagValue.entity";
+import { TagValueRule } from "@entity/tagValueRule.entity";
 import { ObjectItemToArchItem, addRootParent } from "../metrics/Definitions";
+import { ItemGroupWrapper } from "../custom_group/ItemGroupWrapper";
+import { itemMatchesParents } from "./tagParentMatch";
 
 export class TagWrapper {
+  static async resolveItemIdSetsForTagValue(tag_value_id: string, includeManual: boolean = true, withDeleted: boolean = false): Promise<{ manual: Set<string>; dynamic: Set<string>; }> {
+    const manual = new Set<string>();
+    const dynamic = new Set<string>();
+
+    if (includeManual) {
+      const legacy = await getDataSource().getRepository(TagValueItem).find({ where: { tag_value_id } });
+      legacy.forEach(l => manual.add(l.item_id));
+    }
+
+    const rules = await getDataSource().getRepository(TagValueRule).find({ where: { tag_value_id } });
+    for (const rule of rules) {
+      const group = await ItemGroupWrapper.getItemGroup(rule.item_group_id);
+      if (!group) {
+        continue;
+      }
+      const items = await ItemGroupWrapper.getItemsByData(
+        ItemGroupWrapper.transformItemGroupEntity(group),
+        rule.subsystem,
+        rule.hw_type,
+        rule.class,
+        undefined,
+        withDeleted
+      );
+      items.forEach(i => dynamic.add(i.item_id));
+    }
+
+    return { manual, dynamic };
+  }
+
+  static async resolveItemIdsForTagValue(tag_value_id: string, withDeleted: boolean = false): Promise<string[]> {
+    const { manual, dynamic } = await this.resolveItemIdSetsForTagValue(tag_value_id, true, withDeleted);
+    return Array.from(new Set([...manual, ...dynamic]));
+  }
+
+  static async resolveRuleItemIdsForTagValue(tag_value_id: string): Promise<string[]> {
+    const { dynamic } = await this.resolveItemIdSetsForTagValue(tag_value_id, false);
+    return Array.from(dynamic);
+  }
+
+  static async resolveItemIdsForTagValues(tag_value_ids: string[], withDeleted: boolean = false): Promise<string[]> {
+    const ids = new Set<string>();
+    for (const tag_value_id of tag_value_ids) {
+      (await this.resolveItemIdsForTagValue(tag_value_id, withDeleted)).forEach(id => ids.add(id));
+    }
+    return Array.from(ids);
+  }
+
+  static async resolveDynamicTagsForItems(
+    item_ids: string[],
+    subsystem?: string
+  ): Promise<{ [item_id: string]: { label: string; category: string; tag_value_id: string; }[]; }> {
+    const result: { [item_id: string]: { label: string; category: string; tag_value_id: string; }[]; } = {};
+    if (!item_ids || item_ids.length === 0) {
+      return result;
+    }
+    const idSet = new Set(item_ids);
+
+    const rules = await getDataSource().getRepository(TagValueRule).find({
+      where: subsystem ? { subsystem } : {},
+      relations: { tagValue: { tagLabel: true } },
+    });
+
+    for (const rule of rules) {
+      const tv = rule.tagValue;
+      if (!tv || !tv.tagLabel) {
+        continue;
+      }
+      const group = await ItemGroupWrapper.getItemGroup(rule.item_group_id);
+      if (!group) {
+        continue;
+      }
+      const items = await ItemGroupWrapper.getItemsByData(
+        ItemGroupWrapper.transformItemGroupEntity(group),
+        rule.subsystem,
+        rule.hw_type,
+        rule.class
+      );
+
+      const label = tv.value === 'self' ? tv.tagLabel.label : tv.value;
+      const category = tv.tagLabel.include_self ? '' : tv.tagLabel.label;
+
+      for (const it of items) {
+        if (!idSet.has(it.item_id)) {
+          continue;
+        }
+        if (!result[it.item_id]) {
+          result[it.item_id] = [];
+        }
+        if (!result[it.item_id].some(t => t.tag_value_id === tv.tag_value_id)) {
+          result[it.item_id].push({ label, category, tag_value_id: tv.tag_value_id });
+        }
+      }
+    }
+
+    return result;
+  }
+
+  static async getTagLabelsForItemIds(item_ids: string[], subsystem?: string): Promise<{ [item_id: string]: string[]; }> {
+    const result: { [item_id: string]: Set<string>; } = {};
+    if (!item_ids || item_ids.length === 0) {
+      return {};
+    }
+    const add = (item_id: string, label: string) => (result[item_id] ??= new Set()).add(label);
+
+    const manual = await getDataSource().getRepository(TagValueItem).find({
+      where: { item_id: In(item_ids) },
+      relations: { tagValue: { tagLabel: true } },
+    });
+    for (const tagItem of manual) {
+      const tv = tagItem.tagValue;
+      if (!tv?.tagLabel) {
+        continue;
+      }
+      add(tagItem.item_id, tv.value === 'self' ? tv.tagLabel.label : tv.value + ':' + tv.tagLabel.label);
+    }
+
+    const dynamic = await this.resolveDynamicTagsForItems(item_ids, subsystem);
+    for (const item_id in dynamic) {
+      for (const t of dynamic[item_id]) {
+        add(item_id, t.category ? `${t.label}:${t.category}` : t.label);
+      }
+    }
+
+    return Object.fromEntries(Object.entries(result).map(([item_id, labels]) => [item_id, Array.from(labels)]));
+  }
 
   // returns items based on tag labels, hw_type, and subsystem + filtered by parent
   static async getItemsByTagParents(parents: string[], tags: string[], hwTypeOrClass: string, intersection: boolean = false, subsystem?: string): Promise<Item[]> {
@@ -263,8 +391,66 @@ export class TagWrapper {
       .getMany();
   }
 
+  static async getScopedObjectItemsByIds(item_ids: string[], hwTypeOrClass: string, subsystem: string, withDeleted?: boolean): Promise<ObjectItem[]> {
+    if (!item_ids || item_ids.length === 0) {
+      return [];
+    }
+    const hwTypes = ['storage', 'san', 'virtualization', 'lan'].includes(hwTypeOrClass)
+      ? ItemRegexWrapper.getClassHwTypes(hwTypeOrClass)
+      : [hwTypeOrClass];
+
+    return await getDataSource().getRepository(ObjectItem).find({
+      where: {
+        item_id: In(item_ids),
+        hw_type: In(hwTypes),
+        subsystem: subsystem,
+      },
+      withDeleted: withDeleted === true ? true : undefined
+    });
+  }
+
+
+  static async filterItemIdsByParents(
+    item_ids: string[],
+    parents: { intersection?: boolean; item_ids?: string[]; regex?: ParentRegex[]; tags?: ParentTag[]; },
+    hwTypeOrClass: string,
+    subsystem: string,
+    withDeleted?: boolean
+  ): Promise<ObjectItem[]> {
+    if (!item_ids || item_ids.length === 0) {
+      return [];
+    }
+
+    const hwTypes = ['storage', 'san', 'virtualization', 'lan'].includes(hwTypeOrClass)
+      ? ItemRegexWrapper.getClassHwTypes(hwTypeOrClass)
+      : [hwTypeOrClass];
+
+    const candidates = await getDataSource().getRepository(ObjectItem).find({
+      relations: { parents: { _parent: true } },
+      where: {
+        item_id: In(item_ids),
+        hw_type: In(hwTypes),
+        subsystem: subsystem,
+      },
+      withDeleted: withDeleted === true ? true : undefined
+    });
+
+    if (!parents) {
+      return candidates;
+    }
+
+    const tagMemberSets: { [tag_value_id: string]: Set<string>; } = {};
+    if (parents.tags && parents.tags.length >= 1) {
+      for (const pt of parents.tags) {
+        tagMemberSets[pt.tag_id] = new Set(await this.resolveItemIdsForTagValue(pt.tag_id, withDeleted));
+      }
+    }
+
+    return candidates.filter(it => itemMatchesParents(it, parents, tagMemberSets));
+  }
+
   // ITEM GROUP WRAPPER
-  static async getItems(hwTypeOrClass: string, subsystem: string, tags: string[]) {
+  static async getItems(hwTypeOrClass: string, subsystem: string, tags: string[], withDeleted?: boolean) {
     const hwTypes = ['storage', 'san', 'virtualization', 'lan'].includes(hwTypeOrClass)
       ? ItemRegexWrapper.getClassHwTypes(hwTypeOrClass)
       : [hwTypeOrClass]
@@ -278,18 +464,19 @@ export class TagWrapper {
         tag_value_items: {
           tag_value_id: In(tags)
         }
-      }
+      },
+      withDeleted: withDeleted === true ? true : undefined
     })
 
     return items;
   }
 
-  static async getItemsByParents(parents: string[], hwTypeOrClass: string, subsystem: string, tags: string[], intersection: boolean = false): Promise<ObjectItem[]> {
+  static async getItemsByParents(parents: string[], hwTypeOrClass: string, subsystem: string, tags: string[], intersection: boolean = false, withDeleted?: boolean): Promise<ObjectItem[]> {
     if (tags.length === 0) {
       return [];
     }
     if (!parents || parents.length === 0) {
-      return await this.getItems(hwTypeOrClass, subsystem, tags)
+      return await this.getItems(hwTypeOrClass, subsystem, tags, withDeleted);
     }
 
     const hwTypes = ['storage', 'san', 'virtualization', 'lan'].includes(hwTypeOrClass)
@@ -309,7 +496,8 @@ export class TagWrapper {
         tag_value_items: {
           tag_value_id: In(tags)
         }
-      }
+      },
+      withDeleted: withDeleted === true ? true : undefined
     })
 
     if (intersection) {
@@ -319,12 +507,12 @@ export class TagWrapper {
     return items;
   }
 
-  static async getItemsByRegexParentsRegex(parentsRegex: ParentRegex[], hwTypeOrClass: string, subsystem: string, tags: string[], intersection: boolean = false): Promise<ObjectItem[]> {
+  static async getItemsByRegexParentsRegex(parentsRegex: ParentRegex[], hwTypeOrClass: string, subsystem: string, tags: string[], intersection: boolean = false, withDeleted?: boolean): Promise<ObjectItem[]> {
     if (tags.length === 0) {
       return [];
     }
     if (!parentsRegex || parentsRegex.length === 0) {
-      return await this.getItems(hwTypeOrClass, subsystem, tags)
+      return await this.getItems(hwTypeOrClass, subsystem, tags, withDeleted);
     }
 
     if (intersection) {
@@ -356,7 +544,7 @@ export class TagWrapper {
         })
       }
 
-      const useAlias = await ItemRegexWrapper.isAnyAlias();
+      const useAlias = await ItemRegexWrapper.isAnyAlias(withDeleted);
 
       queryBuilder = queryBuilder.andWhere(
         new Brackets((qb) => {
@@ -381,13 +569,17 @@ export class TagWrapper {
         }),
       );
 
+      if (withDeleted) {
+        queryBuilder.withDeleted();
+      }
+
       return await queryBuilder.orderBy('object_items.label', 'ASC')
         .getMany();
 
     } else {
       let parents: string[] = [];
       for (const parentRegex of parentsRegex) {
-        const items = await ItemRegexWrapper.getItemsByRegex(hwTypeOrClass, parentRegex.subsystem, [parentRegex.regex]);
+        const items = await ItemRegexWrapper.getItemsByRegex(hwTypeOrClass, parentRegex.subsystem, [parentRegex.regex], withDeleted);
         parents = parents.concat(items.map(item => item.item_id));
       }
 
@@ -395,16 +587,16 @@ export class TagWrapper {
         return [];
       }
 
-      return this.getItemsByParents(parents, hwTypeOrClass, subsystem, tags);
+      return this.getItemsByParents(parents, hwTypeOrClass, subsystem, tags, false, withDeleted);
     }
   }
 
-  static async getItemsByParentsTag(parentTags: ParentTag[], hwTypeOrClass: string, subsystem: string, tags: string[], intersection: boolean = false): Promise<ObjectItem[]> {
+  static async getItemsByParentsTag(parentTags: ParentTag[], hwTypeOrClass: string, subsystem: string, tags: string[], intersection: boolean = false, withDeleted?: boolean): Promise<ObjectItem[]> {
     if (tags.length === 0) {
       return [];
     }
     if (!parentTags || parentTags.length === 0) {
-      return await this.getItems(hwTypeOrClass, subsystem, tags)
+      return await this.getItems(hwTypeOrClass, subsystem, tags, withDeleted);
     }
 
     if (intersection) {
@@ -455,6 +647,10 @@ export class TagWrapper {
         }),
       );
 
+      if (withDeleted) {
+        queryBuilder.withDeleted();
+      }
+
       //console.log(queryBuilder.getSql());
 
       return await queryBuilder.orderBy('object_items.label', 'ASC')
@@ -473,7 +669,8 @@ export class TagWrapper {
               subsystem: pTag.subsystem
             }
           }
-        })
+        }),
+        withDeleted: withDeleted === true ? true : undefined
       });
 
       parents = tagValueItems.map(vItem => vItem.item_id);
@@ -482,7 +679,7 @@ export class TagWrapper {
         return [];
       }
 
-      return this.getItemsByParents(parents, hwTypeOrClass, subsystem, tags);
+      return this.getItemsByParents(parents, hwTypeOrClass, subsystem, tags, false, withDeleted);
     }
   }
   static async tagSearch(tag_label: string, value: string): Promise<ObjectItem[]> {
@@ -498,11 +695,8 @@ export class TagWrapper {
       return [];
     }
 
-    const item_ids = [];
-    const tagValueItems = await getDataSource().getRepository(TagValueItem).find({ where: { tag_value_id: In(tagValues.map(tv=>tv.tag_value_id)) } });
-    for (const tagValueItem of tagValueItems) {
-      item_ids.push(tagValueItem.item_id);
-    }
+
+    const item_ids = await this.resolveItemIdsForTagValues(tagValues.map(tv => tv.tag_value_id));
 
     if (item_ids.length === 0) {
       return [];
@@ -569,14 +763,28 @@ export class TagWrapper {
     let tagInfo = await this.getTagInfo();
     let itemsTags = {};
 
+    const pushLabel = (item_id: string, label: string) => {
+      if (itemsTags[item_id] && itemsTags[item_id].length) {
+        if (!itemsTags[item_id].includes(label)) {
+          itemsTags[item_id].push(label);
+        }
+      } else {
+        itemsTags[item_id] = [label];
+      }
+    };
+
     for (const item of filteredItems) {
       if (tagInfo[item.tag_value_id]) {
         const category = tagInfo[item.tag_value_id]?.category ? tagInfo[item.tag_value_id].category + "/" : "";
-        if (itemsTags[item.item_id] && itemsTags[item.item_id].length) {
-          itemsTags[item.item_id].push(`${category + tagInfo[item.tag_value_id].label}`);
-        } else {
-          itemsTags[item.item_id] = [`${category + tagInfo[item.tag_value_id].label}`];
-        }
+        pushLabel(item.item_id, `${category + tagInfo[item.tag_value_id].label}`);
+      }
+    }
+
+    const dynamic = await this.resolveDynamicTagsForItems(itemIds);
+    for (const item_id in dynamic) {
+      for (const t of dynamic[item_id]) {
+        const category = t.category ? t.category + "/" : "";
+        pushLabel(item_id, `${category + t.label}`);
       }
     }
 

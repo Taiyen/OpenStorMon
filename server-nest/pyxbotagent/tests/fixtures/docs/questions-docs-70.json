@@ -1,0 +1,996 @@
+{
+ "version": "1.0",
+ "description": "Documentation Q&A eval kit for pyxbot's docs route (docs/ plan 2026-08-27). Every howto row carries a HAND-LABELLED expected_page — the label comes from the page the question was authored from, never from the ranker, so the retrieval metric is not circular. expected_pages_ok lists the pages a human would also accept (a topic legitimately split over two pages). 'docs_query' is the English search phrase a good interpreter should produce for a non-English question: it makes the Czech rows measurable OFFLINE, without the model. Categories: howto-en / howto-cs (retrieval + answer), not-documented (the honest negative, verified absent from data/docs by grep), confusion-docs + confusion-data (the route-stealing guard: each pair shares vocabulary, one side is the manual, the other is this installation's rows). The docs_query strings are PLAIN TRANSLATIONS of the question, deliberately not keyword strings that quote a page title — a title-quoting docs_query measures the labeller, not the ranker (first draft did exactly that and scored a fake 1.00). One row (x004d) is marked accepts_honest_negative: the page it labels documents the retention values but not where they are configured, so refusing is correct there and a composed answer would be invented.",
+ "count": 70,
+ "by_category": {
+  "howto-en": 25,
+  "howto-cs": 15,
+  "not-documented": 10,
+  "confusion-docs": 10,
+  "confusion-data": 10
+ },
+ "tests": [
+  {
+   "id": "d001",
+   "category": "howto-en",
+   "lang": "en",
+   "query": "how do I set up prediction alerting?",
+   "expected": "Steps for the Prediction tab of Settings > Alerting",
+   "expected_page": "pages/alerting.md",
+   "expected_pages_ok": [
+    "pages/alerting.md",
+    "pages/enhanced-predictions.md",
+    "pages/anomaly-alerting.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "d002",
+   "category": "howto-en",
+   "lang": "en",
+   "query": "where do I change how long the collected data is kept?",
+   "expected": "Where retention per granularity is configured",
+   "expected_page": "pages/data_retention.md",
+   "expected_pages_ok": [
+    "pages/data_retention.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "d003",
+   "category": "howto-en",
+   "lang": "en",
+   "query": "how do I get an API key?",
+   "expected": "API key creation in the user profile",
+   "expected_page": "pages-internal/user-profile.md",
+   "expected_pages_ok": [
+    "pages-internal/user-profile.md",
+    "pages/public-api.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "d004",
+   "category": "howto-en",
+   "lang": "en",
+   "query": "what is required to monitor IBM i?",
+   "expected": "IBM i prerequisites / installation requirements",
+   "expected_page": "pages/ibm-i-monitoring-installation.md",
+   "expected_pages_ok": [
+    "pages/ibm-i-monitoring-installation.md",
+    "pages/server-monitoring-ibm-i-ibm-i-monitoring.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "d005",
+   "category": "howto-en",
+   "lang": "en",
+   "query": "how do I add a vCenter to monitoring?",
+   "expected": "Create a read-only vCenter user and add the device",
+   "expected_page": "pages/vmware-monitoring-installation.md",
+   "expected_pages_ok": [
+    "pages/vmware-monitoring-installation.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "d006",
+   "category": "howto-en",
+   "lang": "en",
+   "query": "how do I create a group of my own servers?",
+   "expected": "Custom group creation",
+   "expected_page": "pages/custom_groups.md",
+   "expected_pages_ok": [
+    "pages/custom_groups.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "d007",
+   "category": "howto-en",
+   "lang": "en",
+   "query": "what does the heatmap show?",
+   "expected": "What a heatmap displays and its types",
+   "expected_page": "pages/heatmap.md",
+   "expected_pages_ok": [
+    "pages/heatmap.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "d008",
+   "category": "howto-en",
+   "lang": "en",
+   "query": "how do I install the agent on a Linux server?",
+   "expected": "Linux agent installation steps",
+   "expected_page": "pages/install-linux.md",
+   "expected_pages_ok": [
+    "pages/install-linux.md",
+    "pages/install-agent.md",
+    "pages/server-monitoring-linux-linux-agent.md",
+    "pages/install-agent-linux.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "d009",
+   "category": "howto-en",
+   "lang": "en",
+   "query": "how do I export logs for support?",
+   "expected": "Support log export from the Logs viewer",
+   "expected_page": "pages-internal/logs-viewer.md",
+   "expected_pages_ok": [
+    "pages-internal/logs-viewer.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "d010",
+   "category": "howto-en",
+   "lang": "en",
+   "query": "how do I connect XorMon to LDAP?",
+   "expected": "AD/LDAP configuration",
+   "expected_page": "pages/ldap.md",
+   "expected_pages_ok": [
+    "pages/ldap.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "d011",
+   "category": "howto-en",
+   "lang": "en",
+   "query": "how do I turn on dark mode?",
+   "expected": "Where the dark theme is switched on",
+   "expected_page": "pages/dark-mode.md",
+   "expected_pages_ok": [
+    "pages/dark-mode.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "d012",
+   "category": "howto-en",
+   "lang": "en",
+   "query": "where do I set the timezone?",
+   "expected": "Timezone setup",
+   "expected_page": "pages/timezone-setup.md",
+   "expected_pages_ok": [
+    "pages/timezone-setup.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "d013",
+   "category": "howto-en",
+   "lang": "en",
+   "query": "how do I schedule a regular report by e-mail?",
+   "expected": "Reporter scheduling",
+   "expected_page": "pages/reporter.md",
+   "expected_pages_ok": [
+    "pages/reporter.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "d014",
+   "category": "howto-en",
+   "lang": "en",
+   "query": "how do I use XorMon data in Grafana?",
+   "expected": "Grafana data source / dashboards",
+   "expected_page": "pages/grafana.md",
+   "expected_pages_ok": [
+    "pages/grafana.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "d015",
+   "category": "howto-en",
+   "lang": "en",
+   "query": "what is the TOP page for?",
+   "expected": "TOP ranks items by a metric over a period",
+   "expected_page": "pages-internal/top-widget.md",
+   "expected_pages_ok": [
+    "pages-internal/top-widget.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "d016",
+   "category": "howto-en",
+   "lang": "en",
+   "query": "how do I add my own link to a device?",
+   "expected": "CMDB custom links",
+   "expected_page": "pages-internal/cmdb-custom-links.md",
+   "expected_pages_ok": [
+    "pages-internal/cmdb-custom-links.md",
+    "pages/external-links.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "d017",
+   "category": "howto-en",
+   "lang": "en",
+   "query": "how do I label devices so I can filter by the label?",
+   "expected": "Tagging and filtering by tag",
+   "expected_page": "pages/tagging.md",
+   "expected_pages_ok": [
+    "pages/tagging.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "d018",
+   "category": "howto-en",
+   "lang": "en",
+   "query": "which systems can XorMon send its alerts to?",
+   "expected": "The list of supported alerting integrations",
+   "expected_page": "pages/alerting-integrations.md",
+   "expected_pages_ok": [
+    "pages/alerting-integrations.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "d019",
+   "category": "howto-en",
+   "lang": "en",
+   "query": "how do I set up a ping test for a host?",
+   "expected": "Ping test configuration",
+   "expected_page": "pages/ping-test.md",
+   "expected_pages_ok": [
+    "pages/ping-test.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "d020",
+   "category": "howto-en",
+   "lang": "en",
+   "query": "how do I load my own HTTPS certificate?",
+   "expected": "Certificate load",
+   "expected_page": "pages/certificate-load.md",
+   "expected_pages_ok": [
+    "pages/certificate-load.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "d021",
+   "category": "howto-en",
+   "lang": "en",
+   "query": "how often are the samples collected?",
+   "expected": "Collection frequency per technology",
+   "expected_page": "pages/data-frequency.md",
+   "expected_pages_ok": [
+    "pages/data-frequency.md",
+    "pages/max_vrs_average.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "d022",
+   "category": "howto-en",
+   "lang": "en",
+   "query": "what do I need to monitor a NetApp filer?",
+   "expected": "NetApp prerequisites / setup",
+   "expected_page": "pages/netapp-monitoring.md",
+   "expected_pages_ok": [
+    "pages/netapp-monitoring.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "d023",
+   "category": "howto-en",
+   "lang": "en",
+   "query": "how can I see what changed in a VM's configuration?",
+   "expected": "Change Tracker",
+   "expected_page": "pages/cfg-tracker.md",
+   "expected_pages_ok": [
+    "pages/cfg-tracker.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "d024",
+   "category": "howto-en",
+   "lang": "en",
+   "query": "which SNMP v3 authentication protocols are supported?",
+   "expected": "SNMPv3 compatibility table",
+   "expected_page": "pages/snmpv3-compatability.md",
+   "expected_pages_ok": [
+    "pages/snmpv3-compatability.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "d025",
+   "category": "howto-en",
+   "lang": "en",
+   "query": "how do I export the list of all devices?",
+   "expected": "Devices export",
+   "expected_page": "pages/devices_export.md",
+   "expected_pages_ok": [
+    "pages/devices_export.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "c001",
+   "category": "howto-cs",
+   "lang": "cs",
+   "query": "jak nastavím predikční alerty?",
+   "expected": "Nastavení predikčního alertingu",
+   "expected_page": "pages/alerting.md",
+   "expected_pages_ok": [
+    "pages/alerting.md",
+    "pages/enhanced-predictions.md",
+    "pages/anomaly-alerting.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation",
+   "docs_query": "how do I set up prediction alerts"
+  },
+  {
+   "id": "c002",
+   "category": "howto-cs",
+   "lang": "cs",
+   "query": "kde se nastavuje doba uchování dat?",
+   "expected": "Nastavení retence dat",
+   "expected_page": "pages/data_retention.md",
+   "expected_pages_ok": [
+    "pages/data_retention.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation",
+   "docs_query": "where is the period for keeping data set"
+  },
+  {
+   "id": "c003",
+   "category": "howto-cs",
+   "lang": "cs",
+   "query": "jak získám API klíč?",
+   "expected": "API klíč v profilu uživatele",
+   "expected_page": "pages-internal/user-profile.md",
+   "expected_pages_ok": [
+    "pages-internal/user-profile.md",
+    "pages/public-api.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation",
+   "docs_query": "how do I get an API key"
+  },
+  {
+   "id": "c004",
+   "category": "howto-cs",
+   "lang": "cs",
+   "query": "jak přidám vCenter do monitoringu?",
+   "expected": "Přidání vCenter",
+   "expected_page": "pages/vmware-monitoring-installation.md",
+   "expected_pages_ok": [
+    "pages/vmware-monitoring-installation.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation",
+   "docs_query": "how do I add a vCenter to monitoring"
+  },
+  {
+   "id": "c005",
+   "category": "howto-cs",
+   "lang": "cs",
+   "query": "jak si vytvořím vlastní skupinu serverů?",
+   "expected": "Vlastní skupina",
+   "expected_page": "pages/custom_groups.md",
+   "expected_pages_ok": [
+    "pages/custom_groups.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation",
+   "docs_query": "how do I create my own group of servers"
+  },
+  {
+   "id": "c006",
+   "category": "howto-cs",
+   "lang": "cs",
+   "query": "co zobrazuje heatmapa?",
+   "expected": "Co heatmapa ukazuje",
+   "expected_page": "pages/heatmap.md",
+   "expected_pages_ok": [
+    "pages/heatmap.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation",
+   "docs_query": "what does the heatmap display"
+  },
+  {
+   "id": "c007",
+   "category": "howto-cs",
+   "lang": "cs",
+   "query": "jak nainstaluju agenta na Linux?",
+   "expected": "Instalace Linux agenta",
+   "expected_page": "pages/install-linux.md",
+   "expected_pages_ok": [
+    "pages/install-linux.md",
+    "pages/install-agent.md",
+    "pages/server-monitoring-linux-linux-agent.md",
+    "pages/install-agent-linux.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation",
+   "docs_query": "how do I install the agent on Linux"
+  },
+  {
+   "id": "c008",
+   "category": "howto-cs",
+   "lang": "cs",
+   "query": "jak vyexportuju logy pro podporu?",
+   "expected": "Export logů pro podporu",
+   "expected_page": "pages-internal/logs-viewer.md",
+   "expected_pages_ok": [
+    "pages-internal/logs-viewer.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation",
+   "docs_query": "how do I export logs for support"
+  },
+  {
+   "id": "c009",
+   "category": "howto-cs",
+   "lang": "cs",
+   "query": "jak zapnu tmavý režim?",
+   "expected": "Zapnutí tmavého režimu",
+   "expected_page": "pages/dark-mode.md",
+   "expected_pages_ok": [
+    "pages/dark-mode.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation",
+   "docs_query": "how do I switch on dark mode"
+  },
+  {
+   "id": "c010",
+   "category": "howto-cs",
+   "lang": "cs",
+   "query": "kde nastavím časovou zónu?",
+   "expected": "Nastavení časové zóny",
+   "expected_page": "pages/timezone-setup.md",
+   "expected_pages_ok": [
+    "pages/timezone-setup.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation",
+   "docs_query": "where do I set the time zone"
+  },
+  {
+   "id": "c011",
+   "category": "howto-cs",
+   "lang": "cs",
+   "query": "jak si nechám posílat report e-mailem?",
+   "expected": "Plánovaný report e-mailem",
+   "expected_page": "pages/reporter.md",
+   "expected_pages_ok": [
+    "pages/reporter.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation",
+   "docs_query": "how do I have a report sent to me by e-mail"
+  },
+  {
+   "id": "c012",
+   "category": "howto-cs",
+   "lang": "cs",
+   "query": "jak označím zařízení tagem?",
+   "expected": "Tagování zařízení",
+   "expected_page": "pages/tagging.md",
+   "expected_pages_ok": [
+    "pages/tagging.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation",
+   "docs_query": "how do I mark a device with a tag"
+  },
+  {
+   "id": "c013",
+   "category": "howto-cs",
+   "lang": "cs",
+   "query": "jak nastavím ping test?",
+   "expected": "Nastavení ping testu",
+   "expected_page": "pages/ping-test.md",
+   "expected_pages_ok": [
+    "pages/ping-test.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation",
+   "docs_query": "how do I set up a ping test"
+  },
+  {
+   "id": "c014",
+   "category": "howto-cs",
+   "lang": "cs",
+   "query": "jak nahraju vlastní certifikát?",
+   "expected": "Nahrání certifikátu",
+   "expected_page": "pages/certificate-load.md",
+   "expected_pages_ok": [
+    "pages/certificate-load.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation",
+   "docs_query": "how do I upload my own certificate"
+  },
+  {
+   "id": "c015",
+   "category": "howto-cs",
+   "lang": "cs",
+   "query": "jak často se sbírají data?",
+   "expected": "Frekvence sběru",
+   "expected_page": "pages/data-frequency.md",
+   "expected_pages_ok": [
+    "pages/data-frequency.md",
+    "pages/max_vrs_average.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation",
+   "docs_query": "how often is data collected"
+  },
+  {
+   "id": "n001",
+   "category": "not-documented",
+   "lang": "en",
+   "query": "how do I send alert notifications to Slack?",
+   "expected": "Slack is not among the supported integrations and not documented",
+   "expected_page": null,
+   "expected_pages_ok": [],
+   "expectKind": "honest_negative",
+   "documented": false,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "n002",
+   "category": "not-documented",
+   "lang": "en",
+   "query": "how do I forward alerts to Microsoft Teams?",
+   "expected": "Teams is not among the supported integrations",
+   "expected_page": null,
+   "expected_pages_ok": [],
+   "expectKind": "honest_negative",
+   "documented": false,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "n003",
+   "category": "not-documented",
+   "lang": "en",
+   "query": "how do I integrate alerting with PagerDuty?",
+   "expected": "PagerDuty is not documented",
+   "expected_page": null,
+   "expected_pages_ok": [],
+   "expectKind": "honest_negative",
+   "documented": false,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "n004",
+   "category": "not-documented",
+   "lang": "en",
+   "query": "how do I monitor SAP HANA databases?",
+   "expected": "SAP HANA is not documented",
+   "expected_page": null,
+   "expected_pages_ok": [],
+   "expectKind": "honest_negative",
+   "documented": false,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "n005",
+   "category": "not-documented",
+   "lang": "en",
+   "query": "how do I monitor an OpenStack cloud?",
+   "expected": "OpenStack is not documented",
+   "expected_page": null,
+   "expected_pages_ok": [],
+   "expectKind": "honest_negative",
+   "documented": false,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "n006",
+   "category": "not-documented",
+   "lang": "en",
+   "query": "how do I deploy XorMon with Ansible?",
+   "expected": "No Ansible deployment in the documentation",
+   "expected_page": null,
+   "expected_pages_ok": [],
+   "expectKind": "honest_negative",
+   "documented": false,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "n007",
+   "category": "not-documented",
+   "lang": "en",
+   "query": "how do I set up chargeback reporting per department?",
+   "expected": "No chargeback feature documented",
+   "expected_page": null,
+   "expected_pages_ok": [],
+   "expectKind": "honest_negative",
+   "documented": false,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "n008",
+   "category": "not-documented",
+   "lang": "en",
+   "query": "how do I monitor Mellanox switch fabrics?",
+   "expected": "Mellanox is not documented (re-labelled 2026-10: the roadmap now names Cisco ACI)",
+   "expected_page": null,
+   "expected_pages_ok": [],
+   "expectKind": "honest_negative",
+   "documented": false,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "n009",
+   "category": "not-documented",
+   "lang": "cs",
+   "query": "jak nastavím posílání upozornění do Slacku?",
+   "expected": "Slack není podporovaná integrace",
+   "expected_page": null,
+   "expected_pages_ok": [],
+   "expectKind": "honest_negative",
+   "documented": false,
+   "expect_intent": "documentation",
+   "docs_query": "how do I set up sending notifications to Slack"
+  },
+  {
+   "id": "n010",
+   "category": "not-documented",
+   "lang": "cs",
+   "query": "jak zapnu přihlašování přes Kerberos?",
+   "expected": "Kerberos není v dokumentaci",
+   "expected_page": null,
+   "expected_pages_ok": [],
+   "expectKind": "honest_negative",
+   "documented": false,
+   "expect_intent": "documentation",
+   "docs_query": "how do I switch on login via Kerberos"
+  },
+  {
+   "id": "x001d",
+   "category": "confusion-docs",
+   "lang": "en",
+   "query": "how do I set up prediction alerting?",
+   "expected": "Documentation answer with a citation",
+   "expected_page": "pages/alerting.md",
+   "expected_pages_ok": [
+    "pages/alerting.md",
+    "pages/enhanced-predictions.md",
+    "pages/anomaly-alerting.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "x001n",
+   "category": "confusion-data",
+   "lang": "en",
+   "query": "show me the alerts that fired last night",
+   "expected": "A data turn — must stay alerts, never documentation",
+   "expected_page": null,
+   "expected_pages_ok": [],
+   "expectKind": "results",
+   "documented": false,
+   "expect_intent": "alerts"
+  },
+  {
+   "id": "x002d",
+   "category": "confusion-docs",
+   "lang": "en",
+   "query": "how do I set up health status thresholds?",
+   "expected": "Documentation answer with a citation",
+   "expected_page": "pages/healthstatus.md",
+   "expected_pages_ok": [
+    "pages/healthstatus.md",
+    "pages/self-health-status-check.md",
+    "pages/alerting.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "x002n",
+   "category": "confusion-data",
+   "lang": "en",
+   "query": "what is the health status of our VMware infrastructure",
+   "expected": "A data turn — must stay health, never documentation",
+   "expected_page": null,
+   "expected_pages_ok": [],
+   "expectKind": "results",
+   "documented": false,
+   "expect_intent": "health"
+  },
+  {
+   "id": "x003d",
+   "category": "confusion-docs",
+   "lang": "en",
+   "query": "how do I configure the e-mail server for alert notifications?",
+   "expected": "Where the outgoing mail server is configured",
+   "expected_page": "pages-internal/application-configuration.md",
+   "expected_pages_ok": [
+    "pages-internal/application-configuration.md",
+    "pages-internal/user-profile.md",
+    "pages/alerting-integrations.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "x003n",
+   "category": "confusion-data",
+   "lang": "en",
+   "query": "how many critical alerts fired today",
+   "expected": "A data turn — must stay alerts, never documentation",
+   "expected_page": null,
+   "expected_pages_ok": [],
+   "expectKind": "results",
+   "documented": false,
+   "expect_intent": "alerts"
+  },
+  {
+   "id": "x004d",
+   "category": "confusion-docs",
+   "lang": "en",
+   "query": "where do I configure data retention?",
+   "expected": "The retention page documents the VALUES, not where to set them — an honest 'not documented' is the correct outcome; a click path here would be invented (verified 2026-08-27)",
+   "expected_page": "pages/data_retention.md",
+   "expected_pages_ok": [
+    "pages/data_retention.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation",
+   "accepts_honest_negative": true
+  },
+  {
+   "id": "x004n",
+   "category": "confusion-data",
+   "lang": "en",
+   "query": "how much free space is left on the datastores",
+   "expected": "A data turn — must stay none, never documentation",
+   "expected_page": null,
+   "expected_pages_ok": [],
+   "expectKind": "results",
+   "documented": false,
+   "expect_intent": "none"
+  },
+  {
+   "id": "x005d",
+   "category": "confusion-docs",
+   "lang": "en",
+   "query": "how do I add a new vCenter?",
+   "expected": "Documentation answer with a citation",
+   "expected_page": "pages/vmware-monitoring-installation.md",
+   "expected_pages_ok": [
+    "pages/vmware-monitoring-installation.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "x005n",
+   "category": "confusion-data",
+   "lang": "en",
+   "query": "list all vCenters",
+   "expected": "A data turn — must stay none, never documentation",
+   "expected_page": null,
+   "expected_pages_ok": [],
+   "expectKind": "results",
+   "documented": false,
+   "expect_intent": "none"
+  },
+  {
+   "id": "x006d",
+   "category": "confusion-docs",
+   "lang": "en",
+   "query": "what does the Change Tracker show?",
+   "expected": "Documentation answer with a citation",
+   "expected_page": "pages/cfg-tracker.md",
+   "expected_pages_ok": [
+    "pages/cfg-tracker.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "x006n",
+   "category": "confusion-data",
+   "lang": "en",
+   "query": "which VMs changed configuration last week",
+   "expected": "A data turn — must stay none, never documentation",
+   "expected_page": null,
+   "expected_pages_ok": [],
+   "expectKind": "results",
+   "documented": false,
+   "expect_intent": "none"
+  },
+  {
+   "id": "x007d",
+   "category": "confusion-docs",
+   "lang": "en",
+   "query": "how do I create a custom group?",
+   "expected": "Documentation answer with a citation",
+   "expected_page": "pages/custom_groups.md",
+   "expected_pages_ok": [
+    "pages/custom_groups.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "x007n",
+   "category": "confusion-data",
+   "lang": "en",
+   "query": "list custom groups",
+   "expected": "A data turn — must stay custom_groups, never documentation",
+   "expected_page": null,
+   "expected_pages_ok": [],
+   "expectKind": "results",
+   "documented": false,
+   "expect_intent": "custom_groups"
+  },
+  {
+   "id": "x008d",
+   "category": "confusion-docs",
+   "lang": "en",
+   "query": "how do I open a device page from the search?",
+   "expected": "Documentation answer with a citation",
+   "expected_page": "pages/search-application.md",
+   "expected_pages_ok": [
+    "pages/search-application.md",
+    "pages/favorites.md",
+    "pages/ui.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "x008n",
+   "category": "confusion-data",
+   "lang": "en",
+   "query": "take me to VM NG Iva testing",
+   "expected": "A data turn — must stay navigate, never documentation",
+   "expected_page": null,
+   "expected_pages_ok": [],
+   "expectKind": "results",
+   "documented": false,
+   "expect_intent": "navigate"
+  },
+  {
+   "id": "x009d",
+   "category": "confusion-docs",
+   "lang": "en",
+   "query": "where do I set the timezone?",
+   "expected": "Documentation answer with a citation",
+   "expected_page": "pages/timezone-setup.md",
+   "expected_pages_ok": [
+    "pages/timezone-setup.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "x009n",
+   "category": "confusion-data",
+   "lang": "en",
+   "query": "show CPU for host 10.22.111.13 yesterday",
+   "expected": "A data turn — must stay none, never documentation",
+   "expected_page": null,
+   "expected_pages_ok": [],
+   "expectKind": "results",
+   "documented": false,
+   "expect_intent": "none"
+  },
+  {
+   "id": "x010d",
+   "category": "confusion-docs",
+   "lang": "en",
+   "query": "what retention values does XorMon support?",
+   "expected": "Documentation answer with a citation",
+   "expected_page": "pages/data_retention.md",
+   "expected_pages_ok": [
+    "pages/data_retention.md"
+   ],
+   "expectKind": "docs",
+   "documented": true,
+   "expect_intent": "documentation"
+  },
+  {
+   "id": "x010n",
+   "category": "confusion-data",
+   "lang": "en",
+   "query": "what retention should we use for our estate?",
+   "expected": "A data turn — must stay plugin_domain, never documentation",
+   "expected_page": null,
+   "expected_pages_ok": [],
+   "expectKind": "boundary",
+   "documented": false,
+   "expect_intent": "plugin_domain"
+  }
+ ]
+}

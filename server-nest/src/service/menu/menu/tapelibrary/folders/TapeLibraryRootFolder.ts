@@ -1,6 +1,6 @@
-import { UniversalGroupAbstractFolder } from '../../AbstractMenu';
-import { HwTypeKey } from '../../../../../common/constants/hwTypeKey.constants';
-import { MenuFolder, MenuLink, MenuItem } from '../../../../../common/menuResponse.dto';
+import { UniversalGroupAbstractFolder } from '@menu/menu/AbstractMenu';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { MenuFolder, MenuLink, MenuItem } from '@dto/menuResponse.dto';
 import { TapeLibraryRepository } from '../repositories/TapeLibraryRepository';
 import { TapeLibraryFolder } from './library/TapeLibraryFolder';
 
@@ -86,6 +86,9 @@ export class TapeLibraryRootFolder extends UniversalGroupAbstractFolder {
       case HwTypeKey.QUANTUMSCALAR:
         const { QuantumscalarLibraryFolder } = require('../../QuantumScalar');
         return QuantumscalarLibraryFolder;
+      case HwTypeKey.CYBERNETICSVTL:
+        const { CyberneticsvtlLibraryFolder } = require('../../CyberneticsVtl');
+        return CyberneticsvtlLibraryFolder;
       default:
         console.warn(`[TapeLibraryRootFolder] Unknown hwType: ${this.hwTypeKey}, using default TapeLibraryFolder`);
         return TapeLibraryFolder;

@@ -1,22 +1,21 @@
-import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE, UNIT_PREFIX } from '@xormon/common/constants/pageResponse.constants';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { MenuFolder, MenuItem, MenuLink, Newable } from '@xormon/common/menuResponse.dto';
-import { ChartType, FourGraphBox, HeatmapBox, HeatmapContent, HtmlTextBox, Metric, MetricAggregate, Page, SunburstBox, SunburstItem, Tab, TableBox, TextBox } from '@xormon/common/pageResponse.dto';
+import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE, UNIT_PREFIX } from '@const/pageResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
+import { MenuClassFolder, MenuFolder, MenuItem, MenuLink, Newable } from '@dto/menuResponse.dto';
+import { ChartType, FourGraphBox, GraphTableProperty, HeatmapBox, HeatmapContent, HtmlTextBox, Metric, Page, Tab, TableBox } from '@dto/pageResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { AgentMapping } from '@xormon/entity/agentMapping.entity';
-import { LinuxMetrics, LinuxOldMetrics } from './Linux';
-import { WindowsMetrics } from './Windows';
+import { ItemRelation } from '@entity/itemRelation.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { AgentMapping } from '@entity/agentMapping.entity';
+import { buildLinuxMetrics, LinuxMetrics } from './Linux';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import { Item } from '@xormon/service/configuration/Item';
 import { Color } from '@const/color.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants'; import { Metric as MetricService } from '@xormon/service/metrics/Metric';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
 import { MetricsWrapper as MetricClass, MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { Request } from 'express';
 import { In, Not } from 'typeorm';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
 import { HealthStatus } from './HealthStatus';
 import { Heatmap } from './Heatmap';
 import { Mapping, MappingType } from './Mapping';
@@ -25,7 +24,6 @@ import { ITableColumn, Table } from './Table';
 import { Top } from './Top';
 import { URL } from './URL';
 import { ConfigurationTable } from './ConfigurationTable';
-import { Prediction } from '@xormon/service/metrics/Prediction';
 import { ConfigurationDetection } from '@xormon/service/configuration/ConfigurationDetection';
 import { GraphBuilder } from './GraphBuilder';
 import { AbstractFolder, AbstractPage } from './AbstractMenu';
@@ -33,7 +31,7 @@ import { Summary } from './Summary';
 import { CustomTop } from './CustomTop';
 import { LogWrapper } from './LogWrapper';
 import { Advisor, errorNoAvailablePerfData } from './Advisor';
-import { TopInterval } from '@xormon/common/reportItem.dto';
+import { TopInterval } from '@dto/reportItem.dto';
 import { MPDefault, TabFactory } from "@xormon/service/menu/menu/TabFactory";
 import { Topology } from "./Topology";
 import { HealthStatusTimeLineTabFactory } from "./HealthStatusTimelineBuilder";
@@ -198,12 +196,19 @@ export class ProxmoxRootFolder extends ProxmoxFolder {
     menuItems.push(new MenuLink('Advisor', this.hwType + '/advisor', 'advisor'));
     //menuItems.push(new MenuLink('Health status', this.hwType + '/health-status', 'health-status'));
     menuItems.push(new MenuLink('Topology', this.hwType + '/topology', 'topology'));
-    menuItems.push(new MenuLink('VM TOP', this.hwType + '/top', 'top'));
-    menuItems.push(new MenuLink('Overview', this.hwType + '/overview', 'overview'));
 
     if (await LogWrapper.checkOsAgentLogPage(this.hwType)) {
       menuItems.push(new MenuLink(LogWrapper.LOG_PAGE_TITLE, this.hwType + '/logs', 'logs'));
     }
+
+    const reportsFolder = new MenuClassFolder('Reports', 'reports', true, this.hwType + '-reports');
+    reportsFolder.children = [
+      new MenuLink('VM TOP', this.hwType + '/vm-top', 'vm-top'),
+      new MenuLink('Overview', this.hwType + '/overview', 'overview'),
+      new MenuLink('Performance View', this.hwType + '/vm-performance', 'vm-performance'),
+    ];
+    menuItems.push(reportsFolder);
+    menuItems.push(new MenuLink('divider', 'divider-' + this.hwType + '-reports', 'divider', 'divider-' + this.hwType + '-reports'));
 
     let subsystem_cluster = 'cluster';
     let clusters = await this.objectItemsRepository.findBy({
@@ -275,6 +280,7 @@ export class ProxmoxClusterFolder extends ProxmoxSubsystemFolder {
 
     menuItems.push(new MenuLink('Capacity', this.hwType + '/capacity?item_id=' + this.itemId, 'capacity', this.itemId));
     menuItems.push(new MenuLink('Topology', this.hwType + '/topology?item_id=' + this.itemId, 'topology', this.itemId));
+    menuItems.push(new MenuLink('Performance View', this.hwType + '/cluster-vm-performance?item_id=' + this.itemId, 'cluster-vm-performance', this.itemId));
 
     for (let childSubsystem of subsystems) {
       let childSubsystemCheck = await this.objectItemsRepository.findOneBy({
@@ -391,930 +397,6 @@ export class ProxmoxMetric extends Metric {
     this.stacked = stacked ? stacked : false;
     this.order = order ? order : 0;
   }
-}
-
-// pages
-export class ProxmoxMetrics {
-  static Metric = class extends Metric {
-    subsystem: string;
-    init() {
-      const metric = MetricClass.getMetric(ClassKey.VIRTUALIZATION, HwTypeKey.PROXMOX, this.subsystem, this.metric);
-      if (metric) {
-        Object.assign(this, metric);
-      }
-      return this;
-    }
-  };
-
-  static AggrMetric = class extends ProxmoxMetrics.Metric {
-    aggregate: MetricAggregate = METRIC_AGGREGATE.items;
-  };
-
-  // VM
-  static VmCpuAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "cpu_utilization_percent";
-    order: number = 0;
-  };
-
-  static VmCpuMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "cpu_utilization_percent";
-    order: number = 0;
-    color = Color.metric.cpu.used;
-  };
-
-  static VmCpuMaxMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "cpu_utilization_percent_max";
-    order: number = 1;
-    color = Color.metric.cpu.total;
-  };
-
-  static VmCpuCoresMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "cpu_utilization_cores";
-    order: number = 0;
-    color = Color.metric.cpu.used;
-  };
-
-  static VmMaxCpuCoresMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "maxcpu";
-    order: number = 1;
-    color = Color.metric.cpu.total;
-  };
-
-  static VmCpuCoresAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "cpu_utilization_cores";
-    order: number = 0;
-  };
-
-  static VmMemusedAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "mem";
-    order: number = 0;
-  };
-
-  static VmMemfreeAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "memfree";
-    order: number = 0;
-  };
-
-  static VmMemMetric = class extends ProxmoxMetrics.Metric {
-    type: ChartType = CHART_TYPE.area;
-    subsystem: string = "vm";
-    stacked: boolean = true;
-    metric: string = "mem";
-    color: string = Color.metric.memory.used;
-    order: number = 0;
-  };
-
-  static VmMemFreeMetric = class extends ProxmoxMetrics.Metric {
-    type: ChartType = CHART_TYPE.area;
-    subsystem: string = "vm";
-    stacked: boolean = true;
-    metric: string = "memfree";
-    color: string = Color.metric.memory.free;
-    order: number = 1;
-  };
-
-  static VmMaxmemMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "maxmem";
-    color: string = Color.metric.memory.total;
-    order: number = 2;
-  };
-
-  static VmMemhostMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "memhost";
-    color: string = Color.palette.orange;
-    order: number = 3;
-  };
-
-  static VmMemhostAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "memhost";
-    order: number = 3;
-  };
-
-  static VmMemUtilHostMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "mem_util_host";
-    color: string = Color.metric.memory.used;
-    order: number = 0;
-  };
-
-  static VmMemUtilHostAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "mem_util_host";
-    order: number = 0;
-  };
-
-  static VmDiskreadAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "diskread";
-    order: number = -1;
-  };
-
-  static VmDiskreadMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "diskread";
-    order: number = -1;
-    color = Color.metric.data.throughput.read;
-  };
-
-  static VmDiskwriteAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "diskwrite";
-    order: number = 0;
-  };
-
-  static VmDiskwriteMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "diskwrite";
-    order: number = 0;
-    color = Color.metric.data.throughput.write;
-  };
-
-  static VmNetinAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "netin";
-    order: number = -1;
-  };
-
-  static VmNetinMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "netin";
-    order: number = -1;
-    color = Color.metric.network.throughput.read;
-  };
-
-  static VmNetoutAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "netout";
-    order: number = 0;
-  };
-
-  static VmNetoutMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "netout";
-    order: number = 0;
-    color = Color.metric.network.throughput.write;
-  };
-
-
-  static VmPsiCPUFullMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "psi_cpu_full";
-    order: number = 0;
-  };
-
-  static VmPsiCPUSomeMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "psi_cpu_some";
-    order: number = 1;
-  };
-
-  static VmPsiIOFullMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "psi_io_full";
-    order: number = 0;
-  };
-
-  static VmPsiIOSomeMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "psi_io_some";
-    order: number = 1;
-  };
-
-  static VmPsiMemoryFullMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "psi_memory_full";
-    order: number = 0;
-  };
-
-  static VmPsiMemorySomeMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "psi_memory_some";
-    order: number = 1;
-  };
-
-  static VmSnapshotCountMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "vm";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "snapshot_count";
-    order: number = 0;
-    color = Color.metric.primary;
-  };
-
-  // LXC
-
-  static LxcCpuAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "lxc";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "cpu";
-    order: number = 0;
-  };
-  static LxcCpuCoresAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "lxc";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "cpucores";
-    order: number = 0;
-  };
-  static LxcCpuCoresMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "lxc";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "cpucores";
-    order: number = 0;
-  };
-
-  static LxcCpuMaxMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "lxc";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "maxcpu";
-    order: number = 0;
-  };
-
-  static LxcCpuMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "lxc";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "cpu";
-    order: number = 0;
-  };
-
-  static LxcMemusedAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "lxc";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "mem";
-    order: number = 0;
-  };
-
-  static LxcMemfreeAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "lxc";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "memfree";
-    order: number = 0;
-  };
-
-  static LxcMemMetric = class extends ProxmoxMetrics.Metric {
-    type: ChartType = CHART_TYPE.area;
-    subsystem: string = "lxc";
-    stacked: boolean = true;
-    metric: string = "mem";
-    order: number = 0;
-  };
-
-  static LxcMaxmemMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "lxc";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "maxmem";
-    order: number = 1;
-  };
-
-  static LxcMemFreeMetric = class extends ProxmoxMetrics.Metric {
-    type: ChartType = CHART_TYPE.area;
-    subsystem: string = "vm";
-    stacked: boolean = true;
-    metric: string = "memfree";
-    color: string = Color.metric.memory.free;
-    order: number = 1;
-  };
-
-  static LxcMemUtilHostMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "lxc";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "mem_util_host";
-    color: string = Color.metric.memory.used;
-    order: number = 0;
-  };
-
-  static LxcMemUtilHostAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "lxc";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "mem_util_host";
-    order: number = 0;
-  };
-
-  static LxcDiskreadAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "lxc";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "diskread";
-    order: number = -1;
-  };
-
-  static LxcDiskreadMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "lxc";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "diskread";
-    order: number = -1;
-  };
-
-  static LxcDiskwriteAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "lxc";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "diskwrite";
-    order: number = 0;
-  };
-
-  static LxcDiskwriteMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "lxc";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "diskwrite";
-    order: number = 0;
-  };
-
-  static LxcNetinAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "lxc";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "netin";
-    order: number = -1;
-  };
-
-  static LxcNetinMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "lxc";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "netin";
-    order: number = -1;
-  };
-
-  static LxcNetoutAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "lxc";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "netout";
-    order: number = 0;
-  };
-
-  static LxcNetoutMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "lxc";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "netout";
-    order: number = 0;
-  };
-
-  static LxcPsiCPUFullMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "lxc";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "psi_cpu_full";
-    order: number = 0;
-  };
-
-  static LxcPsiCPUSomeMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "lxc";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "psi_cpu_some";
-    order: number = 1;
-  };
-
-  static LxcPsiIOFullMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "lxc";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "psi_io_full";
-    order: number = 0;
-  };
-
-  static LxcPsiIOSomeMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "lxc";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "psi_io_some";
-    order: number = 1;
-  };
-
-  static LxcPsiMemoryFullMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "lxc";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "psi_memory_full";
-    order: number = 0;
-  };
-
-  static LxcPsiMemorySomeMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "lxc";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "psi_memory_some";
-    order: number = 1;
-  };
-
-  static LxcSnapshotCountMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "lxc";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "snapshot_count";
-    order: number = 0;
-    color = Color.metric.primary;
-  };
-
-  // Node
-
-  static NodeCpuMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "cpu_utilization_percent";
-    order: number = 0;
-    color = Color.metric.cpu.used;
-  };
-
-  static NodeCpuMaxMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "cpu_utilization_percent_max";
-    order: number = 1;
-    color = Color.metric.cpu.total;
-  };
-
-  static NodeCpuCoresMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "cpu_utilization_cores";
-    order: number = 0;
-    // pridavam
-    color = Color.metric.cpu.used;
-  };
-
-  static NodeMaxCpuCoresMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "maxcpu";
-    order: number = 0;
-    color: string = Color.metric.cpu.total;
-  };
-
-  static NodeCpuAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "cpu_utilization_percent";
-    order: number = 0;
-  };
-
-  static NodeCpuCoresAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "cpu_utilization_cores";
-    order: number = 0;
-  };
-
-  static NodeMemtotalMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "memtotal";
-    color: string = Color.metric.memory.total;
-    order: number = 1;
-  };
-
-  static NodeMemusedMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "memused";
-    color: string = Color.metric.memory.used;
-    order: number = 0;
-  };
-
-  static NodeMemfreeMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "memfree";
-    color: string = Color.metric.memory.free;
-    order: number = 1;
-  };
-
-  static NodeMemusedAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "memused";
-    order: number = 0;
-  };
-
-  static NodeMemfreeAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "memfree";
-    order: number = 0;
-  };
-
-  static NodeMemsharedMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "memshared";
-    color: string = Color.palette.blue;
-    order: number = 2;
-  };
-
-  static NodeMemsharedAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "memshared";
-    order: number = 2;
-  };
-
-  static NodeArcsizeMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "arcsize";
-    color: string = Color.palette.orange;
-    order: number = 3;
-  };
-
-  static NodeArcsizeAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "arcsize";
-    order: number = 3;
-  };
-
-  static NodeMemUtilHostMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "mem_util_host";
-    color: string = Color.metric.memory.used;
-    order: number = 0;
-  };
-
-  static NodeMemUtilHostAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "mem_util_host";
-    order: number = 0;
-  };
-
-  static NodeSwapUtilMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "swap_util";
-    color: string = Color.metric.swap.used;
-    order: number = 1;
-  };
-
-  static NodeSwapUtilAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "swap_util";
-    order: number = 1;
-  };
-
-  static NodeSwaptotalMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "swaptotal";
-    color: string = Color.metric.swap.total;
-    order: number = 1;
-  };
-
-  static NodeSwapusedMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "swapused";
-    color: string = Color.metric.swap.used;
-    order: number = 0;
-  };
-
-  static NodeSwapfreeMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "swapfree";
-    color: string = Color.metric.swap.free;
-    order: number = 0;
-  };
-
-  static NodeSwapusedAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "swapused";
-    order: number = 0;
-  };
-
-  static NodeSwapfreeAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "swapfree";
-    order: number = 0;
-  };
-
-  static NodeIowaitMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "iowait";
-    order: number = 0;
-    color: string = Color.metric.primary;
-  };
-
-  static NodeIowaitAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "iowait";
-    order: number = 0;
-  };
-
-  static NodeNetinMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "netin";
-    order: number = -1;
-    color: string = Color.metric.network.throughput.read;
-  };
-
-  static NodeNetinAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "netin";
-    order: number = -1;
-  };
-
-  static NodeNetoutMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "netout";
-    order: number = 0;
-    color: string = Color.metric.network.throughput.write;
-  };
-
-  static NodeNetoutAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "netout";
-    order: number = 0;
-  };
-
-  static NodeRoottotalMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "roottotal";
-    color: string = Color.metric.data.capacity.total;
-    order: number = 2;
-  };
-
-  static NodeRootusedMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "rootused";
-    color: string = Color.metric.data.capacity.used;
-    order: number = 0;
-  };
-
-  static NodeRootfreeMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "rootfree";
-    color: string = Color.metric.data.capacity.free;
-    order: number = 1;
-  };
-
-  static NodeRootusedAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "rootused";
-    order: number = 0;
-  };
-
-  static NodeRootfreeAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "rootfree";
-    order: number = 0;
-  };
-
-  static NodeRootusedPercentMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "rootused_percent";
-    color: string = Color.metric.data.capacity.used;
-    order: number = 3;
-  };
-
-  static NodeRootusedPercentAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "rootused_percent";
-    order: number = 0;
-  };
-
-  static NodePsiCPUFullMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "psi_cpu_full";
-    order: number = 0;
-  };
-
-  static NodePsiCPUSomeMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "psi_cpu_some";
-    order: number = 1;
-  };
-
-  static NodePsiIOFullMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "psi_io_full";
-    order: number = 0;
-  };
-
-  static NodePsiIOSomeMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "psi_io_some";
-    order: number = 1;
-  };
-
-  static NodePsiMemoryFullMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "psi_memory_full";
-    order: number = 0;
-  };
-
-  static NodePsiMemorySomeMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "node";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "psi_memory_some";
-    order: number = 1;
-  };
-
-
-  // Storage
-
-  static StorageTotalMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "storage";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "total";
-    color: string = Color.metric.data.capacity.total;
-    order: number = 2;
-  };
-
-  static StorageUsedMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "storage";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "used";
-    color: string = Color.metric.data.capacity.used;
-    order: number = 0;
-  };
-
-  static StorageFreeMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "storage";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "free";
-    color: string = Color.metric.data.capacity.free;
-    order: number = 1;
-  };
-
-  static StorageUsedAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "storage";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "used";
-    order: number = 0;
-  };
-
-  static StorageFreeAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "storage";
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = "free";
-    order: number = 0;
-  };
-
-  static StorageUsedPercentMetric = class extends ProxmoxMetrics.Metric {
-    subsystem: string = "storage";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "used_percent";
-    color: string = Color.metric.data.capacity.used;
-    order: number = 3;
-  };
-
-  static StorageUsedPercentAggrMetric = class extends ProxmoxMetrics.AggrMetric {
-    subsystem: string = "storage";
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = "used_percent";
-    order: number = 0;
-  };
 }
 
 export class ProxmoxPage extends AbstractPage {
@@ -1640,73 +722,35 @@ export class ProxmoxConfigurationPage extends ProxmoxPage {
   }
 }
 
-export class ProxmoxArchitecturePage extends ProxmoxPage {
-  title: string = 'Architecture';
-
-  async getPage() {
-    let title = 'Architecture';
-    let tabs: Tab[] = [];
-
-    let vmSunburst: SunburstItem[] = [];
-    let clusters = await this.objectItemsRepository.findBy({ hw_type: this.hwType, subsystem: 'cluster' });
-    for (const cluster of clusters) {
-      let nodeTotal = 0;
-
-      // nodes under cluster
-      let clusterNodes = await new Item(cluster.item_id).findChildren('proxmox', 'node');
-      let nodeIds = clusterNodes.map((clusterNode) => clusterNode.child_id);
-      let nodeUsedMem = await new MetricService('memused', nodeIds).getAverage(60);
-      let nodeTotalMem = await new MetricService('memtotal', nodeIds).getAverage(60);
-      for (const node of clusterNodes) {
-        nodeTotal += +nodeTotalMem[node.child_id];
-        vmSunburst.push({
-          item_id: node.child_id,
-          label: node.child_label,
-          parent_id: cluster.item_id,
-          parent_label: cluster.label,
-          value: nodeUsedMem[node.child_id] ? +nodeUsedMem[node.child_id] : 0,
-        });
-
-        // vm under node
-        let nodeVMs = await new Item(node.child_id).findChildren('proxmox', 'vm');
-        let vmIds = nodeVMs.map((nodeVM) => nodeVM.child_id);
-        let vmUsedMem = await new MetricService('mem', vmIds).getAverage(60);
-        for (const vm of nodeVMs) {
-          vmSunburst.push({
-            item_id: vm.child_id,
-            label: vm.child_label,
-            parent_id: node.child_id,
-            parent_label: node.child_label,
-            value: vmUsedMem[vm.child_id] ? +vmUsedMem[vm.child_id] : 0,
-          });
-        }
-      }
-      vmSunburst.push({
-        item_id: cluster.item_id,
-        label: cluster.label,
-        parent_id: '',
-        parent_label: '',
-        value: nodeTotal ? nodeTotal : 0,
-      });
-    }
-
-    let sunburstBox: SunburstBox = {
-      type: BOX_TYPE.SunburstBox,
-      items: vmSunburst,
-    };
-
-    tabs.push({
-      title: 'VM',
-      content: [sunburstBox],
-    });
-
-    this.page = new Page(title, tabs);
-    return this.page;
-  }
-}
-
 export class ProxmoxVmtopPage extends ProxmoxPage {
   title: string = 'VM Top';
+
+  async getPage() {
+    const top = new Top();
+    top.setSubsystem('proxmox', 'vm');
+    top.setParentSubsystem('cluster');
+    top.setAcl(this.request);
+
+    const tabs = await top.genTabs();
+
+    const customTop = CustomTop.generateRequestBox(
+      this.hwType,
+      'vm',
+      undefined,
+      ['cluster'],
+      undefined,
+      true,
+      true
+    );
+
+    tabs.push({
+      title: 'Custom',
+      content: [customTop],
+    });
+
+    this.page = new Page(this.title, tabs);
+    return this.page;
+  }
 }
 
 // Totals
@@ -1742,213 +786,81 @@ export class ProxmoxClustervmtotalsPage extends ProxmoxClusterTotalsPage {
     const itemIds = items.map(i => i.item_id);
 
     const parent = MetricClass.getParent(ClassKey.VIRTUALIZATION, HwTypeKey.PROXMOX, "vm");
+    const parentOption = parent ? { label: parent.label, subsystem: parent.subsystem } : undefined;
 
-    let tabs: Tab[] = [];
-    tabs.push({
-      title: "CPU",
-      tabId: "cpu",
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.VmCpuCoresAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem,
-            }
-            : undefined,
-          label: "VM",
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: "CPU %",
-      tabId: "cpu-percent",
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.VmCpuAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem,
-            }
-            : undefined,
-          label: "VM",
-        } as FourGraphBox,
-      ],
-    });
-    let memoryTab: Tab = {
-      title: "Memory",
-      content: [],
-      subTabs: []
-    };
-    memoryTab.subTabs.push({
-      title: "Memory %",
-      tabId: "memory-percent",
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.VmMemUtilHostAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem,
-            }
-            : undefined,
-          label: "VM",
-        } as FourGraphBox,
-      ],
-    });
-    memoryTab.subTabs.push({
-      title: "Memory Used",
-      tabId: "memory-used",
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.VmMemusedAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-                label: parent.label,
-                subsystem: parent.subsystem,
-              }
-            : undefined,
-          label: "VM",
-        } as FourGraphBox,
-      ],
-    });
-    memoryTab.subTabs.push({
-      title: "Memory Free",
-      tabId: "memory-free",
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.VmMemfreeAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-                label: parent.label,
-                subsystem: parent.subsystem,
-              }
-            : undefined,
-          label: "VM",
-        } as FourGraphBox,
-      ],
-    });
-    memoryTab.subTabs.push({
-      title: "Memory Host",
-      tabId: "memory-host",
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.VmMemhostAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-                label: parent.label,
-                subsystem: parent.subsystem,
-              }
-            : undefined,
-          label: "VM",
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push(memoryTab);
-    tabs.push({
-      title: "Data",
-      tabId: "data",
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.VmDiskreadAggrMetric().init(), await new ProxmoxMetrics.VmDiskwriteAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem,
-            }
-            : undefined,
-          label: "VM",
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: "LAN",
-      tabId: "lan",
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.VmNetinAggrMetric().init(), await new ProxmoxMetrics.VmNetoutAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem,
-            }
-            : undefined,
-          label: "VM",
-        } as FourGraphBox,
-      ],
-    });
     const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.PROXMOX, "vm", itemIds);
     tabFactory.addTab(
       "CPU",
+      { metric: "cpu_utilization_cores", type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: "VM", parent: parentOption, tabId: "cpu" },
+    );
+    tabFactory.addTab(
+      "CPU %",
+      { metric: "cpu_utilization_percent", type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: "VM", parent: parentOption, tabId: "cpu-percent" },
+    );
+    tabFactory.addSubtab(
+      "Memory", "memory-percent", "Memory %",
+      { metric: "mem_util_host", type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: "VM", parent: parentOption },
+    );
+    tabFactory.addSubtab(
+      "Memory", "memory-used", "Memory Used",
+      { metric: "mem", type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: "VM", parent: parentOption },
+    );
+    tabFactory.addSubtab(
+      "Memory", "memory-free", "Memory Free",
+      { metric: "memfree", type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: "VM", parent: parentOption },
+    );
+    tabFactory.addSubtab(
+      "Memory", "memory-host", "Memory Host",
+      { metric: "memhost", type: CHART_TYPE.line, stacked: false, order: 3, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: "VM", parent: parentOption },
+    );
+    tabFactory.addTab(
+      "Data",
+      [
+        { metric: "diskread", type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+        { metric: "diskwrite", type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      ],
+      { setAggregated: true, label: "VM", parent: parentOption, tabId: "data" },
+    );
+    tabFactory.addTab(
+      "LAN",
+      [
+        { metric: "netin", type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+        { metric: "netout", type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      ],
+      { setAggregated: true, label: "VM", parent: parentOption, tabId: "lan" },
+    );
+    tabFactory.addSubtab(
+      "Pressure", "presure-cpu", "CPU",
       [
         { metric: "psi_cpu_full", default: MPDefault.LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
         { metric: "psi_cpu_some", default: MPDefault.LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
       ],
-      undefined,
-      undefined,
-      true,
-      undefined,
-      cpu_psi_help,
+      { setAggregated: true, help: cpu_psi_help },
     );
-    tabFactory.addTab(
-      "Memory",
+    tabFactory.addSubtab(
+      "Pressure", "presure-memory", "Memory",
       [
         { metric: "psi_memory_full", default: MPDefault.LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
         { metric: "psi_memory_some", default: MPDefault.LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
       ],
-      undefined,
-      undefined,
-      true,
-      undefined,
-      cpu_psi_help,
+      { setAggregated: true, help: cpu_psi_help },
     );
-    tabFactory.addTab(
-      "IO",
+    tabFactory.addSubtab(
+      "Pressure", "presure-io", "IO",
       [
         { metric: "psi_io_full", default: MPDefault.LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
         { metric: "psi_io_some", default: MPDefault.LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
       ],
-      undefined,
-      undefined,
-      true,
-      undefined,
-      cpu_psi_help,
+      { setAggregated: true, help: cpu_psi_help },
     );
 
-
-    tabs.push({
-      title: "Pressure",
-      tabId: "presure",
-      content: [],
-      subTabs: tabFactory.getTabs(),
-    });
-
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -1977,182 +889,76 @@ export class ProxmoxClusterlxctotalsPage extends ProxmoxClusterTotalsPage {
     const itemIds = items.map(i => i.item_id);
 
     const parent = MetricClass.getParent(ClassKey.VIRTUALIZATION, HwTypeKey.PROXMOX, 'lxc');
-
-    let tabs: Tab[] = [];
-    tabs.push({
-      title: 'CPU',
-      tabId: 'cpu',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.LxcCpuCoresAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'LXC'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'CPU %',
-      tabId: 'cpu-percent',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.LxcCpuAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'LXC'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Memory Used',
-      tabId: 'memory-used',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.LxcMemusedAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'LXC'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Memory Free',
-      tabId: 'memory-free',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.LxcMemfreeAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'LXC'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Memory %',
-      tabId: 'memory-percent',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.LxcMemUtilHostAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'LXC'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Data',
-      tabId: 'data',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.LxcDiskreadAggrMetric().init(), await new ProxmoxMetrics.LxcDiskwriteAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'LXC'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'LAN',
-      tabId: 'lan',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.LxcNetinAggrMetric().init(), await new ProxmoxMetrics.LxcNetoutAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'LXC'
-        } as FourGraphBox,
-      ],
-    });
+    const parentOption = parent ? { label: parent.label, subsystem: parent.subsystem } : undefined;
 
     const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.PROXMOX, "lxc", itemIds);
     tabFactory.addTab(
-      "CPU",
+      'CPU',
+      { metric: 'cpucores', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: 'LXC', parent: parentOption, tabId: 'cpu' },
+    );
+    tabFactory.addTab(
+      'CPU %',
+      { metric: 'cpu', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: 'LXC', parent: parentOption, tabId: 'cpu-percent' },
+    );
+    tabFactory.addTab(
+      'Memory Used',
+      { metric: 'mem', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: 'LXC', parent: parentOption, tabId: 'memory-used' },
+    );
+    tabFactory.addTab(
+      'Memory Free',
+      { metric: 'memfree', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: 'LXC', parent: parentOption, tabId: 'memory-free' },
+    );
+    tabFactory.addTab(
+      'Memory %',
+      { metric: 'mem_util_host', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: 'LXC', parent: parentOption, tabId: 'memory-percent' },
+    );
+    tabFactory.addTab(
+      'Data',
+      [
+        { metric: 'diskread', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+        { metric: 'diskwrite', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      ],
+      { setAggregated: true, label: 'LXC', parent: parentOption, tabId: 'data' },
+    );
+    tabFactory.addTab(
+      'LAN',
+      [
+        { metric: 'netin', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+        { metric: 'netout', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      ],
+      { setAggregated: true, label: 'LXC', parent: parentOption, tabId: 'lan' },
+    );
+    tabFactory.addSubtab(
+      "Pressure", "presure-cpu", "CPU",
       [
         { metric: "psi_cpu_full", default: MPDefault.LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
         { metric: "psi_cpu_some", default: MPDefault.LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
       ],
-      undefined,
-      undefined,
-      true,
-      undefined,
-      cpu_psi_help,
+      { setAggregated: true, help: cpu_psi_help },
     );
-    tabFactory.addTab(
-      "Memory",
+    tabFactory.addSubtab(
+      "Pressure", "presure-memory", "Memory",
       [
         { metric: "psi_memory_full", default: MPDefault.LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
         { metric: "psi_memory_some", default: MPDefault.LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
       ],
-      undefined,
-      undefined,
-      true,
-      undefined,
-      cpu_psi_help
+      { setAggregated: true, help: cpu_psi_help },
     );
-    tabFactory.addTab(
-      "IO",
+    tabFactory.addSubtab(
+      "Pressure", "presure-io", "IO",
       [
         { metric: "psi_io_full", default: MPDefault.LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
         { metric: "psi_io_some", default: MPDefault.LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
       ],
-      undefined,
-      undefined,
-      true,
-      undefined,
-      cpu_psi_help
+      { setAggregated: true, help: cpu_psi_help },
     );
 
-
-    tabs.push({
-      title: "Pressure",
-      tabId: "presure",
-      content: [],
-      subTabs: tabFactory.getTabs(),
-    });
-
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -2181,323 +987,110 @@ export class ProxmoxClusternodetotalsPage extends ProxmoxClusterTotalsPage {
     const itemIds = items.map(i => i.item_id);
 
     const parent = MetricClass.getParent(ClassKey.VIRTUALIZATION, HwTypeKey.PROXMOX, 'node');
-
-    let tabs: Tab[] = [];
-    tabs.push({
-      title: 'CPU',
-      tabId: 'cpu',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.NodeCpuCoresAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'Node',
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'CPU %',
-      tabId: 'cpu-percent',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.NodeCpuAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'Node',
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Memory Used',
-      tabId: 'memory-used',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.NodeMemusedAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'Node'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Memory Free',
-      tabId: 'memory-free',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.NodeMemfreeAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'Node'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Memory Shared (KSM)',
-      tabId: 'memory-shared',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.NodeMemsharedAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'Node'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'ZFS ARC',
-      tabId: 'arc-size',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.NodeArcsizeAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'Node'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Memory %',
-      tabId: 'memory-percent',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.NodeMemUtilHostAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'Node'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Swap Used',
-      tabId: 'swap-used',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.NodeSwapusedAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'Node'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Swap Free',
-      tabId: 'swap-free',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.NodeSwapfreeAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'Node'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Swap %',
-      tabId: 'swap-percent',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.NodeSwapUtilAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'Node'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'CPU IO Wait',
-      tabId: 'cpu-iowait',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.NodeIowaitAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'Node'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'LAN',
-      tabId: 'lan',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.NodeNetinAggrMetric().init(), await new ProxmoxMetrics.NodeNetoutAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'Node'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'OS Disk Used %',
-      tabId: 'os-disk-used-percent',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.NodeRootusedPercentAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'Node'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'OS Disk Used',
-      tabId: 'os-disk-used',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.NodeRootusedAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'Node'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'OS Disk Free',
-      tabId: 'os-disk-free',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.NodeRootfreeAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'Node'
-        } as FourGraphBox,
-      ],
-    });
+    const parentOption = parent ? { label: parent.label, subsystem: parent.subsystem } : undefined;
 
     const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.PROXMOX, "node", itemIds);
     tabFactory.addTab(
-      "CPU",
-      [{ metric: "psi_cpu_some", default: MPDefault.LINE_AGGR, aggregate: METRIC_AGGREGATE.items }],
-      undefined,
-      undefined,
-      true,
-      undefined,
-      cpu_psi_help
+      'CPU',
+      { metric: 'cpu_utilization_cores', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: 'Node', parent: parentOption, tabId: 'cpu' },
     );
     tabFactory.addTab(
-      "Memory",
+      'CPU %',
+      { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: 'Node', parent: parentOption, tabId: 'cpu-percent' },
+    );
+    tabFactory.addTab(
+      'Memory Used',
+      { metric: 'memused', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: 'Node', parent: parentOption, tabId: 'memory-used' },
+    );
+    tabFactory.addTab(
+      'Memory Free',
+      { metric: 'memfree', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: 'Node', parent: parentOption, tabId: 'memory-free' },
+    );
+    tabFactory.addTab(
+      'Memory Shared (KSM)',
+      { metric: 'memshared', type: CHART_TYPE.line, stacked: false, order: 2, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: 'Node', parent: parentOption, tabId: 'memory-shared' },
+    );
+    tabFactory.addTab(
+      'ZFS ARC',
+      { metric: 'arcsize', type: CHART_TYPE.line, stacked: false, order: 3, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: 'Node', parent: parentOption, tabId: 'arc-size' },
+    );
+    tabFactory.addTab(
+      'Memory %',
+      { metric: 'mem_util_host', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: 'Node', parent: parentOption, tabId: 'memory-percent' },
+    );
+    tabFactory.addTab(
+      'Swap Used',
+      { metric: 'swapused', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: 'Node', parent: parentOption, tabId: 'swap-used' },
+    );
+    tabFactory.addTab(
+      'Swap Free',
+      { metric: 'swapfree', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: 'Node', parent: parentOption, tabId: 'swap-free' },
+    );
+    tabFactory.addTab(
+      'Swap %',
+      { metric: 'swap_util', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: 'Node', parent: parentOption, tabId: 'swap-percent' },
+    );
+    tabFactory.addTab(
+      'CPU IO Wait',
+      { metric: 'iowait', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: 'Node', parent: parentOption, tabId: 'cpu-iowait' },
+    );
+    tabFactory.addTab(
+      'LAN',
+      [
+        { metric: 'netin', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+        { metric: 'netout', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      ],
+      { setAggregated: true, label: 'Node', parent: parentOption, tabId: 'lan' },
+    );
+    tabFactory.addTab(
+      'OS Disk Used %',
+      { metric: 'rootused_percent', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: 'Node', parent: parentOption, tabId: 'os-disk-used-percent' },
+    );
+    tabFactory.addTab(
+      'OS Disk Used',
+      { metric: 'rootused', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: 'Node', parent: parentOption, tabId: 'os-disk-used' },
+    );
+    tabFactory.addTab(
+      'OS Disk Free',
+      { metric: 'rootfree', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: 'Node', parent: parentOption, tabId: 'os-disk-free' },
+    );
+    tabFactory.addSubtab(
+      "Pressure", "presure-cpu", "CPU",
+      [{ metric: "psi_cpu_some", default: MPDefault.LINE_AGGR, aggregate: METRIC_AGGREGATE.items }],
+      { setAggregated: true, help: cpu_psi_help },
+    );
+    tabFactory.addSubtab(
+      "Pressure", "presure-memory", "Memory",
       [
         { metric: "psi_memory_full", default: MPDefault.LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
         { metric: "psi_memory_some", default: MPDefault.LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
       ],
-      undefined,
-      undefined,
-      true,
-      undefined,
-      cpu_psi_help
+      { setAggregated: true, help: cpu_psi_help },
     );
-    tabFactory.addTab(
-      "IO",
+    tabFactory.addSubtab(
+      "Pressure", "presure-io", "IO",
       [
         { metric: "psi_io_full", default: MPDefault.LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
         { metric: "psi_io_some", default: MPDefault.LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
       ],
-      undefined,
-      undefined,
-      true,
-      undefined,
-      cpu_psi_help
+      { setAggregated: true, help: cpu_psi_help },
     );
 
-
-    tabs.push({
-      title: "Pressure",
-      tabId: "presure",
-      content: [],
-      subTabs: tabFactory.getTabs(),
-    });
-
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -2526,64 +1119,26 @@ export class ProxmoxClusterstoragetotalsPage extends ProxmoxClusterTotalsPage {
     const itemIds = items.map(i => i.item_id);
 
     const parent = MetricClass.getParent(ClassKey.VIRTUALIZATION, HwTypeKey.PROXMOX, 'storage');
+    const parentOption = parent ? { label: parent.label, subsystem: parent.subsystem } : undefined;
 
-    let tabs: Tab[] = [];
-    tabs.push({
-      title: 'Used',
-      tabId: 'capacity-used',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.StorageUsedAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'Storage'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Used %',
-      tabId: 'capacity-used-percent',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.StorageUsedPercentAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'Storage'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Free',
-      tabId: 'capacity-free',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.StorageFreeAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'Storage'
-        } as FourGraphBox,
-      ],
-    });
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.PROXMOX, 'storage', itemIds);
+    tabFactory.addTab(
+      'Used',
+      { metric: 'used', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: 'Storage', parent: parentOption, tabId: 'capacity-used' },
+    );
+    tabFactory.addTab(
+      'Used %',
+      { metric: 'used_percent', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: 'Storage', parent: parentOption, tabId: 'capacity-used-percent' },
+    );
+    tabFactory.addTab(
+      'Free',
+      { metric: 'free', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: 'Storage', parent: parentOption, tabId: 'capacity-free' },
+    );
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -2675,11 +1230,7 @@ async function appendProxmoxAgentTabs(tabs: Tab[], itemId: string): Promise<void
       tabId: 'memory-agent',
       content: [{
         type: BOX_TYPE.FourGraphBox,
-        metrics: [
-          new LinuxOldMetrics.MemoryUsedMetric().init(),
-          new LinuxOldMetrics.MemoryFreeMetric().init(),
-          new LinuxOldMetrics.MemoryFSCacheMetric().init(),
-        ],
+        metrics: buildLinuxMetrics('memoryUsed', 'memoryFree', 'memoryFSCache'),
         uuids: [agent.agent_id],
         aggregated: false,
       } as FourGraphBox],
@@ -2689,9 +1240,7 @@ async function appendProxmoxAgentTabs(tabs: Tab[], itemId: string): Promise<void
       tabId: 'memory-percent-agent',
       content: [{
         type: BOX_TYPE.FourGraphBox,
-        metrics: [
-          new LinuxOldMetrics.MemoryUtilPercentMetric().init(),
-        ],
+        metrics: buildLinuxMetrics('memoryUtilPercent'),
         uuids: [agent.agent_id],
         aggregated: false,
       } as FourGraphBox],
@@ -2715,10 +1264,10 @@ async function appendProxmoxAgentTabs(tabs: Tab[], itemId: string): Promise<void
       tabId: 'memory-agent',
       content: [{
         type: BOX_TYPE.FourGraphBox,
-        metrics: [
-          new WindowsMetrics.Metric('server', 'used_bytes').getGraph(CHART_TYPE.area, true, 0, Color.palette.red),
-          new WindowsMetrics.Metric('server', 'avail_m_bytes').getGraph(CHART_TYPE.area, true, 1, Color.palette.green),
-        ],
+        metrics: new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.WINDOWS, 'server')
+          .addMetric('used_bytes', CHART_TYPE.area, true, 0, Color.palette.red)
+          .addMetric('avail_m_bytes', CHART_TYPE.area, true, 1, Color.palette.green)
+          .getMetrics() as Metric[],
         uuids: [agent.agent_id],
         aggregated: false,
       } as FourGraphBox],
@@ -2728,9 +1277,9 @@ async function appendProxmoxAgentTabs(tabs: Tab[], itemId: string): Promise<void
       tabId: 'memory-percent-agent',
       content: [{
         type: BOX_TYPE.FourGraphBox,
-        metrics: [
-          new WindowsMetrics.Metric('server', 'memory_percent').getGraph(CHART_TYPE.line, false, 0, Color.palette.redDark),
-        ],
+        metrics: new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.WINDOWS, 'server')
+          .addMetric('memory_percent', CHART_TYPE.line, false, 0, Color.palette.redDark)
+          .getMetrics() as Metric[],
         uuids: [agent.agent_id],
         aggregated: false,
       } as FourGraphBox],
@@ -2758,174 +1307,86 @@ export class ProxmoxVmPage extends ProxmoxSingleItemPage {
       tabs.push(summary);
     }
 
-    tabs.push({
-      title: 'CPU',
-      tabId: 'cpu',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new ProxmoxMetrics.VmCpuCoresMetric().init(),
-            new ProxmoxMetrics.VmMaxCpuCoresMetric().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-        await Prediction.generatePredictionBox({
-          item_id: this.itemId,
-          metric: new ProxmoxMetrics.VmCpuCoresMetric().init(),
-          other_metrics: [],
-          frequency: '6h',
-          command: 'predict_cpu',
-          interval: 'year',
-          max: maxCpuCores
-        }),
-        await Prediction.generatePredictionBox({
-          item_id: this.itemId,
-          metric: new ProxmoxMetrics.VmCpuCoresMetric().init(),
-          other_metrics: [],
-          frequency: '5m',
-          command: 'predict_cpu',
-          interval: 'month',
-          max: maxCpuCores
-        }),
-      ],
-      help: cpu_peak_help,
-    });
-    tabs.push({
-      title: 'CPU %',
-      tabId: 'cpu-percent',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.VmCpuMetric().init()],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-        await Prediction.generatePredictionBox({
-          item_id: this.itemId,
-          metric: new ProxmoxMetrics.VmCpuMetric().init(),
-          other_metrics: [],
-          frequency: '6h',
-          command: 'predict_vm',
-          interval: 'year',
-          max: 100
-        }),
-        await Prediction.generatePredictionBox({
-          item_id: this.itemId,
-          metric: new ProxmoxMetrics.VmCpuMetric().init(),
-          other_metrics: [],
-          frequency: '5m',
-          command: 'predict_vm',
-          interval: 'month',
-          max: 100
-        }),
-      ],
-    });
-    tabs.push({
-      title: 'Memory',
-      tabId: 'memory',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new ProxmoxMetrics.VmMemMetric().init(),
-            new ProxmoxMetrics.VmMemFreeMetric().init(),
-            new ProxmoxMetrics.VmMaxmemMetric().init(),
-            new ProxmoxMetrics.VmMemhostMetric().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Memory %',
-      tabId: 'memory-percent',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new ProxmoxMetrics.VmMemUtilHostMetric().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Data',
-      tabId: 'data',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.VmDiskreadMetric().init(), await new ProxmoxMetrics.VmDiskwriteMetric().init()],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: "LAN",
-      tabId: "lan",
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.VmNetinMetric().init(), await new ProxmoxMetrics.VmNetoutMetric().init()],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.PROXMOX, 'vm', [this.itemId]);
 
-    let psiTabs: Tab[] = [];
+    await tabFactory.addTabWithPredictions(
+      'CPU',
+      [
+        { metric: 'cpu_utilization_cores', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.used },
+        { metric: 'maxcpu', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.cpu.total },
+      ],
+      [
+        { command: 'predict_cpu', frequency: '20m', interval: 'month', max: maxCpuCores, color: Color.metric.cpu.used },
+        { command: 'predict_cpu', frequency: '6h', interval: 'year', max: maxCpuCores, color: Color.metric.cpu.used },
+      ],
+      { tabId: 'cpu', help: cpu_peak_help },
+    );
+    await tabFactory.addTabWithPredictions(
+      'CPU %',
+      { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.used },
+      [
+        { command: 'predict_vm', frequency: '20m', interval: 'month', max: 100, color: Color.metric.cpu.used },
+        { command: 'predict_vm', frequency: '6h', interval: 'year', max: 100, color: Color.metric.cpu.used },
+      ],
+      { tabId: 'cpu-percent' },
+    );
+    tabFactory.addTab(
+      'Memory',
+      [
+        { metric: 'mem', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.memory.used },
+        { metric: 'memfree', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.memory.free },
+        { metric: 'maxmem', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.memory.total },
+        { metric: 'memhost', type: CHART_TYPE.line, stacked: false, order: 3, color: Color.palette.orange },
+      ],
+      { tabId: 'memory' },
+    );
+    tabFactory.addTab(
+      'Memory %',
+      { metric: 'mem_util_host', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.memory.used },
+      { tabId: 'memory-percent' },
+    );
+    tabFactory.addTab(
+      'Data',
+      [
+        { metric: 'diskread', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.data.throughput.read },
+        { metric: 'diskwrite', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.data.throughput.write },
+      ],
+      { tabId: 'data' },
+    );
+    tabFactory.addTab(
+      'LAN',
+      [
+        { metric: 'netin', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.network.throughput.read },
+        { metric: 'netout', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.network.throughput.write },
+      ],
+      { tabId: 'lan' },
+    );
+    tabFactory.addSubtab(
+      'Pressure', 'cpupresure', 'CPU',
+      [
+        { metric: 'psi_cpu_full', type: CHART_TYPE.line, stacked: false, order: 0 },
+        { metric: 'psi_cpu_some', type: CHART_TYPE.line, stacked: false, order: 1 },
+      ],
+      { help: cpu_psi_help },
+    );
+    tabFactory.addSubtab(
+      'Pressure', 'memorypresure', 'Memory',
+      [
+        { metric: 'psi_memory_full', type: CHART_TYPE.line, stacked: false, order: 0 },
+        { metric: 'psi_memory_some', type: CHART_TYPE.line, stacked: false, order: 1 },
+      ],
+      { help: cpu_psi_help },
+    );
+    tabFactory.addSubtab(
+      'Pressure', 'iopresure', 'IO',
+      [
+        { metric: 'psi_io_full', type: CHART_TYPE.line, stacked: false, order: 0 },
+        { metric: 'psi_io_some', type: CHART_TYPE.line, stacked: false, order: 1 },
+      ],
+      { help: cpu_psi_help },
+    );
 
-    psiTabs.push({
-      title: "CPU",
-      tabId: "cpupresure",
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.VmPsiCPUFullMetric().init(), await new ProxmoxMetrics.VmPsiCPUSomeMetric().init()],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-      help: cpu_psi_help,
-    });
-    psiTabs.push({
-      title: "Memory",
-      tabId: "memorypresure",
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.VmPsiMemoryFullMetric().init(), await new ProxmoxMetrics.VmPsiMemorySomeMetric().init()],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-      help: cpu_psi_help,
-    });
-    psiTabs.push({
-      title: "IO",
-      tabId: "iopresure",
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.VmPsiIOFullMetric().init(), await new ProxmoxMetrics.VmPsiIOSomeMetric().init()],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-      help: cpu_psi_help,
-    });
-
-    tabs.push({
-      title: "Pressure",
-      tabId: "presure",
-      content: [],
-      subTabs: psiTabs,
-    });
+    tabs.push(...tabFactory.getTabs());
 
     tabs.push(await ConfigurationDetection.genConfigurationDetectionTab(item.item_id));
 
@@ -2983,16 +1444,20 @@ export class ProxmoxVmPage extends ProxmoxSingleItemPage {
       snapshotTab.subTabs.push({
         title: 'Snapshot Count',
         tabId: 'snapshot-count',
-        content: [{
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new ProxmoxMetrics.VmSnapshotCountMetric().init(),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox],
+        content: [
+          tabFactory.buildBox(
+            { metric: 'snapshot_count', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary },
+            BOX_TYPE.FourGraphBox,
+          ),
+        ],
       });
       tabs.push(snapshotTab);
+    }
+
+    // mapped volumes
+    let mapping = await Mapping.getMappingTab(this.itemId);
+    if (mapping) {
+      tabs.push(mapping);
     }
 
     this.page = new Page(title, tabs);
@@ -3021,238 +1486,108 @@ export class ProxmoxNodePage extends ProxmoxSingleItemPage {
       tabs.push(summary);
     }
 
-    tabs.push({
-      title: 'CPU',
-      tabId: 'cpu',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new ProxmoxMetrics.NodeCpuCoresMetric().init(),
-            new ProxmoxMetrics.NodeMaxCpuCoresMetric().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-        await Prediction.generatePredictionBox({
-          item_id: this.itemId,
-          metric: new ProxmoxMetrics.NodeCpuCoresMetric().init(),
-          other_metrics: [],
-          frequency: '6h',
-          command: 'predict_cpu',
-          interval: 'year',
-          max: maxCpuCores
-        }),
-        await Prediction.generatePredictionBox({
-          item_id: this.itemId,
-          metric: new ProxmoxMetrics.NodeCpuCoresMetric().init(),
-          other_metrics: [],
-          frequency: '5m',
-          command: 'predict_cpu',
-          interval: 'month',
-          max: maxCpuCores
-        }),
-      ],
-      help: cpu_peak_help,
-    });
-    tabs.push({
-      title: 'CPU %',
-      tabId: 'cpu-percent',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.NodeCpuMetric().init()],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-        await Prediction.generatePredictionBox({
-          item_id: this.itemId,
-          metric: new ProxmoxMetrics.NodeCpuMetric().init(),
-          other_metrics: [],
-          frequency: '6h',
-          command: 'predict_cpu',
-          interval: 'year',
-          max: 100
-        }),
-        await Prediction.generatePredictionBox({
-          item_id: this.itemId,
-          metric: new ProxmoxMetrics.NodeCpuMetric().init(),
-          other_metrics: [],
-          frequency: '5m',
-          command: 'predict_cpu',
-          interval: 'month',
-          max: 100
-        }),
-      ],
-    });
-    tabs.push({
-      title: 'Memory',
-      tabId: 'memory',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new ProxmoxMetrics.NodeMemusedMetric().init(),
-            new ProxmoxMetrics.NodeMemfreeMetric().init(),
-            new ProxmoxMetrics.NodeMemtotalMetric().init(),
-            new ProxmoxMetrics.NodeMemsharedMetric().init(),
-            new ProxmoxMetrics.NodeArcsizeMetric().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Memory %',
-      tabId: 'memory-percent',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new ProxmoxMetrics.NodeMemUtilHostMetric().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Swap',
-      tabId: 'swap',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new ProxmoxMetrics.NodeSwapusedMetric().init(),
-            //new ProxmoxMetrics.NodeSwapfreeMetric().init(),
-            new ProxmoxMetrics.NodeSwaptotalMetric().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Swap %',
-      tabId: 'swap-percent',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new ProxmoxMetrics.NodeSwapUtilMetric().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'CPU IO Wait',
-      tabId: 'cpu-iowait',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new ProxmoxMetrics.NodeIowaitMetric().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'LAN',
-      tabId: 'lan',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new ProxmoxMetrics.NodeNetinMetric().init(),
-            new ProxmoxMetrics.NodeNetoutMetric().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'OS Disk Used %',
-      tabId: 'os-disk-used-percent',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new ProxmoxMetrics.NodeRootusedPercentMetric().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'OS Disk',
-      tabId: 'os-disk',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new ProxmoxMetrics.NodeRootusedMetric().init(),
-            new ProxmoxMetrics.NodeRootfreeMetric().init(),
-            new ProxmoxMetrics.NodeRoottotalMetric().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.PROXMOX, 'node', [this.itemId]);
 
-    let psiTabs: Tab[] = [];
-    psiTabs.push({
-      title: "CPU",
-      tabId: "cpupresure",
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.NodePsiCPUSomeMetric().init()],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
+    await tabFactory.addTabWithPredictions(
+      'CPU',
+      [
+        { metric: 'cpu_utilization_cores', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.used },
+        { metric: 'maxcpu', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.total },
       ],
-      help: cpu_psi_help,
-    });
-    psiTabs.push({
-      title: "Memory",
-      tabId: "memorypresure",
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.NodePsiMemoryFullMetric().init(), await new ProxmoxMetrics.NodePsiMemorySomeMetric().init()],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
+      [
+        { command: 'predict_cpu', frequency: '20m', interval: 'month', max: maxCpuCores, color: Color.metric.cpu.used },
+        { command: 'predict_cpu', frequency: '6h', interval: 'year', max: maxCpuCores, color: Color.metric.cpu.used },
       ],
-      help: cpu_psi_help,
-    });
-    psiTabs.push({
-      title: "IO",
-      tabId: "iopresure",
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.NodePsiIOFullMetric().init(), await new ProxmoxMetrics.NodePsiIOSomeMetric().init()],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
+      { tabId: 'cpu', help: cpu_peak_help },
+    );
+    await tabFactory.addTabWithPredictions(
+      'CPU %',
+      { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.used },
+      [
+        { command: 'predict_cpu', frequency: '20m', interval: 'month', max: 100, color: Color.metric.cpu.used },
+        { command: 'predict_cpu', frequency: '6h', interval: 'year', max: 100, color: Color.metric.cpu.used },
       ],
-      help: cpu_psi_help,
-    });
-    tabs.push({
-      title: "Pressure",
-      tabId: "presure",
-      content: [],
-      subTabs: psiTabs,
-    });
+      { tabId: 'cpu-percent' },
+    );
+    tabFactory.addTab(
+      'Memory',
+      [
+        { metric: 'memused', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.memory.used },
+        { metric: 'memfree', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.memory.free },
+        { metric: 'memtotal', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.memory.total },
+        { metric: 'memshared', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.palette.blue },
+        { metric: 'arcsize', type: CHART_TYPE.line, stacked: false, order: 3, color: Color.palette.orange },
+      ],
+      { tabId: 'memory' },
+    );
+    tabFactory.addTab(
+      'Memory %',
+      { metric: 'mem_util_host', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.memory.used },
+      { tabId: 'memory-percent' },
+    );
+    tabFactory.addTab(
+      'Swap',
+      [
+        { metric: 'swapused', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.swap.used },
+        { metric: 'swaptotal', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.swap.total },
+      ],
+      { tabId: 'swap' },
+    );
+    tabFactory.addTab(
+      'Swap %',
+      { metric: 'swap_util', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.swap.used },
+      { tabId: 'swap-percent' },
+    );
+    tabFactory.addTab(
+      'CPU IO Wait',
+      { metric: 'iowait', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary },
+      { tabId: 'cpu-iowait' },
+    );
+    tabFactory.addTab(
+      'LAN',
+      [
+        { metric: 'netin', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.network.throughput.read },
+        { metric: 'netout', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.network.throughput.write },
+      ],
+      { tabId: 'lan' },
+    );
+    tabFactory.addTab(
+      'OS Disk Used %',
+      { metric: 'rootused_percent', type: CHART_TYPE.line, stacked: false, order: 3, color: Color.metric.data.capacity.used },
+      { tabId: 'os-disk-used-percent' },
+    );
+    tabFactory.addTab(
+      'OS Disk',
+      [
+        { metric: 'rootused', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.data.capacity.used },
+        { metric: 'rootfree', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.data.capacity.free },
+        { metric: 'roottotal', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.data.capacity.total },
+      ],
+      { tabId: 'os-disk' },
+    );
+    tabFactory.addSubtab(
+      'Pressure', 'cpupresure', 'CPU',
+      [{ metric: 'psi_cpu_some', type: CHART_TYPE.line, stacked: false, order: 1 }],
+      { help: cpu_psi_help },
+    );
+    tabFactory.addSubtab(
+      'Pressure', 'memorypresure', 'Memory',
+      [
+        { metric: 'psi_memory_full', type: CHART_TYPE.line, stacked: false, order: 0 },
+        { metric: 'psi_memory_some', type: CHART_TYPE.line, stacked: false, order: 1 },
+      ],
+      { help: cpu_psi_help },
+    );
+    tabFactory.addSubtab(
+      'Pressure', 'iopresure', 'IO',
+      [
+        { metric: 'psi_io_full', type: CHART_TYPE.line, stacked: false, order: 0 },
+        { metric: 'psi_io_some', type: CHART_TYPE.line, stacked: false, order: 1 },
+      ],
+      { help: cpu_psi_help },
+    );
+
+    tabs.push(...tabFactory.getTabs());
 
     let mapping = new Mapping(this.itemId, MappingType.storage);
     if (await mapping.isExists()) {
@@ -3290,136 +1625,77 @@ export class ProxmoxLxcPage extends ProxmoxSingleItemPage {
     if (summary) {
       tabs.push(summary);
     }
-    tabs.push({
-      title: 'CPU',
-      tabId: 'cpucores',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new ProxmoxMetrics.LxcCpuCoresMetric().init(),
-            await new ProxmoxMetrics.LxcCpuMaxMetric().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.PROXMOX, 'lxc', [this.itemId]);
 
-    tabs.push({
-      title: 'CPU %',
-      tabId: 'cpu',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.LxcCpuMetric().init()],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
+    tabFactory.addTab(
+      'CPU',
+      [
+        { metric: 'cpucores', type: CHART_TYPE.line, stacked: false, order: 0 },
+        { metric: 'maxcpu', type: CHART_TYPE.line, stacked: false, order: 0 },
       ],
-    });
-    tabs.push({
-      title: "Memory",
-      tabId: "memory",
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new ProxmoxMetrics.LxcMemMetric().init(),
-            await new ProxmoxMetrics.LxcMemFreeMetric().init(),
-            await new ProxmoxMetrics.LxcMaxmemMetric().init(),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
+      { tabId: 'cpucores' },
+    );
+    tabFactory.addTab(
+      'CPU %',
+      { metric: 'cpu', type: CHART_TYPE.line, stacked: false, order: 0 },
+      { tabId: 'cpu' },
+    );
+    tabFactory.addTab(
+      'Memory',
+      [
+        { metric: 'mem', type: CHART_TYPE.area, stacked: true, order: 0 },
+        { metric: 'memfree', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.memory.free },
+        { metric: 'maxmem', type: CHART_TYPE.line, stacked: false, order: 1 },
       ],
-    });
-    tabs.push({
-      title: 'Memory %',
-      tabId: 'memory-percent',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new ProxmoxMetrics.LxcMemUtilHostMetric().init(),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
+      { tabId: 'memory' },
+    );
+    tabFactory.addTab(
+      'Memory %',
+      { metric: 'mem_util_host', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.memory.used },
+      { tabId: 'memory-percent' },
+    );
+    tabFactory.addTab(
+      'Data',
+      [
+        { metric: 'diskread', type: CHART_TYPE.line, stacked: false, order: -1 },
+        { metric: 'diskwrite', type: CHART_TYPE.line, stacked: false, order: 0 },
       ],
-    });
-    tabs.push({
-      title: 'Data',
-      tabId: 'data',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.LxcDiskreadMetric().init(), await new ProxmoxMetrics.LxcDiskwriteMetric().init()],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
+      { tabId: 'data' },
+    );
+    tabFactory.addTab(
+      'LAN',
+      [
+        { metric: 'netin', type: CHART_TYPE.line, stacked: false, order: -1 },
+        { metric: 'netout', type: CHART_TYPE.line, stacked: false, order: 0 },
       ],
-    });
-    tabs.push({
-      title: 'LAN',
-      tabId: 'lan',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.LxcNetinMetric().init(), await new ProxmoxMetrics.LxcNetoutMetric().init()],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
+      { tabId: 'lan' },
+    );
+    tabFactory.addSubtab(
+      'Pressure', 'cpupresure', 'CPU',
+      [
+        { metric: 'psi_cpu_full', type: CHART_TYPE.line, stacked: false, order: 0 },
+        { metric: 'psi_cpu_some', type: CHART_TYPE.line, stacked: false, order: 1 },
       ],
-    });
+      { help: cpu_psi_help },
+    );
+    tabFactory.addSubtab(
+      'Pressure', 'memorypresure', 'Memory',
+      [
+        { metric: 'psi_memory_full', type: CHART_TYPE.line, stacked: false, order: 0 },
+        { metric: 'psi_memory_some', type: CHART_TYPE.line, stacked: false, order: 1 },
+      ],
+      { help: cpu_psi_help },
+    );
+    tabFactory.addSubtab(
+      'Pressure', 'iopresure', 'IO',
+      [
+        { metric: 'psi_io_full', type: CHART_TYPE.line, stacked: false, order: 0 },
+        { metric: 'psi_io_some', type: CHART_TYPE.line, stacked: false, order: 1 },
+      ],
+      { help: cpu_psi_help },
+    );
 
-    let psiTabs: Tab[] = [];
-
-    psiTabs.push({
-      title: "CPU",
-      tabId: "cpupresure",
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.LxcPsiCPUFullMetric().init(), await new ProxmoxMetrics.LxcPsiCPUSomeMetric().init()],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-      help: cpu_psi_help,
-    });
-    psiTabs.push({
-      title: "Memory",
-      tabId: "memorypresure",
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.LxcPsiMemoryFullMetric().init(), await new ProxmoxMetrics.LxcPsiMemorySomeMetric().init()],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-      help: cpu_psi_help,
-    });
-    psiTabs.push({
-      title: "IO",
-      tabId: "iopresure",
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new ProxmoxMetrics.LxcPsiIOFullMetric().init(), await new ProxmoxMetrics.LxcPsiIOSomeMetric().init()],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-      help: cpu_psi_help,
-    });
-    tabs.push({
-      title: "Pressure",
-      tabId: "presure",
-      content: [],
-      subTabs: psiTabs,
-    });
+    tabs.push(...tabFactory.getTabs());
 
     tabs.push(
       await Topology.getTopologyRequestTab(HwTypeKey.PROXMOX, 'lxc', this.itemId)
@@ -3447,14 +1723,12 @@ export class ProxmoxLxcPage extends ProxmoxSingleItemPage {
       snapshotTab.subTabs.push({
         title: 'Snapshot Count',
         tabId: 'snapshot-count',
-        content: [{
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new ProxmoxMetrics.LxcSnapshotCountMetric().init(),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox],
+        content: [
+          tabFactory.buildBox(
+            { metric: 'snapshot_count', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary },
+            BOX_TYPE.FourGraphBox,
+          ),
+        ],
       });
       tabs.push(snapshotTab);
     }
@@ -3476,45 +1750,27 @@ export class ProxmoxStoragePage extends ProxmoxSingleItemPage {
     let title = 'Storage ' + (item !== null ? item.label : this.itemId);
 
     let tabs: Tab[] = [];
-    tabs.push({
-      title: 'Capacity',
-      tabId: 'capacity',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new ProxmoxMetrics.StorageUsedMetric().init(),
-            new ProxmoxMetrics.StorageFreeMetric().init(),
-            new ProxmoxMetrics.StorageTotalMetric().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.PROXMOX, 'storage', [this.itemId]);
+
+    tabFactory.addTab(
+      'Capacity',
+      [
+        { metric: 'used', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.data.capacity.used },
+        { metric: 'free', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.data.capacity.free },
+        { metric: 'total', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.data.capacity.total },
       ],
-    });
-    tabs.push({
-      title: 'Capacity %',
-      tabId: 'capacity-percent',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new ProxmoxMetrics.StorageUsedPercentMetric().init(),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-        await Prediction.generatePredictionBox({
-          item_id: this.itemId,
-          metric: new ProxmoxMetrics.StorageUsedPercentMetric().init(),
-          other_metrics: [],
-          frequency: '1d',
-          command: 'predict_capacity',
-          interval: 'year',
-          max: 100,
-        }),
+      { tabId: 'capacity' },
+    );
+    await tabFactory.addTabWithPredictions(
+      'Capacity %',
+      { metric: 'used_percent', type: CHART_TYPE.line, stacked: false, order: 3, color: Color.metric.data.capacity.used },
+      [
+        { command: 'predict_capacity', frequency: '1d', interval: 'year', max: 100, color: Color.metric.data.capacity.used },
       ],
-    });
+      { tabId: 'capacity-percent' },
+    );
+
+    tabs.push(...tabFactory.getTabs());
 
     tabs.push(
       await Topology.getTopologyRequestTab(HwTypeKey.PROXMOX, 'storage', this.itemId)
@@ -3588,6 +1844,7 @@ export class ProxmoxCapacityPage extends ProxmoxPage {
           .addItems(datastores.map(i => i.item_id))
           .addDefaultMetrics()
           .addUrl()
+          .setUrlParentSubsystem('node')
           .addPrediction(true)
           .addGrowth()
           .addUsed()
@@ -3617,6 +1874,7 @@ export class ProxmoxGlobalcapacityPage extends ProxmoxPage {
           .addItems(datastores.map(i => i.item_id))
           .addDefaultMetrics()
           .addUrl()
+          .setUrlParentSubsystem('node')
           .addPrediction(true)
           .addGrowth()
           .addUsed()
@@ -3635,5 +1893,161 @@ export class ProxmoxAdvisorPage extends ProxmoxPage {
 
   async getTab(tabName: string): Promise<Tab> {
     return await this.advisor.getTab(tabName, this.request, this.objectItemsRepository);
+  }
+}
+
+const PROXMOX_PERFORMANCE_SERVER_TAB = 'Server';
+const PROXMOX_PERFORMANCE_VM_TAB = 'VM';
+
+export class ProxmoxVmperformancePage extends ProxmoxPage {
+  title: string = 'Performance View';
+  withItemId: boolean = false;
+
+  protected async getVmIds(): Promise<string[]> {
+    const vms = await this.objectItemsRepository.findBy({
+      hw_type: HwTypeKey.PROXMOX,
+      subsystem: 'vm',
+    });
+    return vms.map(vm => vm.item_id);
+  }
+
+  protected async getServerIds(): Promise<string[]> {
+    const nodes = await this.objectItemsRepository.findBy({
+      hw_type: HwTypeKey.PROXMOX,
+      subsystem: 'node',
+    });
+    return nodes.map(node => node.item_id);
+  }
+
+  async buildBoxIngredients(tab?: string): Promise<{ itemIds: string[]; properties: GraphTableProperty[]; filterProperties: string[]; builder: GraphBuilder; }> {
+    return tab === PROXMOX_PERFORMANCE_SERVER_TAB ? this.buildServerIngredients() : this.buildVmIngredients();
+  }
+
+  protected async buildServerIngredients(): Promise<{ itemIds: string[]; properties: GraphTableProperty[]; filterProperties: string[]; builder: GraphBuilder; }> {
+    const nodeIds = await this.getServerIds();
+    const clusterProperty = await GraphBuilder.addParentAsProperty('Cluster', nodeIds, 'cluster');
+
+    const filterProperties = ['Cluster'];
+    const properties = [clusterProperty];
+
+    const builder = new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.PROXMOX, 'node')
+      .addMetric('cpu_utilization_percent', CHART_TYPE.line, false, 0, Color.metric.cpu.used)
+      .addMetric('cpu_utilization_cores', CHART_TYPE.line, false, 1, Color.metric.cpu.total)
+      .addMetric('mem_util_host', CHART_TYPE.line, false, 0, Color.metric.memory.used)
+      .addItems(nodeIds)
+      .setAggregated()
+      .setItemLabel('Servers')
+      .setTab(PROXMOX_PERFORMANCE_SERVER_TAB)
+      .addProperty(clusterProperty)
+      .setFilterProperties(filterProperties)
+      .addUrl();
+
+    return { itemIds: nodeIds, properties, filterProperties, builder };
+  }
+
+  protected async buildVmIngredients(): Promise<{ itemIds: string[]; properties: GraphTableProperty[]; filterProperties: string[]; builder: GraphBuilder; }> {
+    const vmIds = await this.getVmIds();
+    const clusterProperty = await GraphBuilder.addParentAsProperty('Cluster', vmIds, 'cluster');
+    const nodeProperty = await GraphBuilder.addParentAsProperty('Node', vmIds, 'node');
+
+    const filterProperties = ['Cluster', 'Node'];
+    const properties = [clusterProperty, nodeProperty];
+
+    const builder = new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.PROXMOX, 'vm')
+      .addMetric('cpu_utilization_percent', CHART_TYPE.line, false, 0, Color.metric.cpu.used)
+      .addMetric('cpu_utilization_cores', CHART_TYPE.line, false, 1, Color.metric.cpu.total)
+      .addMetric('mem_util', CHART_TYPE.line, false, 0, Color.metric.memory.used)
+      .addItems(vmIds)
+      .setAggregated()
+      .setItemLabel('VMs')
+      .setTab(PROXMOX_PERFORMANCE_VM_TAB)
+      .addProperty(clusterProperty)
+      .addProperty(nodeProperty)
+      .setFilterProperties(filterProperties)
+      .addUrl();
+
+    return { itemIds: vmIds, properties, filterProperties, builder };
+  }
+
+  async getPage() {
+    const server = await this.buildServerIngredients();
+    const vm = await this.buildVmIngredients();
+
+    const tabs: Tab[] = [
+      { title: PROXMOX_PERFORMANCE_SERVER_TAB, content: [await server.builder.generatePerformanceBox()] },
+      { title: PROXMOX_PERFORMANCE_VM_TAB, content: [await vm.builder.generatePerformanceBox()] },
+    ];
+    this.page = new Page(this.title, tabs);
+    return this.page;
+  }
+}
+
+export class ProxmoxClustervmperformancePage extends ProxmoxVmperformancePage {
+  title: string = 'Performance View';
+  withItemId: boolean = true;
+
+  protected async getServerIds(): Promise<string[]> {
+    const nodes = await this.objectItemsRepository.find({
+      where: {
+        hw_type: HwTypeKey.PROXMOX,
+        subsystem: 'node',
+        parents: {
+          parent: this.itemId,
+        },
+      },
+      relations: {
+        parents: true,
+      },
+    });
+    return nodes.map(node => node.item_id);
+  }
+
+  protected async getVmIds(): Promise<string[]> {
+    const vms = await this.objectItemsRepository.find({
+      where: {
+        hw_type: HwTypeKey.PROXMOX,
+        subsystem: 'vm',
+        parents: {
+          parent: this.itemId,
+        },
+      },
+      relations: {
+        parents: true,
+      },
+    });
+    return vms.map(vm => vm.item_id);
+  }
+
+  protected async buildVmIngredients(): Promise<{ itemIds: string[]; properties: GraphTableProperty[]; filterProperties: string[]; builder: GraphBuilder; }> {
+    const vmIds = await this.getVmIds();
+    const nodeProperty = await GraphBuilder.addParentAsProperty('Node', vmIds, 'node');
+
+    const filterProperties = ['Node'];
+    const properties = [nodeProperty];
+
+    const builder = new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.PROXMOX, 'vm')
+      .addMetric('cpu_utilization_percent', CHART_TYPE.line, false, 0, Color.metric.cpu.used)
+      .addMetric('cpu_utilization_cores', CHART_TYPE.line, false, 1, Color.metric.cpu.total)
+      .addMetric('mem_util', CHART_TYPE.line, false, 0, Color.metric.memory.used)
+      .addItems(vmIds)
+      .setAggregated()
+      .setItemLabel('VMs')
+      .setTab(PROXMOX_PERFORMANCE_VM_TAB)
+      .addProperty(nodeProperty)
+      .setFilterProperties(filterProperties);
+
+    return { itemIds: vmIds, properties, filterProperties, builder };
+  }
+
+  async getPage() {
+    const server = await this.buildServerIngredients();
+    const vm = await this.buildVmIngredients();
+
+    const tabs: Tab[] = [
+      { title: PROXMOX_PERFORMANCE_SERVER_TAB, content: [await server.builder.generatePerformanceBox()] },
+      { title: PROXMOX_PERFORMANCE_VM_TAB, content: [await vm.builder.generatePerformanceBox()] },
+    ];
+    this.page = new Page(this.title, tabs);
+    return this.page;
   }
 }

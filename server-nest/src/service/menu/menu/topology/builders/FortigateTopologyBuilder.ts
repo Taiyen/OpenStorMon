@@ -1,10 +1,10 @@
 import { Request } from 'express';
 import { In } from 'typeorm';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { HealthStatus, Status, StatusType } from '@xormon/entity/healthStatus.entity';
-import { TopologyBox, TopologyItem } from '@xormon/common/pageResponse.dto';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { HealthStatus, Status, StatusType } from '@entity/healthStatus.entity';
+import { TopologyBox, TopologyItem } from '@dto/pageResponse.dto';
 import { TopologyBuilder } from '../../TopologyBuilder';
 import { TopologyItemBuilder } from '../../TopologyItemBuilder';
 import { URL } from '../../URL';

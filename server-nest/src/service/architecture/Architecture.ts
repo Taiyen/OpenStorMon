@@ -1,15 +1,15 @@
-import { IHwTypeBase } from '@xormon/common/architecture.dto';
-import { SubsystemProperties } from '@xormon/common/elements/subsystem.elements';
+import { IHwTypeBase } from '@dto/architecture.dto';
+import { SubsystemProperties } from '@common/elements/subsystem.elements';
 import { getDataSource } from '@xormon/config/dataSource';
-import { Class } from '@xormon/entity/class.entity';
-import { HwType } from '@xormon/entity/hwType.entity';
-import { Subsystem } from '@xormon/entity/subsystem.entity';
+import { Class } from '@entity/class.entity';
+import { HwType } from '@entity/hwType.entity';
+import { Subsystem } from '@entity/subsystem.entity';
 import * as _Class from '@xormon/service/metrics/Classes';
 import { App } from '../configuration/App';
 import { In, Not } from 'typeorm';
-import { classDefinitionLabel, ClassKey } from '@xormon/common/constants/class.constants';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
+import { classDefinitionLabel, ClassKey } from '@const/class.constants';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
 import { exclude, excludedHwTypes } from '@xormon/service/configuration/Item';
 
 interface TypeWithLabel {
@@ -330,6 +330,20 @@ export class Architecture {
       _classes = Object.keys(_Class);
     }
 
+    const hasTopology = (classDef: _Class.IClassDefinition, subsystem: string) => {
+      if (!classDef.topology?.topologies) return false;
+      for (const topologyType of Object.keys(classDef.topology.topologies)) {
+        const topologyDef = classDef.topology.topologies[topologyType];
+        if (typeof topologyDef === 'string') {
+          continue;
+        }
+        if (topologyDef.subsystems && topologyDef.subsystems.includes(subsystem)) {
+          return true;
+        }
+      }
+      return false;
+    };
+
     let iHwTypes: IHwType[] = [];
     for (const _classItem of _classes) {
       const className = _classItem.charAt(0).toUpperCase() + _classItem.slice(1).toLowerCase();
@@ -383,7 +397,8 @@ export class Architecture {
                   || (subsystemDef['single'] !== undefined && Object.keys(subsystemDef['single']).length > 0),
                 configuration: (subsystemDef['configuration'] !== undefined && Object.keys(subsystemDef['configuration']).length > 0),
                 tags: !(subsystemDef['excludedTools']?.tags === true || (allExcluded === true && subsystemDef['excludedTools']?.tags !== false)),
-                healthStatus: subsystemDef['healthStatus'] === true
+                healthStatus: subsystemDef['healthStatus'] === true,
+                topology: hasTopology(_Class[className], subsystem)
               }
             });
           }

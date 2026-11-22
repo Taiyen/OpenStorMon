@@ -14,10 +14,11 @@ export type { StateTimelineOptions };
 export const ROW_HEIGHT = 20;
 export const DEFAULT_TIMELINE_MAX_HEIGHT = 300;
 export const EMPTY_TIMELINE_HEIGHT = 90; // For showing empty data image
-export const SIDEBAR_MIN_WIDTH = 70;
+export const SIDEBAR_MIN_WIDTH = 80;
 export const SIDEBAR_MAX_WIDTH = 175;
 export const SIDEBAR_PADDING = 12;
 export const SIDEBAR_BORDER_RIGHT_WIDTH = 3;
+export const SIDEBAR_ACTION_WIDTH = 32; // For row action icon button
 export const DEFAULT_REFRESH_INTERVAL_MS = 2 * 60 * 1000;
 export const TIMELINE_ZOOM_MS = dayjs.duration(30, 'minutes').asMilliseconds();
 // Items rendered narrower than this (in px) at the current zoom are coalesced into

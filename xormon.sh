@@ -41,6 +41,32 @@ else
   echo "server-nest/.env not found!"
 fi
 
+# warns about new NG metric definition gaps; dev builds only, never stops the build
+metadata_gate_warn()
+{
+  if [[ "$NODE_ENV" && "$NODE_ENV" == "production" ]]; then
+    return 0
+  fi
+  local gate="$BASEDIR/server-nest/pyxbotagent/tools/metadata_gate.sh"
+  local py="$BASEDIR/server-nest/pyxbotagent/.venv/bin/python"
+  if [[ ! -f "$gate" || ! -x "$py" ]]; then
+    echo "NG metadata gate skipped: the tool or its Python is not here"
+    return 0
+  fi
+  echo "Running the NG metadata gate (warning only)"
+  # stderr joins stdout so the gate never counts as a build error in error.log
+  bash "$gate" 2>&1
+  local rc=$?
+  if [[ $rc -eq 0 ]]; then
+    echo "NG metadata gate passed"
+  elif [[ $rc -eq 3 ]]; then
+    echo "NG metadata gate skipped: nothing checked, its reader or the NG build is missing"
+  else
+    echo "WARNING: the NG metadata gate did not pass (new gaps or unread sources), see gate.md above. The build goes on."
+  fi
+  return 0
+}
+
 build_be()
 {
   echo "============================================================================="
@@ -69,6 +95,8 @@ build_be()
   # Save git version
   git describe > "$BASEDIR/server-nest/logs/git_version.txt"
   echo "Git version saved to logs/git_version.txt"
+
+  metadata_gate_warn
 
   echo "BUILDING BACKEND FINISHED"
   echo "============================================================================="
@@ -100,13 +128,12 @@ rebuild_be()
   git describe > "$BASEDIR/server-nest/logs/git_version.txt"
   echo "Git version saved to logs/git_version.txt"
 
+  metadata_gate_warn
+
   echo "REBUILDING BACKEND FINISHED"
   echo "============================================================================="
 
-  # Start the application with PM2
-  echo "PM2 STARTING UP..."
-  cd "$BASEDIR/server-nest" || { echo "Failed to return to server-nest"; exit 1; }
-  npm run start:prod || { echo "PM2 failed to start"; exit 1; }
+  start_manager
 }
 
 rebuild_be_no_ms()
@@ -123,14 +150,13 @@ rebuild_be_no_ms()
   echo "Running npx nest build for main-app"
   npx nest build || { echo "npx nest build failed for main-app"; exit 1; }
 
+  metadata_gate_warn
+
   echo "REBUILDING BACKEND FINISHED"
   echo `date`;
   echo "============================================================================="
 
-  # Start the application with PM2
-  echo "PM2 STARTING UP..."
-  cd "$BASEDIR/server-nest" || { echo "Failed to return to server-nest"; exit 1; }
-  npm run start:prod || { echo "PM2 failed to start"; exit 1; }
+  start_manager
 }
 
 build_fe()
@@ -167,84 +193,132 @@ versions()
   echo
 }
 
-start_pm2()
+stop_pm2_daemon()
 {
-  check_running_user
-  if [[ $# -gt 0 ]]
-  then
-    echo "============================================================================="
-    echo "STARTING UP PROCESS ID $1..."
-    cd "$BASEDIR"/server-nest && npx pm2 start $1 && npx pm2 save || { echo "Failed to start process ID $1"; exit 1; }
-  else
-    echo "============================================================================="
-    echo "PM2 STARTING UP..."
-    # cd "$BASEDIR"/server-nest && npm run start:prod || { echo "PM2 failed to start"; exit 1; }
-    # cd "$BASEDIR"/server-nest && node dist/verify.js && npx pm2 start production.config.js && npx pm2 save || { echo "PM2 failed to start"; exit 1; }
-    cd "$BASEDIR"/server-nest && node dist/verify.js || { echo "Startup check failed, exiting..."; exit 1; }
-    npx pm2 delete all > /dev/null 2>&1
-    npx pm2 start production.config.js > /dev/null 2>&1
-    sleep 3     # give PM2 a moment to settle
-    PROCESS="0" # main backend process
-    if npx pm2 info "$PROCESS" > /dev/null 2>&1; then
-      STATUS=$(npx pm2 --no-color info "$PROCESS" | grep status | awk '{print $4}')
-      if [ "$STATUS" = "online" ]; then
-        npx pm2 save > /dev/null 2>&1
-        echo "Application launched successfully"
-        exit 0
-      else
-        echo "An error occurred while starting the application."
-        exit 1
-      fi
-    else
-      echo "Process '$PROCESS' does not exist in PM2."
-      exit 1
-    fi
+  # pm2.pid is not always present (deleted/never written), so also look the daemon up by its process title
+  # pm2.pid has no trailing newline, the echo keeps it from merging with pgrep's output
+  pids="$( { cat ~/.pm2/pm2.pid 2>/dev/null; echo; pgrep -u "$(id -u)" -f 'PM2 v[0-9.]*: God Daemon' 2>/dev/null; } | sort -u)"
+  pids="$(for pid in $pids; do kill -0 "$pid" 2>/dev/null && echo "$pid"; done)"
+  [ -z "$pids" ] && return 0
 
+  echo "Stopping PM2 daemon (migrating to xormon-manager)..."
+  # SIGTERM lets the God daemon stop its managed apps before exiting
+  kill $pids 2>/dev/null || true
+  for _ in $(seq 1 15); do
+    alive="$(for pid in $pids; do kill -0 "$pid" 2>/dev/null && echo "$pid"; done)"
+    [ -z "$alive" ] && break
+    sleep 1
+  done
+  if [ -n "$alive" ]; then
+    echo "PM2 daemon did not stop, killing it..."
+    kill -9 $alive 2>/dev/null || true
+  fi
+  rm -f ~/.pm2/pm2.pid
+}
+
+# Optional systemd support (xormon.service, see the installation guide). Without the service enabled or running
+# nothing changes. With it, start/restart/stop always go through systemd, so the manager runs in the service
+# with its capabilities (CAP_NET_BIND_SERVICE for port 443) and systemd keeps tracking its PID:
+#  - called by systemd itself (ExecStart/ExecStop): run the original logic below,
+#  - called from inside the service (web UI restart, upgrade): queue the job and return, the job stops this script too,
+#  - called from outside (terminal): run the job and wait for the result.
+# Needs the sudoers rule from /etc/sudoers.d/xormon.
+systemd_delegate()
+{
+  [ -d /run/systemd/system ] || return 0
+  if [ "$SYSTEMD_EXEC_PID" = "$$" ]; then
+    unset SYSTEMD_EXEC_PID   # not inherited by the manager and scripts it spawns
+    return 0
+  fi
+  local no_block=
+  if grep -q '/xormon\.service$' /proc/self/cgroup 2>/dev/null; then
+    no_block=--no-block
+  else
+    systemctl is-enabled --quiet xormon.service 2>/dev/null || systemctl is-active --quiet xormon.service 2>/dev/null || return 0
+  fi
+  echo "XorMon is managed by systemd, running: systemctl ${no_block:+$no_block }$1 xormon.service"
+  if [ "$EUID" -eq 0 ]; then
+    systemctl $no_block "$1" xormon.service
+  else
+    sudo -n /usr/bin/systemctl $no_block "$1" xormon.service
+  fi
+  rc=$?
+  [ $rc -ne 0 ] && echo "systemctl $1 xormon.service failed (rc=$rc), see: systemctl status xormon.service"
+  exit $rc
+}
+
+start_manager()
+{
+  systemd_delegate restart
+  check_running_user
+  echo "============================================================================="
+  echo "STARTING UP xormon-manager..."
+  cd "$BASEDIR"/server-nest || exit 1
+
+  # Migration: stop PM2 God daemon if still running from previous installation
+  stop_pm2_daemon
+
+  # Stop existing manager if running
+  node dist/process-manager/cli.js stop > /dev/null 2>&1 || true
+  sleep 1
+
+  node dist/verify.js || { echo "Startup check failed, exiting..."; exit 1; }
+
+  mkdir -p logs files
+  nohup node dist/process-manager/index.js >> logs/manager.log 2>&1 &
+
+  sleep 3   # give manager a moment to fork workers
+  if node dist/process-manager/cli.js status 2>/dev/null | grep -q "running"; then
+    echo "Application launched successfully"
+    exit 0
+  else
+    echo "An error occurred while starting the application."
+    exit 1
   fi
 }
 
 upgrade_start()
 {
+  # When spawned by the backend (not from a terminal), stdout may be a pipe to the PM2 daemon we are
+  # about to kill; writing to it afterwards would SIGPIPE this script before the manager is started.
+  if [ ! -t 1 ]; then
+    mkdir -p "$BASEDIR"/server-nest/logs
+    exec >>"$BASEDIR"/server-nest/logs/upgrade.log 2>>"$BASEDIR"/server-nest/logs/upgrade-error.log
+  fi
+  systemd_delegate restart
   check_running_user
   echo "============================================================================="
   echo "STARTING AFTER INSTALL / UPGRADE..."
-  cd "$BASEDIR"/server-nest && node dist/verify.js || { echo "Startup check failed, exiting..."; exit 1; }
-  npx pm2 delete all > /dev/null 2>&1 # delete all processes first (ignore errors)
-  sleep 1 # give PM2 a moment to process the deletions
-  #npx pm2 kill > /dev/null 2>&1 || true # kill PM2 daemon to release any locked files (ignore errors)
-  #sleep 1 # give PM2 a moment to shut down
-  npx pm2 start production.config.js > /dev/null 2>&1
-  sleep 3     # give PM2 a moment to settle
-  PROCESS="0" # main backend process
-  if npx pm2 info "$PROCESS" 2>&1 > /dev/null; then
-    STATUS=$(npx pm2 --no-color info "$PROCESS" | grep status | awk '{print $4}')
-    if [ "$STATUS" = "online" ]; then
-      npx pm2 save > /dev/null 2>&1
-      echo "Application launched successfully"
-      exit 0
-    else
-      echo "An error occurred while starting the application."
-      exit 1
-    fi
-  fi
-  # check and install PM2 service (skip if running on virtual appliance)
-  if [ ! -f /etc/rc.local.pass ]; then
-    xormon_service_check || npx pm2 startup;
+  cd "$BASEDIR"/server-nest || exit 1
+
+  # Migration: stop PM2 God daemon if still running from previous installation
+  stop_pm2_daemon
+
+  node dist/process-manager/cli.js stop > /dev/null 2>&1 || true
+  sleep 1
+
+  node dist/verify.js || { echo "Startup check failed, exiting..."; exit 1; }
+
+  mkdir -p logs files
+  nohup node dist/process-manager/index.js >> logs/manager.log 2>&1 &
+
+  sleep 3
+  if node dist/process-manager/cli.js status 2>/dev/null | grep -q "running"; then
+    echo "Application launched successfully"
+    exit 0
+  else
+    echo "An error occurred while starting the application."
+    exit 1
   fi
 }
 
-stop_pm2()
+stop_manager()
 {
-  if [[ $# -gt 0 ]]
-  then
-    echo "============================================================================="
-    echo "SHUTTING DOWN PROCESS ID $1..."
-    cd "$BASEDIR"/server-nest && npx pm2 stop $1 || { echo "Failed to stop process ID $1"; exit 1; }
-  else
-    echo "============================================================================="
-    echo "PM2 SHUTTING DOWN..."
-    cd "$BASEDIR"/server-nest && npx pm2 stop all || { echo "Failed to stop all PM2 processes"; exit 1; }
-  fi
+  systemd_delegate stop
+  echo "============================================================================="
+  echo "SHUTTING DOWN xormon-manager..."
+  cd "$BASEDIR"/server-nest || exit 1
+  node dist/process-manager/cli.js stop || { echo "Failed to stop xormon-manager"; exit 1; }
 }
 
 usage()
@@ -272,10 +346,10 @@ usage()
     echo "  migration                 run DB migrations"
     echo "  rollback                  revert to the previous XorMon version"
     echo "  start [ID]                npm run start all (or just ID)"
-    echo "  stop [ID]                 stop all PM2 processes (or just ID)"
+    echo "  stop [ID]                 stop all processes"
     echo "  rebuild                   nest build && reset (without npm ci)"
     echo "  rebuild_nms               nest build && reset (without npm ci and TSMS)"
-    echo "  status                    PM2 process list"
+    echo "  status                    process list"
     echo "  test                      run unit tests"
   fi
   echo "  password [user] [pass]    change user password"
@@ -340,27 +414,6 @@ unlock_user() {
   fi
 }
 
-xormon_service_check() {
-  # Check if the service unit file exists
-  service_name="pm2-xormon"
-
-  if systemctl list-unit-files "$service_name.service" 2>/dev/null | grep -q "$service_name\.service"; then
-    # echo -e "systemd service '$service_name' ${GREEN}exists${ENDCOLOR}"
-
-    # Check if the service is enabled
-    if systemctl is-enabled "$service_name" >/dev/null 2>&1; then
-      # echo -e "systemd service '$service_name' ${GREEN}is enabled${ENDCOLOR}"
-      return 0
-    else
-      echo -e "systemd service '$service_name' ${RED}is not enabled${ENDCOLOR}"
-      return 1
-    fi
-  else
-    echo -e "systemd service '$service_name' ${RED}does not exist${ENDCOLOR}"
-    return 1
-  fi
-}
-
 build_linux_go_grpc()
 {
   echo "============================================================================="
@@ -414,6 +467,70 @@ build_linux_go_grpc()
     linux-grpc/metadata.proto || return 1
 
   echo "Linux Go gRPC build finished"
+  echo "============================================================================="
+  echo
+}
+
+build_otel_exporter()
+{
+  echo "============================================================================="
+  echo "BUILDING OTel exporter..."
+
+  if ! command -v go >/dev/null 2>&1; then
+    echo "Go not installed – skipping OTel exporter build"
+    echo "============================================================================="
+    return 0
+  fi
+
+  OTEL_SRC="$BASEDIR/server-nest/src/otel-exporter"
+
+  if [ ! -d "$OTEL_SRC" ]; then
+    echo "otel-exporter source not found – skipping"
+    echo "============================================================================="
+    return 0
+  fi
+
+  OUTDIR="$BASEDIR/server-nest/microservices/otel-exporter/bin"
+  mkdir -p "$OUTDIR" || return 1
+
+  rm "$OUTDIR/otel-exporter" 2>/dev/null || true
+
+  cd "$OTEL_SRC" || return 1
+
+
+  if command -v protoc >/dev/null 2>&1; then
+    export PATH="$(go env GOPATH)/bin:$PATH"
+
+    if ! command -v protoc-gen-go >/dev/null 2>&1; then
+      echo "Installing protoc-gen-go..."
+      go install google.golang.org/protobuf/cmd/protoc-gen-go@latest || return 1
+    fi
+
+    echo "Generating OTLP protobuf types"
+    OTEL_PB="otel-exporter/internal/otlppb"
+    protoc -I otel-proto \
+      --experimental_allow_proto3_optional \
+      --go_out=. --go_opt=module=otel-exporter \
+      --go_opt=Mopentelemetry/proto/common/v1/common.proto="$OTEL_PB/common/v1" \
+      --go_opt=Mopentelemetry/proto/resource/v1/resource.proto="$OTEL_PB/resource/v1" \
+      --go_opt=Mopentelemetry/proto/metrics/v1/metrics.proto="$OTEL_PB/metrics/v1" \
+      --go_opt=Mopentelemetry/proto/collector/metrics/v1/metrics_service.proto="$OTEL_PB/collector/metrics/v1" \
+      otel-proto/opentelemetry/proto/common/v1/common.proto \
+      otel-proto/opentelemetry/proto/resource/v1/resource.proto \
+      otel-proto/opentelemetry/proto/metrics/v1/metrics.proto \
+      otel-proto/opentelemetry/proto/collector/metrics/v1/metrics_service.proto || return 1
+  elif [ ! -d "internal/otlppb" ]; then
+    echo "protoc not installed and no generated types – skipping OTel exporter build"
+    echo "============================================================================="
+    return 0
+  fi
+
+  CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+    go build -trimpath -ldflags "-s -w" -o "$OUTDIR/otel-exporter" . || return 1
+
+  echo "otel-exporter built"
+
+  echo "Binary available in $OUTDIR"
   echo "============================================================================="
   echo
 }
@@ -517,45 +634,33 @@ check_running_user()
   fi
 }
 
-stop_process_manager()
-{
-  LOCK_FILE="$BASEDIR/server-nest/files/xormon-manager.lock"
-  if [ -f "$LOCK_FILE" ]; then
-    MANAGER_PID=$(cat "$LOCK_FILE" 2>/dev/null)
-    if [ -n "$MANAGER_PID" ] && kill -0 "$MANAGER_PID" 2>/dev/null; then
-      echo "Stopping xormon-manager (PID $MANAGER_PID)..."
-      kill "$MANAGER_PID" 2>/dev/null || true
-      sleep 3
-    fi
-  fi
-}
-
 case $1 in
   all)
     node_version_check;
-    { build_linux_go_grpc; build_linux_go_binaries; build_be; build_fe; } 2> >(tee -a "$ERRLOG" >&2)
+    { build_linux_go_grpc; build_linux_go_binaries; build_otel_exporter; build_be; build_fe; } 2> >(tee -a "$ERRLOG" >&2)
     rc=$?
-    stop_process_manager;
-    { cd "$BASEDIR"/server-nest && npm run start:prod; } 2> >(tee -a "$ERRLOG" >&2)
     show_errors;
-    exit $rc;
+    [ $rc -ne 0 ] && exit $rc;
+    start_manager
     ;;
   be)
-    node_version_check;
-    stop_process_manager;
-    { build_linux_go_grpc; build_linux_go_binaries; build_be; cd "$BASEDIR"/server-nest && npm run start:prod; } 2> >(tee -a "$ERRLOG" >&2)
+    node_version_check
+    { build_linux_go_grpc; build_linux_go_binaries; build_otel_exporter; build_be; } 2> >(tee -a "$ERRLOG" >&2)
+    rc=$?
     show_errors;
-    exit;
+    [ $rc -ne 0 ] && exit $rc;
+    start_manager
     ;;
   fe)
-    node_version_check;
-    stop_process_manager;
-    { build_fe; cd "$BASEDIR"/server-nest && npm run start:prod; } 2> >(tee -a "$ERRLOG" >&2)
+    node_version_check
+    { build_fe; } 2> >(tee -a "$ERRLOG" >&2)
+    rc=$?
     show_errors;
+    [ $rc -ne 0 ] && exit $rc;
+    start_manager
     ;;
   logs)
-    { cd "$BASEDIR"/server-nest; npx pm2 logs; } 2> >(tee -a "$ERRLOG" >&2)
-    show_errors;
+    cd "$BASEDIR/server-nest" && node dist/process-manager/cli.js logs "${@:2}"
     exit;
     ;;
   migration)
@@ -571,6 +676,11 @@ case $1 in
     cd "$BASEDIR"/server-nest && npm run test || { echo "Tests failed"; exit 1; }
     ;;
   start)
+    if [ -n "$2" ]; then
+      cd "$BASEDIR"/server-nest || exit 1
+      node dist/process-manager/cli.js start-service "$2"
+      exit;
+    fi
     . server-nest/.env
     if [ -z ${DB_DATABASE+x} ]; then
       echo "Missing basic configuration, initial run needed";
@@ -583,17 +693,26 @@ case $1 in
           find /tmp -user "$user" -delete 2>/dev/null
         fi
       fi
-      stop_process_manager;
-      start_pm2 $2;
+      start_manager;
       exit;
     fi
     exit;
     ;;
   stop)
-    stop_pm2 $2;
+    if [ -n "$2" ]; then
+      cd "$BASEDIR"/server-nest || exit 1
+      node dist/process-manager/cli.js stop-service "$2"
+    else
+      stop_manager
+    fi
     exit;
     ;;
   restart)
+    if [ -n "$2" ]; then
+      cd "$BASEDIR"/server-nest || exit 1
+      node dist/process-manager/cli.js restart "$2"
+      exit;
+    fi
     # Clean up /tmp directory
     user=$(id -un)
     if [ -n "$user" ]; then
@@ -601,8 +720,7 @@ case $1 in
         find /tmp -user "$user" -delete 2>/dev/null
       fi
     fi
-    stop_process_manager;
-    start_pm2 $2;
+    start_manager;
     exit;
     ;;
   upgrade_start)
@@ -611,20 +729,19 @@ case $1 in
     ;;
   rebuild)
     node_version_check;
-    stop_process_manager;
-    { build_linux_go_grpc; build_linux_go_binaries; rebuild_be; } 2> >(tee -a "$ERRLOG" >&2)
+    { build_linux_go_grpc; build_linux_go_binaries; build_otel_exporter; rebuild_be; } 2> >(tee -a "$ERRLOG" >&2)
     show_errors;
     exit;
     ;;
   rebuild_nms)
     node_version_check;
-    stop_process_manager;
-    { build_linux_go_grpc; build_linux_go_binaries; rebuild_be_no_ms; } 2> >(tee -a "$ERRLOG" >&2)
+    { build_linux_go_grpc; build_linux_go_binaries; build_otel_exporter; rebuild_be_no_ms; } 2> >(tee -a "$ERRLOG" >&2)
     show_errors;
     exit;
     ;;
-  status) cd "$BASEDIR"/server-nest || exit;
-    npx pm2 status;
+  status)
+    cd "$BASEDIR"/server-nest || exit
+    node dist/process-manager/cli.js status
     exit;
     ;;
   password)
@@ -652,7 +769,7 @@ case $1 in
       echo "[$(date -u '+%Y-%m-%dT%H:%M:%S.000Z')] Starting upgrade: $2" >> "$UPGRADE_LOG"
       cd "$BASEDIR"/server-nest && node dist/cli-upgrade "$2" 2>&1 | tee -a "$UPGRADE_LOG"
       if [ ${PIPESTATUS[0]} = 0 ]; then
-        upgrade_start 2>&1 | tee -a "$UPGRADE_LOG"
+        cd "$BASEDIR" && "$BASEDIR/xormon.sh" upgrade_start 2>&1 | tee -a "$UPGRADE_LOG"
         UPGRADE_RC=${PIPESTATUS[0]}
         echo "[$(date -u '+%Y-%m-%dT%H:%M:%S.000Z')] Upgrade finished (rc=$UPGRADE_RC)" | tee -a "$UPGRADE_LOG"
         exit $UPGRADE_RC;
@@ -684,7 +801,7 @@ case $1 in
       cd "$BASEDIR" && tar xvf "$2"
       echo
       echo "Restarting microservice $MSNAME..."
-      start_pm2 $MSNAME;
+      cd "$BASEDIR"/server-nest && node dist/process-manager/cli.js restart "$MSNAME" 2>/dev/null || true
 
     else
       echo "------------------------------------"
@@ -712,9 +829,23 @@ case $1 in
       UPGRADE_LOG="$BASEDIR/server-nest/logs/upgrade.log"
       mkdir -p "$BASEDIR/server-nest/logs"
       echo "=============================================================================" | tee -a "$UPGRADE_LOG"
+
+      # If process-manager was running, stop it before starting the restored version.
+      # The restored xormon.sh (old version) does not know about process-manager,
+      # so we must stop it here while we still can.
+      LOCK_FILE="$HOME/.xormon/manager.lock"
+      if [ -f "$LOCK_FILE" ]; then
+        MANAGER_PID=$(cat "$LOCK_FILE" 2>/dev/null)
+        if [ -n "$MANAGER_PID" ] && kill -0 "$MANAGER_PID" 2>/dev/null; then
+          echo "Stopping process-manager (PID $MANAGER_PID)..."
+          kill "$MANAGER_PID" 2>/dev/null || true
+          sleep 3
+        fi
+      fi
+
       echo "Starting previous version... (log: $UPGRADE_LOG)"
       echo "[$(date -u '+%Y-%m-%dT%H:%M:%S.000Z')] Starting previous version: $2" >> "$UPGRADE_LOG"
-      upgrade_start 2>&1 | tee -a "$UPGRADE_LOG"
+      cd "$BASEDIR" && "$BASEDIR/xormon.sh" upgrade_start 2>&1 | tee -a "$UPGRADE_LOG"
       UPGRADE_RC=${PIPESTATUS[0]}
       echo "[$(date -u '+%Y-%m-%dT%H:%M:%S.000Z')] Rollback finished (rc=$UPGRADE_RC)" | tee -a "$UPGRADE_LOG"
       exit $UPGRADE_RC;

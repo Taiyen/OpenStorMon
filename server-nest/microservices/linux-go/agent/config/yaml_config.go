@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"gopkg.in/yaml.v3"
 )
@@ -16,7 +17,15 @@ type YAMLConfig struct {
 	Logging           LoggingConfig            `yaml:"logging"`
 	Network           *NetworkConfig           `yaml:"network,omitempty"`
 	ProcessCollection *ProcessCollectionConfig `yaml:"process_collection,omitempty"`
-	ZFS               *ZFSConfig              `yaml:"zfs,omitempty"`
+	ZFS               *ZFSConfig               `yaml:"zfs,omitempty"`
+	AIX               *AIXConfig               `yaml:"aix,omitempty"`
+	Ps                *PsConfig                `yaml:"ps,omitempty"`
+}
+
+type PsConfig struct {
+	Cpu    *float64 `yaml:"cpu,omitempty"`
+	Mem    *float64 `yaml:"mem,omitempty"`
+	Always bool     `yaml:"always,omitempty"`
 }
 
 type AgentSettings struct {
@@ -47,6 +56,7 @@ type LoggingConfig struct {
 	Format          string   `yaml:"format"`                     // json, text
 	Timestamp       bool     `yaml:"timestamp"`                  // include timestamps in logs
 	DebugComponents []string `yaml:"debug_components,omitempty"` // component names to enable DEBUG for
+	MaxLines        int      `yaml:"max_lines"`                  // trim log files to the last N lines once a day (0 = off, default 10000 on AIX)
 }
 
 type NetworkConfig struct {
@@ -55,10 +65,10 @@ type NetworkConfig struct {
 }
 
 type ProcessCollectionConfig struct {
-	IntervalSeconds  int      `yaml:"interval_seconds"`        // Process collection interval in seconds (minimum 60)
-	MaximumProcesses int      `yaml:"maximum_processes"`       // Maximum number of processes to collect
-	MinUptimeMinutes int      `yaml:"min_uptime_minutes"`      // Minimum process uptime in minutes before it can be collected (default 30)
-	Blacklist        []string `yaml:"blacklist,omitempty"`     // Substrings to exclude (matched against the process command)
+	IntervalSeconds  int      `yaml:"interval_seconds"`          // Process collection interval in seconds (minimum 60)
+	MaximumProcesses int      `yaml:"maximum_processes"`         // Maximum number of processes to collect
+	MinUptimeMinutes int      `yaml:"min_uptime_minutes"`        // Minimum process uptime in minutes before it can be collected (default 30)
+	Blacklist        []string `yaml:"blacklist,omitempty"`       // Substrings to exclude (matched against the process command)
 	BlacklistRegex   []string `yaml:"blacklist_regex,omitempty"` // Regex patterns to exclude (matched against the process command)
 }
 
@@ -66,8 +76,46 @@ type ZFSConfig struct {
 	StepSeconds int `yaml:"step_seconds"` // Iostat sampling interval in seconds (default 60)
 }
 
+// AIXConfig groups AIX/VIOS-specific collector options that used to be driven by
+// environment variables in the classic Perl agent (FCSTAT, ENTSTAT, ...).
+type AIXConfig struct {
+	SAN    *AIXSANConfig    `yaml:"san,omitempty"`
+	LAN    *AIXLANConfig    `yaml:"lan,omitempty"`
+	ErrLog *AIXErrLogConfig `yaml:"errlog,omitempty"`
+}
+
+// AIXErrLogConfig controls the AIX error log (errpt) collector. Replaces the
+// classic aixerrpt.conf file (JOB_TOP-style toggle + identifier ignore-list).
+type AIXErrLogConfig struct {
+	Disabled bool `yaml:"disabled,omitempty"` // skip errpt collection entirely
+	// IgnoreIdentifiers is a list of errpt IDENTIFIER values to drop (e.g.
+	// noisy, benign errors). Matched case-insensitively against each record's
+	// IDENTIFIER.
+	IgnoreIdentifiers []string `yaml:"ignore_identifiers,omitempty"`
+}
+
+// AIXSANConfig controls the Fibre Channel (SAN) collector. Replaces the classic
+// FCSTAT / FCSTAT_AL environment escape hatches.
+type AIXSANConfig struct {
+	Disabled              bool   `yaml:"disabled,omitempty"`                // skip SAN collection entirely
+	FcstatPath            string `yaml:"fcstat_path,omitempty"`             // override the fcstat binary (default "fcstat")
+	IncludeArbitratedLoop bool   `yaml:"include_arbitrated_loop,omitempty"` // keep arbitrary-loop ("al") adapters (classic FCSTAT_AL=1)
+}
+
+// AIXLANConfig controls the network (LAN) collector. Replaces the classic
+// ENTSTAT environment escape hatch.
+type AIXLANConfig struct {
+	Disabled    bool   `yaml:"disabled,omitempty"`     // skip LAN collection entirely
+	EntstatPath string `yaml:"entstat_path,omitempty"` // override the entstat binary (default "/usr/bin/entstat")
+}
+
 // NewDefaultYAMLConfig creates a configuration with sensible defaults
 func NewDefaultYAMLConfig() *YAMLConfig {
+	// Linux installs rotate the logs with logrotate, AIX has nothing like it
+	maxLines := 0
+	if runtime.GOOS == "aix" {
+		maxLines = 10000
+	}
 	return &YAMLConfig{
 		Agent: AgentSettings{
 			Debug:          false,
@@ -81,8 +129,9 @@ func NewDefaultYAMLConfig() *YAMLConfig {
 			SkipVerify: false,
 		},
 		Logging: LoggingConfig{
-			Level:  "info",
-			Format: "text",
+			Level:    "info",
+			Format:   "text",
+			MaxLines: maxLines,
 		},
 		Network: &NetworkConfig{
 			IncludeInterfaces: []string{},
@@ -91,6 +140,11 @@ func NewDefaultYAMLConfig() *YAMLConfig {
 		ProcessCollection: &ProcessCollectionConfig{
 			IntervalSeconds:  300,
 			MaximumProcesses: 50,
+		},
+		AIX: &AIXConfig{
+			SAN:    &AIXSANConfig{},
+			LAN:    &AIXLANConfig{},
+			ErrLog: &AIXErrLogConfig{},
 		},
 	}
 }
@@ -161,6 +215,8 @@ func (yc *YAMLConfig) ToAgentConfig() *AgentConfig {
 		LoggingConfig:           &yc.Logging,
 		ProcessCollectionConfig: yc.ProcessCollection,
 		ZFSConfig:               yc.ZFS,
+		AIXConfig:               yc.AIX,
+		PsConfig:                yc.Ps,
 		Version:                 yc.Agent.Version,
 	}
 

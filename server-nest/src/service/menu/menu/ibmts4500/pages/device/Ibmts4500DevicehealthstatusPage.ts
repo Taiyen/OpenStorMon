@@ -1,10 +1,10 @@
 import { AbstractDeviceHealthStatusPage } from '../../../tapelibrary/base/AbstractDeviceHealthStatusPage';
-import { Tab, Box } from '@xormon/common/pageResponse.dto';
+import { Tab, Box } from '@dto/pageResponse.dto';
 import { Request } from 'express';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { TS4500EventsDataLoader } from '../../data-loaders/TS4500EventsDataLoader';
 import { TapeSubsystemConfigurationHelper } from '../../../tapelibrary/helpers/TapeSubsystemConfigurationHelper';
-import { Table } from '../../../Table';
+import { Table } from '@menu/menu/Table';
 import { TapeLibraryEventsPage } from '../../../tapelibrary/pages/events/TapeLibraryEventsPage';
 
 /**

@@ -1,6 +1,6 @@
 import { EntitySubscriberInterface, EventSubscriber, InsertEvent, UpdateEvent } from "typeorm";
-import { TaskTypes } from "@dto/constants/taskQueue.constants";
-import { PM2 } from "@xormon/service/configuration/PM2";
+import { TaskTypes } from "@const/taskQueue.constants";
+import { PM } from "@xormon/service/configuration/PM";
 import { SnapshotEntity } from "../entity/snapshot.entity";
 
 @EventSubscriber()
@@ -14,7 +14,7 @@ export class HealthStatusSnapshotSubscriber implements EntitySubscriberInterface
   async afterInsert(event: InsertEvent<SnapshotEntity>) {
     const entity: SnapshotEntity = event.entity as SnapshotEntity;
     if (entity.state_before !== entity.severity) {
-      PM2.sendMessage('tasks-server', {
+      PM.sendMessage('tasks-server', {
         action: "insert-task",
         taskType: TaskTypes.HEALTH_STATUS_SNAPSHOT,
         taskPayload: {
@@ -31,7 +31,7 @@ export class HealthStatusSnapshotSubscriber implements EntitySubscriberInterface
     const entity: SnapshotEntity = event.entity as SnapshotEntity;
     const databaseEntity: SnapshotEntity = event.databaseEntity;
     if (entity.severity !== databaseEntity.severity) {
-      PM2.sendMessage('tasks-server', {
+      PM.sendMessage('tasks-server', {
         action: "insert-task",
         taskType: TaskTypes.HEALTH_STATUS_SNAPSHOT,
         taskPayload: {

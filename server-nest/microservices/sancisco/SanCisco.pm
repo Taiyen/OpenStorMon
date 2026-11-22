@@ -121,9 +121,23 @@ sub collect {
   debug_print("1","connection status: END");
 
   #
-  # perf data
+  # collect perf data
   #
   collect_perf();
+
+  #
+  # conf data (only once per hour), send it before perf data
+  #
+  if ( $cfg_time ) {
+    collect_conf();
+    send_conf();
+
+    $device_data->{last_conf_timestamp} = time();
+  }
+
+  #
+  # send perf data
+  #
   my $perf_out = prepare_perf();
   my $rc       = $xormon->saveJSON2($perf_out);
   my $status   = "error";
@@ -159,16 +173,6 @@ sub collect {
   # health status
   #
   health_status();
-
-  #
-  # conf data
-  #
-  if ( $cfg_time ) { # only once per hour
-    collect_conf();
-    send_conf();
-
-    $device_data->{last_conf_timestamp} = time();
-  }
 
   if ( $debug eq "2" ) {
     $logger->info(Dumper \%data);
@@ -275,7 +279,19 @@ sub health_status {
         $conf{$id}{'operational_status_reason'} = $oper_status_reason;
 
         # only ok or error
-        if ( $oper_status eq "dormant" || $oper_status eq "lowerLayerDown" ) {
+        #
+        if ( $phys_status eq "down" ) {
+          # Administratively down port (ifAdminStatus = down, i.e. "shutdown" on the switch) is never an error.
+          # The port is disabled on purpose (or never enabled), so it must not put the whole switch into error.
+          # It is checked first, so it wins over the dormant/lowerLayerDown check, the OSR_* overrides
+          # from the ms advanced cfg and the red reasons in operational_status_reason.json.
+          # Usually such a port reports reason "adminDown" (yellow anyway), but a port with a HW fault keeps
+          # reporting e.g. "hwFailure" (red) even after shutdown / out-of-service.
+          # The port keeps its status message (reason is still visible in Health Status), only the status is ok.
+          # The switch itself does not report the port as error (it is not added to @status_reason).
+          push(@hs, { "item_id" => $id, "status" => "ok", "data" => "Port $label: The operational status is $oper_status, the physical status is $phys_status and operational status reason is $oper_status_reason." });
+        }
+        elsif ( $oper_status eq "dormant" || $oper_status eq "lowerLayerDown" ) {
           push(@hs, { "item_id" => $id, "status" => "error", "data" => "Port $label: The operational status is $oper_status, the physical status is $phys_status and operational status reason is $oper_status_reason." });
           $status_summary = "error";
           push(@status_reason, "Port $label: The operational status is $oper_status, the physical status is $phys_status and operational status reason is $oper_status_reason.")
@@ -692,7 +708,7 @@ sub send_conf {
   my %vsan;
   if ( exists $data{ports} ) {
     foreach ( sort { $a <=> $b } keys( %{ $data{ports} } ) ) {
-      my $var = $data{ports}{$_};
+      my $var = { %{ $data{ports}{$_} } }; # copy, ifName is renamed in prepare_perf too and set_port_name is not idempotent
 
       if ( exists $var->{ifName} && $var->{ifName} ne '' ) {
         unless ( supported_port($var->{ifName}) ) { next; } # skip unsupported ports

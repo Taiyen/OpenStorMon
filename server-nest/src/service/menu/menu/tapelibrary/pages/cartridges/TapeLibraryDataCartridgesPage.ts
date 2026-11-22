@@ -1,9 +1,10 @@
 import { TapeLibraryCartridgesPage } from './TapeLibraryCartridgesPage';
 import { Request } from 'express';
-import { Tab, Box, TextBox } from '@xormon/common/pageResponse.dto';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
 import { Table } from '@xormon/service/menu/menu/Table';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { BOX_TYPE, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
+import { BOX_TYPE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
+import { Color } from '@const/color.constants';
 
 /**
  * Data Cartridges Configuration Page
@@ -242,7 +243,7 @@ export abstract class TapeLibraryDataCartridgesPage extends TapeLibraryCartridge
       {
         order: 7,
         value: this.getSafeValue(cartridge.encrypted),
-        bgColor: cartridge.encrypted === 'yes' ? '#d4edda' : '#fff3cd',
+        bgColor: cartridge.encrypted === 'yes' ? Color.tape.dataCartridge.encryption.encrypted : Color.tape.dataCartridge.encryption.notEncrypted,
         styleClass: undefined
       },
       {
@@ -409,11 +410,11 @@ export abstract class TapeLibraryDataCartridgesPage extends TapeLibraryCartridge
     }
 
     if (lifetimeRemaining <= 10) {
-      return '#f8d7da'; // Light red - critical
+      return Color.tape.dataCartridge.lifetime.critical; // Light red - critical
     } else if (lifetimeRemaining <= 25) {
-      return '#fff3cd'; // Light yellow - warning
+      return Color.tape.dataCartridge.lifetime.warning; // Light yellow - warning
     } else {
-      return '#d4edda'; // Light green - good
+      return Color.tape.dataCartridge.lifetime.good; // Light green - good
     }
   }
 
@@ -422,11 +423,11 @@ export abstract class TapeLibraryDataCartridgesPage extends TapeLibraryCartridge
    */
   protected getUtilizationColor(utilization: number): string | undefined {
     if (utilization >= 90) {
-      return '#f8d7da'; // Light red - high utilization
+      return Color.tape.dataCartridge.utilization.high; // Light red - high utilization
     } else if (utilization >= 70) {
-      return '#fff3cd'; // Light yellow - medium utilization
+      return Color.tape.dataCartridge.utilization.medium; // Light yellow - medium utilization
     } else {
-      return '#d4edda'; // Light green - low utilization
+      return Color.tape.dataCartridge.utilization.low; // Light green - low utilization
     }
   }
 }

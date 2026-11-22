@@ -1,31 +1,31 @@
 import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { HealthStatus, Status, StatusType } from '@xormon/entity/healthStatus.entity';
-import { PM2 } from '@xormon/service/configuration/PM2';
+import { HealthStatus, Status, StatusType } from '@entity/healthStatus.entity';
+import { PM } from '@xormon/service/configuration/PM';
 import { LoggerFactory } from '@xormon/service/log/WinstonLogger';
-import { SanPortAlertMode, SettingsItem } from '@xormon/common/settings.dto';
+import { SanPortAlertMode, SettingsItem } from '@dto/settings.dto';
 
 import * as winston from 'winston';
 import { Cache, CacheKeys, createGlobalTaskCache, getGlobalTaskCache } from './task-queue/taskServerCache';
-import { Any, In, IsNull, Not, Repository } from 'typeorm';
-import { HealthStatusHistory } from '@xormon/entity/healthStatusHistory.entity';
-import { HostcfgStatus } from '@xormon/entity/hostcfgStatus.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { AlertingHwEmail } from '@xormon/entity/alertingHwEmail.entity';
+import { Any, In, IsNull, Like, Not, Repository } from 'typeorm';
+import { HealthStatusHistory } from '@entity/healthStatusHistory.entity';
+import { HostcfgStatus } from '@entity/hostcfgStatus.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { AlertingHwEmail } from '@entity/alertingHwEmail.entity';
 import { Settings } from '@xormon/service/configuration/Settings';
 import { MailService } from '@xormon/mail/mail.service';
-import { HwEventDeviceGroup } from '@xormon/entity/deviceGroupHwAlerting.entity';
+import { HwEventDeviceGroup } from '@entity/deviceGroupHwAlerting.entity';
 import { SnmpHandler } from '../service/alerting/snmp.handler';
 import { ServiceNowHandler } from '../service/alerting/serviceNow.handler';
 import { ZabbixHandler } from '../service/alerting/zabbix.handler';
 import { findStatusSubsystemsPerHwtype, rootSubsystems } from '@xormon/service/metrics/Definitions';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { HostCfg } from '@xormon/entity/hostcfg.entity';
-import { HwEventDeviceGroupIntegration } from '@xormon/entity/deviceGroupHwAlertingIntegration.entity';
+import { HostCfg } from '@entity/hostcfg.entity';
+import { HwEventDeviceGroupIntegration } from '@entity/deviceGroupHwAlertingIntegration.entity';
 import { RequestBuilder, RequestMethod } from '@xormon/request/request.builder';
-import { PROTO } from '@xormon/common/hostcfgs/hostcfgData.types';
-import { HealthStatusMirrorRel } from '@xormon/entity/healthStatusMirrorRel.entity';
-import { AlertingIntegration } from '@xormon/entity/alertingIntegrations.entity';
+import { PROTO } from '@common/hostcfgs/hostcfgData.types';
+import { HealthStatusMirrorRel } from '@entity/healthStatusMirrorRel.entity';
+import { AlertingIntegration } from '@entity/alertingIntegrations.entity';
 import { URL } from '@xormon/service/menu/menu/URL';
 import { HwTypeKey } from "../common/constants/hwTypeKey.constants";
 import { MetricsWrapper } from "../service/metrics/MetricsWrapper";
@@ -46,6 +46,7 @@ export type PartialObjectItem = {
     label: string;
     item_id: string;
     disabled?: boolean;
+    parentLabel?: string;
 };
 
 type SetMap = { [key: string]: Set<string>; };
@@ -119,7 +120,7 @@ const addIntegrationsToMaps = (
             itemIdZabbixIntegrationsIdArrayMap[key].add(integration.zabbix_integration_id);
         }
     }
-}
+};
 
 class MailInfo {
     header?: string;
@@ -140,6 +141,9 @@ export class HealthStatusTask implements OnApplicationShutdown, OnModuleInit {
     private statusSubsystems: { [hwType: string]: string[]; };
     private hwAlertSubsystems = new Set<string>();
     private agentHwTypes = new Set<string>([HwTypeKey.LINUX, HwTypeKey.WINDOWS, HwTypeKey.SOLARIS, HwTypeKey.AS400]);
+    private reloadThrottleTimer: NodeJS.Timeout | null = null;
+    private reloadPending = false;
+    private static readonly RELOAD_THROTTLE_MS = 5 * 60 * 1000;
 
     constructor(
         @InjectRepository(HealthStatusHistory) private healthStatusHistoryRepository: Repository<HealthStatusHistory>,
@@ -156,6 +160,10 @@ export class HealthStatusTask implements OnApplicationShutdown, OnModuleInit {
     }
 
     onApplicationShutdown(signal?: string) {
+        if (this.reloadThrottleTimer) {
+            clearTimeout(this.reloadThrottleTimer);
+            this.reloadThrottleTimer = null;
+        }
         this.winstonLogger.close();
     }
 
@@ -167,8 +175,23 @@ export class HealthStatusTask implements OnApplicationShutdown, OnModuleInit {
     }
 
     sendReload() {
+        if (this.reloadThrottleTimer) {
+            this.reloadPending = true;
+            return;
+        }
+        this.emitReload();
+        this.reloadThrottleTimer = setTimeout(() => {
+            this.reloadThrottleTimer = null;
+            if (this.reloadPending) {
+                this.reloadPending = false;
+                this.sendReload();
+            }
+        }, HealthStatusTask.RELOAD_THROTTLE_MS);
+    }
+
+    private emitReload() {
         try {
-            PM2.sendMessage('backend', {
+            PM.sendMessage('backend', {
                 action: "refresh-health-status"
             });
         } catch (e) {
@@ -607,7 +630,7 @@ export class HealthStatusTask implements OnApplicationShutdown, OnModuleInit {
         if (item.disabled) return [null, null];
 
         let link = URL.createHsLink(item.hw_type_entity.class, item.hw_type, item.label, item.item_id, settings);
-        const header = `OpenStorMon HW Alert [${entity.status}] "${item.label}" [${entity.type === "health" ? "Health status event" : entity.type === "data" ? "Performance data event" : "Connection test event"}]`;
+        const header = `OpenStorMon HW Alert [${entity.status}] "${item.label}" [${entity.type === "health" ? "Health status event" : entity.type === "data" ? "Performance data event" : "Connection test event"}]${item.parentLabel ? " (Parent device: " + item.parentLabel + ")" : ""}`;
         const message = `
                         <b>**OpenStorMon Alert**</b><br>
                         ${entity.type === "health" ? "Health status event" : entity.type === "data" ? "Performance data event" : "Connection test event"} for device: ${item.label}<br>
@@ -617,6 +640,7 @@ export class HealthStatusTask implements OnApplicationShutdown, OnModuleInit {
                         <br>
                         Status changed ${backTo ? "back" : ""} to ${entity.status}<br>
                         <br>
+                        ${item.parentLabel ? "Parent device: " + item.parentLabel + "<br>" : ""}
                         Reason: ${entity.data ? entity.data.replaceAll("\n", "<br>") : ''}<br>
                         ${link && entity.type === "health" ? "<br>Check it out in the OpenStorMon UI: <a href='" + link + "'>" + link + "</a>" : ""}
                         `;
@@ -630,6 +654,7 @@ export class HealthStatusTask implements OnApplicationShutdown, OnModuleInit {
                         <br>
                         Status changed ${backTo ? "back" : ""} to ${entity.status}<br>
                         <br>
+                        ${item.parentLabel ? "Parent device: " + item.parentLabel + "<br>" : ""}
                         Reason: ${entity.data ? entity.data.replaceAll("\n", "<br>") : ''}<br>
                         ${link && entity.type === "health" ? "<br>Check it out in the OpenStorMon UI: <a href='" + link + "'>" + link + "</a>" : ""}
                         `;
@@ -719,6 +744,23 @@ export class HealthStatusTask implements OnApplicationShutdown, OnModuleInit {
                 }
             });
 
+            const serverSpNested = await this.objectItemRepository.find({
+                where: {
+                    subsystem: Any([...subsysSet]),
+                    hw_type_entity: {
+                        class: ClassKey.SERVERSP
+                    },
+                    parents: {
+                        parent: Not(IsNull())
+                    }
+                },
+                relations: {
+                    hw_type_entity: true,
+                }
+            });
+            const loadedIds = new Set(rootObjectItems.map(oi => oi.item_id));
+            rootObjectItems.push(...serverSpNested.filter(oi => !loadedIds.has(oi.item_id)));
+
             const idsForRelations = rootObjectItems.filter(oi => !this.agentHwTypes.has(oi.hw_type)).map(oi => oi.item_id);
 
             const hostcfgRelations = await this.hostCfgRelationRepository.find({
@@ -779,7 +821,7 @@ export class HealthStatusTask implements OnApplicationShutdown, OnModuleInit {
                     }
                 }
             }
-        }
+        };
 
         for (const item of hostcfgs) {
             idMap[item.hostcfg_id] = {
@@ -813,7 +855,8 @@ export class HealthStatusTask implements OnApplicationShutdown, OnModuleInit {
                 hw_type_entity: item.hw_type_entity,
                 hw_type: item.hw_type,
                 disabled: item.hostcfg_relations?.length && idMap[item.hostcfg_relations[0].hostcfg_id] ? idMap[item.hostcfg_relations[0].hostcfg_id].disabled : false,
-                subsystem: item.subsystem
+                subsystem: item.subsystem,
+                parentLabel: (item.subsystem === "sanport" || (item.hw_type_entity.class === ClassKey.SERVERSP && item.item_id !== item.hostcfg_relations?.[0]?.hostcfg_id)) && item.hostcfg_relations?.length && idMap[item.hostcfg_relations[0].hostcfg_id] ? idMap[item.hostcfg_relations[0].hostcfg_id].label : undefined
             };
             if (item.hw_type in hwTypeMap) {
                 hwTypeMap[item.hw_type].push(item.item_id);
@@ -1162,11 +1205,7 @@ export class HealthStatusTask implements OnApplicationShutdown, OnModuleInit {
             runningHsIdMap[hs.item_id] = hs;
         }
 
-        let lastTimestamps = await (new MetricsWrapper([], ids)).getLastTimestampFromTable();
-        let idsToDoublecheck: string[] = ids.filter(id => Object.keys(lastTimestamps).indexOf(id) === -1);
-        if (idsToDoublecheck.length > 0) {
-            lastTimestamps = { ...lastTimestamps, ...await (new MetricsWrapper([], idsToDoublecheck)).getLastTimestampFromTable('1d') };
-        }
+        const lastTimestamps = await (new MetricsWrapper([], ids)).getLastTimestamps();
 
         const threeHoursAgo = new Date(new Date().getTime() - 3 * 60 * 60 * 1000);
 
@@ -1185,7 +1224,7 @@ export class HealthStatusTask implements OnApplicationShutdown, OnModuleInit {
                 };
                 const [header, message, messageWithTags] = this.getMail(item as PartialObjectItem, { ...runningHsIdMap[item.item_id] as HealthStatus, data: runningHsIdMap[item.item_id].reason }, settings, tagsMap, descriptionMap);
                 let mail: MailInfo = {
-                    healthStatus: {...runningHsIdMap[item.item_id] as HealthStatus, data: runningHsIdMap[item.item_id].reason },
+                    healthStatus: { ...runningHsIdMap[item.item_id] as HealthStatus, data: runningHsIdMap[item.item_id].reason },
                     mails: [],
                     item: item as PartialObjectItem,
                     header: header,

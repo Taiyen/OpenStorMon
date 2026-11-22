@@ -1,15 +1,27 @@
 import { BasicResponseDTO } from "@dto/basicResponse.dto";
+import { SELFTEST_LIMITS } from "@dto/selftest.dto";
 import { Button, Checkbox, Form, Input } from "antd";
 import { AxiosError } from "axios";
 import { FC, useState } from "react";
 import { XmSpinner } from "src/component/spinner/XmSpinner";
+import { ConnectionCheckStep, runConnectionCheck } from "src/service/connectionCheck";
 import { Log } from "src/service/log.service";
 import { getSQLLogs } from "../api/LogExporterAPI";
 
 interface iFormValues {
   sql: string;
   compact: boolean;
+  longChecks: boolean;
 }
+
+const STEP_LABEL: Record<ConnectionCheckStep, string> = {
+  latency: 'measuring latency',
+  transports: 'testing WebSocket and polling',
+  stream: `testing streaming (${SELFTEST_LIMITS.STREAM_DEFAULT_SECONDS} s)`,
+  download: 'testing download',
+  upload: 'testing upload',
+  resources: 'collecting page timings',
+};
 interface SQLError extends Error {
   location: {
     start: {
@@ -27,6 +39,7 @@ const LogExporterForm: FC = () => {
   const [formSQL] = Form.useForm<iFormValues>();
   const [isLoading, setIsLoading] = useState(false);
   const [hasSyntaxError, setHasSyntaxError] = useState(false);
+  const [progress, setProgress] = useState<string>();
 
   const setSQLError = (error: SQLError) => {
     formSQL.setFields([{
@@ -69,7 +82,14 @@ const LogExporterForm: FC = () => {
         parser.astify(values.sql);
       }
 
-      const data: Blob = await getSQLLogs({ sql: values.sql, compact: values.compact });
+      const diagnostics = await runConnectionCheck(!!values.longChecks, step => setProgress(`Connection check: ${STEP_LABEL[step]}`))
+        .catch((reason: Error) => {
+          Log.error('Connection check failed, exporting logs without it', reason);
+          return undefined;
+        });
+
+      setProgress('Collecting logs on the server');
+      const data: Blob = await getSQLLogs({ sql: values.sql, compact: values.compact, diagnostics });
       processFileDownload(data);
 
     } catch (error) {
@@ -81,7 +101,7 @@ const LogExporterForm: FC = () => {
     }
 
     setIsLoading(false);
-
+    setProgress(undefined);
   };
 
   return (
@@ -114,6 +134,16 @@ const LogExporterForm: FC = () => {
             Compact
           </Checkbox>
         </Form.Item>
+        <Form.Item
+          name="longChecks"
+          valuePropName="checked"
+        >
+          <Checkbox
+            disabled={isLoading}
+          >
+            Long connection tests
+          </Checkbox>
+        </Form.Item>
         <Button
           disabled={isLoading}
           type="primary"
@@ -123,6 +153,9 @@ const LogExporterForm: FC = () => {
         </Button>
         {
           isLoading && <XmSpinner />
+        }
+        {
+          isLoading && progress && <p>{progress}</p>
         }
       </Form>
     </div>

@@ -4,14 +4,16 @@ import { BasicResponseDTO } from "@dto/basicResponse.dto";
 import { Item, ItemsResponseDTO } from "@dto/serverGroup.dto";
 import { NamePath } from "antd/es/form/interface";
 import { SafeKey } from "antd/es/table/interface";
-import { AxiosError } from "axios";
+import { AxiosError, AxiosResponse } from "axios";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { XmSelect } from "src/component/select/XmSelect";
 import { defaultRule } from "src/component/selectItems/XmRule";
 import { EnableItemId, RuleGroup } from "src/component/selectItems/XmRuleList";
 import { FolderSelect } from "src/content/configuration/cg/Columns";
+import { isSameLabel, toFolderKey } from "src/content/configuration/FolderContextMenuBase";
 import { getInitialExpandedFolderKeys, GroupFolderContextMenu, MenuDataNode } from "src/content/configuration/sg/GroupFolderContextMenu";
 import { isClassGroupMode } from "src/data/Class";
+import { useLatestRequest } from "src/hook/useLatestRequest";
 import { Log } from "src/service/log.service";
 import { GLOB } from "src/util/Glob";
 import { postApi } from "src/util/apiCalls";
@@ -38,12 +40,15 @@ export interface ItemNode extends Item {
   previewNew: boolean;
 }
 
+const LOAD_SERVERS_ERROR = "Failed to load servers!";
+
 const ServerGroupForm = () => {
 
   const {
     setIsFormOpen,
     serverGroupInEdit,
     setServerGroupInEdit,
+    serverGroups,
     setServerGroups,
     hwTypes,
     label: groupLabel,
@@ -53,6 +58,8 @@ const ServerGroupForm = () => {
   } = useContext(ServerGroupContext);
 
   const [checkableServers, setCheckableServers] = useState<ItemNode[]>([]);
+  const [requestItems, isLoadingItems] = useLatestRequest<AxiosResponse<ItemsResponseDTO>>();
+  const [requestPreview, isLoadingPreview] = useLatestRequest<void>();
   const [form] = Form.useForm<SgroupFormData>();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -85,6 +92,17 @@ const ServerGroupForm = () => {
       setIsModalOpen(true);
     }
   }
+
+  const isDuplicateLabel = (name: string, folderId: string) => {
+    const folderKey = toFolderKey(folderId);
+    const groupHwType = useClass || hwTypes.length === 1 ? hwTypes[0].hwType : form.getFieldValue("hw_type");
+    return serverGroups.some(sg =>
+      sg.server_group_id !== serverGroupInEdit?.server_group_id &&
+      (useClass ? sg.class === hwTypes[0].class : sg.hw_type === groupHwType) &&
+      toFolderKey(sg.group_folder_id) === folderKey &&
+      isSameLabel(sg.label, name)
+    );
+  };
 
   const clean = () => {
     setServerGroupInEdit(null);
@@ -121,6 +139,11 @@ const ServerGroupForm = () => {
       group_id: group ? group.group_id : null
     };
 
+    if (isDuplicateLabel(label, group_folder_id)) {
+      setIsLoading(false);
+      return;
+    }
+
     try {
       const response = serverGroupInEdit
         ? await putServerGroupApi(serverGroup, serverGroupInEdit.server_group_id)
@@ -133,13 +156,13 @@ const ServerGroupForm = () => {
       }
 
       Log.info(`${groupLabel} group ${label} saved.`);
+      clean();
     } catch (error) {
       const axiosError = error as AxiosError<BasicResponseDTO>;
       console.error(axiosError);
       Log.error(`Problem occured while saving ${groupLabel} group.`, axiosError);
+      setIsLoading(false);
     }
-
-    clean();
   };
 
   const getItem = () => {
@@ -183,10 +206,12 @@ const ServerGroupForm = () => {
       subsystem: tmpHwType.subsystem,
       linuxExclude: hwTypes[0].hwType === "linux" ? true : undefined
     };
-    const responseItems = await postApi<ItemsResponseDTO>(
+    const responseItems = await requestItems(signal => postApi(
       "/api/architecture/v1/preview",
-      tmpFilterObject
-    );
+      tmpFilterObject,
+      { signal }
+    ), { errorMessage: LOAD_SERVERS_ERROR });
+    if (!responseItems) return;
 
     setCheckableServers(responseItems.data.data.map(s => { return { ...s, previewDeleted: false, previewNew: false }; }));
   };
@@ -199,12 +224,15 @@ const ServerGroupForm = () => {
       hw_type: useClass ? undefined : tmpHwType.hwType,
       subsystem: tmpHwType.subsystem,
     };
-    const responseItems = await postApi<ItemsResponseDTO>(
-      "/api/architecture/v1/preview",
-      tmpFilterObject
-    );
-
-    await updateServers(responseItems.data.data);
+    // the exclude preview inside updateServers is part of the same load, so its failure toasts the same way
+    await requestPreview(async signal => {
+      const responseItems = await postApi<ItemsResponseDTO>(
+        "/api/architecture/v1/preview",
+        tmpFilterObject,
+        { signal }
+      );
+      await updateServers(responseItems.data.data);
+    }, { errorMessage: LOAD_SERVERS_ERROR });
   };
 
   const updateServers = async (items: Item[] | EnableItemId[]) => {
@@ -314,7 +342,15 @@ const ServerGroupForm = () => {
             key={"label"}
             name={"label"}
             label="Group Name"
-            rules={[{ required: true, message: `Please enter ${groupLabel} group name!` }]}
+            dependencies={["group_folder_id", "hw_type"]}
+            rules={[
+              { required: true, message: `Please enter ${groupLabel} group name!` },
+              {
+                validator: (_, value: string) => value && isDuplicateLabel(value, form.getFieldValue("group_folder_id"))
+                  ? Promise.reject(new Error("Group with this name already exists in this folder!"))
+                  : Promise.resolve()
+              }
+            ]}
           >
             <Input allowClear maxLength={70} />
           </Form.Item>
@@ -350,12 +386,12 @@ const ServerGroupForm = () => {
             key={"items"}
             wrapperCol={{ offset: 6 }}
           >
-            <Button
-              onClick={addServers}
-            >Add Items</Button>
+            <Button onClick={addServers} loading={isLoadingItems}>Add Items</Button>
           </Form.Item>
           <Divider className='xm-server-group-form-divider' titlePlacement='left' plain />
-          <ServerPreview />
+          <Spin spinning={isLoadingPreview}>
+            <ServerPreview />
+          </Spin>
           <Form.Item wrapperCol={{ span: 24 }} style={{ marginBottom: 0 }}>
             <Space size={10} style={{ float: 'right' }}>
               <Button onClick={clean} htmlType='button'>

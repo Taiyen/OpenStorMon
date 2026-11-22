@@ -1,19 +1,19 @@
-import { MenuFolder, MenuItem, MenuLink, Newable } from "@xormon/common/menuResponse.dto";
+import { MenuFolder, MenuItem, MenuLink, Newable } from "@dto/menuResponse.dto";
 import { DefaultFolder, DefaultPage } from "./MenuDefinitions";
-import { FourGraphBox, Page, Tab, TextBox } from "@xormon/common/pageResponse.dto";
+import { FourGraphBox, Page, Tab, TextBox } from "@dto/pageResponse.dto";
 import { IStorageSubsystem, Storage } from '@xormon/service/metrics/class/Storage';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 
-import { BOX_TYPE, TABLE_STYLE_CLASS, TEXT_STYLE_CLASS, UNIT_PREFIX } from "@xormon/common/constants/pageResponse.constants";
+import { BOX_TYPE, TABLE_STYLE_CLASS, TEXT_STYLE_CLASS, UNIT_PREFIX } from "@const/pageResponse.constants";
 import { StorCapacityPage, StorConfigurationPage, StorDevicePage, StorHealthstatusPage, StorRootFolder } from "./Stor";
 import { Request } from 'express';
 import { ConfigurationTable } from "./ConfigurationTable";
 import { HealthStatus } from "./HealthStatus";
-import { Status as StatusEntity } from '@xormon/entity/healthStatus.entity';
+import { Status as StatusEntity } from '@entity/healthStatus.entity';
 import { Table } from "./Table";
 import { In } from "typeorm";
-import { Status } from "@xormon/common/healthStatus.dto";
-import { STATUS } from "@xormon/common/constants/healthStatus.constants";
+import { Status } from "@dto/healthStatus.dto";
+import { STATUS } from "@const/healthStatus.constants";
 import { CapacityTable } from "./CapacityTable";
 import { MetricsWrapper } from "@xormon/service/metrics/MetricsWrapper";
 import { User } from "@xormon/service/users/User";
@@ -34,7 +34,7 @@ export namespace Ddnintelliflash {
             //menuItems.push(new MenuLink('Capacity', this.hwType + '/capacity?item_id=' + this.itemId, 'capacity', this.itemId));
             //menuItems.push(new MenuLink('Memory', this.hwType + '/memory?item_id=' + this.itemId, 'memory', this.itemId));
             //menuItems.push(new MenuLink('CPU', this.hwType + '/cpu?item_id=' + this.itemId, 'cpu', this.itemId));
-            menuItems.push(new MenuLink('Total', this.hwType + '/device?item_id=' + this.itemId, 'device', this.itemId));
+            menuItems.push(new MenuLink('Totals', this.hwType + '/device?item_id=' + this.itemId, 'device', this.itemId));
             menuItems.push(new MenuLink('Configuration', this.hwType + '/configuration?item_id=' + this.itemId, 'configuration', this.itemId));
             menuItems.push(new MenuLink('Capacity', this.hwType + '/capacity?item_id=' + this.itemId, 'capacity', this.itemId));
             menuItems.push(new MenuLink('Health Status', this.hwType + '/health-status?item_id=' + this.itemId, 'health-status', this.itemId));

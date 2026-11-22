@@ -1,17 +1,23 @@
 import { HwTypeKey } from '@const/hwTypeKey.constants';
-import { ProtoRestDeviceProps } from '@hostcfgs/deviceProps';
+import { TruenasProps } from '@hostcfgs/deviceProps';
 import { Card, Form } from 'antd';
 import { Label } from '../../../../../../data/Label';
 import { HostCfgCardProps } from '../../../../../../data/props';
 import { AbstractRestDevice } from '../../AbstractRestDevice';
 import { DeviceRegisterDecorator } from '../../deviceRegister';
 
+/**
+ * TrueNAS Core (FreeBSD) device — Perl collector.
+ * Talks REST v2.0 (/api/v2.0) with HTTP basic auth (username / password).
+ * TrueNAS SCALE (Linux) is a separate technology handled by the TypeScript
+ * collector (WebSocket / REST) — see TrueNASScale.
+ */
 @DeviceRegisterDecorator
-export default class TrueNAS extends AbstractRestDevice<ProtoRestDeviceProps> {
+export default class TrueNAS extends AbstractRestDevice<TruenasProps> {
 
   static readonly HW_TYPES = [HwTypeKey.TRUENAS];
 
-  protected readonly dataClass = ProtoRestDeviceProps;
+  protected readonly dataClass = TruenasProps;
 
   getNewHwType(): HwTypeKey {
     return TrueNAS.HW_TYPES[0];

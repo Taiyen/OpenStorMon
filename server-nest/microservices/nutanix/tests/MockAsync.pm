@@ -18,9 +18,12 @@ sub new {
 }
 
 sub add {
-    my ($self, $request) = @_;
-    push @{$self->{queue}}, $request;
-    $self->{total}++;
+    my ($self, @requests) = @_;
+    # HTTP::Async::add takes a list, and nutanix_async sends a whole wave at once.
+    for my $request (@requests) {
+        push @{$self->{queue}}, $request;
+        $self->{total}++;
+    }
     return;
 }
 
@@ -87,10 +90,7 @@ sub new {
         _rc      => $rc,
         _msg     => 'OK',
         _content => $content,
-        _request => {
-            _uri     => $uri,
-            _headers => { uuid => $uuid },
-        },
+        _request => MockAsyncRequest->new($uri, $uuid),
     }, $class;
 }
 
@@ -98,5 +98,25 @@ sub content {
     my ($self) = @_;
     return $self->{_content};
 }
+
+# The accessors nutanix_async and the entity processors use on a real
+# HTTP::Response.
+sub code    { return $_[0]->{_rc} }
+sub message { return $_[0]->{_msg} }
+sub request { return $_[0]->{_request} }
+sub header  { return undef }
+
+package MockAsyncRequest;
+
+sub new {
+    my ($class, $uri, $uuid) = @_;
+    return bless {
+        _uri     => $uri,
+        _headers => { uuid => $uuid },
+    }, $class;
+}
+
+sub uri    { return $_[0]->{_uri} }
+sub header { return $_[0]->{_headers}{ $_[1] } }
 
 1;

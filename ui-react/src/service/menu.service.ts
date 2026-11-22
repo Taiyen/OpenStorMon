@@ -50,6 +50,11 @@ export class MenuService {
   get hwTypes() { return this._hwTypes; }
 
   getRouteLink(url: string, tab?: string, subTab?: string, relative = true, deviceName?: string) {
+    if (subTab && url.startsWith(API_URL.CUSTOM_GROUP_MENU + PATH_SEP)) {
+      tab = subTab;
+      subTab = undefined;
+    }
+
     if (tab && !url.includes('tab=')) {
       tab = '#tab=' + encodeURIComponent(tab);
       if (subTab)
@@ -103,7 +108,7 @@ export class MenuService {
           allType = RoutePath.TYPE;
         else if (relative && '/' + ht.class === GLOB.selectedClass) {
           allType = GLOB.selectedAllType;
-          group = GLOB.selectedGroup;
+          group = GLOB.selectedGroupId;
         } else if (ht.class === ClassKey.STORAGE) {
           if (deviceName) {
             return `/${ht.class}${RoutePath.DEVICE}/${deviceName}${item}${tab}`;
@@ -147,7 +152,8 @@ export class MenuService {
       axios.get<MenuResponseDTO>(API_URL.STORAGE_GROUPS),
       axios.get<GroupGroupsResponseDTO>(API_URL.STORAGE_GROUP_GROUPS),
       axios.get<MenuResponseDTO>(API_URL.MENU + RoutePath.FOLDER + RoutePath.CLASS + RoutePath.STORAGE),
-      axios.get<MenuResponseDTO>(API_URL.MENU + RoutePath.TOOLS + RoutePath.TOPOLOGY)
+      axios.get<MenuResponseDTO>(API_URL.MENU + RoutePath.TOOLS + RoutePath.TOPOLOGY),
+      axios.get<MenuResponseDTO>(API_URL.MENU + RoutePath.TOOLS + RoutePath.TRENDS)
     ] as const;
 
     topMenu.push({ key: RoutePath.DASHBOARD, title: Label.DASHBOARD, path: RoutePath.DASHBOARD });
@@ -160,7 +166,7 @@ export class MenuService {
       this.positionDashboardMenu(dashMenu);
       topMenu[0].children = dashMenu;
 
-      topMenu[1].children = this.createGroupMenu(responses[2].data.data, responses[3].data.data, KEY_GCG);
+      topMenu[1].children = this.createGroupMenu(responses[2].data.data, responses[3].data.data, KEY_GCG, false, true);
 
       this._deviceClasses = responses[4].data.data;
       const isSomeActive = this._deviceClasses.some(c => c.isActive);
@@ -177,7 +183,8 @@ export class MenuService {
       }
 
       const topologyMenu = responses[8].data.data.map((mi: MenuItem) => MenuService.menuItemToMenuNode(mi));
-      useAppGlobStore.setState({ topMenu, topologyMenu });
+      const trendsMenu = responses[9].data.data.map((mi: MenuItem) => MenuService.menuItemToMenuNode(mi));
+      useAppGlobStore.setState({ topMenu, topologyMenu, trendsMenu });
 
     }, (reason: string) => {
       Log.error('Failed to get class sub-menus!', reason);
@@ -186,8 +193,8 @@ export class MenuService {
   }
 
   // eslint-disable-next-line @typescript-eslint/no-redundant-type-constituents
-  private createGroupMenu(personal: MenuItem[], group: (GroupDashboardFolder | GroupCustomGroupFolder | GroupGroupFolder)[], keyPrefix: string, isStorageGroups = false): MenuNode[] {
-    const menu = personal.map(mi => MenuService.menuItemToMenuNode(mi)).sort(MenuService.getFolderSorter());
+  private createGroupMenu(personal: MenuItem[], group: (GroupDashboardFolder | GroupCustomGroupFolder | GroupGroupFolder)[], keyPrefix: string, isStorageGroups = false, foldersLast = false): MenuNode[] {
+    const menu = personal.map(mi => MenuService.menuItemToMenuNode(mi)).sort(MenuService.getFolderSorter(foldersLast));
     if (group?.length && !group.find(g => g.isGroupFolder)) menu.push(MenuNode.getDivider(MenuNode.GROUPS_DIVIDER_KEY, false));
     menu.push(...group.map(mi => {
       const mn = MenuService.menuItemToMenuNode(mi);
@@ -195,7 +202,7 @@ export class MenuService {
         mn.isGroupFolder = true;
         mn.isGroupedGroupFolder = true;
       }
-      mn.children?.sort(MenuService.getFolderSorter());
+      mn.children?.sort(MenuService.getFolderSorter(foldersLast));
       return ({ ...mn, key: keyPrefix + mi.group_id, itemId: mi.group_id + '' });
     }).sort(MenuService.getFolderSorter()));
 
@@ -225,7 +232,11 @@ export class MenuService {
     return (a: MenuNode, b: MenuNode) => {
       if (pageType && (a.pageType && !a.pageType.includes(pageType) || b.pageType && !b.pageType.includes(pageType))) return 0;
       if (a.isLeaf) {
-        if (b.isLeaf) return GLOB.naturalSort(a.title, b.title);
+        if (b.isLeaf) {
+          // keep folders first; among leaves the default page (folder Totals) leads
+          if (!!a.isDefault !== !!b.isDefault) return a.isDefault ? -1 : 1;
+          return GLOB.naturalSort(a.title, b.title);
+        }
         return folderOrder;
       }
       if (b.isLeaf) return -folderOrder;
@@ -237,7 +248,7 @@ export class MenuService {
     return Promise.all([axios.get<MenuResponseDTO>(API_URL.CUSTOM_GROUP_MENU),
     axios.get<GroupCustomGroupFoldersDTO>(API_URL.CUSTOM_GROUP_MENU_GROUP)]).then(responses => {
       const menu = useAppGlobStore.getState().topMenu;
-      menu[1].children = this.createGroupMenu(responses[0].data.data, responses[1].data.data, KEY_GCG);
+      menu[1].children = this.createGroupMenu(responses[0].data.data, responses[1].data.data, KEY_GCG, false, true);
       useAppGlobStore.setState({ topMenu: [...menu] });
     }, (reason: AxiosError) => Log.error('Failed to refresh custom groups menu!', reason));
   }

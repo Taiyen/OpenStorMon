@@ -143,7 +143,8 @@ sub process_v4 {
 
     # Store hs detail in cluster config for all clusters
     my $cluster_uuids = $ctx->{cluster_uuids};
-    my $hs_json = encode_json(\%hs_detail);
+    # utf8(0): the payload POST encodes this again, see nutanix_snapshot.pm
+    my $hs_json = JSON->new->utf8(0)->encode(\%hs_detail);
     for my $cluster_index (0 .. $#{$cluster_uuids}) {
         my $cluster_uuid = $cluster_uuids->[$cluster_index];
         $ctx->set_conf($cluster_uuid, 'hs', $hs_json);
@@ -422,7 +423,8 @@ sub process_legacy {
 
     # Store hs detail in cluster config for all clusters
     my $cluster_uuids = $ctx->{cluster_uuids};
-    my $hs_json = encode_json(\%hs_detail);
+    # utf8(0): the payload POST encodes this again, see nutanix_snapshot.pm
+    my $hs_json = JSON->new->utf8(0)->encode(\%hs_detail);
     for my $cluster_index (0 .. $#{$cluster_uuids}) {
         my $cluster_uuid = $cluster_uuids->[$cluster_index];
         $ctx->set_conf($cluster_uuid, 'hs', $hs_json);

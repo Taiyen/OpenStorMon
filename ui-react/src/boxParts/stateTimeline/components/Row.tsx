@@ -9,6 +9,9 @@ interface RowProps extends RowDefinition {
   label: string;
   sidebarWidth: number;
   url: string;
+  onAction?: () => void;
+  actionTitle?: string;
+  primary?: boolean;
 }
 
 const Row = forwardRef<HTMLDivElement, RowProps>((props, ref) => {
@@ -30,7 +33,7 @@ const Row = forwardRef<HTMLDivElement, RowProps>((props, ref) => {
       }}
     >
       <div ref={setSidebarRef} style={rowSidebarStyle}>
-        <Sidebar label={props.label} width={props.sidebarWidth} url={props.url} />
+        <Sidebar label={props.label} width={props.sidebarWidth} url={props.url} onAction={props.onAction} actionTitle={props.actionTitle} primary={props.primary} />
       </div>
       <div ref={setNodeRef} style={{
         ...rowStyle,
@@ -46,6 +49,7 @@ export default memo(Row, (prev, next) => {
     prev.label === next.label &&
     prev.url === next.url &&
     prev.sidebarWidth === next.sidebarWidth &&
+    prev.primary === next.primary &&
     prev.style?.transform === next.style?.transform &&
     prev.children === next.children;
 });

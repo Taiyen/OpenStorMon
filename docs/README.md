@@ -41,4 +41,4 @@ private prerelease 與所有預定附件。這表示「發行工程與自動化�
 
 [執行計畫與狀態](upgrade/2.4/EXECUTION-PLAN.md)、[基線](upgrade/2.4/BASELINE.md)、
 [上游差異](upgrade/2.4/UPSTREAM-DELTA.md)、[測試結果](upgrade/2.4/TEST-RESULTS.md)及
-[工作紀錄](upgrade/2.4/WORKLOG.md)。目前仍是 2.3.21 準備分支，尚未完成 2.4 整合。
+[工作紀錄](upgrade/2.4/WORKLOG.md)。另見 [2.4.30 候選版升級與回退](upgrade/2.4/UPGRADE-ROLLBACK.md)。

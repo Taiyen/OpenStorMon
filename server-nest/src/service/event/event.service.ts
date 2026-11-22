@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { Any, Between, In, Repository } from 'typeorm';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Event } from "@xormon/entity/event.entity";
-import { EventRow, EventsRequest } from "@xormon/common/event.dto";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
+import { Event } from "@entity/event.entity";
+import { EventRow, EventsRequest } from "@dto/event.dto";
+import { ObjectItem } from "@entity/objectItem.entity";
 import { URL } from '@xormon/service/menu/menu/URL';
 
 @Injectable()

@@ -2,19 +2,25 @@ import { PlayCircleOutlined, QuestionCircleOutlined } from '@ant-design/icons';
 import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import { MailGroup } from '@dto/mailGroup.dto';
 import { UpdateReport } from '@dto/report.dto';
-import { Button, Checkbox, Col, Divider, Form, Input, Popover, Row, Space, Spin, Typography } from 'antd';
+import { Button, Checkbox, Col, Divider, Form, Input, Row, Space, Spin, Tooltip } from 'antd';
 import { CheckboxChangeEvent } from 'antd/es/checkbox';
 import axios, { AxiosError } from 'axios';
 import { uniqBy } from 'lodash-es';
-import { Dispatch, FC, SetStateAction, useContext, useEffect, useState } from 'react';
-import { RRule } from 'rrule';
+import { CSSProperties, Dispatch, FC, SetStateAction, useContext, useEffect, useState } from 'react';
 import { useAppGlobStore } from 'src/appGlobalStore';
 import { saveBlobToFile } from 'src/component/apiDownloader/XmApiDownloader';
 import { appendShareGroupToEmails } from 'src/component/emailGroups/XmEmailGroups';
+import { toFormValues } from 'src/component/recurrence/recurrenceValues';
+import { RecurrenceResultValues } from 'src/component/recurrence/types';
+import useRecurrenceRule from 'src/component/recurrence/useRecurrenceRule';
+import XmRecurrenceModal from 'src/component/recurrence/XmRecurrenceModal';
 import { XmSelect } from 'src/component/select/XmSelect';
 import { isValidateWhiteSpace } from 'src/content/configuration/userManagement/groups/helpers/functions';
+import {
+  XmFileStorageHelp,
+  XmHelpTooltip,
+} from 'src/content/tools/exporter/components/ExporterSaveModuleForm';
 import { isValidateLabel } from 'src/content/tools/exporter/helpers/ExporterFunctions';
-import { DataType, RRuleData } from 'src/content/tools/exporter/interfaces/interfacesForm';
 import { Log } from 'src/service/log.service';
 import { GLOB } from 'src/util/Glob';
 import { usePrompt } from '../../../../../hook/usePrompt';
@@ -25,32 +31,24 @@ import {
   getReportByIdAPI,
 } from '../../api/ReporterAPI';
 import { FormContext, ReporterContext } from '../../context/contextReporter';
-import { setRRules, showUnSaveModal } from '../../helpers/functions';
+import { showUnSaveModal } from '../../helpers/functions';
 import { NAMEPATH_REPORTER_FORM } from '../../interface/constants';
 import { ISavedReport } from '../../interface/iReporterItemsModal';
-import ReporterRecurrence from '../ReporterRecurrenceForm';
 import './ReporterForm.less';
 import ReporterFormSkeleton from './ReporterFormSkeleton';
-
-const { Text } = Typography;
-
-const fileStorageContent = (
-  <div>
-    <p>Reporter files are stored in:</p>
-    <p>
-      <Text code>
-        &lt;NG-HOME&gt;/server-nest/files/reporter/report-&lt;LABEL&gt;-&lt;TIMESTAMP&gt;.pdf
-      </Text>
-    </p>
-    <p>
-      (<Text code>NG-HOME</Text> is usually <Text code>/home/xormon/xormon-ng</Text>)
-    </p>
-  </div>
-);
 
 const formItemLayout = {
   labelCol: { span: 6 },
   wrapperCol: { span: 16 },
+};
+
+const RULE_TEXT: CSSProperties = {
+  display: 'inline-block',
+  maxWidth: 320,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  verticalAlign: 'bottom',
 };
 
 export const currentDate = new Date(new Date().setHours(0, 0, 0));
@@ -89,24 +87,10 @@ const ReportForm: FC = () => {
   usePrompt({ message: 'All changes will be lost.' }, isGenerate);
 
   const [isModalRecurrence, setIsModalRecurrence] = useState(false);
-  const [intervalText, setIntervalText] = useState('');
-  const [dataTableRecurrence, setDataTableRecurrence] = useState<DataType[]>([]);
 
-  //RrulesState
-  const [rrulesData, setRrulesData] = useState<RRuleData>({
-    dtstart: new Date(
-      Date.UTC(
-        new Date().getUTCFullYear(),
-        new Date().getUTCMonth(),
-        new Date().getUTCDate(),
-        0,
-        0,
-        0
-      )
-    ),
-    count: 99,
-    interval: 1,
-  });
+  const { ruleText } = useRecurrenceRule(
+    toFormValues(dataSaveReport?.recurrence ?? dataReport?.recurrence ?? {})
+  );
 
   const reportLabelValue = Form.useWatch<string>(NAMEPATH_REPORTER_FORM.label, formReporter);
   const reportRecurrenceValue = Form.useWatch<boolean>(
@@ -131,12 +115,6 @@ const ReportForm: FC = () => {
   useEffect(() => {
     reportLabelValue?.length ? setIsFormValidate(true) : setIsFormValidate(false);
   }, [reportLabelValue]);
-
-  useEffect(() => {
-    if (isModalRecurrence && dataReport?.recurrence?.freq?.length) {
-      setRRules(rrulesData, setDataTableRecurrence, setIntervalText);
-    }
-  }, [isModalRecurrence]);
 
   const updObjToSaveReport = (
     dataReport: ISavedReport,
@@ -174,56 +152,20 @@ const ReportForm: FC = () => {
             tmpMailGroup[mailGroup.mail_group_id] = mailGroup;
           }
         }
-        // setAllMailGroups([...Object.values(tmpMailGroup).map(emailGroupToOption)])
-
       }
       updObjToSaveReport(dataReport, setDataSaveReport);
       timeOutSkeleton(setIsSkeleton, false, 100);
     }
-    if (dataReport?.recurrence?.freq?.length) {
-      //formReporter.setFieldValue(NAMEPATH_RECURRENCE_FORM.recurrence, true)
-      const upValue = dataReport.recurrence.freq.toUpperCase();
-      const freqDay = RRule[upValue];
-      setRrulesData((state) => ({
-        ...state,
-        freq: freqDay,
-        byhour: dataReport?.recurrence?.hour,
-        byweekday: dataReport?.recurrence?.weekday?.map((e) => RRule[e]),
-        bymonth: dataReport?.recurrence?.month,
-        bysetpos: dataReport?.recurrence?.setpos,
-        byweekno: dataReport?.recurrence?.week_number,
-        bymonthday: dataReport?.recurrence?.month_day,
-        byyearday: dataReport?.recurrence?.year_day,
-        tzid: dataReport?.recurrence?.tzid
-          ? dataReport.recurrence.tzid
-          : Intl.DateTimeFormat().resolvedOptions().timeZone,
-      }));
-      setRRules(rrulesData, setDataTableRecurrence, setIntervalText);
-    }
   }, []);
 
-  useEffect(() => {
-    // if (dataReport?.recurrence?.freq?.length || formRecurrence.getFieldsValue()?.freq?.length) {
-    //   formReporter.setFieldValue(NAMEPATH_REPORTER_FORM.mode, NAMEPATH_RECURRENCE_FORM.recurrence)
-    // }
-    setRRules(rrulesData, setDataTableRecurrence, setIntervalText);
-  }, [rrulesData]);
-
-  useEffect(() => {
-    if (dataSaveReport) {
-      setDataSaveReport((state) => {
-        return {
-          ...state,
-          recurrence: state?.recurrence?.freq ? { ...state.recurrence, rrule: intervalText } : null,
-        };
-      });
-    }
-  }, [intervalText]);
-
   const onSubmitFormReporter = async (values: UpdateReport) => {
+    const recurrence = dataSaveReport?.recurrence;
     const payload: UpdateReport = {
       ...dataSaveReport,
-      recurrence: reportRecurrenceValue ? dataSaveReport.recurrence : null,
+      recurrence:
+        reportRecurrenceValue && recurrence?.freq
+          ? { ...recurrence, rrule: ruleText || recurrence.rrule || '' }
+          : null,
       group_id: values?.group_id || null,
     };
 
@@ -284,17 +226,38 @@ const ReportForm: FC = () => {
     if (!(checked && !emailGroups?.length && !saveToHistory)) {
       checkRecurrence(checked, emailGroups, saveToHistory);
     }
+    formRecurrence.resetFields();
     if (checked) {
       setIsModalRecurrence(true);
       return;
     }
 
-    setIntervalText('');
     formReporter.setFieldsValue({ recurrence: undefined });
     setDataSaveReport((prevData) => ({
       ...prevData,
       recurrence: undefined,
     }));
+  };
+
+  const handleRecurrenceSubmit = (values: RecurrenceResultValues) => {
+    setIsGenerate(true);
+    setIsModalRecurrence(false);
+    checkRecRules();
+    setDataSaveReport((state) => ({
+      ...state,
+      recurrence: { ...state?.recurrence, ...values },
+    }));
+  };
+
+  const handleRecurrenceCancel = () => {
+    setIsModalRecurrence(false);
+    const confirmed = dataSaveReport?.recurrence;
+    if (confirmed?.freq) {
+      formRecurrence.setFieldsValue(toFormValues(confirmed));
+      return;
+    }
+    formReporter.setFieldsValue({ recurrence: undefined });
+    formRecurrence.resetFields();
   };
 
   const onFormChange = (_, allValues: ISavedReport) => {
@@ -412,7 +375,11 @@ const ReportForm: FC = () => {
               valuePropName='checked'
             >
               <Checkbox data-testid="reporter-form-recurrence-checkbox" onChange={handleRecurrence} disabled={readonly}>
-                <span>{reportRecurrenceValue ? intervalText : ''}</span>
+                {reportRecurrenceValue && (
+                  <Tooltip title={ruleText}>
+                    <span style={RULE_TEXT}>{ruleText}</span>
+                  </Tooltip>
+                )}
               </Checkbox>
             </Form.Item>
             {reportRecurrenceValue && (
@@ -431,17 +398,11 @@ const ReportForm: FC = () => {
                 </Button>
               </Form.Item>
             )}
-            <ReporterRecurrence
-              isModalRecurrence={isModalRecurrence}
-              setIsModalRecurrence={setIsModalRecurrence}
-              intervalText={intervalText}
-              setIntervalText={setIntervalText}
-              dataTableRecurrence={dataTableRecurrence}
-              setDataTableRecurrence={setDataTableRecurrence}
-              rrulesData={rrulesData}
-              setRrulesData={setRrulesData}
-              setDataSaveReport={setDataSaveReport}
-              checkRecRules={checkRecRules}
+            <XmRecurrenceModal
+              open={isModalRecurrence}
+              form={formRecurrence}
+              onSubmit={handleRecurrenceSubmit}
+              onCancel={handleRecurrenceCancel}
             />
             <Form.Item label='Email groups'>
               <Row style={{ flexWrap: 'nowrap' }}>
@@ -461,30 +422,27 @@ const ReportForm: FC = () => {
                   </Form.Item>
                 </Col>
                 <Col style={{ display: 'flex', alignItems: 'center', marginLeft: '8px' }}>
-                  <Popover
-                    content={'You can create a new Email group in Reporter -> Email.'}
-                    trigger='hover'
+                  <XmHelpTooltip
+                    content='You can create a new Email group in Reporter -> Email.'
                     placement='top'
                   >
                     <QuestionCircleOutlined style={{ cursor: 'help' }} />
-                  </Popover>
+                  </XmHelpTooltip>
                 </Col>
               </Row>
             </Form.Item>
             <Form.Item label='Sharing Group'>
-              <Input.Group className='xm-reporter-form-mail' compact>
-                <Form.Item name={NAMEPATH_REPORTER_FORM.groupId} noStyle>
-                  <XmSelect
-                    style={{ width: '100%' }}
-                    options={sharedGroupOptions}
-                    placeholder='Select one of your user groups'
-                    allowClear
-                    showSearch
-                    onChange={onSharedGroup}
-                    fieldNames={{ value: 'group_id', label: 'name' }}
-                  />
-                </Form.Item>
-              </Input.Group>
+              <Form.Item name={NAMEPATH_REPORTER_FORM.groupId} noStyle>
+                <XmSelect
+                  style={{ width: '100%' }}
+                  options={sharedGroupOptions}
+                  placeholder='Select one of your user groups'
+                  allowClear
+                  showSearch
+                  onChange={onSharedGroup}
+                  fieldNames={{ value: 'group_id', label: 'name' }}
+                />
+              </Form.Item>
             </Form.Item>
             <Form.Item label='Save to history' style={{ marginBottom: 5 }}>
               <Row style={{ flexWrap: 'nowrap' }}>
@@ -499,14 +457,14 @@ const ReportForm: FC = () => {
                   </Form.Item>
                 </Col>
                 <Col style={{ display: 'flex', alignItems: 'center', marginLeft: '4px' }}>
-                  <Popover content={fileStorageContent} trigger='hover'>
-                    <Button
-                      type='text'
-                      size='small'
-                      icon={<QuestionCircleOutlined />}
-                      style={{ padding: 0, cursor: 'help' }}
-                    />
-                  </Popover>
+                  <XmHelpTooltip
+                    content={
+                      <XmFileStorageHelp
+                        tool='Reporter'
+                        path='<NG-HOME>/server-nest/files/reporter/report-<LABEL>-<TIMESTAMP>.pdf'
+                      />
+                    }
+                  />
                 </Col>
               </Row>
             </Form.Item>

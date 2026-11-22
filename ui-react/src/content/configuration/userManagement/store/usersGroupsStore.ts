@@ -15,7 +15,7 @@ interface UsersGroupsStoreState {
 
 interface UsersGroupsStoreActions {
   // Actions
-  getDataUsersGroups: () => Promise<void>;
+  getDataUsersGroups: (options?: { showLoader?: boolean }) => Promise<void>;
   sortGroupsByName: (groupIds: string[]) => string[];
 }
 
@@ -30,18 +30,24 @@ export const URL_USER_MANAGEMENT = {
   GROUPS: '/api/users/v1/groups/',
 } as const;
 
+let latestRequestId = 0;
+
 export const useUsersGroupsStore = create<UsersGroupsStoreState & UsersGroupsStoreActions>()(
   devtools((set, get) => ({
     // State
     ...USERS_GROUPS_INITIAL_STATE,
     // Actions
-    getDataUsersGroups: async () => {
-      set({ loadingUserGroupData: true });
+    getDataUsersGroups: async ({ showLoader = false } = {}) => {
+      const requestId = ++latestRequestId;
+      if (showLoader) {
+        set({ loadingUserGroupData: true });
+      }
       try {
         const [responseUsers, responseGroups] = await Promise.all([
-          await axios.get<UsersResponseDTO>(URL_USER_MANAGEMENT.USERS),
-          await axios.get<GroupsResponseDTO>(URL_USER_MANAGEMENT.GROUPS),
+          axios.get<UsersResponseDTO>(URL_USER_MANAGEMENT.USERS),
+          axios.get<GroupsResponseDTO>(URL_USER_MANAGEMENT.GROUPS),
         ]);
+        if (requestId !== latestRequestId) return;
         const usersData = responseUsers.data?.data?.sort((a, b) =>
           a.username.localeCompare(b.username)
         );
@@ -52,9 +58,11 @@ export const useUsersGroupsStore = create<UsersGroupsStoreState & UsersGroupsSto
         });
       } catch (error) {
         const axiosError = error as AxiosError<BasicResponseDTO>;
-        Log.error(axiosError.response.data.message, axiosError);
+        Log.error(axiosError.response?.data?.message, axiosError);
       } finally {
-        set({ loadingUserGroupData: false });
+        if (requestId === latestRequestId) {
+          set({ loadingUserGroupData: false });
+        }
       }
     },
     sortGroupsByName: (groupIds) => {

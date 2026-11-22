@@ -5,7 +5,7 @@
  * supporting IBM TS4500 SAN-attached tape libraries with Builder Pattern
  */
 
-import { TopologyBox } from '@xormon/common/pageResponse.dto';
+import { TopologyBox } from '@dto/pageResponse.dto';
 
 /**
  * SAN Switch information for topology

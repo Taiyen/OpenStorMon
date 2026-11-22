@@ -1,13 +1,13 @@
-import { IMetric, Item, Property } from '@xormon/common/architecture.dto';
-import { ItemGroup as ItemGroupData, ItemGroupWithLabels, ItemGroupTag as ItemGroupTag2 } from '@xormon/common/customGroup.dto';
+import { IMetric, Item, Property } from '@dto/architecture.dto';
+import { ItemGroup as ItemGroupData, ItemGroupWithLabels, ItemGroupTag as ItemGroupTag2 } from '@dto/customGroup.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ItemGroup } from '@xormon/entity/itemGroup.entity';
-import { ItemGroupItem } from '@xormon/entity/itemGroupItem.entity';
-import { ItemGroupParent } from '@xormon/entity/itemGroupParent.entity';
-import { ItemGroupParentTag } from '@xormon/entity/itemGroupParentTag.entity';
-import { ItemGroupRegexParent } from '@xormon/entity/itemGroupRegexParent.entity';
-import { ItemGroupTag } from '@xormon/entity/itemGroupTag.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ItemGroup } from '@entity/itemGroup.entity';
+import { ItemGroupItem } from '@entity/itemGroupItem.entity';
+import { ItemGroupParent } from '@entity/itemGroupParent.entity';
+import { ItemGroupParentTag } from '@entity/itemGroupParentTag.entity';
+import { ItemGroupRegexParent } from '@entity/itemGroupRegexParent.entity';
+import { ItemGroupTag } from '@entity/itemGroupTag.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { EntityManager, In } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import { ItemRegexWrapper } from '../architecture/ItemRegexWrapper';
@@ -15,10 +15,10 @@ import { MetricsWrapper } from '../metrics/MetricsWrapper';
 import { sortStorageMetrics } from '../menu/menu/Stor';
 import { TagWrapper } from '../tag/TagWrapper';
 import { Metric } from '../metrics/Metric';
-import { AgentMapping } from '@xormon/entity/agentMapping.entity';
+import { AgentMapping } from '@entity/agentMapping.entity';
 import { SHORTCUT } from "../../common/constants/subsystemMetricsResponse.constants";
 import { getMandatoryProperties } from '../metrics/Definitions';
-import { OneMinutePingClasses, pingMetric } from "../../common/elements/alert.elements";
+import { OneMinutePingClasses, OneMinutePingSubsystems, pingMetric } from "../../common/elements/alert.elements";
 import { ClassKey } from "../../common/constants/class.constants";
 
 export class ItemGroupWrapper {
@@ -28,6 +28,11 @@ export class ItemGroupWrapper {
    * @returns {ItemGroup} or null if not found
    */
   static async getItemGroup(item_group_id: string, tool?: 'export' | 'report' | 'alerting' | 'hw_event' | 'cfg_tracker_filter' | 'dashboard_graph'): Promise<ItemGroup> {
+    // check if withDeleted is true for this item group
+    const withDeleted = await getDataSource().getRepository(ItemGroup).findOneBy({
+      item_group_id: item_group_id,
+    });
+
     return await getDataSource()
       .getRepository(ItemGroup)
       .findOne({
@@ -55,6 +60,7 @@ export class ItemGroupWrapper {
             _tag: true
           },
         },
+        withDeleted: withDeleted?.withDeleted === true ? true : undefined
       });
   }
 
@@ -111,28 +117,30 @@ export class ItemGroupWrapper {
     };
   }
 
-  static async saveItemGroup(group: ItemGroupData, oldItemGroupId?: string, customGroupId?: string, entityManager?: EntityManager): Promise<string> {
+  static async saveItemGroup(group: ItemGroupData, oldItemGroupId?: string, customGroupId?: string, entityManager?: EntityManager, otelSelectionId?: string): Promise<string> {
     const igId = oldItemGroupId ? oldItemGroupId : uuidv4();
 
     if (entityManager) {
-      await this.saveItemGroupTransaction(entityManager, group, igId, oldItemGroupId, customGroupId);
+      await this.saveItemGroupTransaction(entityManager, group, igId, oldItemGroupId, customGroupId, otelSelectionId);
     } else {
       // new transaction
       await getDataSource().transaction(async (transactionalEntityManager) => {
-        await this.saveItemGroupTransaction(transactionalEntityManager, group, igId, oldItemGroupId, customGroupId);
+        await this.saveItemGroupTransaction(transactionalEntityManager, group, igId, oldItemGroupId, customGroupId, otelSelectionId);
       });
     }
 
     return igId;
   }
 
-  static async saveItemGroupTransaction(transactionalEntityManager: EntityManager, group: ItemGroupData, itemGroupId: string, oldItemGroupId?: string, customGroupId?: string): Promise<void> {
+  static async saveItemGroupTransaction(transactionalEntityManager: EntityManager, group: ItemGroupData, itemGroupId: string, oldItemGroupId?: string, customGroupId?: string, otelSelectionId?: string): Promise<void> {
     await transactionalEntityManager.getRepository(ItemGroup).save({
       item_group_id: itemGroupId,
       regex: group.regex ?? null,
       exclude_regex: group.exclude?.regex ?? null,
       intersection: group.parents ? group.parents.intersection === true : false,
-      custom_group_id: customGroupId ?? undefined
+      custom_group_id: customGroupId ?? undefined,
+      otel_selection_id: otelSelectionId ?? undefined,
+      withDeleted: group.withDeleted === true ? true : false
     });
 
     const cgItems: ItemGroupItem[] = [];
@@ -246,6 +254,65 @@ export class ItemGroupWrapper {
     }
   }
 
+  static async deleteItemGroup(item_group_id: string, entityManager?: EntityManager): Promise<void> {
+    const run = async (em: EntityManager) => {
+      await em.getRepository(ItemGroupItem).delete({ item_group_id });
+      await em.getRepository(ItemGroupParent).delete({ item_group_id });
+      await em.getRepository(ItemGroupRegexParent).delete({ item_group_id });
+      await em.getRepository(ItemGroupTag).delete({ item_group_id });
+      await em.getRepository(ItemGroupParentTag).delete({ item_group_id });
+      await em.getRepository(ItemGroup).delete({ item_group_id });
+    };
+
+    if (entityManager) {
+      await run(entityManager);
+    } else {
+      await getDataSource().transaction(run);
+    }
+  }
+
+  static async getTechnology(
+    item_group_id: string,
+    tool?: 'export' | 'report' | 'alerting' | 'hw_event' | 'cfg_tracker_filter' | 'dashboard_graph',
+  ): Promise<[string, string, string]> {
+    const group = await this.getItemGroup(item_group_id, tool);
+
+    if (!group) {
+      return [undefined, undefined, undefined];
+    }
+
+    let _class: string = undefined;
+    let hwType: string = undefined;
+    let subsystem: string = undefined;
+
+    if (tool === 'export' && group.export) {
+      _class = group.export.class;
+      hwType = group.export.hw_type;
+      subsystem = group.export.subsystem;
+    } else if (tool === 'alerting' && group.alertingGroup) {
+      _class = group.alertingGroup.class;
+      hwType = group.alertingGroup.hw_type;
+      subsystem = group.alertingGroup.subsystem;
+    } else if (tool === 'report' && group.report_item) {
+      _class = group.report_item.class;
+      hwType = group.report_item.hw_type;
+      subsystem = group.report_item.subsystem;
+    } else if (tool === 'hw_event' && group.deviceGroup) {
+      _class = group.deviceGroup.class;
+      hwType = group.deviceGroup.hw_type;
+      subsystem = group.deviceGroup.subsystem;
+    } else if (tool === 'cfg_tracker_filter' && group.itemPropertyChangeFilterRules) {
+      _class = group.itemPropertyChangeFilterRules.class;
+      hwType = group.itemPropertyChangeFilterRules.hw_type;
+      subsystem = group.itemPropertyChangeFilterRules.subsystem;
+    } else if (tool == 'dashboard_graph' && group.dashboardCustomGraph) {
+      _class = group.dashboardCustomGraph.class;
+      hwType = group.dashboardCustomGraph.hw_type;
+      subsystem = group.dashboardCustomGraph.subsystem;
+    }
+    return [_class, hwType, subsystem];
+  }
+
   /**
    * Returns items from item_group
    * @param {string} item_group_id
@@ -254,7 +321,8 @@ export class ItemGroupWrapper {
   static async getItems(
     item_group_id: string,
     tool?: 'export' | 'report' | 'alerting' | 'hw_event' | 'cfg_tracker_filter' | 'dashboard_graph',
-    withArch: boolean = false
+    withArch: boolean = false,
+    withDeleted: boolean = false
   ): Promise<Item[]> {
     const group = await this.getItemGroup(item_group_id, tool);
 
@@ -306,7 +374,8 @@ export class ItemGroupWrapper {
           hw_type: true,
           subsystem: true,
         }
-        : undefined
+        : undefined,
+      group.withDeleted
     );
   }
 
@@ -316,9 +385,9 @@ export class ItemGroupWrapper {
     let subsystem: string = undefined;
     const excludeType = tool === 'export' ? 'exporter' : tool === 'report' ? 'reporter' : tool;
 
-    if (!items) {
-      const group = await this.getItemGroup(item_group_id, tool);
+    const group = await this.getItemGroup(item_group_id, tool);
 
+    if (!items) {
       let _class: string = undefined;
       let hwType: string = undefined;
 
@@ -340,7 +409,7 @@ export class ItemGroupWrapper {
         return MetricsWrapper.handleLongLabel(await MetricsWrapper.getMetrics(hwType, subsystem, excludeType));
       }
 
-      items = await this.getItems(item_group_id, tool, true);
+      items = await this.getItems(item_group_id, tool, true, group.withDeleted);
     }
 
     let hwTypes: string[] = [];
@@ -372,8 +441,11 @@ export class ItemGroupWrapper {
       }
     }
 
-    const agentMapping = await getDataSource().getRepository(AgentMapping).findBy({
-      item_id: In(items.map(i => i.item_id)),
+    const agentMapping = await getDataSource().getRepository(AgentMapping).find({
+      where: {
+        item_id: In(items.map(i => i.item_id))
+      },
+      withDeleted: group.withDeleted
     });
 
     if (agentMapping.length > 0) {
@@ -408,6 +480,7 @@ export class ItemGroupWrapper {
               return {
                 ...metric,
                 label: `${type.prefix} ${metric.label}`,
+                longLabel: metric.longLabel ? `${type.prefix} ${metric.longLabel}` : undefined,
               };
             })
         );
@@ -433,7 +506,8 @@ export class ItemGroupWrapper {
     subsystem: string,
     hwType?: string,
     _class?: string,
-    withProps?: { hw_type?: boolean; subsystem?: boolean; }
+    withProps?: { hw_type?: boolean; subsystem?: boolean; },
+    withDeleted?: boolean
   ): Promise<Item[]> {
     if (!_class && !hwType) {
       return [];
@@ -446,8 +520,11 @@ export class ItemGroupWrapper {
         (
           await getDataSource()
             .getRepository(ObjectItem)
-            .findBy({
-              item_id: In(group.item_ids),
+            .find({
+              where: {
+                item_id: In(group.item_ids),
+              },
+              withDeleted: withDeleted === true ? true : undefined
             })
         ).map((item) => {
           return {
@@ -455,6 +532,9 @@ export class ItemGroupWrapper {
             label: item.label,
             hw_type: withProps && withProps.hw_type ? item.hw_type : undefined,
             subsystem: withProps && withProps.subsystem ? item.subsystem : undefined,
+            deleted: item.deletedAt !== undefined
+              ? item.deletedAt !== null
+              : undefined
           };
         })
       );
@@ -462,21 +542,41 @@ export class ItemGroupWrapper {
       // use tag wrapper
       let items: ObjectItem[] = [];
       const filterHwType = hwType ? hwType : _class;
+      const hasParentFilter = !!(group.parents && (
+        (group.parents.item_ids && group.parents.item_ids.length >= 1) ||
+        (group.parents.regex && group.parents.regex.length >= 1) ||
+        (group.parents.tags && group.parents.tags.length >= 1)
+      ));
+
       if (group.parents && group.parents.item_ids && group.parents.item_ids.length >= 1) {
-        items = await TagWrapper.getItemsByParents(group.parents.item_ids, filterHwType, subsystem, group.tags, group.parents.intersection);
+        items = await TagWrapper.getItemsByParents(group.parents.item_ids, filterHwType, subsystem, group.tags, group.parents.intersection, withDeleted);
       } else if (group.parents && group.parents.regex && group.parents.regex.length >= 1) {
         items = await TagWrapper.getItemsByRegexParentsRegex(
           group.parents.regex,
           filterHwType,
           subsystem,
           group.tags,
-          group.parents.intersection
+          group.parents.intersection,
+          withDeleted
         );
       } else if (group.parents && group.parents.tags && group.parents.tags.length >= 1) {
-        items = await TagWrapper.getItemsByParentsTag(group.parents.tags, filterHwType, subsystem, group.tags, group.parents.intersection);
+        items = await TagWrapper.getItemsByParentsTag(group.parents.tags, filterHwType, subsystem, group.tags, group.parents.intersection, withDeleted);
       } else {
         // without parents
-        items = await TagWrapper.getItems(filterHwType, subsystem, group.tags);
+        items = await TagWrapper.getItems(filterHwType, subsystem, group.tags, withDeleted);
+      }
+
+      const dynamicIds = await TagWrapper.resolveItemIdsForTagValues(group.tags, withDeleted);
+      if (dynamicIds.length > 0) {
+        const existing = new Set(items.map(i => i.item_id));
+        const dynamicItems = hasParentFilter
+          ? await TagWrapper.filterItemIdsByParents(dynamicIds, group.parents, filterHwType, subsystem, withDeleted)
+          : await TagWrapper.getScopedObjectItemsByIds(dynamicIds, filterHwType, subsystem, withDeleted);
+        for (const dynamicItem of dynamicItems) {
+          if (!existing.has(dynamicItem.item_id)) {
+            items.push(dynamicItem);
+          }
+        }
       }
 
       // exclude section
@@ -484,11 +584,10 @@ export class ItemGroupWrapper {
         if (group.exclude.item_ids) {
           items = items.filter((item) => !group.exclude.item_ids.includes(item.item_id));
         } else if (group.exclude.tags) {
-          const excludeItems = (await TagWrapper.getItems(filterHwType, subsystem, group.exclude.tags))
-            .map(item => item.item_id);
-          items = items.filter((item) => !excludeItems.includes(item.item_id));
+          const excludeItems = new Set(await TagWrapper.resolveItemIdsForTagValues(group.exclude.tags, withDeleted));
+          items = items.filter((item) => !excludeItems.has(item.item_id));
         } else if (group.exclude.regex) {
-          const regexItems = (await ItemRegexWrapper.getItemsByRegex(filterHwType, subsystem, group.exclude.regex))
+          const regexItems = (await ItemRegexWrapper.getItemsByRegex(filterHwType, subsystem, group.exclude.regex, withDeleted))
             .map(item => item.item_id);
           items = items.filter((item) => !regexItems.includes(item.item_id));
         }
@@ -501,6 +600,9 @@ export class ItemGroupWrapper {
             label: item.label,
             hw_type: withProps && withProps.hw_type ? item.hw_type : undefined,
             subsystem: withProps && withProps.subsystem ? item.subsystem : undefined,
+            deleted: item.deletedAt !== undefined
+              ? item.deletedAt !== null
+              : undefined
           };
         })
       );
@@ -513,7 +615,8 @@ export class ItemGroupWrapper {
           filterHwType,
           subsystem,
           group.regex,
-          group.parents.intersection
+          group.parents.intersection,
+          withDeleted
         );
       } else if (group.parents && group.parents.regex && group.parents.regex.length >= 1) {
         items = await ItemRegexWrapper.getItemsByRegexParentsRegex(
@@ -521,7 +624,8 @@ export class ItemGroupWrapper {
           filterHwType,
           subsystem,
           group.regex,
-          group.parents.intersection
+          group.parents.intersection,
+          withDeleted
         );
       } else if (group.parents && group.parents.tags && group.parents.tags.length >= 1) {
         items = await ItemRegexWrapper.getItemsByRegexParentsTag(
@@ -529,11 +633,12 @@ export class ItemGroupWrapper {
           filterHwType,
           subsystem,
           group.regex,
-          group.parents.intersection
+          group.parents.intersection,
+          withDeleted
         );
       } else {
         // without parents
-        items = await ItemRegexWrapper.getItemsByRegex(filterHwType, subsystem, group.regex);
+        items = await ItemRegexWrapper.getItemsByRegex(filterHwType, subsystem, group.regex, withDeleted);
       }
 
       // exclude section
@@ -541,11 +646,10 @@ export class ItemGroupWrapper {
         if (group.exclude.item_ids) {
           items = items.filter((item) => !group.exclude.item_ids.includes(item.item_id));
         } else if (group.exclude.tags) {
-          const excludeItems = (await TagWrapper.getItems(filterHwType, subsystem, group.exclude.tags))
-            .map(item => item.item_id);
-          items = items.filter((item) => !excludeItems.includes(item.item_id));
+          const excludeItems = new Set(await TagWrapper.resolveItemIdsForTagValues(group.exclude.tags, withDeleted));
+          items = items.filter((item) => !excludeItems.has(item.item_id));
         } else if (group.exclude.regex) {
-          const regexItems = (await ItemRegexWrapper.getItemsByRegex(filterHwType, subsystem, group.exclude.regex))
+          const regexItems = (await ItemRegexWrapper.getItemsByRegex(filterHwType, subsystem, group.exclude.regex, withDeleted))
             .map(item => item.item_id);
           items = items.filter((item) => !regexItems.includes(item.item_id));
         }
@@ -558,6 +662,9 @@ export class ItemGroupWrapper {
             label: item.label,
             hw_type: withProps && withProps.hw_type ? item.hw_type : undefined,
             subsystem: withProps && withProps.subsystem ? item.subsystem : undefined,
+            deleted: item.deletedAt !== undefined
+              ? item.deletedAt !== null
+              : undefined
           };
         })
       );
@@ -573,17 +680,18 @@ export class ItemGroupWrapper {
     subsystem: string,
     hwType?: string,
     _class?: string,
-    type?: 'alerting' | 'customGroup' | 'exporter' | 'reporter' | 'alertingPing'
+    type?: 'alerting' | 'customGroup' | 'exporter' | 'reporter' | 'alertingPing',
+    withDeleted?: boolean
   ): Promise<IMetric[]> {
     let metrics: IMetric[] = [];
 
 
     if (type === 'alertingPing') {
-      metrics = [{ ...pingMetric, minInterval: OneMinutePingClasses.includes(_class) ? 1 : 5 }];
+      metrics = [{ ...pingMetric, minInterval: (OneMinutePingClasses.includes(_class) || OneMinutePingSubsystems.includes(subsystem)) ? 1 : 5 }];
       return metrics;
     }
 
-    const items = await this.getItemsByData(group, subsystem, hwType, _class, { hw_type: true });
+    const items = await this.getItemsByData(group, subsystem, hwType, _class, { hw_type: true }, withDeleted);
 
     let hwTypes: string[] = [];
     for (const item of items) {
@@ -638,11 +746,12 @@ export class ItemGroupWrapper {
     subsystem: string,
     hwType?: string,
     _class?: string,
-    type?: string
+    type?: string,
+    withDeleted?: boolean
   ): Promise<Property[]> {
     let properties: Property[] = [];
 
-    const items = await this.getItemsByData(group, subsystem, hwType, _class, { hw_type: true });
+    const items = await this.getItemsByData(group, subsystem, hwType, _class, { hw_type: true }, withDeleted);
 
     let hwTypes: string[] = [];
     for (const item of items) {
@@ -740,18 +849,22 @@ export class ItemGroupWrapper {
     if (group?.items && group.items.length >= 1) {
       items = group.items
         .filter(i => !i.exclude && i._item !== null && i._item !== undefined)
+        .filter(i => group.withDeleted === true || !group.withDeleted && !i._item.deletedAt)
         .map((item) => {
           return {
             label: item._item.label,
             item_id: item.item_id,
+            deleted: item._item.deletedAt !== undefined
           };
         });
       excluded_items = group.items
         .filter(i => i.exclude && i._item !== null && i._item !== undefined)
+        .filter(i => group.withDeleted === true || !group.withDeleted && !i._item.deletedAt)
         .map((item) => {
           return {
             label: item._item.label,
             item_id: item.item_id,
+            deleted: item._item.deletedAt !== undefined
           };
         });
     }
@@ -789,11 +902,13 @@ export class ItemGroupWrapper {
             group?.parents && group.parents.length >= 1
               ? group.parents
                 .filter((item) => item._item !== null && item._item !== undefined) // skip items with deleted_at
+                .filter(i => group.withDeleted === true || !group.withDeleted && !i._item.deletedAt)
                 .map((parent) => {
                   return {
                     item_id: parent.item_id,
                     label: parent._item.label,
                     subsystem: parent._item.subsystem,
+                    deleted: parent._item.deletedAt !== undefined
                   };
                 })
               : null,
@@ -822,7 +937,8 @@ export class ItemGroupWrapper {
         items: excluded_items?.length >= 1 ? excluded_items : null,
         tags: excluded_tags?.length >= 1 ? excluded_tags : null,
         regex: group?.exclude_regex?.length >= 1 ? group.exclude_regex : null
-      } : null
+      } : null,
+      withDeleted: group?.withDeleted === true ? true : false
     };
 
     return itemGroup as ItemGroupType;

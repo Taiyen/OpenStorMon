@@ -2,7 +2,7 @@
 import { TableCell, TableHeader, UnitPrefix } from "@dto/pageResponse.dto";
 import { Unit } from "@dto/subsystemMetricsResponse.dto";
 import { UnitUtil } from "@dto/util/UnitUtil";
-import { IGridEntry } from "src/component/grid/gridTypes";
+import { XmTableEntry } from "src/component/table/tableTypes";
 import { UnitHelper } from "src/util/UnitHelper";
 
 interface ColForExport {
@@ -18,13 +18,13 @@ export class TableHeaderMagnitude extends TableHeader implements ColForExport {
   name: string;
 }
 
-export interface GridColumn {
+export interface BoxColumn {
   items: TableHeaderMagnitude[];
   groupTitle?: string;
   groupId?: string;
 }
 
-export class KTC implements IGridEntry {
+export class KTC implements XmTableEntry {
   key: string | number;
   data: TableCell[];
   rendered?: Record<string, Record<string, string | number>>;

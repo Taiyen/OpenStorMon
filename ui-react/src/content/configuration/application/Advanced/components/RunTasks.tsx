@@ -1,8 +1,11 @@
 import { TaskTypes } from "@const/taskQueue.constants";
+import { BasicResponseDTO } from "@dto/basicResponse.dto";
 import { Button } from "antd";
 import axios from "axios";
 import { useState } from "react";
+import { useAbortController } from "src/hook/useAbortController";
 import { Log } from "src/service/log.service";
+import { getApi } from "src/util/apiCalls";
 
 async function runTasks(task: string) {
     try {
@@ -18,10 +21,11 @@ async function runTasks(task: string) {
 const RunTasks = () => {
 
     const [timeouted, setTimeouted] = useState(false);
+    const { signal } = useAbortController();
 
     async function runTasks(task: string) {
         try {
-            const response = await axios.get("/api/configuration/v1/task/queue/" + task);
+            const response = await getApi<BasicResponseDTO>("/api/configuration/v1/task/queue/" + task, signal);
             if (response.status !== 200) {
                 Log.error("Failed to start task " + task, response);
                 return;
@@ -31,6 +35,7 @@ const RunTasks = () => {
             setTimeout(() => { setTimeouted(false); }, 10000);
         }
         catch (error) {
+            if (axios.isCancel(error)) return;
             Log.error("Failed to start task " + task, error);
         }
     }

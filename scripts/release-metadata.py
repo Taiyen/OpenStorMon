@@ -23,13 +23,13 @@ def read_metadata(root):
     require(bool(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", original)), "invalid upstream version")
     require(version == upstream.get("derivative_version"), "VERSION and derivative_version differ")
     require(version.startswith(original + "-osm."), "upstream and derivative versions differ")
-    for key in ("source_sha512", "runtime_sha512"):
-        require(bool(re.fullmatch(r"[a-f0-9]{128}", str(upstream.get(key, "")))), key + " must be SHA-512")
+    for key in ("source_sha256", "runtime_sha256", "installer_sha256"):
+        require(bool(re.fullmatch(r"[a-f0-9]{64}", str(upstream.get(key, "")))), key + " must be SHA-256")
     for key in ("timescaledb_index_digest", "timescaledb_amd64_manifest"):
         require(bool(re.fullmatch(r"sha256:[a-f0-9]{64}", str(upstream.get(key, "")))), key + " must be a SHA-256 digest")
     require(upstream.get("source_archive") == "xormon-ng-" + original + "-source.tar.gz", "source archive version mismatch")
     require(upstream.get("runtime_archive") == "xormon-ng-docker-" + original + ".tar.gz", "runtime archive version mismatch")
-    require(upstream.get("runtime_base_image") == "xormon:" + original, "runtime image version mismatch")
+    require(bool(re.fullmatch(r"xorux/xormon-ng@sha256:[a-f0-9]{64}", upstream.get("runtime_base_image", ""))), "runtime image version mismatch")
     source_url = upstream.get("source_url", "")
     require(source_url.startswith("https://sourceforge.net/projects/xormon/files/xormon-ng/") and
             source_url.endswith("/" + upstream["source_archive"] + "/download"), "unexpected source URL")
@@ -56,8 +56,8 @@ def read_metadata(root):
         "platform": "linux/amd64", "app_image_tag": "openstormon:" + version,
         "runtime_base_image": upstream["runtime_base_image"],
         "source_archive": upstream["source_archive"], "source_url": source_url,
-        "source_sha512": upstream["source_sha512"],
-        "runtime_archive": upstream["runtime_archive"], "runtime_sha512": upstream["runtime_sha512"],
+        "source_sha256": upstream["source_sha256"],
+        "runtime_archive": upstream["runtime_archive"], "runtime_sha256": upstream["runtime_sha256"],
         "db_image": db_image, "db_digest": upstream["timescaledb_amd64_manifest"],
         "db_index_digest": upstream["timescaledb_index_digest"],
         "postgres_major": pg, "timescaledb_version": db_match[1],

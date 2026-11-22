@@ -5,8 +5,8 @@
  * with validation system and robust error handling
  */
 
-import { TopologyBox, TopologyGroup, TopologyItem } from '@xormon/common/pageResponse.dto';
-import { TOPOLOGY_ITEM_TYPE } from '@xormon/common/constants/pageResponse.constants';
+import { TopologyBox, TopologyGroup, TopologyItem } from '@dto/pageResponse.dto';
+import { TOPOLOGY_ITEM_TYPE } from '@const/pageResponse.constants';
 import {
   SanSwitch,
   SanPort,

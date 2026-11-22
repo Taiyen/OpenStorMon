@@ -6,6 +6,8 @@ export class IBMCloudProps extends BaseDeviceProps {
     apiKey: string = undefined;
     @Unrequired
     regions: IBMCloudVPCRegion[];
+    @Unrequired
+    available_regions: IBMCloudVPCRegion[];
 }
 
 export interface IBMCloudVPCRegion {

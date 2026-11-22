@@ -1,5 +1,5 @@
 import { ServerWithDevice } from '../constants/types';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 
 export enum JobStatusEnum {
   Unknown = 0,

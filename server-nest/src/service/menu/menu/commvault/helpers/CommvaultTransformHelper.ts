@@ -1,4 +1,4 @@
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 
 /**
  * Helper for transforming raw string properties to typed objects

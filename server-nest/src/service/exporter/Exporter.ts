@@ -1,11 +1,10 @@
-import { Item } from "@xormon/common/architecture.dto";
-import { ExporterLimits, ExporterValuesEnum, GranularityIntervalMap, MAIL_FREQUENCY } from "@xormon/common/constants/exporter.constants";
-import { ExportCapacityRequestDTO, ExportConfigurationRequestDTO, ExportFormat, ExportMappingRequestDTO, ExportTimeseriesRequestDTO, ExportValuesRequestDTO, MailFrequency, MetricFilter, ExporterPartialPropTable } from "@xormon/common/exporter.dto";
+import { Item } from "@dto/architecture.dto";
+import { ExporterValuesEnum, GranularityIntervalMap, MAIL_FREQUENCY } from "@const/exporter.constants";
+import { ExportCapacityRequestDTO, ExportConfigurationRequestDTO, ExportFormat, ExportMappingRequestDTO, ExportTimeseriesRequestDTO, ExportValuesRequestDTO, MailFrequency, MetricFilter, ExporterPartialPropTable, PublicExportTopologyRequestDTO } from "@dto/exporter.dto";
 import { getDataSource } from "@xormon/config/dataSource";
-import { ItemProperty } from "@xormon/entity/itemProperty.entity";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
-import { Metric } from "@xormon/service/metrics/Metric";
-import { In } from "typeorm";
+import { ItemProperty } from "@entity/itemProperty.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
+import { Any, In } from "typeorm";
 import { CustomGroupWrapper } from "../custom_group/CustomGroupWrapper";
 import { ItemGroupWrapper } from "../custom_group/ItemGroupWrapper";
 import { IMetricItem, MetricsWrapper } from "../metrics/MetricsWrapper";
@@ -13,8 +12,9 @@ import { ACLCheck } from "../acl/ACLCheck";
 import { Request, Response } from 'express';
 import { ClassKey } from "@const/class.constants";;
 import { addRootParent, ObjectItemToArchItem } from "../metrics/Definitions";
-import { StartEnd } from "@xormon/common/pageResponse.dto";
-import { LastValueInterval, PerformanceBuilder } from "../metrics/PerformanceBuilder";
+import { StartEnd, TopologyType } from "@dto/pageResponse.dto";
+import { Topology } from "../menu/menu/Topology";
+import { LastValueInterval, PerformanceBuilder, WindowAggregate } from "../metrics/PerformanceBuilder";
 import { Prediction } from "../metrics/Prediction";
 import { User } from "../users/User";
 import { Settings } from "../configuration/Settings";
@@ -25,6 +25,22 @@ export interface ExporterTimeseriesData {
   items: Item[];
   metricsItems: IMetricItem;
   partialTable: ExporterPartialPropTable;
+  /** True when a filter ran on non-empty items; then empty `items` means none matched, not "no items". */
+  filtered?: boolean;
+  /** How a filter by `metricFilter.statistic` judged the items. */
+  judged?: ExporterFilterJudged;
+  /** Minutes between the points of the aggregate the values were read from. */
+  interval?: number;
+}
+
+export interface ExporterFilterJudged {
+  /** Items with a value of the statistic in the window. */
+  evaluated: number;
+  passed: number;
+  /** Items without a value in the window: neither passed nor failed. */
+  no_data: number;
+  /** Minutes between the points the statistic was taken from. */
+  resolution_minutes: number;
 }
 
 export interface ExporterConfigurationData {
@@ -99,7 +115,7 @@ export class Exporter {
     let items: Item[] = [];
     if (request.uuids) {
       // backward comp.
-      items = (await getDataSource().getRepository(ObjectItem).findBy({ item_id: In(request.uuids) })).map(item => {
+      items = (await getDataSource().getRepository(ObjectItem).findBy({ item_id: Any(request.uuids) })).map(item => {
         return {
           label: item.label,
           item_id: item.item_id,
@@ -120,7 +136,7 @@ export class Exporter {
       ObjectItemToArchItem(
         await getDataSource().getRepository(ObjectItem).find({
           where: {
-            item_id: In(items.map(i => i.item_id))
+            item_id: Any(items.map(i => i.item_id))
           },
           relations: {
             parents: {
@@ -130,6 +146,56 @@ export class Exporter {
         })
       )
     );
+  }
+
+  /** One statistic of the window per item, read as the `values` of a timeseries export read it. */
+  /** The finest aggregate the retention still keeps for a window starting at `start`. */
+  static finestInterval(start: number, end: number, hwTypes: string[] = []): Interval {
+    return PerformanceBuilder.getInterval(start, end, { hwTypes, finest: true }) as Interval;
+  }
+
+  private static async windowValues(builder: PerformanceBuilder, values: string, start: number, end: number, interval: Interval) {
+    switch (values) {
+      case ExporterValuesEnum.last:
+        return builder.getLastValuesForTimeRange(start, end);
+      case ExporterValuesEnum.avg:
+      case ExporterValuesEnum.max:
+      case 'min':
+        return (await builder.aggregates(start, end, [values as WindowAggregate], interval)).transormAggregateToSingleType(values as WindowAggregate);
+      default:
+        return builder.getTimeseries(start, end, undefined, undefined, interval);
+    }
+  }
+
+  /** Keeps the items whose statistic of the window meets the threshold; an item without a value passes nothing. */
+  private static async judgeByStatistic(items: Item[], filter: MetricFilter, start: number, end: number, interval: Interval) {
+    const builder = new PerformanceBuilder([filter.metric], items.map(item => item.item_id));
+    let read: WindowRead = {};
+    if (items.length && filter.statistic === ExporterValuesEnum.last) {
+      read = await builder.getLastValuesForTimeRange(start, end) as WindowRead;
+    } else if (items.length) {
+      // one grouped read, as the any/every filter reads; its values are the ones shown when the same statistic is asked
+      const values = await builder.getWindowStatistic(filter.metric, filter.statistic as WindowAggregate, start, end, interval);
+      const window = `${new Date(start * 1000).toISOString()}/${new Date(end * 1000).toISOString()}`;
+      read = Object.fromEntries(Object.entries(values).map(([itemId, value]) => [itemId, { [filter.metric]: { [window]: value } }]));
+    }
+    const passed = new Set<string>();
+    let evaluated = 0;
+    for (const item of items) {
+      const value = newestValue(read[item.item_id]?.[filter.metric]);
+      if (value === null) {
+        continue;
+      }
+      evaluated++;
+      if (meets(value, filter.operator, filter.value)) {
+        passed.add(item.item_id);
+      }
+    }
+    const judged: ExporterFilterJudged = {
+      evaluated, passed: passed.size, no_data: items.length - evaluated,
+      resolution_minutes: builder.readInterval ?? interval,
+    };
+    return { items: items.filter(item => passed.has(item.item_id)), read, judged };
   }
 
   private static async applyFilter(items: Item[], filter: MetricFilter, start: number, end: number, overrideInterval?: Interval): Promise<Item[]> {
@@ -318,27 +384,9 @@ export class Exporter {
     }
 
     // get interval
-    let interval: Interval = 1440;
-    if (exportRequest.overrideInterval) {
-      interval = exportRequest.overrideInterval;
-    } else {
-      if ((Date.now() / 1000) - exportRequest.start < ExporterLimits.LIMIT_1M) {
-        interval = 1;
-
-        // check if min interval is 5
-        const min5minutesInterval = MetricsWrapper.getMin5MinutesInterval();
-        const hwTypes = [...new Set(items.map(item => item.hw_type))];
-        if (hwTypes.some(hwType => min5minutesInterval.includes(hwType))) {
-          interval = 5;
-        }
-      } else if ((Date.now() / 1000) - exportRequest.start < ExporterLimits.LIMIT_5M) {
-        interval = 5
-      } else if ((Date.now() / 1000) - exportRequest.start < ExporterLimits.LIMIT_1H) {
-        interval = 60
-      } else if ((Date.now() / 1000) - exportRequest.start < ExporterLimits.LIMIT_6H) {
-        interval = 360
-      }
-    }
+    // the finest aggregate the retention still keeps for the window
+    let interval: Interval = exportRequest.overrideInterval
+      || Exporter.finestInterval(exportRequest.start, exportRequest.end, [...new Set(items.map(item => item.hw_type))]);
 
     if (exportRequest.granularity) {
       const granularityInterval = GranularityIntervalMap[exportRequest.granularity];
@@ -348,35 +396,36 @@ export class Exporter {
     }
 
     // apply item filter according to the filter
+    let filtered = false;
+    let judged: ExporterFilterJudged | undefined;
+    let tested: WindowRead | undefined;
     if (exportRequest.metricFilter && exportRequest.metricFilter.operator) {
       //backward comp.
       if (exportRequest.metricFilter.metric === undefined && exportRequest.metric.length === 1) {
         exportRequest.metricFilter.metric = exportRequest.metric[0];
       }
 
-      items = await this.applyFilter(items, exportRequest.metricFilter, exportRequest.start, exportRequest.end, interval);
+      filtered = items.length > 0;
+      if (exportRequest.metricFilter.statistic) {
+        const byStatistic = await this.judgeByStatistic(items, exportRequest.metricFilter, exportRequest.start, exportRequest.end, interval);
+        items = byStatistic.items;
+        judged = byStatistic.judged;
+        // the statistic tested is the value shown: read once
+        const same = exportRequest.values === exportRequest.metricFilter.statistic
+          && exportRequest.metric.length === 1 && exportRequest.metric[0] === exportRequest.metricFilter.metric;
+        tested = same ? byStatistic.read : undefined;
+      } else {
+        items = await this.applyFilter(items, exportRequest.metricFilter, exportRequest.start, exportRequest.end, interval);
+      }
     }
 
     const perfBuilder = new PerformanceBuilder(exportRequest.metric, items.map(item => item.item_id));
     // get metrics data
     let metrics = {};
-
-    switch (exportRequest.values) {
-      case ExporterValuesEnum.last:
-        metrics = await perfBuilder.getLastValuesForTimeRange(exportRequest.start, exportRequest.end);
-        break;
-      case ExporterValuesEnum.all:
-        metrics = await perfBuilder.getTimeseries(exportRequest.start, exportRequest.end, undefined, undefined, interval);
-        break;
-      case ExporterValuesEnum.avg:
-        metrics = (await perfBuilder.aggregates(exportRequest.start, exportRequest.end, [exportRequest.values], interval)).transormAggregateToSingleType(exportRequest.values);
-        break;
-      case ExporterValuesEnum.max:
-        metrics = (await perfBuilder.aggregates(exportRequest.start, exportRequest.end, [exportRequest.values], interval)).transormAggregateToSingleType(exportRequest.values);
-        break;
-      default:
-        metrics = await perfBuilder.getTimeseries(exportRequest.start, exportRequest.end, undefined, undefined, interval);
-        break;
+    if (tested) {
+      metrics = Object.fromEntries(items.filter(item => tested[item.item_id]).map(item => [item.item_id, tested[item.item_id]]));
+    } else {
+      metrics = await this.windowValues(perfBuilder, exportRequest.values, exportRequest.start, exportRequest.end, interval);
     }
 
     // filter data
@@ -417,7 +466,10 @@ export class Exporter {
     return {
       items: items,
       metricsItems: metrics,
-      partialTable: partialTable
+      partialTable: partialTable,
+      filtered: filtered,
+      ...(judged ? { judged } : {}),
+      interval: tested ? (judged?.resolution_minutes ?? interval) : (perfBuilder.readInterval ?? interval),
     };
   }
 
@@ -551,26 +603,48 @@ export class Exporter {
     }
   }
 
+  static async topology(exportRequest: PublicExportTopologyRequestDTO, request: Request, format: ExportFormat, res?: Response) {
+    const table = await Topology.getTable({
+      type: exportRequest.type as TopologyType,
+      item_id: exportRequest.item_id,
+      hw_type: exportRequest.hw_type
+    }, request, exportRequest.properties, exportRequest.requireConnection, exportRequest.includeItemIds);
+
+    const values: ExportValuesRequestDTO = {
+      headers: table.export?.body?.['headers'] ?? table.header.map(header => header.value),
+      values: table.export?.body?.['values'] ?? []
+    };
+
+    switch (format) {
+      case 'json':
+        return await this.valuesToJson(values, request);
+      case 'xlsx':
+        await this.valuesToXlsx(values, request, res);
+        return;
+      case 'csv':
+      default:
+        return await this.valuesToCsv(values, request);
+    }
+  }
+
   static async capacity(exportRequest: ExportCapacityRequestDTO, request: Request, format: ExportFormat, res: Response, oItems?: ObjectItem[]) {
 
     await this.getSeparators(request);
     const valuesSeparator = this.valuesSeparator || ',';
     const decimalSeparator = this.decimalSeparator || '.';
 
-    if (oItems) {
-      exportRequest.uuids = oItems.map(i => i.item_id);
-    }
-
-    // load exporter items
-    let items = await this.loadItems(exportRequest);
+    // load exporter items (oItems are expected to be loaded with parents relation)
+    let items = oItems
+      ? addRootParent(ObjectItemToArchItem(oItems))
+      : await this.loadItems(exportRequest);
     if (items.length === 0) {
       return null;
     }
 
     // ACL Check
     if (request) {
-      const ids = await ACLCheck.filterItemsWithRequest(request, items.map(item => item.item_id));
-      items = items.filter(item => ids.includes(item.item_id));
+      const ids = new Set(await ACLCheck.filterItemsWithRequest(request, items.map(item => item.item_id)));
+      items = items.filter(item => ids.has(item.item_id));
     }
 
     const hw_type_map = {};
@@ -579,13 +653,24 @@ export class Exporter {
     }
 
     let metrics = ['capacity_free', 'capacity_used', 'capacity_total', 'data_reduction_ratio', 'dedupe_ratio', 'virtual_capacity_total', 'capacity_oversubscr', 'capacity_allocated', 'sum_capacity_used'];
+
+    // Thin-provisioned subsystems on some technologies (e.g. swiz volumes) only report
+    // the logical capacity pair and no physical one, so they would export with empty
+    // capacity columns. Opt-in rather than always-on to keep the default columns stable.
+    if (exportRequest.includeLogical) {
+      metrics.push('logical_capacity_total', 'logical_capacity_used', 'logical_capacity_free', 'logical_capacity_used_percent');
+    }
+
     const perfBuilder = new PerformanceBuilder(metrics, items.map(i => i.item_id));
     const data: { [item_id: string]: { [metric: string]: number | string } } = await perfBuilder.getLastValues(LastValueInterval.LAST_HOUR);
 
     const isAnalyzerActive = await Prediction.isAnalyzerActive();
     if (isAnalyzerActive) {
+      const itemIds = new Set(items.map(i => i.item_id));
       const predictionData = await Prediction.getCapacityTableData(
-        (await getDataSource().getRepository(ObjectItem).findBy({ item_id: In(items.map(i => i.item_id)) })),
+        oItems
+          ? oItems.filter(i => itemIds.has(i.item_id))
+          : (await getDataSource().getRepository(ObjectItem).findBy({ item_id: Any([...itemIds]) })),
         'capacity_used', 'capacity_total'
       );
       metrics.push('days_to_90%', 'days_to_100%');
@@ -632,7 +717,8 @@ export class Exporter {
         if (data[item.item_id]?.['bucket']) {
           delete data[item.item_id]['bucket'];
         };
-        if (hw_type_map[item.item_id] === '3par') {
+        // items without recent values have no entry in data at all
+        if (data[item.item_id] && hw_type_map[item.item_id] === '3par' && exportRequest.subsystem === 'pool') {
           data[item.item_id]['capacity_used'] = data[item.item_id]['sum_capacity_used'];
           data[item.item_id]['capacity_total'] = data[item.item_id]['capacity_allocated'];
           delete data[item.item_id]['sum_capacity_used'];
@@ -662,7 +748,7 @@ export class Exporter {
         let row = [item.item_id, item.label, item.root_parent ? item.root_parent.label : ''];
         metrics.forEach(metric => {
           let use_metric = metric
-          if (hw_type_map[item.item_id] === '3par' && (metric === 'capacity_total' || metric === 'capacity_used')) {
+          if (hw_type_map[item.item_id] === '3par' && (metric === 'capacity_total' || metric === 'capacity_used') && exportRequest.subsystem === 'pool') {
             use_metric = metric === 'capacity_total' ? 'capacity_allocated' : 'sum_capacity_used';
           }
           if (data[item.item_id] && data[item.item_id][use_metric]) {
@@ -682,6 +768,14 @@ export class Exporter {
     }
   }
 
+  private static escapeCsvValue(value: unknown, separator: string): string {
+    const str = value === null || value === undefined ? '' : String(value);
+    if (str.includes(separator) || /["\r\n]/.test(str)) {
+      return `"${str.replaceAll('"', '""')}"`;
+    }
+    return str;
+  }
+
   static async valuesToCsv(exportRequest: ExportValuesRequestDTO, request?: Request): Promise<string> {
 
     try {
@@ -692,34 +786,26 @@ export class Exporter {
     const valuesSeparator = this.valuesSeparator || ',';
     const decimalSeparator = this.decimalSeparator || '.';
 
-    let csv = '';
-    exportRequest.headers.forEach((header, idx) => {
-      csv += idx === 0 ? `${header}` : `${valuesSeparator}${header}`;
-    })
-    csv += `\n`;
+    //replace all \n and \r in headers
+    const headerLine = exportRequest.headers
+      .map(header => this.escapeCsvValue(header.replaceAll(/[\n\r]/g, ' '), valuesSeparator))
+      .join(valuesSeparator);
 
-    exportRequest.values.forEach(row => {
-      row.forEach((column, idx) => {
+    const rows = exportRequest.values.map(row => row
+      .map(column => column !== null && column !== undefined ? this.escapeCsvValue(this.prototype.formatValue(column), valuesSeparator) : '')
+      .join(valuesSeparator));
 
-        if (column !== null && column !== undefined) {
-          let value = this.prototype.formatValue(column);
-          csv += idx === 0 ? `${value}` : `${valuesSeparator}${value}`;
-        } else {
-          csv += `${valuesSeparator}`;
-        }
-      });
-      csv += `\n`;
-    })
-    return csv;
+    return [headerLine, ...rows].join('\n') + '\n';
   }
 
   static async valuesToJson(exportRequest: ExportValuesRequestDTO, request?: Request): Promise<any[]> {
 
     let jsons = [];
+    const normalizedHeaders = exportRequest.headers.map(header => header.replaceAll(/[\n\r]/g, ' '));
     for (const row of exportRequest.values) {
       let json = {};
-      for (let i = 0; i < exportRequest.headers.length; i++) {
-        json[exportRequest.headers[i]] = row[i];
+      for (let i = 0; i < normalizedHeaders.length; i++) {
+        json[normalizedHeaders[i]] = row[i];
       }
       jsons.push(json);
     }
@@ -731,7 +817,7 @@ export class Exporter {
     const ExcelJS = require('exceljs');
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet("Export");
-    const header = exportRequest.headers;
+    const header = exportRequest.headers.map(header => header.replaceAll(/[\n\r]/g, ' '));
     sheet.addRow(header);
     exportRequest.values.forEach(row => {
       sheet.addRow(row);
@@ -803,5 +889,38 @@ export class Exporter {
       start: start,
       end: end
     };
+  }
+}
+
+type WindowRead = { [itemId: string]: { [metric: string]: { [time: string]: unknown } } };
+
+function numberOrNull(value: unknown): number | null {
+  if (value === null || value === undefined || value === '' || typeof value === 'boolean') {
+    return null;
+  }
+  const number = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+/** The value of the newest point; an aggregate's key is its window ("start/end"). */
+function newestValue(series: { [time: string]: unknown } | undefined): number | null {
+  const points = Object.entries(series ?? {})
+    .map(([time, value]) => [Date.parse(time.split('/').pop()) || 0, numberOrNull(value)] as [number, number | null])
+    .filter(([, value]) => value !== null);
+  if (!points.length) {
+    return null;
+  }
+  points.sort((left, right) => left[0] - right[0]);
+  return points[points.length - 1][1];
+}
+
+function meets(value: number, operator: string, threshold: number): boolean {
+  switch (operator) {
+    case 'gt': return value > threshold;
+    case 'ge': return value >= threshold;
+    case 'lt': return value < threshold;
+    case 'le': return value <= threshold;
+    case 'eq': return value === threshold;
+    default: return false;
   }
 }

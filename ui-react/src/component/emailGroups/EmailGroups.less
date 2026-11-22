@@ -1,0 +1,10 @@
+body .xm-form-list-emails {
+  max-height: 60vh;
+  overflow: auto;
+}
+
+// Override the global .xm-tab-sticky .ant-tabs-content height rule
+// to prevent scrolling in the email groups component
+body .xm-tab-sticky .ant-tabs-content:has(.xm-email-groups-wrapper) {
+  height: auto;
+}

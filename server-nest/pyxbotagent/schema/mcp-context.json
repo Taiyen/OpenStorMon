@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:xormon:pyxbot:agent:schema:mcp-context",
+  "title": "ToolContext - the working context of an external MCP client (Cursor)",
+  "description": "The MCP transport has no managed session (one server per request, no session id), so a session is not a conversation. A tool context is what an external client's refs live in: owned by the user behind the API key and the installation, identified by context_id, created by begin_context, sent with every later call. Refs are resolved only within the context that made them; a ref from another context is refused (ref_not_in_context). A missing context_id falls back to the implicit context of the API key (one per key, as today), and the answer says so - two conversations over one key then share refs, which is a correctness risk, not a leak. Nest reaches the tools over two routes of the agent, both behind the service token: GET /v1/mcp/tools (McpToolList) and POST /v1/mcp/call (McpCallRequest -> McpCallAnswer); a request the service cannot take at all is answered McpServiceError with its HTTP status.",
+  "$defs": {
+    "ToolContext": {
+      "type": "object",
+      "properties": {
+        "context_id": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/McpContextId" },
+        "installation_id": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonEmptyString" },
+        "user_id": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt" },
+        "api_key_digest": { "type": "string", "pattern": "^[0-9a-f]{16,64}$", "description": "Digest of the key that created the context, never the key. The implicit context of a key uses the same digest as its id material." },
+        "implicit": { "type": "boolean", "description": "True for the per-key fallback context." },
+        "label": { "type": [ "string", "null" ], "maxLength": 120 },
+        "client": { "$ref": "urn:xormon:pyxbot:agent:schema:call-context#/$defs/Client" },
+        "created_at": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs" },
+        "last_activity_at": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs" },
+        "expires_at": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs", "description": "Inactivity expiry, extended on every call." },
+        "state": { "enum": [ "open", "expired", "closed" ] },
+        "ref_counters": { "$ref": "urn:xormon:pyxbot:agent:schema:turn#/$defs/RefCounters" }
+      },
+      "required": [ "context_id", "installation_id", "user_id", "api_key_digest", "implicit", "label", "client", "created_at", "last_activity_at", "expires_at", "state", "ref_counters" ],
+      "additionalProperties": false
+    },
+    "BeginContextInput": {
+      "type": "object",
+      "properties": {
+        "label": { "type": [ "string", "null" ], "maxLength": 120, "description": "What this conversation is about, in the client's words." }
+      },
+      "additionalProperties": false
+    },
+    "BeginContextOutput": {
+      "type": "object",
+      "properties": {
+        "context_id": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/McpContextId" },
+        "expires_at": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs" },
+        "instructions": { "type": "string", "description": "The common instructions, repeated here because a client may not pass the initialize instructions to its model." },
+        "ui_base": { "type": [ "string", "null" ], "description": "Where NG's UI is reached from outside it; a client outside NG puts it before every ui_path (a path of a page inside NG's UI) it opens. Null when NG has no address of its UI set (ALERTING_XORMON_URL)." }
+      },
+      "required": [ "context_id", "expires_at", "instructions" ],
+      "additionalProperties": false
+    },
+    "ContextArg": {
+      "type": "object",
+      "description": "Added to every MCP tool input schema.",
+      "properties": {
+        "context_id": { "anyOf": [ { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/McpContextId" }, { "type": "null" } ], "description": "From begin_context. Null = the implicit context of this API key (said in the answer)." }
+      },
+      "additionalProperties": true
+    },
+    "ContextNote": {
+      "type": "object",
+      "description": "Every MCP tool answer carries it.",
+      "properties": {
+        "context_id": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/McpContextId" },
+        "implicit": { "type": "boolean" },
+        "note": { "type": [ "string", "null" ] }
+      },
+      "required": [ "context_id", "implicit", "note" ],
+      "additionalProperties": false
+    },
+    "McpToolAnswer": {
+      "type": "object",
+      "description": "What an MCP client receives from an agent tool that answered: the tool's ToolAnswer unchanged, and the note on the tool context it was read in. An answer without data (empty) is an answer, never an error.",
+      "properties": {
+        "answer": { "$ref": "urn:xormon:pyxbot:agent:schema:tool-envelope#/$defs/ToolAnswer" },
+        "context": { "$ref": "#/$defs/ContextNote" }
+      },
+      "required": [ "answer", "context" ],
+      "additionalProperties": false
+    },
+    "McpBeginContextAnswer": {
+      "type": "object",
+      "description": "What begin_context answers: the new context, and its note.",
+      "properties": {
+        "answer": { "$ref": "#/$defs/BeginContextOutput" },
+        "context": { "$ref": "#/$defs/ContextNote" }
+      },
+      "required": [ "answer", "context" ],
+      "additionalProperties": false
+    },
+    "McpToolError": {
+      "type": "object",
+      "description": "What an MCP client receives from a call that did not answer: the refusal of the tool or of its context (code, a sentence for the person, a detail for the model - where next_step says what to call instead), and the note on the tool context when one was in use. The MCP result carries isError: true exactly for this body.",
+      "properties": {
+        "contract": { "const": "agent.tools/1" },
+        "tool": { "type": "string", "maxLength": 128, "description": "The tool that was called, as the client named it." },
+        "error": { "$ref": "urn:xormon:pyxbot:agent:schema:tool-envelope#/$defs/Refusal" },
+        "context": { "anyOf": [ { "$ref": "#/$defs/ContextNote" }, { "type": "null" } ] }
+      },
+      "required": [ "contract", "tool", "error", "context" ],
+      "additionalProperties": false
+    },
+    "McpCaller": {
+      "type": "object",
+      "description": "Who calls, as Nest knows it from the API key the client connected with. The client's model never sends any of it.",
+      "properties": {
+        "installation_id": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonEmptyString" },
+        "user_id": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt" },
+        "group_ids": { "type": "array", "items": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt" }, "uniqueItems": true },
+        "timezone": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/IanaTimezone" },
+        "api_key_digest": { "type": "string", "pattern": "^[0-9a-f]{16,64}$", "description": "Digest of the API key the client connected with, never the key: the implicit tool context is one per key." },
+        "client": { "$ref": "urn:xormon:pyxbot:agent:schema:call-context#/$defs/Client" },
+        "issued_at": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs" },
+        "expires_at": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs" },
+        "ui_base": { "type": [ "string", "null" ], "minLength": 1, "maxLength": 512 }
+      },
+      "required": [ "installation_id", "user_id", "group_ids", "timezone", "api_key_digest", "client", "issued_at", "expires_at" ],
+      "additionalProperties": false
+    },
+    "McpCallRequest": {
+      "type": "object",
+      "description": "POST /v1/mcp/call: one tool call of an MCP client, as Nest forwards it. arguments are the client's own, context_id included; the credentials carry the caller's own NG API key (null model: the client brings its own).",
+      "properties": {
+        "schema_version": { "const": "agent.mcp/1" },
+        "tool": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "arguments": { "type": "object" },
+        "caller": { "$ref": "#/$defs/McpCaller" },
+        "credentials": { "$ref": "urn:xormon:pyxbot:agent:schema:credentials#/$defs/Credentials" }
+      },
+      "required": [ "schema_version", "tool", "arguments", "caller", "credentials" ],
+      "additionalProperties": false
+    },
+    "McpCallAnswer": {
+      "type": "object",
+      "description": "The answer to POST /v1/mcp/call: the body the MCP result carries as structuredContent (and as its text), and whether it is an error. is_error is true exactly when the body is a McpToolError.",
+      "properties": {
+        "schema_version": { "const": "agent.mcp/1" },
+        "body": { "oneOf": [ { "$ref": "#/$defs/McpToolAnswer" }, { "$ref": "#/$defs/McpBeginContextAnswer" }, { "$ref": "#/$defs/McpToolError" } ] },
+        "is_error": { "type": "boolean" }
+      },
+      "required": [ "schema_version", "body", "is_error" ],
+      "additionalProperties": false
+    },
+    "McpTool": {
+      "type": "object",
+      "description": "One tool as an MCP client lists it. Both schemas are self-contained; outputSchema has type object at its root and oneOf the tool's answer and McpToolError. area and summary are for a person (the list of tools in the settings, grouped by area): tools.json x-area and x-summary of the tool, never read from its description.",
+      "properties": {
+        "name": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ToolName" },
+        "description": { "type": "string", "minLength": 1 },
+        "area": { "enum": [ "objects", "metrics", "alerts", "relations", "results", "help" ], "description": "The area the tool is listed under for a person." },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 140, "description": "What the tool does, in one sentence for a person: no refs, no words of the model's description." },
+        "inputSchema": { "type": "object", "properties": { "type": { "const": "object" } }, "required": [ "type" ] },
+        "outputSchema": { "type": "object", "properties": { "type": { "const": "object" }, "oneOf": { "type": "array", "minItems": 2, "maxItems": 2 } }, "required": [ "type", "oneOf" ] }
+      },
+      "required": [ "name", "description", "area", "summary", "inputSchema", "outputSchema" ],
+      "additionalProperties": false
+    },
+    "McpToolList": {
+      "type": "object",
+      "description": "GET /v1/mcp/tools: the instructions an MCP client gets at initialize (and again from begin_context), and every tool it may call: begin_context and the agent tools except compose_answer.",
+      "properties": {
+        "schema_version": { "const": "agent.mcp/1" },
+        "instructions": { "type": "string", "minLength": 1 },
+        "tools": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/McpTool" } }
+      },
+      "required": [ "schema_version", "instructions", "tools" ],
+      "additionalProperties": false
+    },
+    "McpServiceError": {
+      "type": "object",
+      "description": "A request the MCP routes could not take at all (a wrong service token, a body that is not a call, a failure inside the service), with its HTTP status. Nothing ran.",
+      "properties": {
+        "schema_version": { "const": "agent.mcp/1" },
+        "error": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ErrorBody" }
+      },
+      "required": [ "schema_version", "error" ],
+      "additionalProperties": false
+    }
+  },
+  "$ref": "#/$defs/ToolContext"
+}

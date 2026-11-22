@@ -1,20 +1,21 @@
-import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE } from '@xormon/common/constants/pageResponse.constants';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { MenuFolder, MenuItem, MenuLink, Newable } from '@xormon/common/menuResponse.dto';
-import { ChartType, FourGraphBox, Metric, MetricAggregate, Page, Tab } from '@xormon/common/pageResponse.dto';
+import { CHART_TYPE, METRIC_AGGREGATE } from '@const/pageResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
+import { MenuFolder, MenuItem, MenuLink, Newable } from '@dto/menuResponse.dto';
+import { GraphTableProperty, Page, Tab } from '@dto/pageResponse.dto';
+import { GraphBuilder } from './GraphBuilder';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import { Color } from '@const/color.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
 import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { Top } from './Top';
 import { URL } from './URL';
 import { Heatmap } from './Heatmap';
 import { Table } from './Table';
 import { ConfigurationTable } from './ConfigurationTable';
-import { Prediction } from '@xormon/service/metrics/Prediction';
 import { AbstractFolder, AbstractPage } from "./AbstractMenu";
 import { CustomTop } from './CustomTop';
+import { TabFactory } from './TabFactory';
 
 const cpu_peak_help = {
   url: "https://xormon.com/max_vrs_average.php",
@@ -242,6 +243,7 @@ export class OraclevmRootFolder extends OraclevmFolder {
     menuItems.push(new MenuLink('Heatmap', this.hwType + '/heatmap', 'heatmap'));
     menuItems.push(new MenuLink('Configuration', this.hwType + '/configuration', 'configuration'));
     menuItems.push(new MenuLink('VM TOP', this.hwType + '/top', 'top'));
+    menuItems.push(new MenuLink('Performance View', this.hwType + '/vm-performance', 'vm-performance'));
     //menuItems.push(new MenuLink('Overview', this.hwType + '/overview', 'overview'));
 
     const managers = await this.objectItemsRepository.findBy({
@@ -482,8 +484,6 @@ export class OraclevmManagertotalsPage extends OraclevmSingleItemPage {
     });
     let title = 'Manager ' + (item !== null ? item.label : this.itemId);
 
-    let tabs: Tab[] = [];
-
     let servers = await this.objectItemsRepository.find({
       where: {
         hw_type: this.hwType,
@@ -495,51 +495,6 @@ export class OraclevmManagertotalsPage extends OraclevmSingleItemPage {
       relations: {
         parents: true
       }
-    });
-
-    tabs.push({
-      title: 'CPU',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OraclevmMetrics.Metric('server', 'cpu_utilization_cores')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: servers.map(server => server.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'CPU %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OraclevmMetrics.Metric('server', 'cpu_utilization_percent')
-              .getAggrGraph(CHART_TYPE.line, false, 0)
-          ],
-          uuids: servers.map(server => server.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'Memory',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OraclevmMetrics.Metric('server', 'used_mem')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: servers.map(server => server.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
     });
 
     let vms = await this.objectItemsRepository.find({
@@ -555,45 +510,17 @@ export class OraclevmManagertotalsPage extends OraclevmSingleItemPage {
       }
     });
 
-    tabs.push({
-      title: 'VM aggregated',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OraclevmMetrics.Metric('vm', 'cpu_utilization_cores')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: vms.map(vm => vm.item_id),
-          aggregated: true,
-          label: 'VM',
-          parent: {
-            label: 'Server',
-            subsystem: 'server'
-          }
-        } as FourGraphBox,
-      ],
-    });
+    const serverTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.ORACLEVM, 'server', servers.map(server => server.item_id));
+    serverTabFactory.addTab('CPU', { metric: 'cpu_utilization_cores', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true });
+    serverTabFactory.addTab('CPU %', { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true });
+    serverTabFactory.addTab('Memory', { metric: 'used_mem', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true });
 
-    tabs.push({
-      title: 'VM %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OraclevmMetrics.Metric('vm', 'cpu_utilization_percent')
-              .getAggrGraph(CHART_TYPE.line, false, 0)
-          ],
-          uuids: vms.map(vm => vm.item_id),
-          aggregated: true,
-          label: 'VM',
-          parent: {
-            label: 'Server',
-            subsystem: 'server'
-          }
-        } as FourGraphBox,
-      ],
-    });
+    const vmTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.ORACLEVM, 'vm', vms.map(vm => vm.item_id));
+    const vmOptions = { label: 'VM', parent: { label: 'Server', subsystem: 'server' }, setAggregated: true };
+    vmTabFactory.addTab('VM aggregated', { metric: 'cpu_utilization_cores', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, vmOptions);
+    vmTabFactory.addTab('VM %', { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, vmOptions);
+
+    const tabs: Tab[] = [...serverTabFactory.getTabs(), ...vmTabFactory.getTabs()];
 
     this.page = new Page(title, tabs);
     return this.page;
@@ -612,8 +539,6 @@ export class OraclevmServerpooltotalsPage extends OraclevmSingleItemPage {
     });
     let title = 'Server pool ' + (item !== null ? item.label : this.itemId);
 
-    let tabs: Tab[] = [];
-
     let servers = await this.objectItemsRepository.find({
       where: {
         hw_type: this.hwType,
@@ -625,51 +550,6 @@ export class OraclevmServerpooltotalsPage extends OraclevmSingleItemPage {
       relations: {
         parents: true
       }
-    });
-
-    tabs.push({
-      title: 'CPU',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OraclevmMetrics.Metric('server', 'cpu_utilization_cores')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: servers.map(server => server.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'CPU %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OraclevmMetrics.Metric('server', 'cpu_utilization_percent')
-              .getAggrGraph(CHART_TYPE.line, false, 0)
-          ],
-          uuids: servers.map(server => server.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'Memory',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OraclevmMetrics.Metric('server', 'used_mem')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: servers.map(server => server.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
     });
 
     let vms = await this.objectItemsRepository.find({
@@ -685,45 +565,17 @@ export class OraclevmServerpooltotalsPage extends OraclevmSingleItemPage {
       }
     });
 
-    tabs.push({
-      title: 'VM aggregated',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OraclevmMetrics.Metric('vm', 'cpu_utilization_cores')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: vms.map(vm => vm.item_id),
-          aggregated: true,
-          label: 'VM',
-          parent: {
-            label: 'Server',
-            subsystem: 'server'
-          }
-        } as FourGraphBox,
-      ],
-    });
+    const serverTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.ORACLEVM, 'server', servers.map(server => server.item_id));
+    serverTabFactory.addTab('CPU', { metric: 'cpu_utilization_cores', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true });
+    serverTabFactory.addTab('CPU %', { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true });
+    serverTabFactory.addTab('Memory', { metric: 'used_mem', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true });
 
-    tabs.push({
-      title: 'VM %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OraclevmMetrics.Metric('vm', 'cpu_utilization_percent')
-              .getAggrGraph(CHART_TYPE.line, false, 0)
-          ],
-          uuids: vms.map(vm => vm.item_id),
-          aggregated: true,
-          label: 'VM',
-          parent: {
-            label: 'Server',
-            subsystem: 'server'
-          }
-        } as FourGraphBox,
-      ],
-    });
+    const vmTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.ORACLEVM, 'vm', vms.map(vm => vm.item_id));
+    const vmOptions = { label: 'VM', parent: { label: 'Server', subsystem: 'server' }, setAggregated: true };
+    vmTabFactory.addTab('VM aggregated', { metric: 'cpu_utilization_cores', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, vmOptions);
+    vmTabFactory.addTab('VM %', { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, vmOptions);
+
+    const tabs: Tab[] = [...serverTabFactory.getTabs(), ...vmTabFactory.getTabs()];
 
     this.page = new Page(title, tabs);
     return this.page;
@@ -741,123 +593,42 @@ export class OraclevmServerPage extends OraclevmSingleItemPage {
     });
     let title = 'Server ' + (item !== null ? item.label : this.itemId);
 
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.ORACLEVM, 'server', [item.item_id]);
 
-    tabs.push({
-      title: 'CPU',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OraclevmMetrics.Metric('server', 'cpu_cores')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.available),
-            new OraclevmMetrics.Metric('server', 'cpu_utilization_cores')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used)
-          ],
-          uuids: [item.item_id],
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('CPU', [
+      { metric: 'cpu_cores', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.available },
+      { metric: 'cpu_utilization_cores', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.used },
+    ]);
 
-    tabs.push({
-      title: 'CPU max',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OraclevmMetrics.Metric('server', 'cpu_cores')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.available),
-            new OraclevmMetrics.Metric('server', 'cpu_utilization_cores_max')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used)
-          ],
-          uuids: [item.item_id],
-        } as FourGraphBox,
-      ],
-      help: cpu_peak_help,
-    });
+    tabFactory.addTab('CPU max', [
+      { metric: 'cpu_cores', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.available },
+      { metric: 'cpu_utilization_cores_max', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.used },
+    ], { help: cpu_peak_help });
 
-    tabs.push({
-      title: 'CPU %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OraclevmMetrics.Metric('server', 'cpu_utilization_percent')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used)
-          ],
-          uuids: [item.item_id],
-        } as FourGraphBox,
-        await Prediction.generatePredictionBox({
-          item_id: this.itemId,
-          metric: new OraclevmMetrics.Metric('server', 'cpu_utilization_percent')
-            .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used),
-          other_metrics: [],
-          frequency: '6h',
-          command: 'predict_cpu',
-          interval: 'year',
-          max: 100
-        }),
-        await Prediction.generatePredictionBox({
-          item_id: this.itemId,
-          metric: new OraclevmMetrics.Metric('server', 'cpu_utilization_percent')
-            .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used),
-          other_metrics: [],
-          frequency: '5m',
-          command: 'predict_cpu',
-          interval: 'month',
-          max: 100
-        }),
+    await tabFactory.addTabWithPredictions(
+      'CPU %',
+      { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.used },
+      [
+        { frequency: '20m', command: 'predict_cpu', interval: 'month', max: 100 },
+        { frequency: '6h', command: 'predict_cpu', interval: 'year', max: 100 },
       ],
-    });
+    );
 
-    tabs.push({
-      title: 'CPU % max',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OraclevmMetrics.Metric('server', 'cpu_utilization_percent_max')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used)
-          ],
-          uuids: [item.item_id],
-        } as FourGraphBox,
-      ],
-      help: cpu_peak_help,
-    });
+    tabFactory.addTab('CPU % max',
+      { metric: 'cpu_utilization_percent_max', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.used },
+      { help: cpu_peak_help },
+    );
 
-    tabs.push({
-      title: 'Memory',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OraclevmMetrics.Metric('server', 'total_mem')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.memory.available),
-            new OraclevmMetrics.Metric('server', 'used_mem')
-              .getGraph(CHART_TYPE.area, true, 1, Color.metric.memory.used),
-            new OraclevmMetrics.Metric('server', 'free_mem')
-              .getGraph(CHART_TYPE.area, true, 2, Color.metric.memory.free),
-            new OraclevmMetrics.Metric('server', 'free_swap')
-              .getGraph(CHART_TYPE.area, true, 3, Color.metric.memory.swap)
-          ],
-          uuids: [item.item_id],
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('Memory', [
+      { metric: 'total_mem', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.memory.available },
+      { metric: 'used_mem', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.memory.used },
+      { metric: 'free_mem', type: CHART_TYPE.area, stacked: true, order: 2, color: Color.metric.memory.free },
+      { metric: 'free_swap', type: CHART_TYPE.area, stacked: true, order: 3, color: Color.metric.memory.swap },
+    ]);
 
-    tabs.push({
-      title: 'Memory %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OraclevmMetrics.Metric('server', 'mem_perc')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.memory.used)
-          ],
-          uuids: [item.item_id],
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('Memory %',
+      { metric: 'mem_perc', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.memory.used },
+    );
 
     const interfaces = await this.objectItemsRepository.find({
       where: {
@@ -876,22 +647,12 @@ export class OraclevmServerPage extends OraclevmSingleItemPage {
     const lastValuesInterface = await metricsWrapperInterface.getLastValuesFromTable();
 
     if (lastValuesInterface && Object.keys(lastValuesInterface).length >= 1) {
-      tabs.push({
-        title: 'LAN',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new OraclevmMetrics.Metric('server_interface', 'network_received')
-                .getAggrGraph(CHART_TYPE.area, true, 1),
-              new OraclevmMetrics.Metric('server_interface', 'network_transmitted')
-                .getAggrGraph(CHART_TYPE.area, true, -1)
-            ],
-            uuids: interfaces.map(item => item.item_id),
-            aggregated: true
-          } as FourGraphBox,
-        ],
-      });
+      const interfaceTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.ORACLEVM, 'server_interface', interfaces.map(item => item.item_id));
+      interfaceTabFactory.addTab('LAN', [
+        { metric: 'network_received', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+        { metric: 'network_transmitted', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+      ], { setAggregated: true });
+      tabFactory.getTabs().push(...interfaceTabFactory.getTabs());
     }
 
     const disks = await this.objectItemsRepository.find({
@@ -911,25 +672,52 @@ export class OraclevmServerPage extends OraclevmSingleItemPage {
     const lastValuesDisk = await metricsWrapperDisk.getLastValuesFromTable();
 
     if (lastValuesDisk && Object.keys(lastValuesDisk).length >= 1) {
-      tabs.push({
-        title: 'Disk',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new OraclevmMetrics.Metric('server_disk', 'disk_read')
-                .getAggrGraph(CHART_TYPE.area, true, 1),
-              new OraclevmMetrics.Metric('server_disk', 'disk_write')
-                .getAggrGraph(CHART_TYPE.area, true, -1)
-            ],
-            uuids: disks.map(item => item.item_id),
-            aggregated: true
-          } as FourGraphBox,
-        ],
-      });
+      const diskTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.ORACLEVM, 'server_disk', disks.map(item => item.item_id));
+      diskTabFactory.addTab('Disk', [
+        { metric: 'disk_read', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+        { metric: 'disk_write', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+      ], { setAggregated: true });
+      tabFactory.getTabs().push(...diskTabFactory.getTabs());
     }
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
+    return this.page;
+  }
+}
+
+export class OraclevmVmperformancePage extends OraclevmPage {
+  title: string = 'Performance View';
+  withItemId: boolean = false;
+
+  protected async buildBoxIngredients(): Promise<{ itemIds: string[]; properties: GraphTableProperty[]; filterProperties: string[]; builder: GraphBuilder }> {
+    const vms = await this.objectItemsRepository.findBy({
+      hw_type: HwTypeKey.ORACLEVM,
+      subsystem: 'vm',
+    });
+    const vmIds = await ACLCheck.filterItemsWithRequest(this.request, vms.map(vm => vm.item_id));
+
+    const serverProperty = await GraphBuilder.addParentAsProperty('Server', vmIds, 'server');
+    const filterProperties = ['Server'];
+    const properties = [serverProperty];
+
+    const builder = new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.ORACLEVM, 'vm')
+      .addMetric('cpu_utilization_percent', CHART_TYPE.line, false, 0, Color.metric.cpu.used)
+      .addMetric('cpu_utilization_cores', CHART_TYPE.line, false, 1, Color.metric.cpu.total)
+      .addMetric('used_mem', CHART_TYPE.line, false, 0, Color.metric.memory.used)
+      .addItems(vmIds)
+      .setAggregated()
+      .addProperty(serverProperty)
+      .setFilterProperties(filterProperties)
+      .addUrl();
+
+    return { itemIds: vmIds, properties, filterProperties, builder };
+  }
+
+  async getPage() {
+    const { builder } = await this.buildBoxIngredients();
+    const box = await builder.generatePerformanceBox();
+    const tabs: Tab[] = [{ title: this.title, content: [box] }];
+    this.page = new Page(this.title, tabs);
     return this.page;
   }
 }
@@ -945,103 +733,35 @@ export class OraclevmVmPage extends OraclevmSingleItemPage {
     });
     let title = 'VM ' + (item !== null ? item.label : this.itemId);
 
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.ORACLEVM, 'vm', [item.item_id]);
 
-    tabs.push({
-      title: 'CPU',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OraclevmMetrics.Metric('vm', 'cpu_cores')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.available),
-            new OraclevmMetrics.Metric('vm', 'cpu_utilization_cores')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used)
-          ],
-          uuids: [item.item_id],
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('CPU', [
+      { metric: 'cpu_cores', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.available },
+      { metric: 'cpu_utilization_cores', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.used },
+    ]);
 
-    tabs.push({
-      title: 'CPU max',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OraclevmMetrics.Metric('vm', 'cpu_cores')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.available),
-            new OraclevmMetrics.Metric('vm', 'cpu_utilization_cores_max')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used)
-          ],
-          uuids: [item.item_id],
-        } as FourGraphBox,
-      ],
-      help: cpu_peak_help,
-    });
+    tabFactory.addTab('CPU max', [
+      { metric: 'cpu_cores', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.available },
+      { metric: 'cpu_utilization_cores_max', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.used },
+    ], { help: cpu_peak_help });
 
-    tabs.push({
-      title: 'CPU %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OraclevmMetrics.Metric('vm', 'cpu_utilization_percent')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used)
-          ],
-          uuids: [item.item_id],
-        } as FourGraphBox,
-        await Prediction.generatePredictionBox({
-          item_id: this.itemId,
-          metric: new OraclevmMetrics.Metric('vm', 'cpu_utilization_percent')
-            .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used),
-          other_metrics: [],
-          frequency: '6h',
-          command: 'predict_vm',
-          interval: 'year',
-          max: 100
-        }),
-        await Prediction.generatePredictionBox({
-          item_id: this.itemId,
-          metric: new OraclevmMetrics.Metric('vm', 'cpu_utilization_percent')
-            .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used),
-          other_metrics: [],
-          frequency: '5m',
-          command: 'predict_vm',
-          interval: 'month',
-          max: 100
-        }),
+    await tabFactory.addTabWithPredictions(
+      'CPU %',
+      { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.used },
+      [
+        { frequency: '20m', command: 'predict_vm', interval: 'month', max: 100 },
+        { frequency: '6h', command: 'predict_vm', interval: 'year', max: 100 },
       ],
-    });
+    );
 
-    tabs.push({
-      title: 'CPU % max',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OraclevmMetrics.Metric('vm', 'cpu_utilization_percent_max')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used)
-          ],
-          uuids: [item.item_id],
-        } as FourGraphBox,
-      ],
-      help: cpu_peak_help,
-    });
+    tabFactory.addTab('CPU % max',
+      { metric: 'cpu_utilization_percent_max', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.used },
+      { help: cpu_peak_help },
+    );
 
-    tabs.push({
-      title: 'Memory',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OraclevmMetrics.Metric('vm', 'used_mem')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.memory.used),
-          ],
-          uuids: [item.item_id],
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('Memory',
+      { metric: 'used_mem', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.memory.used },
+    );
 
     const interfaces = await this.objectItemsRepository.find({
       where: {
@@ -1060,22 +780,12 @@ export class OraclevmVmPage extends OraclevmSingleItemPage {
     const lastValuesInterface = await metricsWrapperInterface.getLastValuesFromTable();
 
     if (lastValuesInterface && Object.keys(lastValuesInterface).length >= 1) {
-      tabs.push({
-        title: 'LAN',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new OraclevmMetrics.Metric('vm_interface', 'network_received')
-                .getAggrGraph(CHART_TYPE.area, true, 1),
-              new OraclevmMetrics.Metric('vm_interface', 'network_transmitted')
-                .getAggrGraph(CHART_TYPE.area, true, -1)
-            ],
-            uuids: interfaces.map(item => item.item_id),
-            aggregated: true
-          } as FourGraphBox,
-        ],
-      });
+      const interfaceTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.ORACLEVM, 'vm_interface', interfaces.map(item => item.item_id));
+      interfaceTabFactory.addTab('LAN', [
+        { metric: 'network_received', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+        { metric: 'network_transmitted', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+      ], { setAggregated: true });
+      tabFactory.getTabs().push(...interfaceTabFactory.getTabs());
     }
 
     const disks = await this.objectItemsRepository.find({
@@ -1095,53 +805,15 @@ export class OraclevmVmPage extends OraclevmSingleItemPage {
     const lastValuesDisk = await metricsWrapperDisk.getLastValuesFromTable();
 
     if (lastValuesDisk && Object.keys(lastValuesDisk).length >= 1) {
-      tabs.push({
-        title: 'Disk',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new OraclevmMetrics.Metric('vm_disk', 'disk_read')
-                .getAggrGraph(CHART_TYPE.area, true, 1),
-              new OraclevmMetrics.Metric('vm_disk', 'disk_write')
-                .getAggrGraph(CHART_TYPE.area, true, -1)
-            ],
-            uuids: disks.map(item => item.item_id),
-            aggregated: true
-          } as FourGraphBox,
-        ],
-      });
+      const diskTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.ORACLEVM, 'vm_disk', disks.map(item => item.item_id));
+      diskTabFactory.addTab('Disk', [
+        { metric: 'disk_read', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+        { metric: 'disk_write', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+      ], { setAggregated: true });
+      tabFactory.getTabs().push(...diskTabFactory.getTabs());
     }
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
-}
-
-export class OraclevmMetrics {
-  static Metric = class extends Metric {
-    constructor(subsystem: string, metric: string) {
-      super();
-      this.metric = metric;
-
-      const definition = MetricsWrapper.getMetric(ClassKey.VIRTUALIZATION, HwTypeKey.ORACLEVM, subsystem, metric);
-      if (definition) {
-        Object.assign(this, definition);
-      }
-    }
-    getGraph(type: ChartType, stacked?: boolean, order?: number, color?: string) {
-      this.type = type;
-      this.stacked = stacked ? stacked : false;
-      this.order = order ? order : 0;
-      this.color = color ? color : undefined;
-      return this;
-    }
-    getAggrGraph(type: ChartType, stacked?: boolean, order?: number, aggregate?: MetricAggregate) {
-      this.type = type;
-      this.stacked = stacked ? stacked : false;
-      this.order = order ? order : 0;
-      this.aggregate = aggregate ? aggregate : METRIC_AGGREGATE.items;
-      return this;
-    }
-  };
 }

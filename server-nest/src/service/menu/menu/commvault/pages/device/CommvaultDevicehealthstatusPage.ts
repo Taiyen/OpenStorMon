@@ -1,12 +1,13 @@
 import { CommvaultPage } from '../../base/CommvaultPage';
-import { Tab, Box, TableBox, TextBox } from '@xormon/common/pageResponse.dto';
-import { BOX_TYPE, TABLE_STYLE_CLASS, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
-import { Table, ITableColumn } from '../../../Table';
-import { URL } from '../../../URL';
+import { Tab, Box, TableBox, TextBox } from '@dto/pageResponse.dto';
+import { BOX_TYPE, TABLE_STYLE_CLASS, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
+import { Table, ITableColumn } from '@menu/menu/Table';
+import { URL } from '@menu/menu/URL';
 import { determineStatusFromString, sortByStatus, HealthStatus } from '../../helpers/CommvaultHealthStatusHelper';
 import { storageCategories, hasItemPages } from '../../config/menu.config.v2';
 import { CommvaultTransformHelper } from '../../helpers/CommvaultTransformHelper';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
+import { Color } from '@const/color.constants';
 
 /**
  * Device Health Status Page - displays Health Status for specific device
@@ -270,31 +271,31 @@ export class CommvaultDevicehealthstatusPage extends CommvaultPage {
    * Get severity color for background (handles both string and numeric severity)
    */
   private getSeverityColor(severity: string | number | null | undefined): string | undefined {
-    if (severity === null || severity === undefined) return '#e2e3e5'; // Gray for unknown
+    if (severity === null || severity === undefined) return Color.commvault.severity.default; // Gray for unknown
 
     // Handle numeric severity (events)
     if (typeof severity === 'number') {
-      if (severity >= 9) return '#f5c6cb'; // Red - Critical
-      if (severity >= 6) return '#f8d7da'; // Light red - Major
-      if (severity >= 3) return '#fff3cd'; // Yellow - Warning
-      return '#d1ecf1'; // Blue - Info
+      if (severity >= 9) return Color.commvault.severity.critical; // Red - Critical
+      if (severity >= 6) return Color.commvault.severity.major; // Light red - Major
+      if (severity >= 3) return Color.commvault.severity.warning; // Yellow - Warning
+      return Color.commvault.severity.info; // Blue - Info
     }
 
     // Handle string severity (alerts)
     const severityLower = String(severity).toLowerCase();
     switch (severityLower) {
       case 'critical':
-        return '#f5c6cb'; // Red
+        return Color.commvault.severity.critical; // Red
       case 'major':
-        return '#f8d7da'; // Light red
+        return Color.commvault.severity.major; // Light red
       case 'warning':
       case 'minor':
-        return '#fff3cd'; // Yellow
+        return Color.commvault.severity.warning; // Yellow
       case 'info':
       case 'information':
-        return '#d1ecf1'; // Blue
+        return Color.commvault.severity.info; // Blue
       default:
-        return '#e2e3e5'; // Gray
+        return Color.commvault.severity.default; // Gray
     }
   }
 

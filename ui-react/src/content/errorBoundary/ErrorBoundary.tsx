@@ -7,7 +7,7 @@ import { TextUtil } from "src/util/TextUtil";
 import StackTrace from "stacktrace-js";
 
 class ErrorState {
-  error: { msg: string; stack?: string; } = { msg: 'Loading stack trace source maps...' };
+  error: { msg: string; stack?: string; rawStack?: string; } = { msg: 'Loading stack trace source maps...' };
   info?: ErrorInfo;
   failure = false;
 }
@@ -62,7 +62,7 @@ export default class ErrorBoundary extends React.Component<PropsWithChildren, Er
       }
     }
     StackTrace.fromError(error, {}).then(frames => {
-      const err = { error: { msg: error?.toString(), stack: frames.map(sf => sf.toString()).join('\n') }, info };
+      const err = { error: { msg: error?.toString(), stack: frames.map(sf => sf.toString()).join('\n'), rawStack: error?.stack }, info };
       Log.sendToBE({ level: 'error', log: err });
       return this.setState(err);
     },

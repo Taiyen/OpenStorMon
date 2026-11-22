@@ -1,9 +1,9 @@
 import { Request } from 'express';
-import { Tab, Box, TableBox } from '@xormon/common/pageResponse.dto';
+import { Tab, Box, TableBox } from '@dto/pageResponse.dto';
 import { TapeLibraryConfigurationBasePage } from '../../../tapelibrary/base/TapeLibraryConfigurationBasePage';
 import { TapeLibraryMenuType } from '../../../tapelibrary/constants/types';
-import { Table } from '../../../Table';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { Table } from '@menu/menu/Table';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { QuantumScalarPartitionDataLoader } from '../../data-loaders/QuantumScalarPartitionDataLoader';
 import { TapeLibraryRepository } from '../../../tapelibrary/repositories/TapeLibraryRepository';
 

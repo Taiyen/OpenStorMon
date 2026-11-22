@@ -10,6 +10,7 @@ sub load_config {
   my $config = shift;
 
   my $host          = $config->{'host'};
+  $host .= ":$config->{'port'}" if $config->{'port'} && $config->{'port'} != 443;
   my $username      = $config->{'clientID'};
   my $password      = $config->{'secret'};
 

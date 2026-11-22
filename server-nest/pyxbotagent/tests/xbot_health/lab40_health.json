@@ -1,0 +1,4031 @@
+{
+ "recorded_at": 1790800800000,
+ "global_status": [
+  {
+   "item_id": "07c79fd8-457f-4832-a698-6fba9e03f363",
+   "label": "HPEMorpheus",
+   "hw_type": "morpheus",
+   "hw_type_label": "HPE Morpheus VME",
+   "class": "Server",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": 1790170866257,
+   "connection_status": "error",
+   "data_status": "unknown",
+   "connection_updated_at": 1790800560000,
+   "data_updated_at": 1790800560000,
+   "note": "cloud1: Error: morpheus license expired; cloud2: Error: morpheus license expired\nTCP connection to 10.22.111.89:443 failed: connect EHOSTUNREACH 10.22.111.89:443\nNo data available\n",
+   "ignored": false,
+   "ignore_reason": null,
+   "parent": "HPEMorpheus",
+   "url": "/morpheus/health-status"
+  },
+  {
+   "item_id": "998b9dcc-d782-46f9-96a0-9f6a377738e3",
+   "label": "SIM - pureblade",
+   "hw_type": "pureblade",
+   "hw_type_label": "PureStorage Blade",
+   "class": "Storage",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - pureblade",
+   "url": "/pureblade/health-status"
+  },
+  {
+   "item_id": "2c2e460d-b3c2-4a06-a613-9f3a4d62a5e1",
+   "label": "SIM - oceanstor",
+   "hw_type": "oceanstor",
+   "hw_type_label": "Huawei OceanStor",
+   "class": "Storage",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - oceanstor",
+   "url": "/oceanstor/health-status"
+  },
+  {
+   "item_id": "c53b3c49-d6ff-40cb-bc0f-9d991b179e13",
+   "label": "SIM - eseries",
+   "hw_type": "eseries",
+   "hw_type_label": "E-series",
+   "class": "Storage",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - eseries",
+   "url": "/eseries/health-status"
+  },
+  {
+   "item_id": "f49f2fd2-eeb4-4ae1-a19e-052149e86ba0",
+   "label": "SIM - compellent",
+   "hw_type": "compellent",
+   "hw_type_label": "Dell Compellent",
+   "class": "Storage",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - compellent",
+   "url": "/compellent/health-status"
+  },
+  {
+   "item_id": "c566bb43-5233-41fb-8ae3-1d44cf8c02cb",
+   "label": "SIM - lxclarity",
+   "hw_type": "lxclarity",
+   "hw_type_label": "Lenovo XClarity",
+   "class": "Server SP",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - lxclarity",
+   "url": "/lxclarity/health-status"
+  },
+  {
+   "item_id": "8e23a285-a0a9-653b-e633-7a8ace0b1f67",
+   "label": "Simulator Brocade SAN Switch - 57a7b317-sanbrcd-1 — san-b-dc1-01",
+   "hw_type": "sanbrcd",
+   "hw_type_label": "SAN Brocade",
+   "class": "SAN",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - sanbrcd",
+   "url": "/sanbrcd/health-status"
+  },
+  {
+   "item_id": "d1148d80-e3a2-491c-b174-d62976af82ca",
+   "label": "SIM - 3par",
+   "hw_type": "3par",
+   "hw_type_label": "3PAR",
+   "class": "Storage",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - 3par",
+   "url": "/3par/health-status"
+  },
+  {
+   "item_id": "e64f1428-7fab-434c-96a4-75cd002fba43",
+   "label": "SIM - ibmts4500",
+   "hw_type": "ibmts4500",
+   "hw_type_label": "TS4500 Tape Library",
+   "class": "Tape",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - ibmts4500",
+   "url": "/ibmts4500/health-status"
+  },
+  {
+   "item_id": "e097cb9f-d70f-4ddd-af97-e9944e15c832",
+   "label": "SIM - netbackup",
+   "hw_type": "netbackup",
+   "hw_type_label": "Cohesity (Veritas) NetBackup",
+   "class": "Backup",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - netbackup",
+   "url": "/netbackup/health-status"
+  },
+  {
+   "item_id": "94427502-a678-4b75-b123-b0c61db54630",
+   "label": "SIM - tanzu",
+   "hw_type": "tanzu",
+   "hw_type_label": "VMware Tanzu",
+   "class": "Container",
+   "subsystem": "cluster",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - tanzu",
+   "url": "/tanzu/health-status"
+  },
+  {
+   "item_id": "9944c441-d088-4f5a-95d0-46e05b6345d9",
+   "label": "SIM - openshift",
+   "hw_type": "openshift",
+   "hw_type_label": "Red Hat OpenShift",
+   "class": "Container",
+   "subsystem": "cluster",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - openshift",
+   "url": "/openshift/health-status"
+  },
+  {
+   "item_id": "0004fb00000400009d5cf625c2416290",
+   "label": "ovs01",
+   "hw_type": "oraclevm",
+   "hw_type_label": "OracleVM",
+   "class": "Server",
+   "subsystem": "server",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - oraclevm",
+   "url": "/oraclevm/health-status"
+  },
+  {
+   "item_id": "0004fb0000040000b60d2baf78448cfa",
+   "label": "ovs03",
+   "hw_type": "oraclevm",
+   "hw_type_label": "OracleVM",
+   "class": "Server",
+   "subsystem": "server",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - oraclevm",
+   "url": "/oraclevm/health-status"
+  },
+  {
+   "item_id": "0004fb0000040000b896f48e017aa1f5",
+   "label": "ovs02",
+   "hw_type": "oraclevm",
+   "hw_type_label": "OracleVM",
+   "class": "Server",
+   "subsystem": "server",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - oraclevm",
+   "url": "/oraclevm/health-status"
+  },
+  {
+   "item_id": "cvcs01",
+   "label": "Simulator Commvault Complete - 57a7b317-commvault-1",
+   "hw_type": "commvault",
+   "hw_type_label": "Commvault",
+   "class": "Backup",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - commvault",
+   "url": "/commvault/health-status"
+  },
+  {
+   "item_id": "d1aa99ae-d1f3-487f-af9b-09201b76ba52",
+   "label": "SIM - quantumscalar",
+   "hw_type": "quantumscalar",
+   "hw_type_label": "Quantum Scalar Tape Library",
+   "class": "Tape",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - quantumscalar",
+   "url": "/quantumscalar/health-status"
+  },
+  {
+   "item_id": "b74b5b08-fae2-41a3-a12f-17784029e25a",
+   "label": "Simulator Brocade SAN Switch - 57a7b317-sanbrcd-1 — san-b-dc1-02",
+   "hw_type": "sanbrcd",
+   "hw_type_label": "SAN Brocade",
+   "class": "SAN",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - sanbrcd",
+   "url": "/sanbrcd/health-status"
+  },
+  {
+   "item_id": "2ca8b5d5-b98d-4192-bf22-e68cdf769f06",
+   "label": "SIM - kubernetes",
+   "hw_type": "kubernetes",
+   "hw_type_label": "Kubernetes",
+   "class": "Container",
+   "subsystem": "cluster",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - kubernetes",
+   "url": "/kubernetes/health-status"
+  },
+  {
+   "item_id": "b3f6f7c7-8b3a-4f60-a410-2e8a9d712041",
+   "label": "NTNX-57A7B317-NUTANIX-1",
+   "hw_type": "nutanix",
+   "hw_type_label": "Nutanix",
+   "class": "Server",
+   "subsystem": "cluster",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - nutanix",
+   "url": "/nutanix/health-status"
+  },
+  {
+   "item_id": "c0b3e582-3980-49c0-a187-de716d029003",
+   "label": "UNITY-480F-PROD01-57a7b317-unity-1",
+   "hw_type": "unity",
+   "hw_type_label": "EMC Unity",
+   "class": "Storage",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - unity",
+   "url": "/unity/health-status"
+  },
+  {
+   "item_id": "5bb897af-6ba1-4b34-969c-3e2220346d4b",
+   "label": "SIM - vplex",
+   "hw_type": "vplex",
+   "hw_type_label": "EMC VPLEX",
+   "class": "Storage",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - vplex",
+   "url": "/vplex/health-status"
+  },
+  {
+   "item_id": "67add63a-5c0d-3175-ae08-f7d29dc6045a",
+   "label": "NIMBLE-AF40-PROD01",
+   "hw_type": "nimble",
+   "hw_type_label": "HPE Nimble",
+   "class": "Storage",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - nimble",
+   "url": "/nimble/health-status"
+  },
+  {
+   "item_id": "d3ebdbb3-c71e-4636-afc7-2032fd51e245",
+   "label": "SIM - hpeilo",
+   "hw_type": "hpeilo",
+   "hw_type_label": "HPE iLO",
+   "class": "Server SP",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - hpeilo",
+   "url": "/hpeilo/health-status"
+  },
+  {
+   "item_id": "4531115e-aa25-4bc8-8fd4-6d2843e9c9e6",
+   "label": "SIM - eseries - 2",
+   "hw_type": "eseries",
+   "hw_type_label": "E-series",
+   "class": "Storage",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - eseries - 2",
+   "url": "/eseries/health-status"
+  },
+  {
+   "item_id": "pg_staging_01_db_payments",
+   "label": "payments",
+   "hw_type": "postgres",
+   "hw_type_label": "PostgreSQL",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - postgres",
+   "url": "/postgres/health-status"
+  },
+  {
+   "item_id": "cab878a0-2227-9d39-1097-e66ab0d97246",
+   "label": "p10-srv-02",
+   "hw_type": "power",
+   "hw_type_label": "IBM Power Systems",
+   "class": "Server",
+   "subsystem": "server",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - power",
+   "url": "/power/health-status"
+  },
+  {
+   "item_id": "e9e316b3-ff87-477a-9a2f-3fac6e583aab_1",
+   "label": "vbr-prod-01.lab.local",
+   "hw_type": "veeam",
+   "hw_type_label": "Veeam B&R",
+   "class": "Backup",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - veeam",
+   "url": "/veeam/health-status"
+  },
+  {
+   "item_id": "240da793-6839-4ce7-4de6-fd8400527c26",
+   "label": "SIM - lancisco",
+   "hw_type": "lancisco",
+   "hw_type_label": "LAN Cisco",
+   "class": "LAN",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - lancisco",
+   "url": "/lancisco/health-status"
+  },
+  {
+   "item_id": "3d36cfde-3355-5bd6-b0db-eae401a3baa3",
+   "label": "Simulator Cisco LAN Switch - 57a7b317-lancisco-1 — sw-dist-dc1-02",
+   "hw_type": "lancisco",
+   "hw_type_label": "LAN Cisco",
+   "class": "LAN",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - lancisco",
+   "url": "/lancisco/health-status"
+  },
+  {
+   "item_id": "3993d3d0-1e87-2bd5-6a78-e58d1da357fa",
+   "label": "SIM - sanbrcd",
+   "hw_type": "sanbrcd",
+   "hw_type_label": "SAN Brocade",
+   "class": "SAN",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - sanbrcd",
+   "url": "/sanbrcd/health-status"
+  },
+  {
+   "item_id": "4266b1df-3c85-432f-9967-dea7e9e1608a",
+   "label": "SIM - metronode",
+   "hw_type": "metronode",
+   "hw_type_label": "Metro node",
+   "class": "Storage",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - metronode",
+   "url": "/metronode/health-status"
+  },
+  {
+   "item_id": "a686aaba-db47-55d6-b312-e523743a1878",
+   "label": "Simulator Cisco LAN Switch - 57a7b317-lancisco-1 — sw-acc-dc1-03",
+   "hw_type": "lancisco",
+   "hw_type_label": "LAN Cisco",
+   "class": "LAN",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - lancisco",
+   "url": "/lancisco/health-status"
+  },
+  {
+   "item_id": "47405f8b-d18c-a994-69e7-00cafda12ad6",
+   "label": "Simulator Cisco LAN Switch - 57a7b317-lancisco-1 — sw-core-dc1-01",
+   "hw_type": "lancisco",
+   "hw_type_label": "LAN Cisco",
+   "class": "LAN",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - lancisco",
+   "url": "/lancisco/health-status"
+  },
+  {
+   "item_id": "5926d37b-7493-9046-ad24-dc23de0e90a8",
+   "label": "VSP-G900-PROD01",
+   "hw_type": "vspg",
+   "hw_type_label": "HDS VSP-G",
+   "class": "Storage",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - vspg",
+   "url": "/vspg/health-status"
+  },
+  {
+   "item_id": "29df1294-036e-4499-a43f-ef66100c8594",
+   "label": "SIM - netapp",
+   "hw_type": "netapp",
+   "hw_type_label": "NetApp",
+   "class": "Storage",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - netapp",
+   "url": "/netapp/health-status"
+  },
+  {
+   "item_id": "19f68f38-fe52-483c-98dc-df280333c303",
+   "label": "SIM - rubrik",
+   "hw_type": "rubrik",
+   "hw_type_label": "Rubrik CDM",
+   "class": "Storage",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - rubrik",
+   "url": "/rubrik/health-status"
+  },
+  {
+   "item_id": "9ffe8345-9c10-451f-80db-a5a2bc1ae005",
+   "label": "SIM - sanbrcdrestapi",
+   "hw_type": "sanbrcdrestapi",
+   "hw_type_label": "SAN Brocade REST API",
+   "class": "SAN",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - sanbrcdrestapi",
+   "url": "/sanbrcdrestapi/health-status"
+  },
+  {
+   "item_id": "452d04b3-05e1-4d49-94d6-cbafa2dfd6ab",
+   "label": "SIM - storagegrid",
+   "hw_type": "storagegrid",
+   "hw_type_label": "StorageGrid",
+   "class": "Storage",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - storagegrid",
+   "url": "/storagegrid/health-status"
+  },
+  {
+   "item_id": "57eeeea7-d8bb-4de8-b40c-1d0319435a22",
+   "label": "SIM - sanbrcdrestapi - 2",
+   "hw_type": "sanbrcdrestapi",
+   "hw_type_label": "SAN Brocade REST API",
+   "class": "SAN",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - sanbrcdrestapi - 2",
+   "url": "/sanbrcdrestapi/health-status"
+  },
+  {
+   "item_id": "d520aeb7-3b9c-e5e8-b00b-d4a787e11a2e",
+   "label": "Simulator Cisco LAN Switch - 57a7b317-lancisco-1 — sw-acc-dc1-04",
+   "hw_type": "lancisco",
+   "hw_type_label": "LAN Cisco",
+   "class": "LAN",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - lancisco",
+   "url": "/lancisco/health-status"
+  },
+  {
+   "item_id": "e505f304-3c93-4112-bc50-1fa1d7c978b2_managedswitch_S124FNTF23001234",
+   "label": "FSW-DC1-01",
+   "hw_type": "fortiswitch",
+   "hw_type_label": "FortiSwitch",
+   "class": "LAN",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - fortigate",
+   "url": "/fortiswitch/health-status"
+  },
+  {
+   "item_id": "e505f304-3c93-4112-bc50-1fa1d7c978b2_device",
+   "label": "SIM - fortigate",
+   "hw_type": "fortigate",
+   "hw_type_label": "FortiGate",
+   "class": "LAN",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - fortigate",
+   "url": "/fortigate/health-status"
+  },
+  {
+   "item_id": "e505f304-3c93-4112-bc50-1fa1d7c978b2_managedswitch_S124FNTF23001235",
+   "label": "FSW-DC1-02",
+   "hw_type": "fortiswitch",
+   "hw_type_label": "FortiSwitch",
+   "class": "LAN",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - fortigate",
+   "url": "/fortiswitch/health-status"
+  },
+  {
+   "item_id": "831ef982-d53f-4144-8ab2-833c62afff7f",
+   "label": "SIM - compellent - 2",
+   "hw_type": "compellent",
+   "hw_type_label": "Dell Compellent",
+   "class": "Storage",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - compellent - 2",
+   "url": "/compellent/health-status"
+  },
+  {
+   "item_id": "db2_prod_001",
+   "label": "DB2-PROD-01",
+   "hw_type": "db2",
+   "hw_type_label": "IBM Db2",
+   "class": "Database",
+   "subsystem": "dbfolder",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - db2",
+   "url": "/db2/health-status"
+  },
+  {
+   "item_id": "e96b1293-05e8-263f-4188-a308cfd1a828",
+   "label": "Simulator Brocade SAN Switch - 57a7b317-sanbrcd-1 — san-a-dc1-02",
+   "hw_type": "sanbrcd",
+   "hw_type_label": "SAN Brocade",
+   "class": "SAN",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - sanbrcd",
+   "url": "/sanbrcd/health-status"
+  },
+  {
+   "item_id": "db2_dev_001",
+   "label": "SIM - db2",
+   "hw_type": "db2",
+   "hw_type_label": "IBM Db2",
+   "class": "Database",
+   "subsystem": "dbfolder",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - db2",
+   "url": "/db2/health-status"
+  },
+  {
+   "item_id": "79640c81-b1aa-4c0e-bd62-0a1c3681de85",
+   "label": "SIM - scalityring",
+   "hw_type": "scalityring",
+   "hw_type_label": "Scality RING",
+   "class": "Storage",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - scalityring",
+   "url": "/scalityring/health-status"
+  },
+  {
+   "item_id": "e5c9dfce-b969-4119-9465-f7ee094c696c",
+   "label": "SIM - supermicro",
+   "hw_type": "supermicro",
+   "hw_type_label": "Supermicro",
+   "class": "Server SP",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - supermicro",
+   "url": "/supermicro/health-status"
+  },
+  {
+   "item_id": "725ba803-a642-4cb5-882a-ba730df6761f",
+   "label": "SIM - veeambr",
+   "hw_type": "veeambr",
+   "hw_type_label": "Veeam B&R 13",
+   "class": "Backup",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - veeambr",
+   "url": "/veeambr/health-status"
+  },
+  {
+   "item_id": "925418b8-b9a0-436a-9f1b-2b2cda8278b7",
+   "label": "SIM - isilon",
+   "hw_type": "isilon",
+   "hw_type_label": "Isilon",
+   "class": "Storage",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - isilon",
+   "url": "/isilon/health-status"
+  },
+  {
+   "item_id": "5525b59a-4c62-481e-9d11-fa75d8edf2ee",
+   "label": "SIM - vmax",
+   "hw_type": "vmax",
+   "hw_type_label": "EMC VMAX/PowerMAX",
+   "class": "Storage",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - vmax",
+   "url": "/vmax/health-status"
+  },
+  {
+   "item_id": "3e4d0df4-1df1-4f17-8ceb-5c688b05525b",
+   "label": "FW-DC1-01",
+   "hw_type": "firewallcisco",
+   "hw_type_label": "Cisco Firewall",
+   "class": "LAN",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - firewallcisco",
+   "url": "/firewallcisco/health-status"
+  },
+  {
+   "item_id": "6ec924ca-41b1-4ce7-a5c1-80bf2b6d93a3",
+   "label": "SIM - cohesity",
+   "hw_type": "cohesity",
+   "hw_type_label": "Cohesity",
+   "class": "Storage",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - cohesity",
+   "url": "/cohesity/health-status"
+  },
+  {
+   "item_id": "bfa5adcb-148c-45b1-b93a-7984be5abe2a",
+   "label": "SIM - storeonce",
+   "hw_type": "storeonce",
+   "hw_type_label": "HPE StoreOnce",
+   "class": "Storage",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - storeonce",
+   "url": "/storeonce/health-status"
+  },
+  {
+   "item_id": "343d4f87-bfbf-4272-b58c-7669ba627410",
+   "label": "SIM - powerstore",
+   "hw_type": "powerstore",
+   "hw_type_label": "EMC PowerStore",
+   "class": "Storage",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - powerstore",
+   "url": "/powerstore/health-status"
+  },
+  {
+   "item_id": "pg_dev_01_db_auth_service",
+   "label": "auth_service",
+   "hw_type": "postgres",
+   "hw_type_label": "PostgreSQL",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - postgres",
+   "url": "/postgres/health-status"
+  },
+  {
+   "item_id": "pg_dev_01_db_experiments",
+   "label": "experiments",
+   "hw_type": "postgres",
+   "hw_type_label": "PostgreSQL",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - postgres",
+   "url": "/postgres/health-status"
+  },
+  {
+   "item_id": "pg_dev_01_db_sandbox",
+   "label": "sandbox",
+   "hw_type": "postgres",
+   "hw_type_label": "PostgreSQL",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - postgres",
+   "url": "/postgres/health-status"
+  },
+  {
+   "item_id": "pg_prod_01_db_analytics_prod",
+   "label": "analytics_prod",
+   "hw_type": "postgres",
+   "hw_type_label": "PostgreSQL",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - postgres",
+   "url": "/postgres/health-status"
+  },
+  {
+   "item_id": "pg_prod_01_db_auth_service",
+   "label": "auth_service",
+   "hw_type": "postgres",
+   "hw_type_label": "PostgreSQL",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - postgres",
+   "url": "/postgres/health-status"
+  },
+  {
+   "item_id": "pg_prod_01_db_config_store",
+   "label": "config_store",
+   "hw_type": "postgres",
+   "hw_type_label": "PostgreSQL",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - postgres",
+   "url": "/postgres/health-status"
+  },
+  {
+   "item_id": "pg_prod_01_db_inventory",
+   "label": "inventory",
+   "hw_type": "postgres",
+   "hw_type_label": "PostgreSQL",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - postgres",
+   "url": "/postgres/health-status"
+  },
+  {
+   "item_id": "pg_prod_01_db_logging",
+   "label": "logging",
+   "hw_type": "postgres",
+   "hw_type_label": "PostgreSQL",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - postgres",
+   "url": "/postgres/health-status"
+  },
+  {
+   "item_id": "pg_prod_01_db_payments",
+   "label": "payments",
+   "hw_type": "postgres",
+   "hw_type_label": "PostgreSQL",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - postgres",
+   "url": "/postgres/health-status"
+  },
+  {
+   "item_id": "pg_staging_01_db_analytics_stg",
+   "label": "analytics_stg",
+   "hw_type": "postgres",
+   "hw_type_label": "PostgreSQL",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - postgres",
+   "url": "/postgres/health-status"
+  },
+  {
+   "item_id": "pg_staging_01_db_auth_service",
+   "label": "auth_service",
+   "hw_type": "postgres",
+   "hw_type_label": "PostgreSQL",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - postgres",
+   "url": "/postgres/health-status"
+  },
+  {
+   "item_id": "pg_staging_01_db_config_store",
+   "label": "config_store",
+   "hw_type": "postgres",
+   "hw_type_label": "PostgreSQL",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - postgres",
+   "url": "/postgres/health-status"
+  },
+  {
+   "item_id": "mssql_dev_001_db_AdventureWorks",
+   "label": "AdventureWorks",
+   "hw_type": "sqlserver",
+   "hw_type_label": "Microsoft SQL Server",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - sqlserver",
+   "url": "/sqlserver/health-status"
+  },
+  {
+   "item_id": "mssql_dev_001_db_sandbox",
+   "label": "sandbox",
+   "hw_type": "sqlserver",
+   "hw_type_label": "Microsoft SQL Server",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - sqlserver",
+   "url": "/sqlserver/health-status"
+  },
+  {
+   "item_id": "mssql_dev_001_db_tempdb",
+   "label": "tempdb",
+   "hw_type": "sqlserver",
+   "hw_type_label": "Microsoft SQL Server",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - sqlserver",
+   "url": "/sqlserver/health-status"
+  },
+  {
+   "item_id": "mssql_prod_001_db_analytics",
+   "label": "analytics",
+   "hw_type": "sqlserver",
+   "hw_type_label": "Microsoft SQL Server",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - sqlserver",
+   "url": "/sqlserver/health-status"
+  },
+  {
+   "item_id": "mssql_prod_001_db_auth",
+   "label": "auth",
+   "hw_type": "sqlserver",
+   "hw_type_label": "Microsoft SQL Server",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - sqlserver",
+   "url": "/sqlserver/health-status"
+  },
+  {
+   "item_id": "mssql_prod_001_db_inventory",
+   "label": "inventory",
+   "hw_type": "sqlserver",
+   "hw_type_label": "Microsoft SQL Server",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - sqlserver",
+   "url": "/sqlserver/health-status"
+  },
+  {
+   "item_id": "mssql_prod_001_db_msdb",
+   "label": "msdb",
+   "hw_type": "sqlserver",
+   "hw_type_label": "Microsoft SQL Server",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - sqlserver",
+   "url": "/sqlserver/health-status"
+  },
+  {
+   "item_id": "mssql_prod_001_db_payments",
+   "label": "payments",
+   "hw_type": "sqlserver",
+   "hw_type_label": "Microsoft SQL Server",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - sqlserver",
+   "url": "/sqlserver/health-status"
+  },
+  {
+   "item_id": "mssql_prod_001_db_reporting",
+   "label": "reporting",
+   "hw_type": "sqlserver",
+   "hw_type_label": "Microsoft SQL Server",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - sqlserver",
+   "url": "/sqlserver/health-status"
+  },
+  {
+   "item_id": "mssql_prod_001_db_tempdb",
+   "label": "tempdb",
+   "hw_type": "sqlserver",
+   "hw_type_label": "Microsoft SQL Server",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - sqlserver",
+   "url": "/sqlserver/health-status"
+  },
+  {
+   "item_id": "mssql_stg_001_db_AdventureWorks",
+   "label": "AdventureWorks",
+   "hw_type": "sqlserver",
+   "hw_type_label": "Microsoft SQL Server",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - sqlserver",
+   "url": "/sqlserver/health-status"
+  },
+  {
+   "item_id": "mssql_stg_001_db_analytics",
+   "label": "analytics",
+   "hw_type": "sqlserver",
+   "hw_type_label": "Microsoft SQL Server",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - sqlserver",
+   "url": "/sqlserver/health-status"
+  },
+  {
+   "item_id": "mssql_stg_001_db_payments",
+   "label": "payments",
+   "hw_type": "sqlserver",
+   "hw_type_label": "Microsoft SQL Server",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - sqlserver",
+   "url": "/sqlserver/health-status"
+  },
+  {
+   "item_id": "mssql_stg_001_db_tempdb",
+   "label": "tempdb",
+   "hw_type": "sqlserver",
+   "hw_type_label": "Microsoft SQL Server",
+   "class": "Database",
+   "subsystem": "db",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - sqlserver",
+   "url": "/sqlserver/health-status"
+  },
+  {
+   "item_id": "9ec6146a-6c7c-4c20-a8b8-012cf1a0cc4d",
+   "label": "SIM - qumulo",
+   "hw_type": "qumulo",
+   "hw_type_label": "Qumulo",
+   "class": "Storage",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - qumulo",
+   "url": "/qumulo/health-status"
+  },
+  {
+   "item_id": "41f692e6-6858-4927-9f39-86bdf6a5e5e6",
+   "label": "SIM - datadomain",
+   "hw_type": "datadomain",
+   "hw_type_label": "EMC Datadomain",
+   "class": "Storage",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - datadomain",
+   "url": "/datadomain/health-status"
+  },
+  {
+   "item_id": "a94a1847-88ca-496e-b105-f7e6de356cdd",
+   "label": "SIM - sanbrcdrestapi - 4",
+   "hw_type": "sanbrcdrestapi",
+   "hw_type_label": "SAN Brocade REST API",
+   "class": "SAN",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - sanbrcdrestapi - 4",
+   "url": "/sanbrcdrestapi/health-status"
+  },
+  {
+   "item_id": "9bc56146-9514-4460-aef9-faf0b07f2068",
+   "label": "SIM - sanbrcdrestapi - 3",
+   "hw_type": "sanbrcdrestapi",
+   "hw_type_label": "SAN Brocade REST API",
+   "class": "SAN",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - sanbrcdrestapi - 3",
+   "url": "/sanbrcdrestapi/health-status"
+  },
+  {
+   "item_id": "12ea93d0-35aa-483f-b486-7afb60cea431",
+   "label": "SIM - didrac",
+   "hw_type": "didrac",
+   "hw_type_label": "Dell iDRAC",
+   "class": "Server SP",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - didrac",
+   "url": "/didrac/health-status"
+  },
+  {
+   "item_id": "84903350-926d-d753-c89a-ade5cee2c73e",
+   "label": "p10-srv-01",
+   "hw_type": "power",
+   "hw_type_label": "IBM Power Systems",
+   "class": "Server",
+   "subsystem": "server",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - power",
+   "url": "/power/health-status"
+  },
+  {
+   "item_id": "7bc29396-cbbc-4dab-96d8-5d68e1784e07",
+   "label": "SIM - powerflex",
+   "hw_type": "powerflex",
+   "hw_type_label": "EMC PowerFlex",
+   "class": "Storage",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - powerflex",
+   "url": "/powerflex/health-status"
+  },
+  {
+   "item_id": "db2_stg_001",
+   "label": "DB2-STG-01",
+   "hw_type": "db2",
+   "hw_type_label": "IBM Db2",
+   "class": "Database",
+   "subsystem": "dbfolder",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - db2",
+   "url": "/db2/health-status"
+  },
+  {
+   "item_id": "09079974-237e-48ff-919f-236aa6e2bb2f",
+   "label": "SIM - ds8k",
+   "hw_type": "ds8k",
+   "hw_type_label": "IBM DS8k",
+   "class": "Storage",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - ds8k",
+   "url": "/ds8k/health-status"
+  },
+  {
+   "item_id": "1e41bccf-d1b4-4d43-800d-0c29f3e4bc14",
+   "label": "SIM - morpheus",
+   "hw_type": "morpheus",
+   "hw_type_label": "HPE Morpheus VME",
+   "class": "Server",
+   "subsystem": "device",
+   "status": "unknown",
+   "updatedAt": null,
+   "connection_status": "unknown",
+   "data_status": "unknown",
+   "connection_updated_at": null,
+   "data_updated_at": null,
+   "note": "Device is disabled",
+   "ignored": true,
+   "ignore_reason": null,
+   "parent": "SIM - morpheus",
+   "url": "/morpheus/health-status"
+  },
+  {
+   "item_id": "c2a76391-12bc-37d2-85b0-130b2d0953c0",
+   "label": "Power10",
+   "hw_type": "power",
+   "hw_type_label": "IBM Power Systems",
+   "class": "Server",
+   "subsystem": "server",
+   "status": "ok",
+   "updatedAt": 1790800560000,
+   "connection_status": "ok",
+   "data_status": "ok",
+   "connection_updated_at": 1790800560000,
+   "data_updated_at": 1790800560000,
+   "note": null,
+   "ignored": false,
+   "ignore_reason": null,
+   "parent": "hmc-alias",
+   "url": "/power/health-status"
+  }
+ ],
+ "devices": [
+  {
+   "item_id": "cvcs01",
+   "label": "Simulator Commvault Complete - 57a7b317-commvault-1",
+   "hw_type": "commvault",
+   "subsystem": "device",
+   "class": "backup"
+  },
+  {
+   "item_id": "e097cb9f-d70f-4ddd-af97-e9944e15c832",
+   "label": "SIM - netbackup",
+   "hw_type": "netbackup",
+   "subsystem": "device",
+   "class": "backup"
+  },
+  {
+   "item_id": "e9e316b3-ff87-477a-9a2f-3fac6e583aab_1",
+   "label": "vbr-prod-01.lab.local",
+   "hw_type": "veeam",
+   "subsystem": "device",
+   "class": "backup"
+  },
+  {
+   "item_id": "725ba803-a642-4cb5-882a-ba730df6761f",
+   "label": "SIM - veeambr",
+   "hw_type": "veeambr",
+   "subsystem": "device",
+   "class": "backup"
+  },
+  {
+   "item_id": "2ca8b5d5-b98d-4192-bf22-e68cdf769f06",
+   "label": "SIM - kubernetes",
+   "hw_type": "kubernetes",
+   "subsystem": "cluster",
+   "class": "container"
+  },
+  {
+   "item_id": "9944c441-d088-4f5a-95d0-46e05b6345d9",
+   "label": "SIM - openshift",
+   "hw_type": "openshift",
+   "subsystem": "cluster",
+   "class": "container"
+  },
+  {
+   "item_id": "94427502-a678-4b75-b123-b0c61db54630",
+   "label": "SIM - tanzu",
+   "hw_type": "tanzu",
+   "subsystem": "cluster",
+   "class": "container"
+  },
+  {
+   "item_id": "db2_prod_001",
+   "label": "DB2-PROD-01",
+   "hw_type": "db2",
+   "subsystem": "dbfolder",
+   "class": "database"
+  },
+  {
+   "item_id": "db2_stg_001",
+   "label": "DB2-STG-01",
+   "hw_type": "db2",
+   "subsystem": "dbfolder",
+   "class": "database"
+  },
+  {
+   "item_id": "db2_dev_001",
+   "label": "SIM - db2",
+   "hw_type": "db2",
+   "subsystem": "dbfolder",
+   "class": "database"
+  },
+  {
+   "item_id": "pg_dev_01",
+   "label": "SIM - postgres",
+   "hw_type": "postgres",
+   "subsystem": "dbfolders",
+   "class": "database"
+  },
+  {
+   "item_id": "pg_prod_01",
+   "label": "pg-prod-01.corp.local",
+   "hw_type": "postgres",
+   "subsystem": "dbfolders",
+   "class": "database"
+  },
+  {
+   "item_id": "pg_staging_01",
+   "label": "pg-staging-01.corp.local",
+   "hw_type": "postgres",
+   "subsystem": "dbfolders",
+   "class": "database"
+  },
+  {
+   "item_id": "mssql_prod_001",
+   "label": "MSSQL-PROD-01",
+   "hw_type": "sqlserver",
+   "subsystem": "sqlsfolder",
+   "class": "database"
+  },
+  {
+   "item_id": "mssql_stg_001",
+   "label": "MSSQL-STG-01",
+   "hw_type": "sqlserver",
+   "subsystem": "sqlsfolder",
+   "class": "database"
+  },
+  {
+   "item_id": "mssql_dev_001",
+   "label": "SIM - sqlserver",
+   "hw_type": "sqlserver",
+   "subsystem": "sqlsfolder",
+   "class": "database"
+  },
+  {
+   "item_id": "3e4d0df4-1df1-4f17-8ceb-5c688b05525b",
+   "label": "FW-DC1-01",
+   "hw_type": "firewallcisco",
+   "subsystem": "device",
+   "class": "lan"
+  },
+  {
+   "item_id": "e505f304-3c93-4112-bc50-1fa1d7c978b2_device",
+   "label": "SIM - fortigate",
+   "hw_type": "fortigate",
+   "subsystem": "device",
+   "class": "lan"
+  },
+  {
+   "item_id": "e505f304-3c93-4112-bc50-1fa1d7c978b2_managedswitch_S124FNTF23001234",
+   "label": "FSW-DC1-01",
+   "hw_type": "fortiswitch",
+   "subsystem": "device",
+   "class": "lan"
+  },
+  {
+   "item_id": "e505f304-3c93-4112-bc50-1fa1d7c978b2_managedswitch_S124FNTF23001235",
+   "label": "FSW-DC1-02",
+   "hw_type": "fortiswitch",
+   "subsystem": "device",
+   "class": "lan"
+  },
+  {
+   "item_id": "240da793-6839-4ce7-4de6-fd8400527c26",
+   "label": "SIM - lancisco",
+   "hw_type": "lancisco",
+   "subsystem": "device",
+   "class": "lan"
+  },
+  {
+   "item_id": "a686aaba-db47-55d6-b312-e523743a1878",
+   "label": "Simulator Cisco LAN Switch - 57a7b317-lancisco-1 — sw-acc-dc1-03",
+   "hw_type": "lancisco",
+   "subsystem": "device",
+   "class": "lan"
+  },
+  {
+   "item_id": "d520aeb7-3b9c-e5e8-b00b-d4a787e11a2e",
+   "label": "Simulator Cisco LAN Switch - 57a7b317-lancisco-1 — sw-acc-dc1-04",
+   "hw_type": "lancisco",
+   "subsystem": "device",
+   "class": "lan"
+  },
+  {
+   "item_id": "47405f8b-d18c-a994-69e7-00cafda12ad6",
+   "label": "Simulator Cisco LAN Switch - 57a7b317-lancisco-1 — sw-core-dc1-01",
+   "hw_type": "lancisco",
+   "subsystem": "device",
+   "class": "lan"
+  },
+  {
+   "item_id": "3d36cfde-3355-5bd6-b0db-eae401a3baa3",
+   "label": "Simulator Cisco LAN Switch - 57a7b317-lancisco-1 — sw-dist-dc1-02",
+   "hw_type": "lancisco",
+   "subsystem": "device",
+   "class": "lan"
+  },
+  {
+   "item_id": "3993d3d0-1e87-2bd5-6a78-e58d1da357fa",
+   "label": "SIM - sanbrcd",
+   "hw_type": "sanbrcd",
+   "subsystem": "device",
+   "class": "san"
+  },
+  {
+   "item_id": "e96b1293-05e8-263f-4188-a308cfd1a828",
+   "label": "Simulator Brocade SAN Switch - 57a7b317-sanbrcd-1 — san-a-dc1-02",
+   "hw_type": "sanbrcd",
+   "subsystem": "device",
+   "class": "san"
+  },
+  {
+   "item_id": "8e23a285-a0a9-653b-e633-7a8ace0b1f67",
+   "label": "Simulator Brocade SAN Switch - 57a7b317-sanbrcd-1 — san-b-dc1-01",
+   "hw_type": "sanbrcd",
+   "subsystem": "device",
+   "class": "san"
+  },
+  {
+   "item_id": "b74b5b08-fae2-41a3-a12f-17784029e25a",
+   "label": "Simulator Brocade SAN Switch - 57a7b317-sanbrcd-1 — san-b-dc1-02",
+   "hw_type": "sanbrcd",
+   "subsystem": "device",
+   "class": "san"
+  },
+  {
+   "item_id": "9ffe8345-9c10-451f-80db-a5a2bc1ae005",
+   "label": "SIM - sanbrcdrestapi",
+   "hw_type": "sanbrcdrestapi",
+   "subsystem": "device",
+   "class": "san"
+  },
+  {
+   "item_id": "57eeeea7-d8bb-4de8-b40c-1d0319435a22",
+   "label": "SIM - sanbrcdrestapi - 2",
+   "hw_type": "sanbrcdrestapi",
+   "subsystem": "device",
+   "class": "san"
+  },
+  {
+   "item_id": "9bc56146-9514-4460-aef9-faf0b07f2068",
+   "label": "SIM - sanbrcdrestapi - 3",
+   "hw_type": "sanbrcdrestapi",
+   "subsystem": "device",
+   "class": "san"
+  },
+  {
+   "item_id": "a94a1847-88ca-496e-b105-f7e6de356cdd",
+   "label": "SIM - sanbrcdrestapi - 4",
+   "hw_type": "sanbrcdrestapi",
+   "subsystem": "device",
+   "class": "san"
+  },
+  {
+   "item_id": "12ea93d0-35aa-483f-b486-7afb60cea431",
+   "label": "SIM - didrac",
+   "hw_type": "didrac",
+   "subsystem": "device",
+   "class": "serversp"
+  },
+  {
+   "item_id": "d3ebdbb3-c71e-4636-afc7-2032fd51e245",
+   "label": "SIM - hpeilo",
+   "hw_type": "hpeilo",
+   "subsystem": "device",
+   "class": "serversp"
+  },
+  {
+   "item_id": "c566bb43-5233-41fb-8ae3-1d44cf8c02cb",
+   "label": "SIM - lxclarity",
+   "hw_type": "lxclarity",
+   "subsystem": "device",
+   "class": "serversp"
+  },
+  {
+   "item_id": "e5c9dfce-b969-4119-9465-f7ee094c696c",
+   "label": "SIM - supermicro",
+   "hw_type": "supermicro",
+   "subsystem": "device",
+   "class": "serversp"
+  },
+  {
+   "item_id": "d1148d80-e3a2-491c-b174-d62976af82ca",
+   "label": "SIM - 3par",
+   "hw_type": "3par",
+   "subsystem": "device",
+   "class": "storage"
+  },
+  {
+   "item_id": "6ec924ca-41b1-4ce7-a5c1-80bf2b6d93a3",
+   "label": "SIM - cohesity",
+   "hw_type": "cohesity",
+   "subsystem": "device",
+   "class": "storage"
+  },
+  {
+   "item_id": "f49f2fd2-eeb4-4ae1-a19e-052149e86ba0",
+   "label": "SIM - compellent",
+   "hw_type": "compellent",
+   "subsystem": "device",
+   "class": "storage"
+  },
+  {
+   "item_id": "831ef982-d53f-4144-8ab2-833c62afff7f",
+   "label": "SIM - compellent - 2",
+   "hw_type": "compellent",
+   "subsystem": "device",
+   "class": "storage"
+  },
+  {
+   "item_id": "41f692e6-6858-4927-9f39-86bdf6a5e5e6",
+   "label": "SIM - datadomain",
+   "hw_type": "datadomain",
+   "subsystem": "device",
+   "class": "storage"
+  },
+  {
+   "item_id": "09079974-237e-48ff-919f-236aa6e2bb2f",
+   "label": "SIM - ds8k",
+   "hw_type": "ds8k",
+   "subsystem": "device",
+   "class": "storage"
+  },
+  {
+   "item_id": "c53b3c49-d6ff-40cb-bc0f-9d991b179e13",
+   "label": "SIM - eseries",
+   "hw_type": "eseries",
+   "subsystem": "device",
+   "class": "storage"
+  },
+  {
+   "item_id": "4531115e-aa25-4bc8-8fd4-6d2843e9c9e6",
+   "label": "SIM - eseries - 2",
+   "hw_type": "eseries",
+   "subsystem": "device",
+   "class": "storage"
+  },
+  {
+   "item_id": "925418b8-b9a0-436a-9f1b-2b2cda8278b7",
+   "label": "SIM - isilon",
+   "hw_type": "isilon",
+   "subsystem": "device",
+   "class": "storage"
+  },
+  {
+   "item_id": "4266b1df-3c85-432f-9967-dea7e9e1608a",
+   "label": "SIM - metronode",
+   "hw_type": "metronode",
+   "subsystem": "device",
+   "class": "storage"
+  },
+  {
+   "item_id": "29df1294-036e-4499-a43f-ef66100c8594",
+   "label": "SIM - netapp",
+   "hw_type": "netapp",
+   "subsystem": "device",
+   "class": "storage"
+  },
+  {
+   "item_id": "67add63a-5c0d-3175-ae08-f7d29dc6045a",
+   "label": "NIMBLE-AF40-PROD01",
+   "hw_type": "nimble",
+   "subsystem": "device",
+   "class": "storage"
+  },
+  {
+   "item_id": "2c2e460d-b3c2-4a06-a613-9f3a4d62a5e1",
+   "label": "SIM - oceanstor",
+   "hw_type": "oceanstor",
+   "subsystem": "device",
+   "class": "storage"
+  },
+  {
+   "item_id": "7bc29396-cbbc-4dab-96d8-5d68e1784e07",
+   "label": "SIM - powerflex",
+   "hw_type": "powerflex",
+   "subsystem": "device",
+   "class": "storage"
+  },
+  {
+   "item_id": "343d4f87-bfbf-4272-b58c-7669ba627410",
+   "label": "SIM - powerstore",
+   "hw_type": "powerstore",
+   "subsystem": "device",
+   "class": "storage"
+  },
+  {
+   "item_id": "998b9dcc-d782-46f9-96a0-9f6a377738e3",
+   "label": "SIM - pureblade",
+   "hw_type": "pureblade",
+   "subsystem": "device",
+   "class": "storage"
+  },
+  {
+   "item_id": "9ec6146a-6c7c-4c20-a8b8-012cf1a0cc4d",
+   "label": "SIM - qumulo",
+   "hw_type": "qumulo",
+   "subsystem": "device",
+   "class": "storage"
+  },
+  {
+   "item_id": "19f68f38-fe52-483c-98dc-df280333c303",
+   "label": "SIM - rubrik",
+   "hw_type": "rubrik",
+   "subsystem": "device",
+   "class": "storage"
+  },
+  {
+   "item_id": "79640c81-b1aa-4c0e-bd62-0a1c3681de85",
+   "label": "SIM - scalityring",
+   "hw_type": "scalityring",
+   "subsystem": "device",
+   "class": "storage"
+  },
+  {
+   "item_id": "452d04b3-05e1-4d49-94d6-cbafa2dfd6ab",
+   "label": "SIM - storagegrid",
+   "hw_type": "storagegrid",
+   "subsystem": "device",
+   "class": "storage"
+  },
+  {
+   "item_id": "bfa5adcb-148c-45b1-b93a-7984be5abe2a",
+   "label": "SIM - storeonce",
+   "hw_type": "storeonce",
+   "subsystem": "device",
+   "class": "storage"
+  },
+  {
+   "item_id": "c0b3e582-3980-49c0-a187-de716d029003",
+   "label": "UNITY-480F-PROD01-57a7b317-unity-1",
+   "hw_type": "unity",
+   "subsystem": "device",
+   "class": "storage"
+  },
+  {
+   "item_id": "5525b59a-4c62-481e-9d11-fa75d8edf2ee",
+   "label": "SIM - vmax",
+   "hw_type": "vmax",
+   "subsystem": "device",
+   "class": "storage"
+  },
+  {
+   "item_id": "5bb897af-6ba1-4b34-969c-3e2220346d4b",
+   "label": "SIM - vplex",
+   "hw_type": "vplex",
+   "subsystem": "device",
+   "class": "storage"
+  },
+  {
+   "item_id": "5926d37b-7493-9046-ad24-dc23de0e90a8",
+   "label": "VSP-G900-PROD01",
+   "hw_type": "vspg",
+   "subsystem": "device",
+   "class": "storage"
+  },
+  {
+   "item_id": "e64f1428-7fab-434c-96a4-75cd002fba43",
+   "label": "SIM - ibmts4500",
+   "hw_type": "ibmts4500",
+   "subsystem": "device",
+   "class": "tape"
+  },
+  {
+   "item_id": "d1aa99ae-d1f3-487f-af9b-09201b76ba52",
+   "label": "SIM - quantumscalar",
+   "hw_type": "quantumscalar",
+   "subsystem": "device",
+   "class": "tape"
+  },
+  {
+   "item_id": "as400_1096571S",
+   "label": "IBMI01",
+   "hw_type": "as400",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "as400_1042957K",
+   "label": "SIM - as400",
+   "hw_type": "as400",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "as400_78803581_5",
+   "label": "batch-lpar-05",
+   "hw_type": "as400",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "as400_78581488_8",
+   "label": "ci-lpar-12",
+   "hw_type": "as400",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "as400_78581488_10",
+   "label": "oracle-lpar-16",
+   "hw_type": "as400",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "as400_7889C11_4",
+   "label": "p10-IBMi75",
+   "hw_type": "as400",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_62B31119-1149-4CFB-BD68-F623A34AFD14",
+   "label": "P10-Rocky-02",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "lx_app_001",
+   "label": "SIM - linux",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_02240441-ee9c-fac0-f79c-238a5904a95d",
+   "label": "app-lpar-08",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_766ec147-ad75-e2dc-e08b-42b69848542c",
+   "label": "app-lpar-20",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_f37790a6-956b-35cc-a158-16c15a71e240",
+   "label": "batch-lpar-17",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_14368239-8114-b7a8-1fe8-703b395c8515",
+   "label": "db2-lpar-01",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_b588df48-e909-ec72-379b-ea0f4d89bf5b",
+   "label": "db2-lpar-13",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_1f845564-c085-c0fb-00f5-53812e19b07b",
+   "label": "dev-lpar-09",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_98d497cc-6939-24a5-2482-b826bce8af43",
+   "label": "erp-lpar-11",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "lx_ci_001",
+   "label": "jenkins-ci.corp.local",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_1b0b5f54-9207-c12c-1d4d-754516944fb9",
+   "label": "mq-lpar-07",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_fa9a7dff-6cef-f2ae-4747-769763a74e1d",
+   "label": "mq-lpar-19",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "Linux_037f0942-4bc8-392f-0bce-ece9d1e7ab85",
+   "label": "ng-all-tech",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_8e96f6ac-921c-7060-7f8d-839957357374",
+   "label": "oracle-lpar-04",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_4C27CF70-8B6D-4CA9-976E-42E16207E701",
+   "label": "p10-Rocky",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_6AD44ED3-3E9A-4EDE-B41A-57E93197AE88",
+   "label": "p10-aix72/test",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_2D7F5119-F31F-407F-988E-2FC0EBF1CE16",
+   "label": "p10-aix73",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_6244D65B-186A-4D03-91DD-B9B5771A5A01",
+   "label": "p10-aix73-npiv",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_09C6F5EF-BE4E-43CD-ADB6-A6DA39672C05",
+   "label": "p10-aix73-san",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_675F8A8F-F523-46E3-9BF8-D6A801C1683D",
+   "label": "p10-vios",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "lx_db_001",
+   "label": "pg-prod-01.corp.local",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_51f683bd-985d-119c-9b59-73639193716f",
+   "label": "sap-lpar-03",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_18493865-0e0e-df0a-e110-a1c16bf34218",
+   "label": "sap-lpar-15",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_9a037e9e-f318-e715-65fe-2c750cbb6fa6",
+   "label": "test-lpar-10",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_ef1f76f1-8558-41f4-8767-598bf1f50062",
+   "label": "vios1-1",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_59f61431-d921-9030-efe5-ece93fc9cd6c",
+   "label": "vios1-2",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_f0421db1-a2de-823a-6ac9-d2f8c5f5e459",
+   "label": "vios2-1",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_aa8b9c2f-344a-baaa-42b0-4cbce1c8d883",
+   "label": "vios2-2",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_ae7ea25e-c9b1-a597-93f1-14c6883dbfd3",
+   "label": "was-lpar-02",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_0f81d4ea-e4c7-9b4d-ffe0-f4ad20dc6a27",
+   "label": "was-lpar-14",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_c7570042-5d17-d9f8-b338-c394e0b23ef7",
+   "label": "web-lpar-06",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "power_8c182039-3b52-7067-38bf-ee8ca201cf76",
+   "label": "web-lpar-18",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "lx_web_001",
+   "label": "web01.corp.local",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "Linux_263a90f7-c2da-d7db-72d4-06bde36265b8",
+   "label": "xen-rl9-01",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "lx_zfs_001",
+   "label": "zfs-store-01.corp.local",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "lx_zfs_002",
+   "label": "zfs-store-02.corp.local",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "07c79fd8-457f-4832-a698-6fba9e03f363",
+   "label": "HPEMorpheus",
+   "hw_type": "morpheus",
+   "subsystem": "device",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "1e41bccf-d1b4-4d43-800d-0c29f3e4bc14",
+   "label": "SIM - morpheus",
+   "hw_type": "morpheus",
+   "subsystem": "device",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "b3f6f7c7-8b3a-4f60-a410-2e8a9d712041",
+   "label": "NTNX-57A7B317-NUTANIX-1",
+   "hw_type": "nutanix",
+   "subsystem": "cluster",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "0004fb00000400009d5cf625c2416290",
+   "label": "ovs01",
+   "hw_type": "oraclevm",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "0004fb0000040000b896f48e017aa1f5",
+   "label": "ovs02",
+   "hw_type": "oraclevm",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "0004fb0000040000b60d2baf78448cfa",
+   "label": "ovs03",
+   "hw_type": "oraclevm",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "6bbdade5-0d5d-f564-eb1e-a6295d3e9823",
+   "label": "Default",
+   "hw_type": "ovirt",
+   "subsystem": "datacenter",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "c2a76391-12bc-37d2-85b0-130b2d0953c0",
+   "label": "Power10",
+   "hw_type": "power",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "top-10.22.111.60:12444",
+   "label": "SIM - powercmc",
+   "hw_type": "power",
+   "subsystem": "device",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "84903350-926d-d753-c89a-ade5cee2c73e",
+   "label": "p10-srv-01",
+   "hw_type": "power",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "cab878a0-2227-9d39-1097-e66ab0d97246",
+   "label": "p10-srv-02",
+   "hw_type": "power",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "1ab756fc13c3966d72f56e2a747c7daf",
+   "label": "SIM - proxmox",
+   "hw_type": "proxmox",
+   "subsystem": "cluster",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "sol_AK00252588",
+   "label": "SIM - solaris",
+   "hw_type": "solaris",
+   "subsystem": "cdom",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "sol_AK00427813",
+   "label": "sparc02-cdom",
+   "hw_type": "solaris",
+   "subsystem": "cdom",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "vmware_8d67b8ff-0000-0000-0000-000000000001",
+   "label": "SIM - vmware",
+   "hw_type": "vmware",
+   "subsystem": "vcenter",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "vmware_14b48a3e-0000-0000-0000-000000000001",
+   "label": "SIM - vmware - 2",
+   "hw_type": "vmware",
+   "subsystem": "vcenter",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "vmware_4334743d-0000-0000-0000-000000000001",
+   "label": "SIM - vmware - 3",
+   "hw_type": "vmware",
+   "subsystem": "vcenter",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "win_domain_01",
+   "label": "CORP.LOCAL",
+   "hw_type": "windows",
+   "subsystem": "domain",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "win_158fa53b3d52",
+   "label": "HV-NODE01",
+   "hw_type": "windows",
+   "subsystem": "server",
+   "class": "virtualization"
+  },
+  {
+   "item_id": "98822e4e-1f34-f8f3-8912-199fe45b4dee",
+   "label": "xen-pool-prod",
+   "hw_type": "xenserver",
+   "subsystem": "pool",
+   "class": "virtualization"
+  }
+ ],
+ "data_status": [
+  {
+   "asked_item_ids": [],
+   "connection": {
+    "hostcfg_id": "07c79fd8-457f-4832-a698-6fba9e03f363",
+    "label": "HPEMorpheus",
+    "hw_type": "morpheus",
+    "hw_type_label": "HPE Morpheus VME",
+    "enabled": true,
+    "ignored": false,
+    "ignore_reason": null
+   },
+   "recorded_for": null,
+   "devices": [
+    {
+     "item_id": "07c79fd8-457f-4832-a698-6fba9e03f363",
+     "label": "HPEMorpheus"
+    }
+   ],
+   "state": {
+    "connection": {
+     "status": "error",
+     "updated_at": 1790800620000,
+     "reason": "TCP connection to 10.22.111.89:443 failed: connect EHOSTUNREACH 10.22.111.89:443"
+    },
+    "data": {
+     "status": "unknown",
+     "updated_at": 1790800620000,
+     "reason": "No data available"
+    }
+   },
+   "last_success_at": 1790170866000,
+   "runs": null,
+   "events": [
+    {
+     "type": "connection",
+     "status": "error",
+     "started_at": 1790171165000,
+     "ended_at": null,
+     "reason": "TCP connection to 10.22.111.89:443 failed: Connection timed out"
+    },
+    {
+     "type": "data",
+     "status": "unknown",
+     "started_at": 1790171165000,
+     "ended_at": null,
+     "reason": "No data available due to connection failure"
+    }
+   ],
+   "events_total": 2
+  },
+  {
+   "asked_item_ids": [],
+   "connection": {
+    "hostcfg_id": "3097ac1c-1f27-4878-93b0-0eca914b8cb7",
+    "label": "hmc-alias",
+    "hw_type": "power",
+    "hw_type_label": "IBM Power Systems",
+    "enabled": true,
+    "ignored": false,
+    "ignore_reason": null
+   },
+   "recorded_for": null,
+   "devices": [
+    {
+     "item_id": "c2a76391-12bc-37d2-85b0-130b2d0953c0",
+     "label": "Power10"
+    }
+   ],
+   "state": {
+    "connection": {
+     "status": "ok",
+     "updated_at": 1790800440000,
+     "reason": null
+    },
+    "data": {
+     "status": "error",
+     "updated_at": 1790751490000,
+     "reason": null
+    }
+   },
+   "last_success_at": null,
+   "runs": null,
+   "events": [],
+   "events_total": 0
+  }
+ ],
+ "os_agents": [
+  {
+   "item_id": "sol_AK00252588_ldom_2_osagent",
+   "label": "app-ldom03 (OS)",
+   "class": "virtualization",
+   "hw_type": "solaris",
+   "subsystem": "osagent",
+   "agent_type": "Solaris (LDOM)",
+   "agent_version": "xormon-agent 4.7.0-sol",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.91.0.13",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_02240441-ee9c-fac0-f79c-238a5904a95d",
+   "label": "app-lpar-08",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.2",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.11",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_766ec147-ad75-e2dc-e08b-42b69848542c",
+   "label": "app-lpar-20",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.0-aix",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.12",
+   "mapped_to": null
+  },
+  {
+   "item_id": "sol_AK00427813_ldom_0_osagent",
+   "label": "batch-ldom01 (OS)",
+   "class": "virtualization",
+   "hw_type": "solaris",
+   "subsystem": "osagent",
+   "agent_type": "Solaris (LDOM)",
+   "agent_version": "xormon-agent 4.7.0-sol",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.91.1.11",
+   "mapped_to": null
+  },
+  {
+   "item_id": "as400_78803581_5",
+   "label": "batch-lpar-05",
+   "class": "virtualization",
+   "hw_type": "as400",
+   "subsystem": "server",
+   "agent_type": "IBM i",
+   "agent_version": "V7R5M0",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.70.0.11",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_f37790a6-956b-35cc-a158-16c15a71e240",
+   "label": "batch-lpar-17",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.2",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.13",
+   "mapped_to": null
+  },
+  {
+   "item_id": "as400_78581488_8",
+   "label": "ci-lpar-12",
+   "class": "virtualization",
+   "hw_type": "as400",
+   "subsystem": "server",
+   "agent_type": "IBM i",
+   "agent_version": "V7R5M0",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.70.0.12",
+   "mapped_to": null
+  },
+  {
+   "item_id": "sol_AK00427813_ldom_1_osagent",
+   "label": "db-ldom02 (OS)",
+   "class": "virtualization",
+   "hw_type": "solaris",
+   "subsystem": "osagent",
+   "agent_type": "Solaris (LDOM)",
+   "agent_version": "xormon-agent 4.7.0-sol",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.91.1.12",
+   "mapped_to": null
+  },
+  {
+   "item_id": "sol_AK00427813_ldom_2_osagent",
+   "label": "db-ldom03 (OS)",
+   "class": "virtualization",
+   "hw_type": "solaris",
+   "subsystem": "osagent",
+   "agent_type": "Solaris (LDOM)",
+   "agent_version": "xormon-agent 4.7.0-sol",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.91.1.13",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_14368239-8114-b7a8-1fe8-703b395c8515",
+   "label": "db2-lpar-01",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.2",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.14",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_b588df48-e909-ec72-379b-ea0f4d89bf5b",
+   "label": "db2-lpar-13",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.2",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.15",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_1f845564-c085-c0fb-00f5-53812e19b07b",
+   "label": "dev-lpar-09",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.2",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.16",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_98d497cc-6939-24a5-2482-b826bce8af43",
+   "label": "erp-lpar-11",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.0-aix",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.17",
+   "mapped_to": null
+  },
+  {
+   "item_id": "win_158fa53b3d52",
+   "label": "HV-NODE01",
+   "class": "virtualization",
+   "hw_type": "windows",
+   "subsystem": "server",
+   "agent_type": "Windows / Hyper-V",
+   "agent_version": "xormon-agent 4.7.2-win",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.80.0.21",
+   "mapped_to": null
+  },
+  {
+   "item_id": "win_102aa21fa849",
+   "label": "HV-NODE02",
+   "class": "virtualization",
+   "hw_type": "windows",
+   "subsystem": "server",
+   "agent_type": "Windows / Hyper-V",
+   "agent_version": "xormon-agent 4.7.2-win",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.80.0.22",
+   "mapped_to": null
+  },
+  {
+   "item_id": "win_5ed91ae62b82",
+   "label": "HV-NODE03",
+   "class": "virtualization",
+   "hw_type": "windows",
+   "subsystem": "server",
+   "agent_type": "Windows / Hyper-V",
+   "agent_version": "xormon-agent 4.7.2-win",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.80.0.23",
+   "mapped_to": null
+  },
+  {
+   "item_id": "as400_1096571S",
+   "label": "IBMI01",
+   "class": "virtualization",
+   "hw_type": "as400",
+   "subsystem": "server",
+   "agent_type": "IBM i",
+   "agent_version": "V7R4M0",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.70.0.11",
+   "mapped_to": null
+  },
+  {
+   "item_id": "lx_ci_001",
+   "label": "jenkins-ci.corp.local",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": null,
+   "agent_version": "xormon-agent 4.7.2",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.50.10.14",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_1b0b5f54-9207-c12c-1d4d-754516944fb9",
+   "label": "mq-lpar-07",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.2",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.18",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_fa9a7dff-6cef-f2ae-4747-769763a74e1d",
+   "label": "mq-lpar-19",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.0-aix",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.19",
+   "mapped_to": null
+  },
+  {
+   "item_id": "Linux_037f0942-4bc8-392f-0bce-ece9d1e7ab85",
+   "label": "ng-all-tech",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "Linux",
+   "agent_version": "1.0.8",
+   "last_data": "2026-09-30T20:28:59.000Z",
+   "ip_address": "10.22.111.40",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_8e96f6ac-921c-7060-7f8d-839957357374",
+   "label": "oracle-lpar-04",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.0-aix",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.20",
+   "mapped_to": null
+  },
+  {
+   "item_id": "as400_78581488_10",
+   "label": "oracle-lpar-16",
+   "class": "virtualization",
+   "hw_type": "as400",
+   "subsystem": "server",
+   "agent_type": "IBM i",
+   "agent_version": "V7R5M0",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.70.0.13",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_6AD44ED3-3E9A-4EDE-B41A-57E93197AE88",
+   "label": "p10-aix72/test",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.0-aix",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.21",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_2D7F5119-F31F-407F-988E-2FC0EBF1CE16",
+   "label": "p10-aix73",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.0-aix",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.22",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_6244D65B-186A-4D03-91DD-B9B5771A5A01",
+   "label": "p10-aix73-npiv",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.0-aix",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.23",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_09C6F5EF-BE4E-43CD-ADB6-A6DA39672C05",
+   "label": "p10-aix73-san",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.0-aix",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.24",
+   "mapped_to": null
+  },
+  {
+   "item_id": "as400_7889C11_4",
+   "label": "p10-IBMi75",
+   "class": "virtualization",
+   "hw_type": "as400",
+   "subsystem": "server",
+   "agent_type": "IBM i",
+   "agent_version": "V7R5M0",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.70.0.14",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_4C27CF70-8B6D-4CA9-976E-42E16207E701",
+   "label": "p10-Rocky",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.2",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.25",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_62B31119-1149-4CFB-BD68-F623A34AFD14",
+   "label": "P10-Rocky-02",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.2",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.26",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_675F8A8F-F523-46E3-9BF8-D6A801C1683D",
+   "label": "p10-vios",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.0-aix",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.27",
+   "mapped_to": null
+  },
+  {
+   "item_id": "lx_db_001",
+   "label": "pg-prod-01.corp.local",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": null,
+   "agent_version": "xormon-agent 4.7.2",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.50.10.13",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_51f683bd-985d-119c-9b59-73639193716f",
+   "label": "sap-lpar-03",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.0-aix",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.28",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_18493865-0e0e-df0a-e110-a1c16bf34218",
+   "label": "sap-lpar-15",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.2",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.29",
+   "mapped_to": null
+  },
+  {
+   "item_id": "as400_1042957K",
+   "label": "SIM - as400",
+   "class": "virtualization",
+   "hw_type": "as400",
+   "subsystem": "server",
+   "agent_type": "IBM i",
+   "agent_version": "V7R5M0",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.70.0.12",
+   "mapped_to": null
+  },
+  {
+   "item_id": "lx_app_001",
+   "label": "SIM - linux",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": null,
+   "agent_version": "xormon-agent 4.7.2",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.50.10.12",
+   "mapped_to": null
+  },
+  {
+   "item_id": "sol_AK00252588",
+   "label": "SIM - solaris",
+   "class": "virtualization",
+   "hw_type": "solaris",
+   "subsystem": "cdom",
+   "agent_type": "Solaris (CDOM)",
+   "agent_version": "xormon-agent 4.7.0-sol",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.90.0.11",
+   "mapped_to": null
+  },
+  {
+   "item_id": "sol_AK00252588_osagent",
+   "label": "sparc01-cdom (OS)",
+   "class": "virtualization",
+   "hw_type": "solaris",
+   "subsystem": "osagent",
+   "agent_type": "Solaris (LDOM)",
+   "agent_version": "xormon-agent 4.7.0-sol",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.90.0.11",
+   "mapped_to": null
+  },
+  {
+   "item_id": "sol_AK00427813",
+   "label": "sparc02-cdom",
+   "class": "virtualization",
+   "hw_type": "solaris",
+   "subsystem": "cdom",
+   "agent_type": "Solaris (CDOM)",
+   "agent_version": "xormon-agent 4.7.0-sol",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.90.0.12",
+   "mapped_to": null
+  },
+  {
+   "item_id": "sol_AK00427813_osagent",
+   "label": "sparc02-cdom (OS)",
+   "class": "virtualization",
+   "hw_type": "solaris",
+   "subsystem": "osagent",
+   "agent_type": "Solaris (LDOM)",
+   "agent_version": "xormon-agent 4.7.0-sol",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.90.0.12",
+   "mapped_to": null
+  },
+  {
+   "item_id": "sol_AK00252588_ldom_0_osagent",
+   "label": "test-ldom01 (OS)",
+   "class": "virtualization",
+   "hw_type": "solaris",
+   "subsystem": "osagent",
+   "agent_type": "Solaris (LDOM)",
+   "agent_version": "xormon-agent 4.7.0-sol",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.91.0.11",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_9a037e9e-f318-e715-65fe-2c750cbb6fa6",
+   "label": "test-lpar-10",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.0-aix",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.30",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_ef1f76f1-8558-41f4-8767-598bf1f50062",
+   "label": "vios1-1",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.0-aix",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.31",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_59f61431-d921-9030-efe5-ece93fc9cd6c",
+   "label": "vios1-2",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.0-aix",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.32",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_f0421db1-a2de-823a-6ac9-d2f8c5f5e459",
+   "label": "vios2-1",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.0-aix",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.33",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_aa8b9c2f-344a-baaa-42b0-4cbce1c8d883",
+   "label": "vios2-2",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.0-aix",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.34",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_ae7ea25e-c9b1-a597-93f1-14c6883dbfd3",
+   "label": "was-lpar-02",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.2",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.35",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_0f81d4ea-e4c7-9b4d-ffe0-f4ad20dc6a27",
+   "label": "was-lpar-14",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.2",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.36",
+   "mapped_to": null
+  },
+  {
+   "item_id": "sol_AK00252588_ldom_1_osagent",
+   "label": "web-ldom02 (OS)",
+   "class": "virtualization",
+   "hw_type": "solaris",
+   "subsystem": "osagent",
+   "agent_type": "Solaris (LDOM)",
+   "agent_version": "xormon-agent 4.7.0-sol",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.91.0.12",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_c7570042-5d17-d9f8-b338-c394e0b23ef7",
+   "label": "web-lpar-06",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.2",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.37",
+   "mapped_to": null
+  },
+  {
+   "item_id": "power_8c182039-3b52-7067-38bf-ee8ca201cf76",
+   "label": "web-lpar-18",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "IBM Power",
+   "agent_version": "xormon-agent 4.7.2",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.65.0.38",
+   "mapped_to": null
+  },
+  {
+   "item_id": "lx_web_001",
+   "label": "web01.corp.local",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": null,
+   "agent_version": "xormon-agent 4.7.2",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.50.10.11",
+   "mapped_to": null
+  },
+  {
+   "item_id": "Linux_263a90f7-c2da-d7db-72d4-06bde36265b8",
+   "label": "xen-rl9-01",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": "Linux",
+   "agent_version": "8.40-5",
+   "last_data": "2026-09-30T20:31:00.000Z",
+   "ip_address": "10.22.111.86",
+   "mapped_to": null
+  },
+  {
+   "item_id": "lx_zfs_001",
+   "label": "zfs-store-01.corp.local",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": null,
+   "agent_version": "xormon-agent 4.7.2",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.50.10.21",
+   "mapped_to": null
+  },
+  {
+   "item_id": "lx_zfs_002",
+   "label": "zfs-store-02.corp.local",
+   "class": "virtualization",
+   "hw_type": "linux",
+   "subsystem": "server",
+   "agent_type": null,
+   "agent_version": "xormon-agent 4.7.2",
+   "last_data": "2026-09-30T20:26:59.000Z",
+   "ip_address": "10.50.10.22",
+   "mapped_to": null
+  }
+ ],
+ "relations": {
+  "07c79fd8-457f-4832-a698-6fba9e03f363": {
+   "item": {
+    "item_id": "07c79fd8-457f-4832-a698-6fba9e03f363",
+    "label": "HPEMorpheus",
+    "hw_type": "morpheus",
+    "subsystem": "device",
+    "health": {
+     "status": "error",
+     "note": "cloud1: Error: morpheus license expired; cloud2: Error: morpheus license expired",
+     "updated_at": 1790170866257
+    }
+   },
+   "items": [
+    {
+     "item_id": "07c79fd8-457f-4832-a698-6fba9e03f363_cloud_bad0c07b-ebf9-48f5-854d-d779e5bd7364",
+     "label": "cloud1",
+     "hw_type": "morpheus",
+     "subsystem": "cloud",
+     "depth": 1,
+     "health": {
+      "status": "error",
+      "note": "Error: morpheus license expired",
+      "updated_at": 1790170866257
+     }
+    },
+    {
+     "item_id": "07c79fd8-457f-4832-a698-6fba9e03f363_cloud_c4f33bfd-9780-4e6e-bd4e-65d1abc012ec",
+     "label": "cloud2",
+     "hw_type": "morpheus",
+     "subsystem": "cloud",
+     "depth": 1,
+     "health": {
+      "status": "error",
+      "note": "Error: morpheus license expired",
+      "updated_at": 1790170866257
+     }
+    },
+    {
+     "item_id": "07c79fd8-457f-4832-a698-6fba9e03f363_vm_2c757b8e-1929-4564-a753-1897e8c295f4",
+     "label": "vm11-1",
+     "hw_type": "morpheus",
+     "subsystem": "vm",
+     "depth": 1,
+     "health": {
+      "status": "warning",
+      "note": "Stopped",
+      "updated_at": 1790170866257
+     }
+    },
+    {
+     "item_id": "07c79fd8-457f-4832-a698-6fba9e03f363_vm_08e50b7f-dffa-4ca9-af2f-1c183f59c0f9",
+     "label": "vm11-2",
+     "hw_type": "morpheus",
+     "subsystem": "vm",
+     "depth": 1,
+     "health": {
+      "status": "warning",
+      "note": "Stopped",
+      "updated_at": 1790170866257
+     }
+    }
+   ],
+   "items_dropped": 0
+  }
+ },
+ "classes": [
+  {
+   "class": "virtualization",
+   "label": "Server",
+   "active": true
+  },
+  {
+   "class": "serversp",
+   "label": "Server SP",
+   "active": true
+  },
+  {
+   "class": "storage",
+   "label": "Storage",
+   "active": true
+  },
+  {
+   "class": "san",
+   "label": "SAN",
+   "active": true
+  },
+  {
+   "class": "lan",
+   "label": "LAN",
+   "active": true
+  },
+  {
+   "class": "database",
+   "label": "Database",
+   "active": true
+  },
+  {
+   "class": "container",
+   "label": "Container",
+   "active": true
+  },
+  {
+   "class": "cloud",
+   "label": "Cloud",
+   "active": true
+  },
+  {
+   "class": "backup",
+   "label": "Backup",
+   "active": true
+  },
+  {
+   "class": "tape",
+   "label": "Tape",
+   "active": true
+  },
+  {
+   "class": "xormon",
+   "label": "Internal monitoring",
+   "active": true
+  }
+ ],
+ "hw_types": {
+  "storage": [
+   {
+    "hw_type": "3par",
+    "label": "3PAR"
+   },
+   {
+    "hw_type": "ceph",
+    "label": "Ceph"
+   },
+   {
+    "hw_type": "cohesity",
+    "label": "Cohesity"
+   },
+   {
+    "hw_type": "compellent",
+    "label": "Dell Compellent"
+   },
+   {
+    "hw_type": "datacore",
+    "label": "Datacore"
+   },
+   {
+    "hw_type": "datadomain",
+    "label": "EMC Datadomain"
+   },
+   {
+    "hw_type": "ddnintelliflash",
+    "label": "DDN Intelliflash"
+   },
+   {
+    "hw_type": "dothill",
+    "label": "HPE MSA"
+   },
+   {
+    "hw_type": "ds5k",
+    "label": "NetApp E-series"
+   },
+   {
+    "hw_type": "ds8k",
+    "label": "IBM DS8k"
+   },
+   {
+    "hw_type": "ecs",
+    "label": "EMC ECS"
+   },
+   {
+    "hw_type": "eseries",
+    "label": "E-series"
+   },
+   {
+    "hw_type": "eternus",
+    "label": "Fujitsu Eternus"
+   },
+   {
+    "hw_type": "exagrid",
+    "label": "ExaGrid Backup"
+   },
+   {
+    "hw_type": "falconstor",
+    "label": "FalconStor"
+   },
+   {
+    "hw_type": "gpfs",
+    "label": "IBM Spectrum Scale"
+   },
+   {
+    "hw_type": "hcp",
+    "label": "HDS HCP"
+   },
+   {
+    "hw_type": "hnas",
+    "label": "HDS HNAS"
+   },
+   {
+    "hw_type": "hus",
+    "label": "HDS HUS"
+   },
+   {
+    "hw_type": "ibmcoss",
+    "label": "IBM Cloud Object Storage System"
+   },
+   {
+    "hw_type": "infinibox",
+    "label": "Infinidat"
+   },
+   {
+    "hw_type": "isilon",
+    "label": "Isilon"
+   },
+   {
+    "hw_type": "macrosan",
+    "label": "MacroSAN"
+   },
+   {
+    "hw_type": "metronode",
+    "label": "Metro node"
+   },
+   {
+    "hw_type": "netapp",
+    "label": "NetApp"
+   },
+   {
+    "hw_type": "nimble",
+    "label": "HPE Nimble"
+   },
+   {
+    "hw_type": "oceanstor",
+    "label": "Huawei OceanStor"
+   },
+   {
+    "hw_type": "oceanstornas",
+    "label": "Huawei OceanStorNAS"
+   },
+   {
+    "hw_type": "oceanstorpacific",
+    "label": "Huawei OceanStorPacific"
+   },
+   {
+    "hw_type": "oceanstorpacificnas",
+    "label": "Huawei OceanstorPacificNAS"
+   },
+   {
+    "hw_type": "oraclezfs",
+    "label": "Oracle ZFS"
+   },
+   {
+    "hw_type": "powerflex",
+    "label": "EMC PowerFlex"
+   },
+   {
+    "hw_type": "powerstore",
+    "label": "EMC PowerStore"
+   },
+   {
+    "hw_type": "pure",
+    "label": "PureStorage"
+   },
+   {
+    "hw_type": "pureblade",
+    "label": "PureStorage Blade"
+   },
+   {
+    "hw_type": "qnap",
+    "label": "QNAP"
+   },
+   {
+    "hw_type": "qumulo",
+    "label": "Qumulo"
+   },
+   {
+    "hw_type": "raidix",
+    "label": "RAIDIX"
+   },
+   {
+    "hw_type": "rubrik",
+    "label": "Rubrik CDM"
+   },
+   {
+    "hw_type": "scalityring",
+    "label": "Scality RING"
+   },
+   {
+    "hw_type": "solidfire",
+    "label": "NetApp SolidFire"
+   },
+   {
+    "hw_type": "storagegrid",
+    "label": "StorageGrid"
+   },
+   {
+    "hw_type": "storeonce",
+    "label": "HPE StoreOnce"
+   },
+   {
+    "hw_type": "storevirtual",
+    "label": "HPE StoreVirtual"
+   },
+   {
+    "hw_type": "swiz",
+    "label": "Storwize"
+   },
+   {
+    "hw_type": "swizflash",
+    "label": "IBM FlashSystem 900/840"
+   },
+   {
+    "hw_type": "synology",
+    "label": "Synology"
+   },
+   {
+    "hw_type": "truenas",
+    "label": "TrueNAS"
+   },
+   {
+    "hw_type": "truenascale",
+    "label": "TrueNAS"
+   },
+   {
+    "hw_type": "unity",
+    "label": "EMC Unity"
+   },
+   {
+    "hw_type": "vmax",
+    "label": "EMC VMAX/PowerMAX"
+   },
+   {
+    "hw_type": "vnx",
+    "label": "EMC VNX"
+   },
+   {
+    "hw_type": "vnxe",
+    "label": "EMC VNXe"
+   },
+   {
+    "hw_type": "vnxf",
+    "label": "EMC VNXF"
+   },
+   {
+    "hw_type": "vplex",
+    "label": "EMC VPLEX"
+   },
+   {
+    "hw_type": "vspg",
+    "label": "HDS VSP-G"
+   },
+   {
+    "hw_type": "xiv",
+    "label": "IBM XIV/A9k"
+   },
+   {
+    "hw_type": "xtremio",
+    "label": "EMC XtremIO"
+   }
+  ],
+  "xormon": [
+   {
+    "hw_type": "application",
+    "label": "Internal monitoring"
+   },
+   {
+    "hw_type": "customip",
+    "label": "Custom IPs"
+   }
+  ],
+  "virtualization": [
+   {
+    "hw_type": "as400",
+    "label": "OS Agent (IBM i)"
+   },
+   {
+    "hw_type": "cloudstack",
+    "label": "Apache CloudStack"
+   },
+   {
+    "hw_type": "fusioncompute",
+    "label": "FusionCompute"
+   },
+   {
+    "hw_type": "gpu",
+    "label": "Linux GPU"
+   },
+   {
+    "hw_type": "linux",
+    "label": "OS Agent"
+   },
+   {
+    "hw_type": "mainframe",
+    "label": "IBM Z Mainframe"
+   },
+   {
+    "hw_type": "morpheus",
+    "label": "HPE Morpheus VME"
+   },
+   {
+    "hw_type": "nutanix",
+    "label": "Nutanix"
+   },
+   {
+    "hw_type": "oraclevm",
+    "label": "OracleVM"
+   },
+   {
+    "hw_type": "ovirt",
+    "label": "oVirt"
+   },
+   {
+    "hw_type": "power",
+    "label": "IBM Power Systems"
+   },
+   {
+    "hw_type": "proxmox",
+    "label": "Proxmox"
+   },
+   {
+    "hw_type": "solaris",
+    "label": "Solaris"
+   },
+   {
+    "hw_type": "vmware",
+    "label": "VMware"
+   },
+   {
+    "hw_type": "windows",
+    "label": "Windows / Hyper-V"
+   },
+   {
+    "hw_type": "xenserver",
+    "label": "XenServer"
+   }
+  ],
+  "cloud": [
+   {
+    "hw_type": "aws",
+    "label": "Amazon Web Services"
+   },
+   {
+    "hw_type": "azure",
+    "label": "Microsoft Azure"
+   },
+   {
+    "hw_type": "gcloud",
+    "label": "Google Cloud"
+   },
+   {
+    "hw_type": "ibmcloud",
+    "label": "IBM Cloud"
+   },
+   {
+    "hw_type": "skytap",
+    "label": "KCU (Skytap)"
+   }
+  ],
+  "backup": [
+   {
+    "hw_type": "commvault",
+    "label": "Commvault"
+   },
+   {
+    "hw_type": "ibmtsm",
+    "label": "IBM Spectrum Protect (TSM)"
+   },
+   {
+    "hw_type": "netbackup",
+    "label": "Cohesity (Veritas) NetBackup"
+   },
+   {
+    "hw_type": "veeam",
+    "label": "Veeam B&R"
+   },
+   {
+    "hw_type": "veeambr",
+    "label": "Veeam B&R 13"
+   }
+  ],
+  "database": [
+   {
+    "hw_type": "db2",
+    "label": "IBM Db2"
+   },
+   {
+    "hw_type": "mongodb",
+    "label": "MongoDB"
+   },
+   {
+    "hw_type": "oracledb",
+    "label": "Oracle Database"
+   },
+   {
+    "hw_type": "postgres",
+    "label": "PostgreSQL"
+   },
+   {
+    "hw_type": "sqlserver",
+    "label": "Microsoft SQL Server"
+   },
+   {
+    "hw_type": "timescaledb",
+    "label": "TimescaleDB"
+   }
+  ],
+  "serversp": [
+   {
+    "hw_type": "didrac",
+    "label": "Dell iDRAC"
+   },
+   {
+    "hw_type": "hpeilo",
+    "label": "HPE iLO"
+   },
+   {
+    "hw_type": "hpeoneview",
+    "label": "HPE OneView"
+   },
+   {
+    "hw_type": "lxclarity",
+    "label": "Lenovo XClarity"
+   },
+   {
+    "hw_type": "supermicro",
+    "label": "Supermicro"
+   }
+  ],
+  "container": [
+   {
+    "hw_type": "docker",
+    "label": "Docker"
+   },
+   {
+    "hw_type": "kubernetes",
+    "label": "Kubernetes"
+   },
+   {
+    "hw_type": "openshift",
+    "label": "Red Hat OpenShift"
+   },
+   {
+    "hw_type": "tanzu",
+    "label": "VMware Tanzu"
+   }
+  ],
+  "lan": [
+   {
+    "hw_type": "firewallcisco",
+    "label": "Cisco Firewall"
+   },
+   {
+    "hw_type": "fortigate",
+    "label": "FortiGate"
+   },
+   {
+    "hw_type": "fortiswitch",
+    "label": "FortiSwitch"
+   },
+   {
+    "hw_type": "lancisco",
+    "label": "LAN Cisco"
+   },
+   {
+    "hw_type": "lanothers",
+    "label": "LAN Others"
+   }
+  ],
+  "tape": [
+   {
+    "hw_type": "ibmts2900",
+    "label": "TS2900 Tape Library"
+   },
+   {
+    "hw_type": "ibmts3500",
+    "label": "TS3500 Tape Library"
+   },
+   {
+    "hw_type": "ibmts4300",
+    "label": "TS4300 Tape Library"
+   },
+   {
+    "hw_type": "ibmts4500",
+    "label": "TS4500 Tape Library"
+   },
+   {
+    "hw_type": "quantumscalar",
+    "label": "Quantum Scalar Tape Library"
+   }
+  ],
+  "san": [
+   {
+    "hw_type": "sanbrcd",
+    "label": "SAN Brocade"
+   },
+   {
+    "hw_type": "sanbrcdrestapi",
+    "label": "SAN Brocade REST API"
+   },
+   {
+    "hw_type": "sancisco",
+    "label": "SAN Cisco"
+   },
+   {
+    "hw_type": "sannav",
+    "label": "Brocade SANnav"
+   }
+  ]
+ }
+}

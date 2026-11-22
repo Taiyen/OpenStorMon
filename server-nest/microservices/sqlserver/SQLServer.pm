@@ -17,44 +17,45 @@ sub get_filepath_rrd_bpage {
 }
 
 sub get_driver {
-  my $odbc_inst   = "/etc/odbcinst.ini";
-  my $mvc_dir     = $FindBin::Bin;
-  my $driver_file = "$mvc_dir/sqlserver_driver.txt";
-  my $_driver = "";
-  if (-e $driver_file){
-    open( FHR, "<" ,"$driver_file" );
-    foreach my $line (<FHR>) {
-      if ($line =~ /ODBC Driver .* for SQL Server|FreeTDS/){
-        $_driver = "$line";
-        close FHR;
-        return $_driver;
-      } 
-    }
-    close FHR;
-    unlink($driver_file);
-    return "err-incodriver";
-  }elsif(-e $odbc_inst){
-    open( FHR, "<", "$odbc_inst" );
-    foreach my $line (<FHR>) {
-      if ($line =~ /ODBC Driver .* for SQL Server|FreeTDS/){
-        $line =~ s/\[/\{/g;
-        $line =~ s/\]/\}/g;
-        $_driver = "$line";
+  my (%args)      = @_;
+  my $driver_file = "$FindBin::Bin/sqlserver_driver.txt";
 
-        unlink($driver_file);
-        open my $fh, '>', $driver_file;
-        print $fh $_driver;
-        close $fh;
-        close FHR;
+  unlink($driver_file) if ( $args{reset} );
 
-        return $_driver;
-      }
+  if ( open( my $fh, "<", $driver_file ) ) {
+    my $cached = <$fh>;
+    close($fh);
+    if ( defined $cached ) {
+      $cached =~ s/\s+$//;
+      return $cached if ( $cached =~ /^\{.+\}$/ );
     }
-    close FHR;
-    return "err-driverne";
-  }else{
-    return "err-instne";   
   }
+
+  my $driver = detect_driver();
+  if ( $driver =~ /^\{/ && open( my $fh, ">", $driver_file ) ) {
+    print $fh "$driver\n";
+    close($fh);
+  }
+  return $driver;
+}
+
+sub detect_driver {
+  my $odbc_inst = "/etc/odbcinst.ini";
+  return "err-instne" unless ( -e $odbc_inst );
+
+  open( my $fh, "<", $odbc_inst ) or return "err-instne";
+  my @drivers;
+  while ( my $line = <$fh> ) {
+    next if ( $line =~ /^\s*[;#]/ );
+    push( @drivers, $1 ) if ( $line =~ /^\s*\[\s*([^\]]+?)\s*\]\s*$/ );
+  }
+  close($fh);
+
+  my ($msodbc) = sort { ( $b =~ /(\d+)/ )[0] <=> ( $a =~ /(\d+)/ )[0] } grep { /^ODBC Driver \d+ for SQL Server$/i } @drivers;
+  my ($freetds) = grep { /FreeTDS/i } @drivers;
+  my $driver = $msodbc // $freetds;
+
+  return defined $driver ? "{$driver}" : "err-driverne";
 }
 
 sub isdigit {

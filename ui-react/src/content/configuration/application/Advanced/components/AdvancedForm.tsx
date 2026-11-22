@@ -2,8 +2,9 @@ import { MinusCircleOutlined, PlusOutlined } from "@ant-design/icons";
 import { BasicResponseDTO } from "@dto/basicResponse.dto";
 import { MicroserviceVariablesResponse } from "@dto/microserviceVariables.dto";
 import { Button, Form, Input, InputRef, Space, Spin, Typography } from "antd";
-import axios, { AxiosError } from "axios";
+import { AxiosError } from "axios";
 import { FC, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useLatestGet } from "src/hook/useLatestRequest";
 import { Log } from "src/service/log.service";
 import { GLOB } from "src/util/Glob";
 import { deleteApi, postApi, putApi } from "src/util/apiCalls";
@@ -30,24 +31,18 @@ const AdvancedForm: FC = () => {
 
   const [deletedKeys, setDeletedKeys] = useState<string[]>([]);
   const lastKeyRef = useRef<InputRef>(null);
+  const [requestVariables] = useLatestGet<MicroserviceVariablesResponse>();
 
   const isTabAdvanced = tabValue == "advanced";
 
   const getData = useCallback(async () => {
-    setIsLoadingVariables(true);
-    try {
-      const response = await axios.get<MicroserviceVariablesResponse>(API_URL_MICROS.VARIABLES);
-      const { microserviceVariables } = response.data.data;
-      const filtered = microserviceVariables.filter((v) => v.microservice_variables_id != null);
-      originalItemsRef.current = new Map(filtered.map((v) => [v.microservice_variables_id, { key: v.key, value: v.value }]));
-      formAdvanced.setFieldsValue({ items: filtered });
-    } catch (error) {
-      const axiosError = error as AxiosError<BasicResponseDTO>;
-      Log.error(axiosError.response?.data?.message ?? axiosError.message ?? "Failed to load variables");
-    } finally {
-      setIsLoadingVariables(false);
-    }
-  }, [formAdvanced, setIsLoadingVariables]);
+    const variables = await requestVariables(API_URL_MICROS.VARIABLES, { setLoading: setIsLoadingVariables });
+    if (!variables) return;
+    const { microserviceVariables } = variables;
+    const filtered = microserviceVariables.filter((v) => v.microservice_variables_id != null);
+    originalItemsRef.current = new Map(filtered.map((v) => [v.microservice_variables_id, { key: v.key, value: v.value }]));
+    formAdvanced.setFieldsValue({ items: filtered });
+  }, [formAdvanced, requestVariables, setIsLoadingVariables]);
 
   useEffect(() => {
     setKeysOfValues([]);

@@ -1,60 +1,48 @@
-import { FC } from "react";
-import { useAppGlobStore } from "src/appGlobalStore";
+import { FileTextOutlined, HistoryOutlined } from '@ant-design/icons';
+import { UpgradeHistoryItem, UpgradeHistoryResponseDTO } from '@dto/upgrade.dto';
+import { DateUtil } from '@dto/util/DateUtil';
+import { Typography } from 'antd';
+import { FC, useState } from 'react';
+import { useAppGlobStore } from 'src/appGlobalStore';
+import { XmButton } from 'src/component/button/XmButton';
+import { showChangeLog } from 'src/content/releaseInfo/ChangeLog';
+import { API_URL } from 'src/data/Api';
+import useGetApiData from 'src/hook/useGetApiData';
+import UpgradeHistoryModal from './UpgradeHistoryModal';
 
 const UpgradeAppDescription: FC = () => {
-  const version = useAppGlobStore(s => s.info.backend.version);
-  const subjectId = useAppGlobStore(s => s.info.backend.premium.subjectId);
-
-  // TODO: test using useAppSelector instead of new API call
-  // const [appVersion, setAppVersion] = useState("")
-
-  // const getDataApi = async () => {
-  //   try {
-  //     const response = await axios.get<BackendResponseDTO>("/api/info")
-  //     const { version } = response.data.data.backend
-  //     setAppVersion(version)
-  //   } catch (error) {
-  //     if (axios.isAxiosError(error)) {
-  //       const axiosError = error as AxiosError<BasicResponseDTO>
-  //       Log.error(axiosError.response.data.message, axiosError)
-  //     } else {
-  //       Log.error("API Error", error)
-  //     }
-  //     console.error(error)
-  //   }
-  // }
-
-  // useEffect(() => {
-  //   void getDataApi()
-  // }, [])
-
-  const downloadLink = subjectId && subjectId !== '0'
-    ? `https://xormon.com/download_reg_customer.php?id=${subjectId}`
-    : 'https://xormon.com/download.php';
+  const version = useAppGlobStore(s => s.info.backend?.version);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [history] = useGetApiData<UpgradeHistoryItem[], UpgradeHistoryResponseDTO>(
+    API_URL.UPGRADE_HISTORY,
+    'Failed to get upgrade history',
+    [],
+    [],
+    true,
+    false
+  );
+  const installed = history?.find(item => item.current)?.installed;
 
   return (
-    <>
+    <div className="xm-upgrade-current">
       <h2>Application Upgrade</h2>
-      <p data-testid="upgrade-current-version" style={{ fontWeight: "normal" }}>
-        Current version:{" "}
-        <strong>
-          {/* {appVersion.length ? appVersion : <LoadingOutlined />} */}
-          {version}
-        </strong>
+      <UpgradeHistoryModal open={isHistoryOpen} setOpen={setIsHistoryOpen} />
+      <p data-testid="upgrade-current-version">
+        Current version: <strong>{version}</strong>
       </p>
-      <h3>Download</h3>
-      <p>
-        <a href={downloadLink} target='_blank'><strong>Link to the latest version</strong></a>
-        <br />
-        Download the file to your computer and then apply it.
-      </p>
-      <p>
-        File: xormon-ng-X.Y.Z.tar.gz
-        <br />
-        (Ungzipped .tar file is also supported)
-      </p>
-    </>
-  )
-}
+      <Typography.Text type="secondary" className="xm-upgrade-current-installed">
+        {installed && `Installed ${DateUtil.getShortDateWithTime(installed)}`}
+      </Typography.Text>
+      <div className="xm-upgrade-current-actions">
+        <XmButton type="link" size="small" icon={<HistoryOutlined />} ignoreReadonly onClick={() => setIsHistoryOpen(true)}>
+          Upgrade history
+        </XmButton>
+        <XmButton type="link" size="small" icon={<FileTextOutlined />} ignoreReadonly onClick={() => showChangeLog()}>
+          Release note
+        </XmButton>
+      </div>
+    </div>
+  );
+};
 
-export default UpgradeAppDescription
+export default UpgradeAppDescription;

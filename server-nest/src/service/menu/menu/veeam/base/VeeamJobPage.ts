@@ -1,16 +1,16 @@
 import { VeeamJobBasePage } from './VeeamJobBasePage';
-import { Tab, Box, TextBox } from "@xormon/common/pageResponse.dto";
-import { BOX_TYPE, TEXT_STYLE_CLASS } from "@xormon/common/constants/pageResponse.constants";
+import { Tab, Box, TextBox } from "@dto/pageResponse.dto";
+import { BOX_TYPE, TEXT_STYLE_CLASS } from "@const/pageResponse.constants";
 import { StatusHelper, JobStatusEnum } from '../helpers/StatusHelper';
 import { TypeMappings } from '../constants/types';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { MPDefault, TabFactory } from "../../TabFactory";
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { ClassKey } from '@const/class.constants';
 import { Color } from '@const/color.constants';
 import { URL } from '../../URL';
 import { Table } from '../../Table';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 import { Request } from 'express';
 const HWTYPE = HwTypeKey.VEEAM;
 
@@ -87,23 +87,22 @@ export class VeeamJobPage extends VeeamJobBasePage {
       // Add tabs for the job metrics TabFactory
       jobMetricsTabFactory.addTab('Job Active', [
         { metric: 'jobs_active', default: MPDefault.AREA, color: Color.veeam.job.active }
-      ], undefined, undefined, false);
+      ]);
 
       jobMetricsTabFactory.addTab('Job Success', [
         { metric: 'jobs_success', default: MPDefault.AREA, color: Color.veeam.job.success }
-      ], undefined, undefined, false);
+      ]);
 
       jobMetricsTabFactory.addTab('Job Warning', [
         { metric: 'jobs_warning', default: MPDefault.AREA, color: Color.veeam.job.warning }
-      ], undefined, undefined, false);
+      ]);
 
       jobMetricsTabFactory.addTab('Job Failed', [
         { metric: 'jobs_fail', default: MPDefault.AREA, color: Color.veeam.job.fail }
-      ], undefined, undefined, false);
-
+      ]);
       jobMetricsTabFactory.addTab('Transferred Data', [
         { metric: 'jobs_transferred', default: MPDefault.AREA, color: Color.veeam.job.transferred }
-      ], undefined, undefined, false);
+      ]);
 
       const jobMetricsTabs = jobMetricsTabFactory.getTabs();
 
@@ -113,7 +112,7 @@ export class VeeamJobPage extends VeeamJobBasePage {
         { metric: 'jobs_warning', default: MPDefault.LINE, color: Color.veeam.job.warning },
         { metric: 'jobs_fail', default: MPDefault.LINE, color: Color.veeam.job.fail },
         { metric: 'jobs_active', default: MPDefault.LINE, color: Color.veeam.job.active }
-      ], undefined, undefined, false);
+      ]);
 
       // Combine tabs from both TabFactories
       const allTabs = [...jobActivityTabFactory.getTabs(), ...jobMetricsTabs];

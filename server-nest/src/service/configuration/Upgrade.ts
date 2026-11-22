@@ -1,11 +1,15 @@
-import { getPublicUrl, getVersionCategories, isNewerVersion, setPublicUrlToSourceMaps, setPublicUrlToUI } from "@xormon/common/publicUrl";
+import { getPublicUrl, getVersionCategories, isNewerVersion, setPublicUrlToSourceMaps, setPublicUrlToUI } from "@common/publicUrl";
 import { getDataSource } from "@xormon/config/dataSource";
-import { Version } from "@xormon/entity/version.entity";
+import { Version } from "@entity/version.entity";
+import { auditEventId } from "@entity/auditEvent.entity";
+import { UpgradeHistoryItem } from "@dto/upgrade.dto";
+import { Audit } from "./Audit";
 import path, { resolve } from "path";
 import { App } from "./App";
 import { readdirSync, existsSync } from "fs";
 import { LoggerFactory } from "../log/WinstonLogger";
-import { PM2, PM2Raw } from "./PM2";
+import { PM } from "./PM";
+import { WorkerInfo } from '../../process-manager/types';
 
 interface UpgradeMessage {
     success: boolean;
@@ -46,6 +50,9 @@ export class Upgrade {
             logger.log("info", "---------- ROLLBACK ----------");
         } else {
             logger.log("info", "---------- UPGRADE ----------");
+            if (cli) {
+                logger.log("info", "Upgrade initiated via CLI");
+            }
         }
 
         try {
@@ -253,7 +260,7 @@ export class Upgrade {
                     'server-nest/node_modules',
                     'server-nest/microservices',
                     'server-nest/ssl',
-                    'server-nest/production.config.js',
+
                     'server-nest/key.pub',
                     'server-nest/package.json',
                     'server-nest/package-lock.json',
@@ -267,11 +274,11 @@ export class Upgrade {
             }
 
             // stop services before upgrade
-            let services: PM2Raw[] = (await PM2.listServices())
+            let services: WorkerInfo[] = (await PM.listServices())
                 .filter(service => !['backend', 'tasks-server', 'metrics-server'].includes(service.name));
 
             for (const service of services) {
-                await PM2.stopService(service.name);
+                await PM.stopService(service.name);
                 logger.log("info", "Stopped service: " + service.name);
                 console.log("Stopped service: " + service.name);
             }
@@ -306,6 +313,23 @@ export class Upgrade {
                 } catch(error) {
                     console.warn("[Upgrade] Error while inserting new version into the version table: " + error);
                     logger.log("warn", "Error while inserting new version into the version table: " + error);
+                }
+
+                // audit log - there is no user session during the upgrade (may be triggered from CLI),
+                // the event is assigned to the 'xormon' user
+                try {
+                    // a rollback always returns to the previously installed version, so it is a downgrade
+                    const event = (downgrade || rollback)
+                        ? auditEventId.APPLICATION_DOWNGRADE
+                        : auditEventId.APPLICATION_UPGRADE;
+                    const affected = rollback
+                        ? `rollback: ${version} -> ${upgradeVersion}`
+                        : `${version} -> ${upgradeVersion}`;
+
+                    await Audit.logSystem(event, affected);
+                } catch(error) {
+                    console.warn("[Upgrade] Error while writing the audit log: " + error);
+                    logger.log("warn", "Error while writing the audit log: " + error);
                 }
             }
 
@@ -413,20 +437,24 @@ export class Upgrade {
                         console.log(`Successfully ${downgrade ? 'downgraded' : 'upgraded'} to version ${upgradeVersion}. The application is now resetting.`);
                         logger.log("info", `Successfully ${downgrade ? 'downgraded' : 'upgraded'} to version ${upgradeVersion}. The application is now resetting.`);
                     }
-                    const { execSync, spawn } = require("child_process");
+                    const { spawn } = require("child_process");
                     try {
-                        spawn('./xormon.sh', ['upgrade_start'], {
+                        // redirect script output to logs/upgrade(-error).log (append, fds survive parent restart)
+                        const upgradeLogFd = this.fs.openSync(path.join(this.LOGS_PATH, 'upgrade.log'), 'a');
+                        const upgradeErrLogFd = this.fs.openSync(path.join(this.LOGS_PATH, 'upgrade-error.log'), 'a');
+                        this.fs.writeSync(upgradeLogFd, `${new Date().toISOString()} [xormon.sh upgrade_start] starting\n`);
+                        const child = spawn('./xormon.sh', ['upgrade_start'], {
                             cwd: App.ROOT_PATH,
                             detached: true,
-                            stdio: 'inherit'
-                        }, (err, stdout, stderr) => {
-                            if (err) {
-                                console.error('Error occurred while starting the upgrade: ', err);
-                                return;
-                            }
-                            console.log('Upgrade start script output: ', stdout);
+                            stdio: ['ignore', upgradeLogFd, upgradeErrLogFd]
                         });
-
+                        child.on('error', (err: Error) => {
+                            console.error('Error occurred while starting the upgrade: ', err);
+                            logger.log("error", `Error occurred while starting the upgrade: ${err}`);
+                        });
+                        child.unref();
+                        this.fs.closeSync(upgradeLogFd);
+                        this.fs.closeSync(upgradeErrLogFd);
                     } catch(error) {
                         console.error('Error occurred while executing the upgrade start script: ', error);
                     }
@@ -481,6 +509,32 @@ export class Upgrade {
                 message: "An error occurred. Please check the logs for more details. Error: " + error
             };
         }
+    }
+
+    // Returns the version history from the versions table, newest first
+    // The most recent record of the currently installed version is flagged as current
+    static async getHistory(): Promise<UpgradeHistoryItem[]> {
+        const versions = await getDataSource().getRepository(Version).find({
+            order: {
+                upgraded: 'DESC'
+            }
+        });
+
+        const currentVersion = App.getVersion();
+        let currentFound = false;
+
+        return versions.map(version => {
+            const current = !currentFound && version.version === currentVersion;
+            if (current) {
+                currentFound = true;
+            }
+
+            return {
+                version: version.version,
+                installed: version.upgraded?.toISOString(),
+                current: current ? true : undefined,
+            };
+        });
     }
 
     private static async cleanUpgradeDir() {

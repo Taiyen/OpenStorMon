@@ -6,15 +6,15 @@ import Handlebars from "handlebars";
 import { SessionController } from "../session/session.controller";
 import { UsersService } from "../users/users.service";
 import { OidcService } from "./oidc.service";
-import { ArrayResponseDTO, BasicResponseDTO } from "@xormon/common/basicResponse.dto";
-import { SsoRolesResponseDTO } from "@xormon/common/groupsResponse.dto";
+import { ArrayResponseDTO, BasicResponseDTO } from "@dto/basicResponse.dto";
+import { SsoRolesResponseDTO } from "@dto/groupsResponse.dto";
 import { SsoRoleDTO } from "@dto/groupsResponse.dto";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { XormonException } from "@xormon/exception/xormon.exception";
 import path from "path";
 import { User } from "@xormon/service/users/User";
 import { Audit } from "@xormon/service/configuration/Audit";
-import { auditEventId } from "@xormon/entity/auditEvent.entity";
+import { auditEventId } from "@entity/auditEvent.entity";
 import { App } from "../configuration/App";
 
 @ApiTags('OIDC')

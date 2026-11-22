@@ -21,4 +21,5 @@ export class SubsystemProperties {
     overview?: boolean;
     healthStatus?: boolean;
     customLinks?: boolean;
+    topology?: boolean;
 }

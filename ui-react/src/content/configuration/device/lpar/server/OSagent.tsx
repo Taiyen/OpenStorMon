@@ -4,20 +4,20 @@ import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import { AgentStatus, AgentStatusDTO } from '@dto/osAgent.dto';
 import { Export, Page, PageResponseDTO, TableBase, TableCell } from '@dto/pageResponse.dto';
 import { DateUtil } from '@dto/util/DateUtil';
-import { baseTable, redirectGroup } from '@parts/table/Table';
+import { baseTable, redirectGroup } from '@parts/table/BoxTable';
 import "@parts/table/table.less";
 import { KTC } from '@parts/table/utils';
 import { Tab } from '@rc-component/tabs/es/interface';
 import { Button, Popconfirm } from 'antd';
 import axios, { AxiosError } from 'axios';
 import { FC, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { XmBreadcrumb } from 'src/component/breadcrumb/XmBreadcrumb';
-import { GridScope } from 'src/component/grid/Grid';
-import { ColProps, GridProps, IGridEntry } from "src/component/grid/gridTypes";
 import { XmHelp } from 'src/component/help/XmHelp';
 import { XmSpinner } from 'src/component/spinner/XmSpinner';
 import XmTabsSticky from 'src/component/stickyTab/XmTabsSticky';
+import { ColProps, XmTableEntry, XmTableProps } from "src/component/table/tableTypes";
+import { XmTableScope } from 'src/component/table/XmTable';
 import XmTableUtil from 'src/component/tableUtil/XmTableUtil';
 import { API_URL } from 'src/data/Api';
 import { Const } from 'src/data/Const';
@@ -47,7 +47,7 @@ const OsAgentDevice: FC<OSagentProps> = props => {
   </div>;
 };
 
-const mapExportValues = (data: KTC[], columns: ColProps<KTC & IGridEntry>[]) => {
+const mapExportValues = (data: KTC[], columns: ColProps<KTC & XmTableEntry>[]) => {
   return data.map((item: KTC) => {
     if (item.data && item.data.length > 0) {
       return item.data.map((data: TableCell, i) => {
@@ -80,7 +80,7 @@ const OsAgentTabIndexes: Record<OSagentType, number> = {
 
 const OSStatus: FC<OSstatusProps> = props => {
 
-  const [gs] = useState(() => new GridScope<KTC>());
+  const [tscope] = useState(() => new XmTableScope<KTC>());
   const [data, setData, isLoading] = useGetApiData<Page, PageResponseDTO>(
     API_URL.OS_AGENT,
     `Failed to get OS Status data!`,
@@ -226,7 +226,7 @@ const OSStatus: FC<OSstatusProps> = props => {
     )
   });
 
-  const onChange: GridProps<KTC>['onChange'] = (pagination, filters, sorter, extra) => {
+  const onChange: XmTableProps<KTC>['onChange'] = (pagination, filters, sorter, extra) => {
     if (filters) {
       for (const key in filters) {
         if (filters[key]?.length !== null) {
@@ -239,11 +239,13 @@ const OSStatus: FC<OSstatusProps> = props => {
   };
 
   return (
-    <div ref={r => setDivNode(r)}>
+    <div ref={r => {
+      setDivNode(r);
+    }}>
       <XmBreadcrumb key='xmBC' />
       <div className='text-center'>
         {divNode &&
-          <div className='xm-table-flex-col'>
+          <div className='xm-table-with-toolbar'>
             <XmTableUtil
               useReset={true}
               useExport={true}
@@ -253,15 +255,12 @@ const OSStatus: FC<OSstatusProps> = props => {
               size={"medium"}
               activeReset={useReset}
             />
-            <gs.Grid
+            <tscope.XmTable
               key={key}
               dataSource={dataSource}
-              //rowKey='os-status'
               pagination={false}
               columns={columnsGrid}
-              //TODO: x scroll with table fit styles
-              // scroll={{ x: true, y: DomUtil.closestScrollable(divNode).clientHeight - 75 }}
-              topOffset={180}
+              fillHeight
               onChange={onChange}
             />
           </div>

@@ -1,8 +1,16 @@
 body .xm-group-sso-role {
   padding-top: 1em;
 
-  .ant-list {
-    height: calc(100vh - 26em);
+  // limit the whole card, not just its body
+  .ant-card {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 25em);
+  }
+
+  .ant-card-body {
+    flex: 1;
+    min-height: 0;
     overflow: auto;
   }
 

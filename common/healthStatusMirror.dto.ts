@@ -14,10 +14,9 @@ export class HealthStatusMirrorDTO {
     system_name: string;
     remote_system_name: string;
     freeze_time?: number | Date;
-    progress?: number
-    consistency_group_id?: string;
+    progress?: number;
     consistency_group_label?: string;
-    _consistency_group?: ConsistencyGroupDTO
+    _consistency_group?: ConsistencyGroupDTO;
 
     s_item_url?: string;
     s_device_url?: string;
@@ -30,7 +29,7 @@ export class HealthStatusMirrorDTO {
 
 export class HealthStatusMirrorBackDTO {
     vol_id: string;
-    hostcfg_id: string
+    hostcfg_id: string;
     item_id: string;
 }
 
@@ -47,7 +46,7 @@ export type MirrorRole = "primary" | "secondary";
 
 export class HealthStatusMirrorRelDTO {
     source_vol_id: string;
-    source_hostcfg_id: string
+    source_hostcfg_id: string;
     target_vol_id: string;
     target_hostcfg_id?: string;
     system_name: string;
@@ -72,11 +71,11 @@ export class MirrorsDTO {
 }
 
 export class HealthStatusMirrorsDTOResponse extends BasicResponseDTO {
-    data?: HealthStatusMirrorDTO[]
+    data?: HealthStatusMirrorDTO[];
 }
 
 export class HealthStatusMirrorDTOResponse extends BasicResponseDTO {
-    data?: HealthStatusMirrorDTO
+    data?: HealthStatusMirrorDTO;
 }
 export class MirrorsResponseDTO extends BasicResponseDTO {
     data?: MirrorsDTO;

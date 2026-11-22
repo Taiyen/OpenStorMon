@@ -5,10 +5,32 @@
   flex: 1 1 auto;
   min-width: 70em;
 
+  // shares the breadcrumb line, anchored to the page wrapper's top-right like the export icon
   &-control-panel {
+    position: absolute;
+    top: 0.25em;
+    right: 1em;
     display: flex;
     align-items: center;
     justify-content: flex-end;
+    background-color: color-mix(in srgb, var(--xm-bg-color-page) 80%, transparent);
+
+    // no room next to the title on phones, stay in its own row
+    &-mobile {
+      position: static;
+    }
+
+    // whole-pixel icon size: at a fractional 1em box the glyph's right edge lands between pixels
+    .xm-help,
+    .ant-btn-text {
+      font-size: 14px;
+    }
+
+    // center the glyph like the button does
+    .xm-help {
+      display: inline-flex;
+      align-items: center;
+    }
   }
 
   .ui-draggable-disabled {
@@ -91,8 +113,9 @@
     >.grid-stack-item-content {
       inset: 5px;
 
-      .xm-table-flex-col {
-        overflow: auto;
+      .xm-table-with-toolbar {
+        flex: 1 1 auto;
+        min-height: 0;
       }
     }
 

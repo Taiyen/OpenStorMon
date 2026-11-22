@@ -10,6 +10,8 @@ use Digest::MD5 qw(md5 md5_hex md5_base64);
 sub get_counters {
   my %counters = (
     "checkpoints_timed"  => 1,
+    "checkpoint_write_time" => 1,
+    "checkpoint_sync_time"  => 1,
     "buffers_backend"    => 1,
     "buffers_checkpoint" => 1,
     "buffers_clean"      => 1,

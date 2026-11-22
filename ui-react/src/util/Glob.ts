@@ -1,11 +1,13 @@
 import { UserDTO } from "@dto/usersResponse.dto";
+import { SOCKET_IO_PATH } from "@dto/websocketMessage.dto";
 import { ValidatorRule } from '@rc-component/form/es/interface';
 import { App } from "antd";
 import axios from "axios";
 import dayjs from "dayjs";
-import { Location } from "react-router-dom";
+import { Location } from "react-router";
 import { AppState } from "src/App";
 import { useAppGlobStore } from "src/appGlobalStore";
+import { AUTOPLAY_INTERVAL_FALLBACK_S } from "src/boxParts/dashboard/autoplay/autoplayConst";
 import { Label } from "src/data/Label";
 import { DateUtil } from "../common/util/DateUtil";
 import { AllType, RoutePath } from '../data/Routes';
@@ -18,6 +20,13 @@ type ReturnTypePromise<T> = T extends (...args: unknown[]) => Promise<infer R> ?
 
 const PATH_NO_DEVICE = RoutePath.SETTINGS + RoutePath.CONFIGURATION + RoutePath.STORAGE;
 const PATH_DEFAULT_DASHBOARD = RoutePath.DASHBOARD + RoutePath.DEFAULT;
+
+/**
+ * Built once and reused by naturalSort. `String.localeCompare(b, undefined, options)` has to
+ * resolve collation from those options on every single call, which a sort does O(n log n)
+ * times - a reused Intl.Collator is the same comparison without that per-call setup.
+ */
+const NATURAL_COLLATOR = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
 declare const publicUrl: string;
 
@@ -37,11 +46,13 @@ export class GLOB {
   }
 
   /**
-   * Checks PROD / DEV environment set on BE
-   * @returns true if NODE_ENV=production set on BE
+   * Checks PROD / DEV environment set on BE; fails closed, an unknown environment counts as production
+   * @returns false only when the BE explicitly reports NODE_ENV other than production,
+   * unless forced by VITE_DUMMY_BE_PROD=true (set it in .env.development.local to test production behavior against a dev backend)
    */
-  static isProdEnv() {
-    return useAppGlobStore.getState().info.backend.production || process.env.DUMMY_BE_PROD;
+  static isProdEnv(): boolean {
+    return useAppGlobStore.getState().info.backend?.production !== false
+      || import.meta.env.VITE_DUMMY_BE_PROD === 'true';
   }
 
   /**
@@ -54,14 +65,24 @@ export class GLOB {
   /**
    *  URL part preceding app PATH
    */
-  static readonly SERVER_URL = import.meta.env.VITE_SERVER + (import.meta.env.PROD && GLOB.getPublicUrl() || '');
+  static readonly SERVER_URL = (__DEV_PROXY__ ? '' : import.meta.env.VITE_SERVER)
+    + (import.meta.env.PROD && GLOB.getPublicUrl() || '');
 
   /**
-   * URL for WebSocket
+   * URL for WebSocket, only ever consumed through SOCKET_IO below
    */
-  static readonly SERVER_WS_URL = (import.meta.env.VITE_SERVER_WS ||
+  private static readonly SERVER_WS_URL = ((__DEV_PROXY__ ? '' : import.meta.env.VITE_SERVER_WS) ||
     ((window.location.protocol === 'https:' ? 'wss://' : 'ws://') + window.location.host)) +
     (import.meta.env.PROD && GLOB.getPublicUrl() || '');
+
+  /**
+   * Socket.IO target split as socket.io-client wants it: a URL path would be read as the
+   * namespace, so the public-URL prefix has to travel in `path` instead.
+   */
+  static readonly SOCKET_IO = (() => {
+    const { origin, pathname } = new URL(GLOB.SERVER_WS_URL);
+    return { url: origin, path: pathname.replace(/\/$/, '') + SOCKET_IO_PATH };
+  })();
 
   /**
    * Reference to Auth Service
@@ -102,6 +123,9 @@ export class GLOB {
    * Optional label prepended to the browser tab title to distinguish multiple instances
    */
   static instanceLabel = '';
+
+  /** Default seconds a dashboard stays on screen during autoplay. */
+  static dashboardAutoplayInterval = AUTOPLAY_INTERVAL_FALLBACK_S;
 
   static readonly SHOW_RELEASE_INFO_KEY = 'showReleaseInfo';
 
@@ -162,9 +186,9 @@ export class GLOB {
    */
   static selectedAllType: AllType;
   /**
-   * Storage group name e.g.: DC1
+   * itemId of the selected storage group. Matches MenuNode.getGroupPathSegment().
    */
-  static selectedGroup: string;
+  static selectedGroupId: string;
   /**
    * HW type path when allType=<null|type> e.g. /ISILON
    * or device path when allType=<group|device> e.g. /Isilon200
@@ -376,7 +400,7 @@ export class GLOB {
     }
     const as = typeof a === 'string' ? a : String(a);
     const bs = typeof b === 'string' ? b : String(b);
-    return as?.localeCompare(bs, undefined, { sensitivity: 'base', numeric: true });
+    return NATURAL_COLLATOR.compare(as, bs);
   }
 
   /**
@@ -385,7 +409,8 @@ export class GLOB {
    * @returns true if input valid
    */
   private static isValidTitle(value: string) {
-    const regex = /^[a-zA-Z0-9_&@,.À-ÖØ-öø-ÿěščřžýáíéúůňďťĚŠČŘŽÝÁÍÉÚŮŇĎŤа-яА-ЯІі\s:-]+$/;
+    // Any script's letters, digits and marks; the cap keeps out emoji, homoglyphs and invisible spaces.
+    const regex = /^(?![\s\S]*[^\u{0020}-\u{FDFF}])[\p{L}\p{Mn}\p{Mc}\p{N}\u{0020}_&@,.:\-]+$/u;
     return regex.test(value);
   }
   static readonly TitleCharactersValidatorRule: ValidatorRule = {
@@ -393,11 +418,56 @@ export class GLOB {
       if (GLOB.isValidTitle(value)) {
         return Promise.resolve();
       }
-      return Promise.reject(new Error("Use only letters, numbers, and _ & @ , ."));
+      return Promise.reject(new Error("Use only letters, numbers, and _ - & @ , ."));
     }
   };
 
   static readonly URL_PATTERN = /^https?:\/\/.+/i;
+
+  /**
+   * True unless the URL uses a script-injection scheme (javascript:, data:, vbscript:).
+   * Browsers strip tab/newline and leading control chars when navigating, so they are removed before the scheme check.
+   */
+  static isSafeUrl(url: string) {
+    return !/^(javascript|data|vbscript):/i.test(url?.replace(/[\u0000-\u0020]/g, '') ?? '');
+  }
+
+  static normalizeLinkUrl(url: string): string {
+    if (/^https?:\/\//i.test(url) || url.startsWith('//'))
+      return url;
+
+    return `https://${url}`;
+  }
+
+  private static readonly LINK_URL_SCHEME = /^([a-z][a-z\d+.-]*):([\s\S]*)$/i;
+  private static readonly LINK_URL_PORT = /^\d+(?:[/?#]|$)/;
+  private static readonly LINK_URL_NUMERIC_SCHEMES = ['javascript', 'vbscript', 'data', 'tel', 'sms', 'fax', 'callto'];
+
+  /**
+   * True for an http(s) link, with or without scheme – abc, abc:8080/x is valid, it may resolve via search domain / hosts.
+   * Render the link through {@link GLOB.normalizeLinkUrl}.
+   */
+  static isValidLinkUrl(url: string) {
+    if (url.includes('\\'))
+      return false;
+
+    const [, scheme, rest] = GLOB.LINK_URL_SCHEME.exec(url) ?? [];
+    if (scheme) {
+      const lower = scheme.toLowerCase();
+      if (lower === 'http' || lower === 'https') {
+        if (!rest.startsWith('//'))
+          return false;
+      } else if (!GLOB.LINK_URL_PORT.test(rest) || GLOB.LINK_URL_NUMERIC_SCHEMES.includes(lower))
+        return false;
+    }
+
+    try {
+      const { protocol, hostname } = new URL(GLOB.normalizeLinkUrl(url), window.location.origin);
+      return (protocol === 'http:' || protocol === 'https:') && /[^.]/.test(hostname);
+    } catch {
+      return false;
+    }
+  }
 
   //#endregion
 }

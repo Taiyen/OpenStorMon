@@ -37,6 +37,9 @@ my ( $svc, $user, $key, $ssh_timeout, $gui, $password, $pass_enable ) = @ARGV;
 if ( !defined $key ) { $key = ""; }
 if ( !defined $gui ) { $gui = ""; }
 
+# password is passed via environment (not argv) so it is not visible in ps
+if ( ( !defined $password || $password eq "" ) && defined $ENV{SVC_PASSWORD} ) { $password = $ENV{SVC_PASSWORD}; }
+
 my $ctl_dir = tempdir( CLEANUP => 1 );
 
 #### test module IO::Pty

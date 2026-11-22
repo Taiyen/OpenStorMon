@@ -7,6 +7,7 @@ use FindBin;
 use lib "$FindBin::Bin/"; # use lib in this folder
 use lib "../../../perl-modules";
 
+use File::Basename;
 use LWP::UserAgent;
 use HTTP::Request;
 use Data::Dumper;
@@ -16,6 +17,8 @@ use Test;
 use XormonLogger;
 
 my %data;
+my %mirrors;
+my $data_directory = "$FindBin::Bin";
 my $xormon;
 my $cfg;
 my $unisphere_version;
@@ -60,6 +63,7 @@ sub collect {
   unless ( exists $cfg->{'apiUsername'} ) { $logger->error("Cannot continue, 'apiUsername' is not configured!") && return "error"; }
   unless ( exists $cfg->{'apiPassword'} ) { $logger->error("Cannot continue, 'apiPassword' is not configured!") && return "error"; }
   unless ( exists $cfg->{'symmetrix'} )   { $logger->error("Cannot continue, 'symmetrix' is not configured!")   && return "error"; }
+  select_active_host();
   $cfg->{'sample_rate'}   = 300;
   my $act_timestamp       = time();
   my $status              = "error"; # status code
@@ -124,6 +128,15 @@ sub collect {
   set_url_paths();
 
   #
+  # write alias file for remote symmetrix name lookup
+  #
+  if ( !-d "$data_directory/data" ) { mkdir "$data_directory/data"; }
+  if ( -d "$data_directory/data" ) {
+    my $alias_file = "$data_directory/data/$cfg->{'symmetrix'}.vmax";
+    if ( open( my $fh, '>', $alias_file ) ) { print $fh $cfg->{'hostalias'}; close $fh; }
+  }
+
+  #
   # perf data
   #
   get_perf();
@@ -133,7 +146,7 @@ sub collect {
 
       my $perf_out = prepare_perf($timestamp_ms);
       my $rc       = $xormon->saveJSON2($perf_out);
-      $logger->info("save perf: $timestamp_ms: ".localtime($timestamp_ms/1000).": $rc");
+      $logger->info("save perf: $timestamp_ms: ".localtime($timestamp_ms/1000).": status=$rc");
       $service_data_out->{last_perf_timestamp} = $timestamp_ms;
 
       if ( $rc eq "201" ) {
@@ -174,18 +187,20 @@ sub collect {
   #
   # collect conf data, send architecture and conf data (only once per hour)
   #
+  #$service_data_in->{last_conf_timestamp} = 1;
   if ( ! exists $service_data_in->{last_conf_timestamp} || ! Xormon::isdigit($service_data_in->{last_conf_timestamp}) || $act_timestamp - $service_data_in->{last_conf_timestamp} > 3600 || $act_timestamp < $service_data_in->{last_conf_timestamp} ) {
     $service_data_out->{last_conf_timestamp} = $act_timestamp;
 
     #if ( defined $data{'ThinTier'} && $data{'ThinTier'} ne '' ) {
     #  conf_tierbystoragegroup();
     #}
-    #unless ( exists $ENV{VMAX_DISABLE_SRDF} && $ENV{VMAX_DISABLE_SRDF} eq "1" ) {
-    #  conf_srdf();
-    #}
+    unless ( exists $ENV{disable_srdf} && $ENV{disable_srdf} eq "1" ) {
+      conf_srdf();
+    }
 
-    # Volume (TDEV) capacity
-    unless ( exists $ENV{disable_tdev_conf} && $ENV{disable_tdev_conf} eq "1" ) { get_tdev_conf(); }
+    # Volume (TDEV) capacity + Storage Group conf
+    unless ( exists $ENV{disable_tdev_conf} && $ENV{disable_tdev_conf} eq "1" ) { get_tdev_conf(); perf_tdev(); }
+    get_sg_conf();
     conf_host();
     conf_feport();
     get_device_conf();
@@ -224,6 +239,9 @@ sub conf_host {
       #print "$host_id\n";
       if ( exists $result->{'host'} && ref( $result->{'host'} ) eq "ARRAY" ) {
         foreach ( @{ $result->{'host'} } ) {
+          if ( exists $_->{'initiator'} && ref( $_->{'initiator'} ) eq "ARRAY" ) {
+            $data{conf}{'Host'}{$host_id}{'initiators'} = $_->{'initiator'};
+          }
           if ( defined $_->{'maskingview'} && $_->{'maskingview'} ne '' ) {
             foreach my $maskingview ( @{ $_->{'maskingview'} } ) {
 
@@ -245,6 +263,9 @@ sub conf_host {
         }
       }
       elsif ( exists $result->{'maskingview'} && ref( $result->{'maskingview'} ) eq "ARRAY" ) {
+        if ( exists $result->{'initiator'} && ref( $result->{'initiator'} ) eq "ARRAY" ) {
+          $data{conf}{'Host'}{$host_id}{'initiators'} = $result->{'initiator'};
+        }
         foreach my $maskingview ( @{ $result->{'maskingview'} } ) {
 
           #print " $maskingview\n";
@@ -427,8 +448,11 @@ sub get_tdev_conf {
         if ( exists $_->{effective_wwn} )         { $data{conf}{tdev}{$volume}{effective_wwn}         = $_->{effective_wwn}; }
         if ( exists $_->{storage_groups} )        { $data{conf}{tdev}{$volume}{storage_groups}        = $_->{storage_groups}; }
         if ( exists $_->{cap_gb} )                { $data{conf}{tdev}{$volume}{cap_gb}                = $_->{cap_gb}; }
-        if ( exists $_->{type} )                  { $data{conf}{tdev}{$volume}{type}                  = $_->{type}; }
-        if ( exists $_->{ssid} )                  { $data{conf}{tdev}{$volume}{ssid}                  = $_->{ssid}; }
+        if ( exists $_->{type} )                   { $data{conf}{tdev}{$volume}{type}                   = $_->{type}; }
+        if ( exists $_->{ssid} )                   { $data{conf}{tdev}{$volume}{ssid}                   = $_->{ssid}; }
+        if ( exists $_->{emulation} )              { $data{conf}{tdev}{$volume}{emulation}              = $_->{emulation}; }
+        if ( exists $_->{unreducible_data_gb} )    { $data{conf}{tdev}{$volume}{unreducible_data_gb}    = $_->{unreducible_data_gb}; }
+        if ( exists $_->{num_of_front_end_paths} ) { $data{conf}{tdev}{$volume}{num_of_front_end_paths} = $_->{num_of_front_end_paths}; }
       }
     }
     else {    # V9.1.0.24 + V10
@@ -445,11 +469,62 @@ sub get_tdev_conf {
       if ( exists $res->{cap_gb} )                { $data{conf}{tdev}{$volume}{cap_gb}                = $res->{cap_gb}; }
       if ( exists $res->{type} )                  { $data{conf}{tdev}{$volume}{type}                  = $res->{type}; }
       if ( exists $res->{ssid} )                  { $data{conf}{tdev}{$volume}{ssid}                  = $res->{ssid}; }
+      if ( exists $res->{emulation} )              { $data{conf}{tdev}{$volume}{emulation}              = $res->{emulation}; }
+      if ( exists $res->{unreducible_data_gb} )    { $data{conf}{tdev}{$volume}{unreducible_data_gb}    = $res->{unreducible_data_gb}; }
+      if ( exists $res->{num_of_front_end_paths} ) { $data{conf}{tdev}{$volume}{num_of_front_end_paths} = $res->{num_of_front_end_paths}; }
     }
   }
 
   $logger->info("get_tdev_conf : END") if $debug;
 
+  return 1;
+}
+
+sub get_sg_conf {
+  $logger->info("get_sg_conf : START") if $debug;
+
+  return 1 unless exists $data{conf}{StorageGroup};
+
+  foreach my $sg_id ( sort keys %{ $data{conf}{StorageGroup} } ) {
+    my $res = new_get_request("$url_paths->{sloprovisioning}/symmetrix/$cfg->{'symmetrix'}/storagegroup/$sg_id");
+    $logger->info("get_sg_conf : $sg_id") if $debug == 2;
+    next unless defined $res;
+
+    my $sg = $data{conf}{sg}{$sg_id} //= {};
+    $sg->{srp}            = $res->{srp}            if exists $res->{srp};
+    $sg->{service_level}  = $res->{service_level}  if exists $res->{service_level};
+    $sg->{cap_gb}         = $res->{cap_gb}         if exists $res->{cap_gb} && Xormon::isdigit($res->{cap_gb});
+    $sg->{num_of_vols}    = $res->{num_of_vols}    if exists $res->{num_of_vols} && Xormon::isdigit($res->{num_of_vols});
+    $sg->{type}           = $res->{type}           if exists $res->{type};
+    $sg->{slo_compliance} = $res->{slo_compliance} if exists $res->{slo_compliance};
+  }
+
+  $logger->info("get_sg_conf : END") if $debug;
+  return 1;
+}
+
+sub perf_tdev {
+  return 1 unless exists $data{conf}{tdev};
+  my $timestamp = int($eunix_ms / 1000);
+  my %data_out;
+
+  foreach my $label ( sort keys %{ $data{conf}{tdev} } ) {
+    my $id = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."tdev".$label) );
+    my $tdev = $data{conf}{tdev}{$label};
+
+    if ( exists $tdev->{cap_gb} && Xormon::isdigit($tdev->{cap_gb}) ) {
+      my $cap_gb = $tdev->{cap_gb};
+      $data_out{vmax}{tdev}{$id}{$timestamp}{capacity_total} = Xormon::returnBytes($cap_gb, "GiB");
+      if ( exists $tdev->{allocated_percent} && Xormon::isdigit($tdev->{allocated_percent}) ) {
+        $data_out{vmax}{tdev}{$id}{$timestamp}{capacity_allocated} = Xormon::returnBytes($cap_gb * $tdev->{allocated_percent} / 100, "GiB");
+      }
+    }
+  }
+
+  if ( keys %data_out ) {
+    my $rc = $xormon->saveJSON2(\%data_out);
+    $logger->info("perf_tdev: $rc");
+  }
 
   return 1;
 }
@@ -507,6 +582,90 @@ sub conf_feport {
   return 1;
 }
 
+sub conf_srdf {
+  %mirrors = ();
+
+  # build symmetrixId -> hostalias map from .vmax alias files
+  my %symm_name;
+  foreach my $file ( glob("$data_directory/data/*.vmax") ) {
+    my $symm_id = basename($file);
+    $symm_id =~ s/\.vmax$//;
+    if ( open( my $fh, '<', $file ) ) {
+      my $name = <$fh>;
+      close $fh;
+      chomp $name if defined $name;
+      $symm_name{$symm_id} = $name if defined $name && $name ne '';
+    }
+  }
+
+  my $group_list = new_get_request("$url_paths->{replication}/symmetrix/$cfg->{'symmetrix'}/rdf_group");
+  unless ( defined $group_list && exists $group_list->{rdfGroupID} && ref($group_list->{rdfGroupID}) eq "ARRAY" ) {
+    $logger->error("conf_srdf: rdf_group list not found");
+    return 1;
+  }
+
+  my %group_hash_check;
+  foreach my $entry ( @{ $group_list->{rdfGroupID} } ) {
+    unless ( defined $entry->{rdfgNumber} && defined $entry->{label} ) { next; }
+    my $group_id   = $entry->{rdfgNumber};
+    my $group_name = $entry->{label};
+
+    my $vol_list = new_get_request("$url_paths->{replication}/symmetrix/$cfg->{'symmetrix'}/rdf_group/$group_id/volume");
+    unless ( defined $vol_list && exists $vol_list->{name} && ref($vol_list->{name}) eq "ARRAY" ) { next; }
+
+    foreach my $volume_id ( @{ $vol_list->{name} } ) {
+      unless ( defined $volume_id && $volume_id ne '' ) { next; }
+
+      my $vol = new_get_request("$url_paths->{replication}/symmetrix/$cfg->{'symmetrix'}/rdf_group/$group_id/volume/$volume_id");
+      unless ( defined $vol ) { next; }
+
+      my $local_state  = $vol->{localVolumeState}  // "";
+      my $remote_state = $vol->{remoteVolumeState} // "";
+      my $rdf_mode     = $vol->{rdfMode}           // "";
+      my $rdf_state    = $vol->{rdfpairState}      // "";
+      my $remote_symm  = $vol->{remoteSymmetrixId} // "";
+      my $remote_vol   = $vol->{remoteVolumeName}  // "";
+      my $local_vol    = $vol->{localVolumeName}   // $volume_id;
+      my $vol_config   = $vol->{volumeConfig}      // "";
+
+      next unless $local_state ne '' && $remote_state ne '' && $rdf_mode ne '' && $rdf_state ne '' && $remote_symm ne '';
+
+      my $severity = "ok";
+      if ( $local_state =~ m/^Not Ready|^Link blocked|^LnkBlk/ || $remote_state =~ m/^Not Ready|^Link blocked|^LnkBlk/ ) {
+        $severity = "error";
+      }
+
+      my $role = "primary";
+      my $item_id = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."tdev".$volume_id) );
+
+      my %mirror_hash = (
+        source_hostcfg_id  => $cfg->{'hostcfg_id'},
+        source_vol_id      => $volume_id,
+        source_vol_name    => $local_vol,
+        target_vol_id      => $remote_vol,
+        target_vol_name    => $remote_vol,
+        system_name        => $cfg->{'hostalias'},
+        remote_system_name => ( exists $symm_name{$remote_symm} ? "$symm_name{$remote_symm} ($remote_symm)" : $remote_symm ),
+        type_state         => "$rdf_mode / $local_state,$remote_state",
+        severity           => $severity,
+        item_id            => $item_id,
+        role               => $role,
+        consistency_group_id    => $group_id,
+        consistency_group_label => $group_name,
+      );
+      push( @{ $mirrors{mirrors} }, \%mirror_hash );
+
+      unless ( defined $group_hash_check{$group_id} ) {
+        push( @{ $mirrors{consistencyGroups} }, { consistency_group_id => $group_id, label => $group_name } );
+        $group_hash_check{$group_id} = 1;
+      }
+    }
+  }
+  #print Dumper \%mirrors;
+
+  return 1;
+}
+
 sub connection_test {
   my $client = shift;
   $cfg       = shift;
@@ -518,6 +677,7 @@ sub connection_test {
   # test main variables
   #
   my @variables = ("hostcfg_id", "hostalias", "apiHost", "apiPort", "apiUsername", "apiPassword", "symmetrix");
+  push(@variables, "apiHost2") if exists $cfg->{'apiHost2'} && defined $cfg->{'apiHost2'} && $cfg->{'apiHost2'} ne '';
   foreach my $variable (@variables){
     unless ( exists $cfg->{$variable} ){
       $test->addSection("Device cfg", 0 , "Cannot continue, $variable is not configured!");
@@ -532,8 +692,38 @@ sub connection_test {
   # test IP and port
   #
   my ( $code, $text ) = Xormon::conntest_tcp($cfg->{'apiHost'},$cfg->{'apiPort'});
+  if ( exists $cfg->{'apiHost2'} && defined $cfg->{'apiHost2'} && $cfg->{'apiHost2'} ne '' ) {
+    my ( $code2, $text2 ) = Xormon::conntest_tcp($cfg->{'apiHost2'},$cfg->{'apiPort'});
+    $text .= "\n$text2";
+    $code = 0 if $code2 == 0;
+  }
   $test->addSection("API host network connection", $code, $text);
   if ( $code == 0 ) { return $test->stop(); }
+
+  #
+  # select active Unisphere instance (if apiHost2 is configured)
+  #
+  if ( exists $cfg->{'apiHost2'} && defined $cfg->{'apiHost2'} && $cfg->{'apiHost2'} ne '' ) {
+    my $last1 = get_last_available_date( $cfg->{'apiHost'} );
+    my $last2 = get_last_available_date( $cfg->{'apiHost2'} );
+    my @sel_rows;
+    my $host1 = $cfg->{'apiHost'};
+    my $host2 = $cfg->{'apiHost2'};
+    my $date1 = 'N/A';
+    my $date2 = 'N/A';
+    if ( defined $last1 ) { my $ts1 = int($last1/1000); $date1 = localtime($ts1); }
+    if ( defined $last2 ) { my $ts2 = int($last2/1000); $date2 = localtime($ts2); }
+    push(@sel_rows, "apiHost  ($host1)  lastAvailableDate: $date1\n");
+    push(@sel_rows, "apiHost2 ($host2) lastAvailableDate: $date2\n");
+
+    if ( defined $last2 && ( !defined $last1 || $last2 > $last1 ) ) {
+      $cfg->{'apiHost'} = $host2;
+      push(@sel_rows, "Selected: apiHost2 ($host2)\n");
+    } else {
+      push(@sel_rows, "Selected: apiHost ($host1)\n");
+    }
+    $test->addSection("Active Unisphere instance", 1, \@sel_rows);
+  }
 
   #
   # get Unisphere version
@@ -723,6 +913,82 @@ sub health_status {
   return 1;
 }
 
+sub push_arch {
+  my ($architecture, $id, $label, $subsystem, $extras) = @_;
+  my %arch = (
+    "item_id"    => $id,
+    "label"      => $label,
+    "hw_type"    => "vmax",
+    "subsystem"  => $subsystem,
+    "hostcfg_id" => $cfg->{'hostcfg_id'},
+    "parents"    => [$cfg->{'hostcfg_id'}]
+  );
+  if ( defined $extras ) {
+    if ( exists $extras->{wwn} )      { $arch{wwn}      = $extras->{wwn}; }
+    if ( exists $extras->{wwns} )     { $arch{wwns}     = $extras->{wwns}; }
+    if ( exists $extras->{children} ) { $arch{children} = $extras->{children}; }
+  }
+  push(@$architecture, \%arch);
+}
+
+sub srp_capacity {
+  my ($perf_src, $conf_src) = @_;
+  my %cap;
+
+  # capacity_total
+  if ( exists $perf_src->{TotalSRPCapacity} ) {
+    $cap{capacity_total} = Xormon::returnBytes($perf_src->{TotalSRPCapacity},"GiB");
+  }
+  elsif ( exists $conf_src->{total_usable_cap_gb} ) {
+    $cap{capacity_total} = Xormon::returnBytes($conf_src->{total_usable_cap_gb},"GiB");
+  }
+  elsif ( exists $conf_src->{usable_total_tb} ) {
+    $cap{capacity_total} = Xormon::returnBytes($conf_src->{usable_total_tb},"TiB");
+  }
+  elsif ( exists $conf_src->{total_tb} ) {
+    $cap{capacity_total} = Xormon::returnBytes($conf_src->{total_tb},"TiB");
+  }
+
+  # capacity_used
+  if ( exists $perf_src->{UsedSRPCapacity} ) {
+    $cap{capacity_used} = Xormon::returnBytes($perf_src->{UsedSRPCapacity},"GiB");
+  }
+  elsif ( exists $conf_src->{usable_used_tb} ) {
+    $cap{capacity_used} = Xormon::returnBytes($conf_src->{usable_used_tb},"TiB");
+  }
+  elsif ( exists $conf_src->{used_tb} ) {
+    $cap{capacity_used} = Xormon::returnBytes($conf_src->{used_tb},"TiB");
+  }
+  if ( exists $cfg->{FISERV} && $cfg->{FISERV} eq "1" && exists $conf_src->{usable_used_tb} ) {
+    $cap{capacity_used} = Xormon::returnBytes($conf_src->{usable_used_tb},"TiB");
+  }
+  if ( exists $cfg->{VMAX_CAP_USED} && $cfg->{VMAX_CAP_USED} eq "2" && exists $conf_src->{usable_used_tb} ) {
+    $cap{capacity_used} = Xormon::returnBytes($conf_src->{usable_used_tb},"TiB");
+  }
+
+  # capacity_free + used_percent
+  if ( exists $cap{capacity_total} && Xormon::isdigit($cap{capacity_total}) && exists $cap{capacity_used} && Xormon::isdigit($cap{capacity_used}) ) {
+    $cap{capacity_free} = $cap{capacity_total} - $cap{capacity_used};
+    if ( $cap{capacity_total} > 0 ) {
+      $cap{capacity_used_percent} = $cap{capacity_used} / ( $cap{capacity_total} / 100 );
+    }
+  }
+
+  # physical_capacity override (V10+)
+  if ( exists $conf_src->{physical_capacity} ) {
+    if ( exists $conf_src->{physical_capacity}{total_tb} && exists $conf_src->{physical_capacity}{used_tb} && exists $conf_src->{physical_capacity}{free_tb} ) {
+      $cap{capacity_total} = Xormon::returnBytes($conf_src->{physical_capacity}{total_tb},"TiB");
+      $cap{capacity_used}  = Xormon::returnBytes($conf_src->{physical_capacity}{used_tb},"TiB");
+      $cap{capacity_free}  = Xormon::returnBytes($conf_src->{physical_capacity}{free_tb},"TiB");
+      if ( $cap{capacity_total} > 0 ) {
+        $cap{capacity_used_percent} = $cap{capacity_used} / ( $cap{capacity_total} / 100 );
+      }
+    }
+  }
+
+  return \%cap;
+}
+
 sub send_conf {
   my @architecture;
   my %conf;
@@ -743,7 +1009,11 @@ sub send_conf {
   # conf
   $conf{ $cfg->{'hostcfg_id'} }{symmetrix_id} = $cfg->{'symmetrix'};
   $conf{ $cfg->{'hostcfg_id'} }{serial}       = $cfg->{'symmetrix'};
-  $conf{ $cfg->{'hostcfg_id'} }{version}      = $unisphere_version;
+  if ( exists $data{conf}{DEVICE}{microcode_package_version} && $data{conf}{DEVICE}{microcode_package_version} ne '' ) {
+    ( $conf{ $cfg->{'hostcfg_id'} }{version} = $data{conf}{DEVICE}{microcode_package_version} ) =~ s/\s.*//;
+  } else {
+    $conf{ $cfg->{'hostcfg_id'} }{version} = $unisphere_version;
+  }
   $conf{ $cfg->{'hostcfg_id'} }{ip_address}   = $cfg->{'apiHost'};
   if ( exists $data{conf}{DEVICE}{model}     && $data{conf}{DEVICE}{model}     ne '' ) { $conf{ $cfg->{'hostcfg_id'} }{model}     = $data{conf}{DEVICE}{model}; }
   if ( exists $data{conf}{DEVICE}{ucode}     && $data{conf}{DEVICE}{ucode}     ne '' ) { $conf{ $cfg->{'hostcfg_id'} }{ucode}     = $data{conf}{DEVICE}{ucode}; }
@@ -751,20 +1021,24 @@ sub send_conf {
 
   #
   # SRP
+  # build SRP -> SG children mapping
+  my %srp_to_sgs;
+  if ( exists $data{conf}{sg} ) {
+    foreach my $sg_id ( keys %{ $data{conf}{sg} } ) {
+      my $srp = $data{conf}{sg}{$sg_id}{srp};
+      next unless defined $srp;
+      push @{ $srp_to_sgs{$srp} }, lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."volume".$sg_id) );
+    }
+  }
+
   #
   if ( exists $data{conf}{SRP} ) {
     foreach my $label ( sort keys %{ $data{conf}{SRP} } ) {
-      my $id = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."pool".$label) );
-      # Architecture
-      my %arch = (
-        "item_id"   => $id,
-        "label"     => $label,
-        "hw_type"   => "vmax",
-        "subsystem" => "pool",
-        "hostcfg_id" => $cfg->{'hostcfg_id'},
-        "parents"   => [$cfg->{'hostcfg_id'}]
-      );
-      push(@architecture, \%arch);
+      my $type       = $data{conf}{SRP}{$label}{type} // "";
+      my $label_disp = ( $type ne "" && $label !~ /\((FBA|CKD)\)$/ ) ? "$label ($type)" : $label;
+      my $id         = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."pool".$label) );
+      my $extras     = exists $srp_to_sgs{$label} ? { children => $srp_to_sgs{$label} } : undef;
+      push_arch(\@architecture, $id, $label_disp, "pool", $extras);
       # conf
       my $val = $data{conf}{SRP}{$label};
       #if ( exists $val->{last_stats}{OverallEfficiencyRatio} ) { $conf{$id}{overall_efficiency_ratio} = $val->{last_stats}{OverallEfficiencyRatio}; }
@@ -772,65 +1046,28 @@ sub send_conf {
       #if ( exists $val->{data_reduction_ratio_to_one} )        { $conf{$id}{data_reduction_ratio}     = $val->{data_reduction_ratio_to_one}; }
       #if ( exists $val->{savings_tb} )                         { $conf{$id}{savings_tb}               = $val->{savings_tb}; }
       #if ( exists $val->{reducing_data_percent} )              { $conf{$id}{reducing_data_prct}       = $val->{reducing_data_percent}; }
-      # capacity_total
-      if ( exists $val->{last_stats}{TotalSRPCapacity} ) { # Total SRP Capacity (GB).
-        $conf{$id}{capacity_total} = Xormon::returnBytes($val->{last_stats}{TotalSRPCapacity},"GB");
-      }
-      elsif ( exists $val->{total_usable_cap_gb} ) { # V8.1.2.3 does not support TotalSRPCapacity and UsedSRPCapacity
-        $conf{$id}{capacity_total} = Xormon::returnBytes($val->{total_usable_cap_gb},"GB");
-      }
-      elsif ( exists $val->{usable_total_tb} ) { # V9
-        $conf{$id}{capacity_total} = Xormon::returnBytes($val->{usable_total_tb},"TB");
-      }
-      elsif ( exists $val->{total_tb} ) { # V10
-        $conf{$id}{capacity_total} = Xormon::returnBytes($val->{total_tb},"TB");
-      }
-      # capacity_used
-      if ( exists $val->{last_stats}{UsedSRPCapacity} ) { # Used SRP Capacity (GB).
-        $conf{$id}{capacity_used} = Xormon::returnBytes($val->{last_stats}{UsedSRPCapacity},"GB");
-      }
-      elsif ( exists $val->{usable_used_tb} ) { # V9
-        $conf{$id}{capacity_used} = Xormon::returnBytes($val->{usable_used_tb},"TB");
-      }
-      elsif ( exists $val->{used_tb} ) { # V10
-        $conf{$id}{capacity_used} = Xormon::returnBytes($val->{used_tb},"TB");
-      }
-      if ( exists $cfg->{FISERV} && $cfg->{FISERV} eq "1" && exists $val->{usable_used_tb} ) { # customer modification
-        $conf{$id}{capacity_used} = Xormon::returnBytes($val->{usable_used_tb},"TB");
-      }
-      if ( exists $cfg->{VMAX_CAP_USED} && $cfg->{VMAX_CAP_USED} eq "2" && exists $val->{usable_used_tb} ) { # modification for other customers
-        $conf{$id}{capacity_used} = Xormon::returnBytes($val->{usable_used_tb},"TB");
-      }
-      # capacity_free
-      if ( exists $conf{$id}{capacity_total} && Xormon::isdigit($conf{$id}{capacity_total}) && exists $conf{$id}{capacity_used} && Xormon::isdigit($conf{$id}{capacity_used}) ) {
-        $conf{$id}{capacity_free} = $conf{$id}{capacity_total} - $conf{$id}{capacity_used};
-      }
+      my $cap = srp_capacity($val->{last_stats}, $val);
+      $conf{$id}{capacity_total} = $cap->{capacity_total} if exists $cap->{capacity_total};
+      $conf{$id}{capacity_used}  = $cap->{capacity_used}  if exists $cap->{capacity_used};
+      $conf{$id}{capacity_free}  = $cap->{capacity_free}  if exists $cap->{capacity_free};
       # subscription
       if ( exists $val->{total_subscribed_cap_gb} ) {
-        $conf{$id}{virtual_capacity_total} = Xormon::returnBytes($val->{total_subscribed_cap_gb},"GB");
+        $conf{$id}{virtual_capacity_total} = Xormon::returnBytes($val->{total_subscribed_cap_gb},"GiB");
         if ( exists $conf{$id}{capacity_total} && Xormon::isdigit($conf{$id}{capacity_total}) ) {
           $conf{$id}{subscribed_prct} = int( $conf{$id}{virtual_capacity_total} / ( $conf{$id}{capacity_total} / 100 ) );
         }
       }
       elsif ( exists $val->{subscribed_total_tb} ) { # V9
-        $conf{$id}{virtual_capacity_total} = Xormon::returnBytes($val->{subscribed_total_tb},"TB");
+        $conf{$id}{virtual_capacity_total} = Xormon::returnBytes($val->{subscribed_total_tb},"TiB");
         if ( exists $conf{$id}{capacity_total} && Xormon::isdigit($conf{$id}{capacity_total}) ) {
           $conf{$id}{subscribed_prct} = int( $conf{$id}{virtual_capacity_total} / ( $conf{$id}{capacity_total} / 100 ) );
         }
       }
       elsif ( exists $val->{provisioned_tb} && exists $val->{provisioned_percent} ) { # V10
-        $conf{$id}{virtual_capacity_total} = Xormon::returnBytes($val->{provisioned_tb},"TB");
+        $conf{$id}{virtual_capacity_total} = Xormon::returnBytes($val->{provisioned_tb},"TiB");
         $conf{$id}{subscribed_prct}        = int( $val->{provisioned_percent} );
       }
       ##########################################
-      # use physical capacity if possible (V10+)
-      if ( exists $val->{physical_capacity} ) {
-        if ( exists $val->{physical_capacity}{total_tb} && exists $val->{physical_capacity}{used_tb} && exists $val->{physical_capacity}{free_tb} ) {
-          $conf{$id}{capacity_total} = Xormon::returnBytes($val->{physical_capacity}{total_tb},"TB");
-          $conf{$id}{capacity_used}  = Xormon::returnBytes($val->{physical_capacity}{used_tb},"TB");
-          $conf{$id}{capacity_free}  = Xormon::returnBytes($val->{physical_capacity}{free_tb},"TB");
-        }
-      }
       # TODO
       # add new metrics e.g. logical_capacity_total (effective)
       ##########################################
@@ -840,22 +1077,25 @@ sub send_conf {
   #
   # StorageGroup (volume)
   #
+  my %sg_to_tdevs;
+  if ( exists $data{conf}{tdev} ) {
+    foreach my $tdev_label ( keys %{ $data{conf}{tdev} } ) {
+      my $tdev = $data{conf}{tdev}{$tdev_label};
+      next unless exists $tdev->{storageGroupId};
+      my $sg_ids = ref($tdev->{storageGroupId}) eq 'ARRAY' ? $tdev->{storageGroupId} : [$tdev->{storageGroupId}];
+      my $tdev_id = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."tdev".$tdev_label) );
+      push @{ $sg_to_tdevs{$_} }, $tdev_id for @$sg_ids;
+    }
+  }
+
   if ( exists $data{conf}{StorageGroup} ) {
     foreach my $label ( sort keys %{ $data{conf}{StorageGroup} } ) {
       my $id = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."volume".$label) );
-      # Architecture
-      my %arch = (
-        "item_id"    => $id,
-        "label"      => $label,
-        "hw_type"    => "vmax",
-        "subsystem"  => "volume",
-        "hostcfg_id" => $cfg->{'hostcfg_id'},
-        "parents"    => [$cfg->{'hostcfg_id'}]
-      );
-      push(@architecture, \%arch);
+      my $vol_extras = exists $sg_to_tdevs{$label} ? { children => $sg_to_tdevs{$label} } : undef;
+      push_arch(\@architecture, $id, $label, "volume", $vol_extras);
       # conf
       my $val = $data{conf}{StorageGroup}{$label};
-      if ( exists $val->{last_stats}{AllocatedCapacity} ) { $conf{$id}{capacity_total} = Xormon::returnBytes($val->{last_stats}{AllocatedCapacity},"GB"); }
+      if ( exists $val->{last_stats}{AllocatedCapacity} ) { $conf{$id}{capacity_total} = Xormon::returnBytes($val->{last_stats}{AllocatedCapacity},"GiB"); }
       $conf{$id}{lun_id} = $label;
       #TODO: calculate cap from assigned TDEVs
     }
@@ -867,16 +1107,7 @@ sub send_conf {
   if ( ! exists $data{conf}{SRP} && exists $data{conf}{ThinPool} ) {
     foreach my $label ( sort keys %{ $data{conf}{ThinPool} } ) {
       my $id = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."pool".$label) );
-      # Architecture
-      my %arch = (
-        "item_id"    => $id,
-        "label"      => $label,
-        "hw_type"    => "vmax",
-        "subsystem"  => "pool",
-        "hostcfg_id" => $cfg->{'hostcfg_id'},
-        "parents"    => [$cfg->{'hostcfg_id'}]
-      );
-      push(@architecture, \%arch);
+      push_arch(\@architecture, $id, $label, "pool");
       # conf
     }
   }
@@ -887,16 +1118,7 @@ sub send_conf {
   if ( exists $data{conf}{ThinTier} ) {
     foreach my $label ( sort keys %{ $data{conf}{ThinTier} } ) {
       my $id = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."tier".$label) );
-      # Architecture
-      my %arch = (
-        "item_id"    => $id,
-        "label"      => $label,
-        "hw_type"    => "vmax",
-        "subsystem"  => "tier",
-        "hostcfg_id" => $cfg->{'hostcfg_id'},
-        "parents"    => [$cfg->{'hostcfg_id'}]
-      );
-      push(@architecture, \%arch);
+      push_arch(\@architecture, $id, $label, "tier");
       # conf
     }
   }
@@ -907,16 +1129,7 @@ sub send_conf {
   if ( exists $data{conf}{FEDirector} ) {
     foreach my $label ( sort keys %{ $data{conf}{FEDirector} } ) {
       my $id = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."fedirector".$label) );
-      # Architecture
-      my %arch = (
-        "item_id"    => $id,
-        "label"      => $label,
-        "hw_type"    => "vmax",
-        "subsystem"  => "fedirector",
-        "hostcfg_id" => $cfg->{'hostcfg_id'},
-        "parents"    => [$cfg->{'hostcfg_id'}]
-      );
-      push(@architecture, \%arch);
+      push_arch(\@architecture, $id, $label, "fedirector");
       # conf
     }
   }
@@ -927,16 +1140,7 @@ sub send_conf {
   if ( exists $data{conf}{BEDirector} ) {
     foreach my $label ( sort keys %{ $data{conf}{BEDirector} } ) {
       my $id = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."bedirector".$label) );
-      # Architecture
-      my %arch = (
-        "item_id"    => $id,
-        "label"      => $label,
-        "hw_type"    => "vmax",
-        "subsystem"  => "bedirector",
-        "hostcfg_id" => $cfg->{'hostcfg_id'},
-        "parents"    => [$cfg->{'hostcfg_id'}]
-      );
-      push(@architecture, \%arch);
+      push_arch(\@architecture, $id, $label, "bedirector");
       # conf
     }
   }
@@ -947,16 +1151,7 @@ sub send_conf {
   if ( exists $data{conf}{RDFDirector} ) {
     foreach my $label ( sort keys %{ $data{conf}{RDFDirector} } ) {
       my $id = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."rdfdirector".$label) );
-      # Architecture
-      my %arch = (
-        "item_id"    => $id,
-        "label"      => $label,
-        "hw_type"    => "vmax",
-        "subsystem"  => "rdfdirector",
-        "hostcfg_id" => $cfg->{'hostcfg_id'},
-        "parents"    => [$cfg->{'hostcfg_id'}]
-      );
-      push(@architecture, \%arch);
+      push_arch(\@architecture, $id, $label, "rdfdirector");
       # conf
     }
   }
@@ -968,21 +1163,12 @@ sub send_conf {
     foreach my $director ( sort keys %{ $data{conf}{FEPort} } ) {
       foreach my $label ( sort keys %{ $data{conf}{FEPort}{$director} } ) {
         my $id = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."feport"."$director-$label") );
-        # Architecture
-        my %arch = (
-          "item_id"    => $id,
-          "label"      => "$director-$label",
-          "hw_type"    => "vmax",
-          "subsystem"  => "feport",
-          "hostcfg_id" => $cfg->{'hostcfg_id'},
-          "parents"    => [$cfg->{'hostcfg_id'}]
-        );
-        # conf
+        my $extras = {};
         if ( exists $data{conf}{FEPort}{$director}{$label}{identifier} ) {
-          $arch{wwn} = Xormon::formatWWN($data{conf}{FEPort}{$director}{$label}{identifier});
+          $extras->{wwn}  = Xormon::formatWWN($data{conf}{FEPort}{$director}{$label}{identifier});
           $conf{$id}{wwn} = $data{conf}{FEPort}{$director}{$label}{identifier};
         }
-        push(@architecture, \%arch);
+        push_arch(\@architecture, $id, "$director-$label", "feport", $extras);
       }
     }
   }
@@ -994,16 +1180,7 @@ sub send_conf {
     foreach my $director ( sort keys %{ $data{conf}{BEPort} } ) {
       foreach my $label ( sort keys %{ $data{conf}{BEPort}{$director} } ) {
         my $id = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."beport"."$director-$label") );
-        # Architecture
-        my %arch = (
-          "item_id"    => $id,
-          "label"      => "$director-$label",
-          "hw_type"    => "vmax",
-          "subsystem"  => "beport",
-          "hostcfg_id" => $cfg->{'hostcfg_id'},
-          "parents"    => [$cfg->{'hostcfg_id'}]
-        );
-        push(@architecture, \%arch);
+        push_arch(\@architecture, $id, "$director-$label", "beport");
         # conf
       }
     }
@@ -1016,16 +1193,7 @@ sub send_conf {
     foreach my $director ( sort keys %{ $data{conf}{RDFPort} } ) {
       foreach my $label ( sort keys %{ $data{conf}{RDFPort}{$director} } ) {
         my $id = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."rdfport"."$director-$label") );
-        # Architecture
-        my %arch = (
-          "item_id"    => $id,
-          "label"      => "$director-$label",
-          "hw_type"    => "vmax",
-          "subsystem"  => "rdfport",
-          "hostcfg_id" => $cfg->{'hostcfg_id'},
-          "parents"    => [$cfg->{'hostcfg_id'}]
-        );
-        push(@architecture, \%arch);
+        push_arch(\@architecture, $id, "$director-$label", "rdfport");
         # conf
       }
     }
@@ -1037,20 +1205,11 @@ sub send_conf {
   if ( exists $data{conf}{DiskGroup} ) {
     foreach my $label ( sort keys %{ $data{conf}{DiskGroup} } ) {
       my $id = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."drive".$label) );
-      # Architecture
-      my %arch = (
-        "item_id"    => $id,
-        "label"      => $label,
-        "hw_type"    => "vmax",
-        "subsystem"  => "drive",
-        "hostcfg_id" => $cfg->{'hostcfg_id'},
-        "parents"    => [$cfg->{'hostcfg_id'}]
-      );
-      push(@architecture, \%arch);
+      push_arch(\@architecture, $id, $label, "drive");
       # conf
       my $val = $data{conf}{StorageGroup}{$label};
-      if ( exists $val->{last_stats}{TotalCapacity} ) { $conf{$id}{capacity_total} = Xormon::returnBytes($val->{last_stats}{TotalCapacity},"GB"); }
-      if ( exists $val->{last_stats}{UsedCapacity} )  { $conf{$id}{capacity_used}  = Xormon::returnBytes($val->{last_stats}{UsedCapacity},"GB"); }
+      if ( exists $val->{last_stats}{TotalCapacity} ) { $conf{$id}{capacity_total} = Xormon::returnBytes($val->{last_stats}{TotalCapacity},"GiB"); }
+      if ( exists $val->{last_stats}{UsedCapacity} )  { $conf{$id}{capacity_used}  = Xormon::returnBytes($val->{last_stats}{UsedCapacity},"GiB"); }
       if ( exists $conf{$id}{capacity_total} && exists $conf{$id}{capacity_used} ) {
         $conf{$id}{capacity_free} = $conf{$id}{capacity_total} - $conf{$id}{capacity_used};
       }
@@ -1063,16 +1222,7 @@ sub send_conf {
   if ( exists $data{conf}{SLO} ) {
     foreach my $label ( sort keys %{ $data{conf}{SLO} } ) {
       my $id = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."slo".$label) );
-      # Architecture
-      my %arch = (
-        "item_id"    => $id,
-        "label"      => $label,
-        "hw_type"    => "vmax",
-        "subsystem"  => "slo",
-        "hostcfg_id" => $cfg->{'hostcfg_id'},
-        "parents"    => [$cfg->{'hostcfg_id'}]
-      );
-      push(@architecture, \%arch);
+      push_arch(\@architecture, $id, $label, "slo");
       # conf
     }
   }
@@ -1083,21 +1233,18 @@ sub send_conf {
   if ( exists $data{conf}{Host} ) {
     foreach my $label ( sort keys %{ $data{conf}{Host} } ) {
       my $id = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."host".$label) );
-      # Architecture
-      my %arch = (
-        "item_id"    => $id,
-        "label"      => $label,
-        "hw_type"    => "vmax",
-        "subsystem"  => "host",
-        "hostcfg_id" => $cfg->{'hostcfg_id'},
-        "parents"    => [$cfg->{'hostcfg_id'}]
-      );
+      my $extras = {};
+      if ( exists $data{conf}{'Host'}{$label}{initiators} ) {
+        my @wwns = map { Xormon::formatWWN($_) } @{ $data{conf}{'Host'}{$label}{initiators} };
+        if ( @wwns == 1 ) { $extras->{wwn}  = $wwns[0]; }
+        else              { $extras->{wwns} = \@wwns; }
+      }
       if ( exists $data{conf}{'Host'}{$label}{volumes} ) {
         foreach my $sg ( sort keys %{ $data{conf}{'Host'}{$label}{volumes} } ) {
-          push(@{ $arch{children} }, lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."volume".$sg)));
+          push(@{ $extras->{children} }, lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."volume".$sg)));
         }
       }
-      push(@architecture, \%arch);
+      push_arch(\@architecture, $id, $label, "host", $extras);
       # conf
     }
   }
@@ -1108,23 +1255,37 @@ sub send_conf {
   if ( exists $data{conf}{tdev} ) {
     foreach my $label ( sort keys %{ $data{conf}{tdev} } ) {
       my $id = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."tdev".$label) );
-      # Architecture
-      my %arch = (
-        "item_id"    => $id,
-        "label"      => $label,
-        "hw_type"    => "vmax",
-        "subsystem"  => "tdev",
-        "hostcfg_id" => $cfg->{'hostcfg_id'},
-        "parents"    => [$cfg->{'hostcfg_id'}]
-      );
+      my $extras = {};
       if ( exists $data{conf}{tdev}{$label}{wwn} ) {
-        #$arch{wwn}         = Xormon::formatWWN($data{conf}{tdev}{$label}{wwn});
-        #$conf{$id}{lun_id} = $arch{wwn};
-        $arch{wwn}         = Xormon::formatWWN($data{conf}{tdev}{$label}{effective_wwn});
-        $conf{$id}{lun_id} = $arch{effective_wwn};
+        my $wwn           = $data{conf}{tdev}{$label}{wwn};
+        my $effective_wwn = $data{conf}{tdev}{$label}{effective_wwn};
+        $conf{$id}{lun_id}       = $effective_wwn;
+        $conf{$id}{effective_wwn} = $effective_wwn;
+        $conf{$id}{wwn}           = $wwn;
+        if ( defined $effective_wwn && $effective_wwn ne $wwn ) {
+          $extras->{wwns} = [Xormon::formatWWN($wwn), Xormon::formatWWN($effective_wwn)];
+        } else {
+          $extras->{wwn} = Xormon::formatWWN($effective_wwn);
+        }
       }
-      push(@architecture, \%arch);
-      # conf
+      #if ( exists $data{conf}{tdev}{$label}{cap_gb} && Xormon::isdigit($data{conf}{tdev}{$label}{cap_gb}) ) {
+      #  my $cap_gb = $data{conf}{tdev}{$label}{cap_gb};
+      #  $conf{$id}{capacity_total} = Xormon::returnBytes($cap_gb, "GiB");
+      #  if ( exists $data{conf}{tdev}{$label}{allocated_percent} && Xormon::isdigit($data{conf}{tdev}{$label}{allocated_percent}) ) {
+      #    $conf{$id}{capacity_allocated} = Xormon::returnBytes($cap_gb * $data{conf}{tdev}{$label}{allocated_percent} / 100, "GiB");
+      #  }
+      #}
+      push_arch(\@architecture, $id, $label, "tdev", $extras);
+    }
+  }
+
+  #
+  # RDFAGroup
+  #
+  if ( exists $data{conf}{RDFAGroup} ) {
+    foreach my $label ( sort keys %{ $data{conf}{RDFAGroup} } ) {
+      my $id = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."rdfa".$label) );
+      push_arch(\@architecture, $id, $label, "rdfa");
     }
   }
 
@@ -1135,6 +1296,75 @@ sub send_conf {
   #save configuration
   my $rc_conf = $xormon->saveConfJSON(\%conf);
   $logger->info("save conf: $rc_conf");
+
+  #save tdev custom table
+  if ( exists $data{conf}{tdev} ) {
+    my @tdev_rows;
+    foreach my $label ( sort keys %{ $data{conf}{tdev} } ) {
+      my $tdev = $data{conf}{tdev}{$label};
+      my %row;
+      $row{tdev_item_id}    = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."tdev".$label) );
+      if (defined $tdev->{storageGroupId}) {
+        my $sg_id = ref($tdev->{storageGroupId}) eq 'ARRAY' ? $tdev->{storageGroupId}[0] : $tdev->{storageGroupId};
+        $row{volume_item_id} = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."volume".$sg_id) ) if defined $sg_id;
+      }
+      $row{type}      = $tdev->{type}      if exists $tdev->{type};
+      $row{status}    = $tdev->{status}    if exists $tdev->{status};
+      $row{emulation} = $tdev->{emulation} if exists $tdev->{emulation};
+      $row{num_of_front_end_paths} = $tdev->{num_of_front_end_paths} if exists $tdev->{num_of_front_end_paths};
+      if ( exists $tdev->{unreducible_data_gb} && Xormon::isdigit($tdev->{unreducible_data_gb}) ) {
+        $row{capacity_unreducible} = Xormon::returnBytes($tdev->{unreducible_data_gb}, "GiB");
+      }
+      $row{wwn}           = $tdev->{wwn}             if exists $tdev->{wwn};
+      $row{effective_wwn} = $tdev->{effective_wwn}   if exists $tdev->{effective_wwn};
+      if ( exists $tdev->{cap_gb} && Xormon::isdigit($tdev->{cap_gb}) ) {
+        $row{capacity_total} = Xormon::returnBytes($tdev->{cap_gb}, "GiB");
+        if ( exists $tdev->{allocated_percent} && Xormon::isdigit($tdev->{allocated_percent}) ) {
+          $row{capacity_allocated_percent}  = $tdev->{allocated_percent} + 0;
+          $row{capacity_allocated} = Xormon::returnBytes($tdev->{cap_gb} * $tdev->{allocated_percent} / 100, "GiB");
+        }
+      }
+      push @tdev_rows, \%row;
+    }
+    if ( @tdev_rows ) {
+      #print Dumper \@tdev_rows;
+      my %ct;
+      $ct{ $cfg->{'hostcfg_id'} }{tdev} = encode_json(\@tdev_rows);
+      my $rc_ct = $xormon->saveCustomTable(\%ct);
+      $logger->info("save custom table tdev: $rc_ct");
+    }
+  }
+
+  #save storage group custom table
+  if ( exists $data{conf}{sg} ) {
+    my @sg_rows;
+    foreach my $sg_id ( sort keys %{ $data{conf}{sg} } ) {
+      my $sg = $data{conf}{sg}{$sg_id};
+      my %row;
+      $row{volume_item_id} = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."volume".$sg_id) );
+      $row{pool_item_id}   = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."pool".$sg->{srp}) ) if exists $sg->{srp};
+      $row{service_level}  = $sg->{service_level}  if exists $sg->{service_level};
+      if ( exists $sg->{cap_gb} && Xormon::isdigit($sg->{cap_gb}) ) {
+        $row{capacity_total} = Xormon::returnBytes($sg->{cap_gb}, "GiB");
+      }
+      $row{num_of_vols}    = $sg->{num_of_vols} + 0 if exists $sg->{num_of_vols} && Xormon::isdigit($sg->{num_of_vols});
+      $row{type}           = $sg->{type}           if exists $sg->{type};
+      $row{slo_compliance} = $sg->{slo_compliance} if exists $sg->{slo_compliance};
+      push @sg_rows, \%row;
+    }
+    if ( @sg_rows ) {
+      my %ct;
+      $ct{ $cfg->{'hostcfg_id'} }{volume} = encode_json(\@sg_rows);
+      my $rc_ct = $xormon->saveCustomTable(\%ct);
+      $logger->info("save custom table volume: $rc_ct");
+    }
+  }
+
+  #save mirrors
+  if ( keys %mirrors ) {
+    my $rc_mirrors = $xormon->saveMirrors(\%mirrors);
+    $logger->info("save mirrors: $rc_mirrors");
+  }
 
   #print "#################### Architecture\n";
   #print Dumper @architecture;
@@ -1194,67 +1424,23 @@ sub prepare_perf {
       if ( exists $perf->{ResponseTime} )      { $data_out{vmax}{pool}{$id}{$timestamp}{resp_t}      = Xormon::formatNumberByType("float4",$perf->{ResponseTime}); }
       if ( exists $perf->{ReadResponseTime} )  { $data_out{vmax}{pool}{$id}{$timestamp}{resp_t_r}    = Xormon::formatNumberByType("float4",$perf->{ReadResponseTime}); }
       if ( exists $perf->{WriteResponseTime} ) { $data_out{vmax}{pool}{$id}{$timestamp}{resp_t_w}    = Xormon::formatNumberByType("float4",$perf->{WriteResponseTime}); }
-      # capacity_total
-      if ( exists $perf->{TotalSRPCapacity} ) { # Total SRP Capacity (GB).
-        $data_out{vmax}{pool}{$id}{$timestamp}{capacity_total} = Xormon::returnBytes($perf->{TotalSRPCapacity},"GB");
-      }
-      elsif ( exists $conf->{total_usable_cap_gb} ) { # V8.1.2.3 does not support TotalSRPCapacity and UsedSRPCapacity
-        $data_out{vmax}{pool}{$id}{$timestamp}{capacity_total} = Xormon::returnBytes($conf->{total_usable_cap_gb},"GB");
-      }
-      elsif ( exists $conf->{usable_total_tb} ) { # V9
-        $data_out{vmax}{pool}{$id}{$timestamp}{capacity_total} = Xormon::returnBytes($conf->{usable_total_tb},"TB");
-      }
-      elsif ( exists $conf->{total_tb} ) { # V10
-        $data_out{vmax}{pool}{$id}{$timestamp}{capacity_total} = Xormon::returnBytes($conf->{total_tb},"TB");
-      }
-      # capacity_used
-      if ( exists $perf->{UsedSRPCapacity} ) { # Used SRP Capacity (GB).
-        $data_out{vmax}{pool}{$id}{$timestamp}{capacity_used} = Xormon::returnBytes($perf->{UsedSRPCapacity},"GB");
-      }
-      elsif ( exists $conf->{usable_used_tb} ) { # V9
-        $data_out{vmax}{pool}{$id}{$timestamp}{capacity_used} = Xormon::returnBytes($conf->{usable_used_tb},"TB");
-      }
-      elsif ( exists $conf->{used_tb} ) { # V10
-        $data_out{vmax}{pool}{$id}{$timestamp}{capacity_used} = Xormon::returnBytes($conf->{used_tb},"TB");
-      }
-      if ( exists $cfg->{FISERV} && $cfg->{FISERV} eq "1" && exists $conf->{usable_used_tb} ) { # customer modification
-        $data_out{vmax}{pool}{$id}{$timestamp}{capacity_used} = Xormon::returnBytes($conf->{usable_used_tb},"TB");
-      }
-      if ( exists $cfg->{VMAX_CAP_USED} && $cfg->{VMAX_CAP_USED} eq "2" && exists $conf->{usable_used_tb} ) { # modification for other customers
-        $data_out{vmax}{pool}{$id}{$timestamp}{capacity_used} = Xormon::returnBytes($conf->{usable_used_tb},"TB");
-      }
-      # capacity_free
-      if ( exists $data_out{vmax}{pool}{$id}{$timestamp}{capacity_total} && Xormon::isdigit($data_out{vmax}{pool}{$id}{$timestamp}{capacity_total}) && exists $data_out{vmax}{pool}{$id}{$timestamp}{capacity_used} && Xormon::isdigit($data_out{vmax}{pool}{$id}{$timestamp}{capacity_used}) ) {
-        $data_out{vmax}{pool}{$id}{$timestamp}{capacity_free}         = $data_out{vmax}{pool}{$id}{$timestamp}{capacity_total} - $data_out{vmax}{pool}{$id}{$timestamp}{capacity_used};
-        if ( $data_out{vmax}{pool}{$id}{$timestamp}{capacity_total} > 0 ) {
-          $data_out{vmax}{pool}{$id}{$timestamp}{capacity_used_percent} = $data_out{vmax}{pool}{$id}{$timestamp}{capacity_used} / ( $data_out{vmax}{pool}{$id}{$timestamp}{capacity_total} / 100 );
-        }
-      }
-      ##########################################
-      # use physical capacity if possible (V10+)
-      if ( exists $conf->{physical_capacity} ) {
-        if ( exists $conf->{physical_capacity}{total_tb} && exists $conf->{physical_capacity}{used_tb} && exists $conf->{physical_capacity}{free_tb} ) {
-          $data_out{vmax}{pool}{$id}{$timestamp}{capacity_total} = Xormon::returnBytes($conf->{physical_capacity}{total_tb},"TB");
-          $data_out{vmax}{pool}{$id}{$timestamp}{capacity_used}  = Xormon::returnBytes($conf->{physical_capacity}{used_tb},"TB");
-          $data_out{vmax}{pool}{$id}{$timestamp}{capacity_free}  = Xormon::returnBytes($conf->{physical_capacity}{free_tb},"TB");
-
-          if ( $data_out{vmax}{pool}{$id}{$timestamp}{capacity_total} > 0 ) {
-            $data_out{vmax}{pool}{$id}{$timestamp}{capacity_used_percent} = $data_out{vmax}{pool}{$id}{$timestamp}{capacity_used} / ( $data_out{vmax}{pool}{$id}{$timestamp}{capacity_total} / 100 );
-          }
-        }
-      }
+      my $cap = srp_capacity($perf, $conf);
+      $data_out{vmax}{pool}{$id}{$timestamp}{capacity_total}        = $cap->{capacity_total}        if exists $cap->{capacity_total};
+      $data_out{vmax}{pool}{$id}{$timestamp}{capacity_used}         = $cap->{capacity_used}         if exists $cap->{capacity_used};
+      $data_out{vmax}{pool}{$id}{$timestamp}{capacity_free}         = $cap->{capacity_free}         if exists $cap->{capacity_free};
+      $data_out{vmax}{pool}{$id}{$timestamp}{capacity_used_percent} = $cap->{capacity_used_percent} if exists $cap->{capacity_used_percent};
       # TODO
       # add new metrics e.g. logical_capacity_total (effective)
       ##########################################
       # subscription/virtual capacity
       if ( exists $conf->{total_subscribed_cap_gb} ) {
-        $data_out{vmax}{pool}{$id}{$timestamp}{virtual_capacity_total} = Xormon::returnBytes($conf->{total_subscribed_cap_gb},"GB");
+        $data_out{vmax}{pool}{$id}{$timestamp}{virtual_capacity_total} = Xormon::returnBytes($conf->{total_subscribed_cap_gb},"GiB");
       }
       elsif ( exists $conf->{subscribed_total_tb} ) { # V9
-        $data_out{vmax}{pool}{$id}{$timestamp}{virtual_capacity_total} = Xormon::returnBytes($conf->{subscribed_total_tb},"TB");
+        $data_out{vmax}{pool}{$id}{$timestamp}{virtual_capacity_total} = Xormon::returnBytes($conf->{subscribed_total_tb},"TiB");
       }
       elsif ( exists $conf->{provisioned_tb} && exists $conf->{provisioned_percent} ) { # V10
-        $data_out{vmax}{pool}{$id}{$timestamp}{virtual_capacity_total} = Xormon::returnBytes($conf->{provisioned_tb},"TB");
+        $data_out{vmax}{pool}{$id}{$timestamp}{virtual_capacity_total} = Xormon::returnBytes($conf->{provisioned_tb},"TiB");
         #$data_out{vmax}{pool}{$id}{$timestamp}{subscribed_prct}        = int( $conf->{provisioned_percent} );
       }
       # oversubscription capacity
@@ -1272,10 +1458,10 @@ sub prepare_perf {
       }
       # effective capacity ("TotalEffectiveCapacity", "EffectiveUsedCapacity", "EffectiveUsedCapacityPercent")
       if ( exists $perf->{TotalEffectiveCapacity} ) {
-        $data_out{vmax}{pool}{$id}{$timestamp}{effective_capacity_total} = Xormon::returnBytes($perf->{TotalEffectiveCapacity},"TB");
+        $data_out{vmax}{pool}{$id}{$timestamp}{effective_capacity_total} = Xormon::returnBytes($perf->{TotalEffectiveCapacity},"TiB");
       }
       if ( exists $perf->{EffectiveUsedCapacity} ) {
-        $data_out{vmax}{pool}{$id}{$timestamp}{effective_capacity_used} = Xormon::returnBytes($perf->{EffectiveUsedCapacity},"TB");
+        $data_out{vmax}{pool}{$id}{$timestamp}{effective_capacity_used} = Xormon::returnBytes($perf->{EffectiveUsedCapacity},"TiB");
       }
       if ( exists $data_out{vmax}{pool}{$id}{$timestamp}{effective_capacity_total} && exists $data_out{vmax}{pool}{$id}{$timestamp}{effective_capacity_used} ) {
         $data_out{vmax}{pool}{$id}{$timestamp}{effective_capacity_free} = $data_out{vmax}{pool}{$id}{$timestamp}{effective_capacity_total} - $data_out{vmax}{pool}{$id}{$timestamp}{effective_capacity_used};
@@ -1363,8 +1549,8 @@ sub prepare_perf {
       if ( exists $perf->{BEReqs} )            { $data_out{vmax}{pool}{$id}{$timestamp}{io_rate_b}      = Xormon::formatNumberByType("int",$perf->{BEReqs}); }
       if ( exists $perf->{BEReadReqs} )        { $data_out{vmax}{pool}{$id}{$timestamp}{read_io_b}      = Xormon::formatNumberByType("int",$perf->{BEReadReqs}); }
       if ( exists $perf->{BEWriteReqs} )       { $data_out{vmax}{pool}{$id}{$timestamp}{write_io_b}     = Xormon::formatNumberByType("int",$perf->{BEWriteReqs}); }
-      if ( exists $perf->{TotalPoolCapacity} ) { $data_out{vmax}{pool}{$id}{$timestamp}{capacity_total} = Xormon::returnBytes($perf->{TotalPoolCapacity},"GB"); }
-      if ( exists $perf->{UsedPoolCapacity} )  { $data_out{vmax}{pool}{$id}{$timestamp}{capacity_used}  = Xormon::returnBytes($perf->{UsedPoolCapacity},"GB"); }
+      if ( exists $perf->{TotalPoolCapacity} ) { $data_out{vmax}{pool}{$id}{$timestamp}{capacity_total} = Xormon::returnBytes($perf->{TotalPoolCapacity},"GiB"); }
+      if ( exists $perf->{UsedPoolCapacity} )  { $data_out{vmax}{pool}{$id}{$timestamp}{capacity_used}  = Xormon::returnBytes($perf->{UsedPoolCapacity},"GiB"); }
       # resp_t
       my $data_act = $data_out{vmax}{pool}{$id}{$timestamp};
       #if ( exists $data_act->{resp_t_r} && Xormon::isdigit($data_act->{resp_t_r}) && exists $data_act->{read_io} && Xormon::isdigit($data_act->{read_io}) && exists $data_act->{resp_t_w} && Xormon::isdigit($data_act->{resp_t_w}) && exists $data_act->{write_io} && Xormon::isdigit($data_act->{write_io}) ) {
@@ -1433,27 +1619,60 @@ sub prepare_perf {
       my $id   = $cfg->{'hostcfg_id'};
       my $perf = $ref->{Array}{$label};
 
-      if ( exists $perf->{HostMBs} )           { $data_out{vmax}{device}{$id}{$timestamp}{data_rate} = Xormon::formatNumberByType("int",Xormon::returnBytes($perf->{HostMBs},"MB")); }
-      if ( exists $perf->{HostMBReads} )       { $data_out{vmax}{device}{$id}{$timestamp}{read}      = Xormon::formatNumberByType("int",Xormon::returnBytes($perf->{HostMBReads},"MB")); }
-      if ( exists $perf->{HostMBWritten} )     { $data_out{vmax}{device}{$id}{$timestamp}{write}     = Xormon::formatNumberByType("int",Xormon::returnBytes($perf->{HostMBWritten},"MB")); }
-      if ( exists $perf->{HostIOs} )           { $data_out{vmax}{device}{$id}{$timestamp}{io_rate}   = Xormon::formatNumberByType("int",$perf->{HostIOs}); }
-      if ( exists $perf->{HostReads} )         { $data_out{vmax}{device}{$id}{$timestamp}{read_io}   = Xormon::formatNumberByType("int",$perf->{HostReads}); }
-      if ( exists $perf->{HostWrites} )        { $data_out{vmax}{device}{$id}{$timestamp}{write_io}  = Xormon::formatNumberByType("int",$perf->{HostWrites}); }
-      if ( exists $perf->{ReadResponseTime} )  { $data_out{vmax}{device}{$id}{$timestamp}{resp_t_r}  = Xormon::formatNumberByType("float4",$perf->{ReadResponseTime}); }
-      if ( exists $perf->{WriteResponseTime} ) { $data_out{vmax}{device}{$id}{$timestamp}{resp_t_w}  = Xormon::formatNumberByType("float4",$perf->{WriteResponseTime}); }
-      # resp_t
-      my $data_act = $data_out{vmax}{device}{$id}{$timestamp};
-      if ( exists $data_act->{resp_t_r} && Xormon::isdigit($data_act->{resp_t_r}) && exists $data_act->{read_io} && Xormon::isdigit($data_act->{read_io}) && exists $data_act->{resp_t_w} && Xormon::isdigit($data_act->{resp_t_w}) && exists $data_act->{write_io} && Xormon::isdigit($data_act->{write_io}) ) {
-        my $resp_t = Xormon::calculate_weighted_avg( [ { count => $data_act->{read_io}, value => $data_act->{resp_t_r} }, { count => $data_act->{write_io}, value => $data_act->{resp_t_w} } ] );
-        if ( defined $resp_t ) { $data_out{vmax}{device}{$id}{$timestamp}{resp_t} = Xormon::formatNumberByType("float4",$resp_t); }
+      my $pool_count = exists $data_out{vmax}{pool} ? scalar keys %{ $data_out{vmax}{pool} } : 0;
+
+      if ( $pool_count <= 1 ) {
+        # single SRP or no pools — use Array-level IO stats
+        if ( exists $perf->{HostMBs} )           { $data_out{vmax}{device}{$id}{$timestamp}{data_rate} = Xormon::formatNumberByType("int",Xormon::returnBytes($perf->{HostMBs},"MB")); }
+        if ( exists $perf->{HostMBReads} )       { $data_out{vmax}{device}{$id}{$timestamp}{read}      = Xormon::formatNumberByType("int",Xormon::returnBytes($perf->{HostMBReads},"MB")); }
+        if ( exists $perf->{HostMBWritten} )     { $data_out{vmax}{device}{$id}{$timestamp}{write}     = Xormon::formatNumberByType("int",Xormon::returnBytes($perf->{HostMBWritten},"MB")); }
+        if ( exists $perf->{HostIOs} )           { $data_out{vmax}{device}{$id}{$timestamp}{io_rate}   = Xormon::formatNumberByType("int",$perf->{HostIOs}); }
+        if ( exists $perf->{HostReads} )         { $data_out{vmax}{device}{$id}{$timestamp}{read_io}   = Xormon::formatNumberByType("int",$perf->{HostReads}); }
+        if ( exists $perf->{HostWrites} )        { $data_out{vmax}{device}{$id}{$timestamp}{write_io}  = Xormon::formatNumberByType("int",$perf->{HostWrites}); }
+        if ( exists $perf->{ReadResponseTime} )  { $data_out{vmax}{device}{$id}{$timestamp}{resp_t_r}  = Xormon::formatNumberByType("float4",$perf->{ReadResponseTime}); }
+        if ( exists $perf->{WriteResponseTime} ) { $data_out{vmax}{device}{$id}{$timestamp}{resp_t_w}  = Xormon::formatNumberByType("float4",$perf->{WriteResponseTime}); }
+        my $data_act = $data_out{vmax}{device}{$id}{$timestamp};
+        if ( exists $data_act->{resp_t_r} && Xormon::isdigit($data_act->{resp_t_r}) && exists $data_act->{read_io} && Xormon::isdigit($data_act->{read_io}) && exists $data_act->{resp_t_w} && Xormon::isdigit($data_act->{resp_t_w}) && exists $data_act->{write_io} && Xormon::isdigit($data_act->{write_io}) ) {
+          my $resp_t = Xormon::calculate_weighted_avg( [ { count => $data_act->{read_io}, value => $data_act->{resp_t_r} }, { count => $data_act->{write_io}, value => $data_act->{resp_t_w} } ] );
+          $data_out{vmax}{device}{$id}{$timestamp}{resp_t} = Xormon::formatNumberByType("float4",$resp_t) if defined $resp_t;
+        }
       }
-      # add capacity from SRP or ThinPools
+
+      # add capacity from SRP or ThinPools (always); aggregate IO stats from pools when pool_count > 1
       if ( exists $data_out{vmax}{pool} ) {
-        my $pool_idx = 0;
+        my @resp_t_src   = ();
+        my @resp_t_r_src = ();
+        my @resp_t_w_src = ();
+        my $pool_idx     = 0;
         foreach my $pool_id ( sort keys %{ $data_out{vmax}{pool} } ) {
           $pool_idx++;
           foreach my $timestamp_tmp ( sort keys %{ $data_out{vmax}{pool}{$pool_id} } ) {
             my $pool_stats = $data_out{vmax}{pool}{$pool_id}{$timestamp_tmp};
+
+            if ( $pool_count > 1 ) {
+              # IO stats - sum across pools
+              for my $metric (qw(io_rate read_io write_io data_rate read write io_rate_b read_io_b write_io_b data_rate_b read_b write_b)) {
+                if ( exists $pool_stats->{$metric} && Xormon::isdigit($pool_stats->{$metric}) ) {
+                  if ( exists $data_out{vmax}{device}{$id}{$timestamp}{$metric} ) {
+                    $data_out{vmax}{device}{$id}{$timestamp}{$metric} += $pool_stats->{$metric};
+                  }
+                  else {
+                    $data_out{vmax}{device}{$id}{$timestamp}{$metric} = $pool_stats->{$metric};
+                  }
+                }
+              }
+              # collect resp_t/r/w weights
+              if ( exists $pool_stats->{resp_t} && Xormon::isdigit($pool_stats->{resp_t}) && exists $pool_stats->{io_rate} && Xormon::isdigit($pool_stats->{io_rate}) ) {
+                push @resp_t_src, { count => $pool_stats->{io_rate}, value => $pool_stats->{resp_t} };
+              }
+              if ( exists $pool_stats->{resp_t_r} && Xormon::isdigit($pool_stats->{resp_t_r}) && exists $pool_stats->{read_io} && Xormon::isdigit($pool_stats->{read_io}) ) {
+                push @resp_t_r_src, { count => $pool_stats->{read_io}, value => $pool_stats->{resp_t_r} };
+              }
+              if ( exists $pool_stats->{resp_t_w} && Xormon::isdigit($pool_stats->{resp_t_w}) && exists $pool_stats->{write_io} && Xormon::isdigit($pool_stats->{write_io}) ) {
+                push @resp_t_w_src, { count => $pool_stats->{write_io}, value => $pool_stats->{resp_t_w} };
+              }
+            }
+
             if ( exists $pool_stats->{capacity_total} && Xormon::isdigit($pool_stats->{capacity_total}) ) {
               if ( exists $data_out{vmax}{device}{$id}{$timestamp}{capacity_total} ) {
                 $data_out{vmax}{device}{$id}{$timestamp}{capacity_total} += $pool_stats->{capacity_total};
@@ -1496,6 +1715,22 @@ sub prepare_perf {
             }
           }
         }
+        # resp_t / resp_t_r / resp_t_w - weighted avg across pools (only when pool_count > 1)
+        if ( $pool_count > 1 ) {
+          if ( @resp_t_src ) {
+            my $resp_t = Xormon::calculate_weighted_avg(\@resp_t_src);
+            $data_out{vmax}{device}{$id}{$timestamp}{resp_t} = Xormon::formatNumberByType("float4",$resp_t) if defined $resp_t;
+          }
+          if ( @resp_t_r_src ) {
+            my $resp_t_r = Xormon::calculate_weighted_avg(\@resp_t_r_src);
+            $data_out{vmax}{device}{$id}{$timestamp}{resp_t_r} = Xormon::formatNumberByType("float4",$resp_t_r) if defined $resp_t_r;
+          }
+          if ( @resp_t_w_src ) {
+            my $resp_t_w = Xormon::calculate_weighted_avg(\@resp_t_w_src);
+            $data_out{vmax}{device}{$id}{$timestamp}{resp_t_w} = Xormon::formatNumberByType("float4",$resp_t_w) if defined $resp_t_w;
+          }
+        }
+
         # subscribed_prct must be avg
         if ( exists $data_out{vmax}{device}{$id}{$timestamp}{subscribed_prct} && $pool_idx > 1 ) {
           $data_out{vmax}{device}{$id}{$timestamp}{subscribed_prct} = $data_out{vmax}{device}{$id}{$timestamp}{subscribed_prct} / $pool_idx;
@@ -1526,7 +1761,7 @@ sub prepare_perf {
       if ( exists $perf->{ResponseTime} )      { $data_out{vmax}{volume}{$id}{$timestamp}{resp_t}         = Xormon::formatNumberByType("float4",$perf->{ResponseTime}); }
       if ( exists $perf->{ReadResponseTime} )  { $data_out{vmax}{volume}{$id}{$timestamp}{resp_t_r}       = Xormon::formatNumberByType("float4",$perf->{ReadResponseTime}); }
       if ( exists $perf->{WriteResponseTime} ) { $data_out{vmax}{volume}{$id}{$timestamp}{resp_t_w}       = Xormon::formatNumberByType("float4",$perf->{WriteResponseTime}); }
-      if ( exists $perf->{AllocatedCapacity} ) { $data_out{vmax}{volume}{$id}{$timestamp}{capacity_total} = Xormon::formatNumberByType("int",Xormon::returnBytes($perf->{AllocatedCapacity},"GB")); }
+      if ( exists $perf->{AllocatedCapacity} ) { $data_out{vmax}{volume}{$id}{$timestamp}{capacity_total} = Xormon::formatNumberByType("int",Xormon::returnBytes($perf->{AllocatedCapacity},"GiB")); }
       if ( exists $perf->{PercentHit} )        { $data_out{vmax}{volume}{$id}{$timestamp}{cache_hit}      = Xormon::formatNumberByType("int",$perf->{PercentHit}); }
       if ( exists $perf->{PercentReadHit} )    { $data_out{vmax}{volume}{$id}{$timestamp}{r_cache_hit}    = Xormon::formatNumberByType("int",$perf->{PercentReadHit}); }
       if ( exists $perf->{PercentWriteHit} )   { $data_out{vmax}{volume}{$id}{$timestamp}{w_cache_hit}    = Xormon::formatNumberByType("int",$perf->{PercentWriteHit}); }
@@ -1591,8 +1826,8 @@ sub prepare_perf {
       if ( exists $perf->{BEReqs} )            { $data_out{vmax}{tier}{$id}{$timestamp}{io_rate_b}      = Xormon::formatNumberByType("int",$perf->{BEReqs}); }
       if ( exists $perf->{BEReadReqs} )        { $data_out{vmax}{tier}{$id}{$timestamp}{read_io_b}      = Xormon::formatNumberByType("int",$perf->{BEReadReqs}); }
       if ( exists $perf->{BEWriteReqs} )       { $data_out{vmax}{tier}{$id}{$timestamp}{write_io_b}     = Xormon::formatNumberByType("int",$perf->{BEWriteReqs}); }
-      if ( exists $perf->{TotalPoolCapacity} ) { $data_out{vmax}{tier}{$id}{$timestamp}{capacity_total} = Xormon::returnBytes($perf->{TotaltierCapacity},"GB"); }
-      if ( exists $perf->{UsedPoolCapacity} )  { $data_out{vmax}{tier}{$id}{$timestamp}{capacity_used}  = Xormon::returnBytes($perf->{UsedtierCapacity},"GB"); }
+      if ( exists $perf->{TotalPoolCapacity} ) { $data_out{vmax}{tier}{$id}{$timestamp}{capacity_total} = Xormon::returnBytes($perf->{TotaltierCapacity},"GiB"); }
+      if ( exists $perf->{UsedPoolCapacity} )  { $data_out{vmax}{tier}{$id}{$timestamp}{capacity_used}  = Xormon::returnBytes($perf->{UsedtierCapacity},"GiB"); }
       my $data_act = $data_out{vmax}{tier}{$id}{$timestamp};
       # capacity_free
       if ( exists $data_act->{capacity_total} && Xormon::isdigit($data_act->{capacity_total}) && exists $data_act->{capacity_used} && Xormon::isdigit($data_act->{capacity_used}) ) {
@@ -1665,13 +1900,29 @@ sub prepare_perf {
       my $perf = $ref->{RDFDirector}{$label};
       my $conf = $data{conf}{RDFDirector}{$label};
 
-      if ( exists $perf->{MBSentAndReceived} ) { $data_out{vmax}{rdfdirector}{$id}{$timestamp}{data_rate}  = Xormon::formatNumberByType("int",Xormon::returnBytes($perf->{MBSentAndReceivedtMBs},"MB")); }
+      if ( exists $perf->{MBSentAndReceived} ) { $data_out{vmax}{rdfdirector}{$id}{$timestamp}{data_rate}  = Xormon::formatNumberByType("int",Xormon::returnBytes($perf->{MBSentAndReceived},"MB")); }
       if ( exists $perf->{MBRead} )            { $data_out{vmax}{rdfdirector}{$id}{$timestamp}{read}       = Xormon::formatNumberByType("int",Xormon::returnBytes($perf->{MBRead},"MB")); }
       if ( exists $perf->{MBWritten} )         { $data_out{vmax}{rdfdirector}{$id}{$timestamp}{write}      = Xormon::formatNumberByType("int",Xormon::returnBytes($perf->{MBWritten},"MB")); }
       if ( exists $perf->{IOs} )               { $data_out{vmax}{rdfdirector}{$id}{$timestamp}{io_rate}    = Xormon::formatNumberByType("int",$perf->{IOs}); }
       if ( exists $perf->{ReadReqs} )          { $data_out{vmax}{rdfdirector}{$id}{$timestamp}{read_io}    = Xormon::formatNumberByType("int",$perf->{ReadReqs}); }
       if ( exists $perf->{WriteReqs} )         { $data_out{vmax}{rdfdirector}{$id}{$timestamp}{write_io}   = Xormon::formatNumberByType("int",$perf->{WriteReqs}); }
       if ( exists $perf->{PercentBusy} )       { $data_out{vmax}{rdfdirector}{$id}{$timestamp}{cpu_busy}   = Xormon::formatNumberByType("int",$perf->{PercentBusy}); }
+    }
+  }
+
+  #
+  # RDFA
+  #
+  if ( exists $ref->{RDFA} ) {
+    foreach my $label ( sort keys %{ $ref->{RDFA} } ) {
+      my $id   = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."rdfa".$label) );
+      my $perf = $ref->{RDFA}{$label};
+
+      if ( exists $perf->{AvgCycleTime} )    { $data_out{vmax}{rdfa}{$id}{$timestamp}{replication_cycle_time}    = Xormon::formatNumberByType("float4",$perf->{AvgCycleTime} * 1000); }
+      if ( exists $perf->{RDF_R1_R2_MBs} )  { $data_out{vmax}{rdfa}{$id}{$timestamp}{replication_out}           = Xormon::formatNumberByType("int",Xormon::returnBytes($perf->{RDF_R1_R2_MBs},"MB")); }
+      if ( exists $perf->{RDF_R1_R2_IOs} )  { $data_out{vmax}{rdfa}{$id}{$timestamp}{replication_out_io}        = Xormon::formatNumberByType("int",$perf->{RDF_R1_R2_IOs}); }
+      if ( exists $perf->{RdfResponseTime} ) { $data_out{vmax}{rdfa}{$id}{$timestamp}{replication_resp_t} = Xormon::formatNumberByType("float4",$perf->{RdfResponseTime}); }
+      if ( exists $perf->{RDFA_WPCount} )    { $data_out{vmax}{rdfa}{$id}{$timestamp}{replication_pending}       = Xormon::formatNumberByType("int",$perf->{RDFA_WPCount}); }
     }
   }
 
@@ -1760,8 +2011,8 @@ sub prepare_perf {
       if ( exists $perf->{ReadResponseTime} )  { $data_out{vmax}{drive}{$id}{$timestamp}{resp_t_r}       = Xormon::formatNumberByType("float4",$perf->{ReadResponseTime}); }
       if ( exists $perf->{WriteResponseTime} ) { $data_out{vmax}{drive}{$id}{$timestamp}{resp_t_w}       = Xormon::formatNumberByType("float4",$perf->{WriteResponseTime}); }
       if ( exists $perf->{PercentBusy} )       { $data_out{vmax}{drive}{$id}{$timestamp}{cpu_busy}       = Xormon::formatNumberByType("int",$perf->{PercentBusy}); }
-      if ( exists $perf->{TotalCapacity} )     { $data_out{vmax}{drive}{$id}{$timestamp}{capacity_total} = Xormon::returnBytes($perf->{TotalCapacity},"GB"); }
-      if ( exists $perf->{UsedCapacity} )      { $data_out{vmax}{drive}{$id}{$timestamp}{capacity_used}  = Xormon::returnBytes($perf->{UsedCapacity},"GB"); }
+      if ( exists $perf->{TotalCapacity} )     { $data_out{vmax}{drive}{$id}{$timestamp}{capacity_total} = Xormon::returnBytes($perf->{TotalCapacity},"GiB"); }
+      if ( exists $perf->{UsedCapacity} )      { $data_out{vmax}{drive}{$id}{$timestamp}{capacity_used}  = Xormon::returnBytes($perf->{UsedCapacity},"GiB"); }
       my $data_act = $data_out{vmax}{drive}{$id}{$timestamp};
       # capacity_free
       if ( exists $data_act->{capacity_total} && Xormon::isdigit($data_act->{capacity_total}) && exists $data_act->{capacity_used} && Xormon::isdigit($data_act->{capacity_used}) ) {
@@ -1788,60 +2039,10 @@ sub prepare_perf {
           if ( exists $data_out{vmax}{volume}{$sg_id}{$timestamp} ) {
             my $sg_perf = $data_out{vmax}{volume}{$sg_id}{$timestamp};
 
-            if ( exists $sg_perf->{io_rate} && Xormon::isdigit($sg_perf->{io_rate}) ) {
-              if ( exists $data_out{vmax}{slo}{$id}{$timestamp}{io_rate} ) {
-                $data_out{vmax}{slo}{$id}{$timestamp}{io_rate} += $sg_perf->{io_rate};
-              }
-              else {
-                $data_out{vmax}{slo}{$id}{$timestamp}{io_rate} = $sg_perf->{io_rate};
-              }
-            }
-            if ( exists $sg_perf->{read_io} && Xormon::isdigit($sg_perf->{read_io}) ) {
-              if ( exists $data_out{vmax}{slo}{$id}{$timestamp}{read_io} ) {
-                $data_out{vmax}{slo}{$id}{$timestamp}{read_io} += $sg_perf->{read_io};
-              }
-              else {
-                $data_out{vmax}{slo}{$id}{$timestamp}{read_io} = $sg_perf->{read_io};
-              }
-            }
-            if ( exists $sg_perf->{write_io} && Xormon::isdigit($sg_perf->{write_io}) ) {
-              if ( exists $data_out{vmax}{slo}{$id}{$timestamp}{write_io} ) {
-                $data_out{vmax}{slo}{$id}{$timestamp}{write_io} += $sg_perf->{write_io};
-              }
-              else {
-                $data_out{vmax}{slo}{$id}{$timestamp}{write_io} = $sg_perf->{write_io};
-              }
-            }
-            if ( exists $sg_perf->{data_rate} && Xormon::isdigit($sg_perf->{data_rate}) ) {
-              if ( exists $data_out{vmax}{slo}{$id}{$timestamp}{data_rate} ) {
-                $data_out{vmax}{slo}{$id}{$timestamp}{data_rate} += $sg_perf->{data_rate};
-              }
-              else {
-                $data_out{vmax}{slo}{$id}{$timestamp}{data_rate} = $sg_perf->{data_rate};
-              }
-            }
-            if ( exists $sg_perf->{read} && Xormon::isdigit($sg_perf->{read}) ) {
-              if ( exists $data_out{vmax}{slo}{$id}{$timestamp}{read} ) {
-                $data_out{vmax}{slo}{$id}{$timestamp}{read} += $sg_perf->{read};
-              }
-              else {
-                $data_out{vmax}{slo}{$id}{$timestamp}{read} = $sg_perf->{read};
-              }
-            }
-            if ( exists $sg_perf->{write} && Xormon::isdigit($sg_perf->{write}) ) {
-              if ( exists $data_out{vmax}{slo}{$id}{$timestamp}{write} ) {
-                $data_out{vmax}{slo}{$id}{$timestamp}{write} += $sg_perf->{write};
-              }
-              else {
-                $data_out{vmax}{slo}{$id}{$timestamp}{write} = $sg_perf->{write};
-              }
-            }
-            if ( exists $sg_perf->{capacity_total} && Xormon::isdigit($sg_perf->{capacity_total}) ) {
-              if ( exists $data_out{vmax}{slo}{$id}{$timestamp}{capacity_total} ) {
-                $data_out{vmax}{slo}{$id}{$timestamp}{capacity_total} += $sg_perf->{capacity_total};
-              }
-              else {
-                $data_out{vmax}{slo}{$id}{$timestamp}{capacity_total} = $sg_perf->{capacity_total};
+            foreach my $metric ( qw(io_rate read_io write_io data_rate read write capacity_total) ) {
+              if ( exists $sg_perf->{$metric} && Xormon::isdigit($sg_perf->{$metric}) ) {
+                $data_out{vmax}{slo}{$id}{$timestamp}{$metric} //= 0;
+                $data_out{vmax}{slo}{$id}{$timestamp}{$metric} += $sg_perf->{$metric};
               }
             }
             # avg
@@ -1924,6 +2125,7 @@ sub get_perf {
   perf_fedirector();
   perf_bedirector();
   perf_rdfdirector();
+  perf_rdfa();
   perf_diskgroup();
   #perf_cachepartition(); # not supported yet
   perf_beport();
@@ -2461,6 +2663,67 @@ sub perf_rdfdirector {
   return 1;
 }
 
+sub perf_rdfa {
+  #
+  # set metrics
+  #
+  my @metrics = ( "AvgCycleTime", "RDF_R1_R2_MBs", "RDF_R1_R2_IOs", "RdfResponseTime", "RDFA_WPCount" );
+
+  #
+  # collect data
+  #
+  my $params;
+  $params->{symmetrixId} = $cfg->{'symmetrix'};
+  my $result             = new_post_request("performance/RDFA/keys",$params,1);
+
+  if ( defined $result && exists $result->{rdfaInfo} && ref($result->{rdfaInfo}) eq "ARRAY" ) {
+    foreach ( @{ $result->{rdfaInfo} } ) {
+      unless ( exists $_->{raGroupId} )                                                { next; }
+      unless ( exists $_->{'firstAvailableDate'} && exists $_->{'lastAvailableDate'} ) { next; }
+
+      my $group_id = $_->{raGroupId};
+      $data{conf}{RDFAGroup}{$group_id}{id} = $group_id;
+
+      ($sunix_ms,$eunix_ms) = set_timerange("perf_rdfa",$sunix_ms,$eunix_ms,$_);
+
+      $params->{startDate}  = $sunix_ms;
+      $params->{endDate}    = $eunix_ms;
+      $params->{metrics}    = [@metrics];
+      $params->{raGroupId}  = $group_id;
+
+      if ( $debug == 2 ) {
+        $logger->info("perf_rdfa          : $group_id");
+        $logger->info("startDate          : $params->{startDate} : "      .localtime( int($params->{startDate}/1000) ));
+        $logger->info("endDate            : $params->{endDate} : "        .localtime( int($params->{endDate}/1000) ));
+        $logger->info("firstAvailableDate : $_->{'firstAvailableDate'} : ".localtime( int($_->{'firstAvailableDate'}/1000) ));
+        $logger->info("lastAvailableDate  : $_->{'lastAvailableDate'} : " .localtime( int($_->{'lastAvailableDate'}/1000) ));
+        $logger->info("metrics            : ".join(", ",@metrics));
+      }
+
+      my $stats = new_post_request("performance/RDFA/metrics",$params,1);
+
+      #
+      # parse stats
+      #
+      if ( defined $stats && exists $stats->{'resultList'}{'result'} && ref($stats->{'resultList'}{'result'}) eq "ARRAY" ) {
+        foreach my $values ( @{ $stats->{'resultList'}{'result'} } ) {
+          if ( exists $values->{timestamp} ) {
+            $data{perf}{ $values->{timestamp} }{RDFA}{$group_id} = $values;
+          }
+        }
+      }
+      else {
+        $logger->error( "RDFA group $group_id stats not found!" . __FILE__ . ":" . __LINE__ );
+      }
+    }
+  }
+  else {
+    $logger->error( "RDFA keys not found!" . __FILE__ . ":" . __LINE__ );
+  }
+
+  return 1;
+}
+
 sub perf_bedirector {
   #
   # set metrics
@@ -2705,48 +2968,64 @@ sub perf_srp {
       #
       # collect conf
       #
-      my $conf_result = new_get_request("$url_paths->{sloprovisioning}/symmetrix/$cfg->{'symmetrix'}/srp/$_->{srpId}");
+      my $srp_id      = $_->{srpId};
+      my $srp_base_id = $srp_id;
+      my $srp_emul    = "";
+      if ( $srp_id =~ /^(.*)\s+\((FBA|CKD)\)$/ ) {
+        $srp_base_id = $1;
+        $srp_emul    = $2;
+      }
+
+      my $conf_result = new_get_request("$url_paths->{sloprovisioning}/symmetrix/$cfg->{'symmetrix'}/srp/$srp_base_id");
 
       if ( defined $conf_result ) {
+        if ( $srp_emul eq "" && exists $conf_result->{emulation} && $conf_result->{emulation} =~ /^(FBA|CKD)$/ ) {
+          $srp_emul = $conf_result->{emulation};
+        }
+        $data{conf}{SRP}{$srp_id}{type} = $srp_emul;
+
         if ( exists $conf_result->{srp} && ref($conf_result->{srp}) eq "ARRAY" ) {
           foreach my $var ( @{ $conf_result->{srp} } ) {
-            if ( exists $var->{'total_usable_cap_gb'}     && Xormon::isdigit( $var->{'total_usable_cap_gb'} ) )     { $data{conf}{'SRP'}{$_->{srpId}}{'total_usable_cap_gb'}     = $var->{'total_usable_cap_gb'}; }
-            if ( exists $var->{'total_allocated_cap_gb'}  && Xormon::isdigit( $var->{'total_allocated_cap_gb'} ) )  { $data{conf}{'SRP'}{$_->{srpId}}{'total_allocated_cap_gb'}  = $var->{'total_allocated_cap_gb'}; }
-            if ( exists $var->{'total_subscribed_cap_gb'} && Xormon::isdigit( $var->{'total_subscribed_cap_gb'} ) ) { $data{conf}{'SRP'}{$_->{srpId}}{'total_subscribed_cap_gb'} = $var->{'total_subscribed_cap_gb'}; }
+            if ( exists $var->{'total_usable_cap_gb'}     && Xormon::isdigit( $var->{'total_usable_cap_gb'} ) )     { $data{conf}{'SRP'}{$srp_id}{'total_usable_cap_gb'}     = $var->{'total_usable_cap_gb'}; }
+            if ( exists $var->{'total_allocated_cap_gb'}  && Xormon::isdigit( $var->{'total_allocated_cap_gb'} ) )  { $data{conf}{'SRP'}{$srp_id}{'total_allocated_cap_gb'}  = $var->{'total_allocated_cap_gb'}; }
+            if ( exists $var->{'total_subscribed_cap_gb'} && Xormon::isdigit( $var->{'total_subscribed_cap_gb'} ) ) { $data{conf}{'SRP'}{$srp_id}{'total_subscribed_cap_gb'} = $var->{'total_subscribed_cap_gb'}; }
           }
         }
         elsif ( exists $conf_result->{srp_capacity} ) { # V9
           my $var = $conf_result->{srp_capacity};
-          if ( exists $var->{subscribed_total_tb} && Xormon::isdigit( $var->{subscribed_total_tb} ) ) { $data{conf}{'SRP'}{$_->{srpId}}{'subscribed_total_tb'} = $var->{subscribed_total_tb}; }
-          if ( exists $var->{usable_total_tb}     && Xormon::isdigit( $var->{usable_total_tb} ) )     { $data{conf}{'SRP'}{$_->{srpId}}{'usable_total_tb'}     = $var->{usable_total_tb}; }
-          if ( exists $var->{usable_used_tb}      && Xormon::isdigit( $var->{usable_used_tb} ) )      { $data{conf}{'SRP'}{$_->{srpId}}{'usable_used_tb'}      = $var->{usable_used_tb}; }
+          if ( exists $var->{subscribed_total_tb} && Xormon::isdigit( $var->{subscribed_total_tb} ) ) { $data{conf}{'SRP'}{$srp_id}{'subscribed_total_tb'} = $var->{subscribed_total_tb}; }
+          if ( exists $var->{usable_total_tb}     && Xormon::isdigit( $var->{usable_total_tb} ) )     { $data{conf}{'SRP'}{$srp_id}{'usable_total_tb'}     = $var->{usable_total_tb}; }
+          if ( exists $var->{usable_used_tb}      && Xormon::isdigit( $var->{usable_used_tb} ) )      { $data{conf}{'SRP'}{$srp_id}{'usable_used_tb'}      = $var->{usable_used_tb}; }
         }
-        elsif ( exists $conf_result->{fba_srp_capacity} ) { # V10
-          my $var = $conf_result->{fba_srp_capacity};
-          if ( exists $var->{effective} ) {
-            if ( exists $var->{effective}->{total_tb} ) { $data{conf}{'SRP'}{$_->{srpId}}{'total_tb'} = $var->{effective}->{total_tb}; }
-            if ( exists $var->{effective}->{used_tb} )  { $data{conf}{'SRP'}{$_->{srpId}}{'used_tb'}  = $var->{effective}->{used_tb}; }
-            if ( exists $var->{effective}->{free_tb} )  { $data{conf}{'SRP'}{$_->{srpId}}{'free_tb'}  = $var->{effective}->{free_tb}; }
+        elsif ( exists $conf_result->{fba_srp_capacity} || exists $conf_result->{ckd_srp_capacity} ) { # V10
+          my $cap_key = ( $srp_emul eq "CKD" ) ? "ckd_srp_capacity" : "fba_srp_capacity";
+          my $var     = $conf_result->{$cap_key};
 
-            if ( exists $var->{effective}->{physical_capacity} ) {
-              if ( exists $var->{effective}->{physical_capacity}->{total_tb} ) { $data{conf}{'SRP'}{$_->{srpId}}{physical_capacity}{'total_tb'} = $var->{effective}->{physical_capacity}->{total_tb}; }
-              if ( exists $var->{effective}->{physical_capacity}->{used_tb} )  { $data{conf}{'SRP'}{$_->{srpId}}{physical_capacity}{'used_tb'}  = $var->{effective}->{physical_capacity}->{used_tb}; }
-              if ( exists $var->{effective}->{physical_capacity}->{free_tb} )  { $data{conf}{'SRP'}{$_->{srpId}}{physical_capacity}{'free_tb'}  = $var->{effective}->{physical_capacity}->{free_tb}; }
+          if ( defined $var ) {
+            if ( exists $var->{effective} ) {
+              if ( exists $var->{effective}->{total_tb} ) { $data{conf}{'SRP'}{$srp_id}{'total_tb'} = $var->{effective}->{total_tb}; }
+              if ( exists $var->{effective}->{used_tb} )  { $data{conf}{'SRP'}{$srp_id}{'used_tb'}  = $var->{effective}->{used_tb}; }
+              if ( exists $var->{effective}->{free_tb} )  { $data{conf}{'SRP'}{$srp_id}{'free_tb'}  = $var->{effective}->{free_tb}; }
+
+              if ( exists $var->{effective}->{physical_capacity} ) {
+                if ( exists $var->{effective}->{physical_capacity}->{total_tb} ) { $data{conf}{'SRP'}{$srp_id}{physical_capacity}{'total_tb'} = $var->{effective}->{physical_capacity}->{total_tb}; }
+                if ( exists $var->{effective}->{physical_capacity}->{used_tb} )  { $data{conf}{'SRP'}{$srp_id}{physical_capacity}{'used_tb'}  = $var->{effective}->{physical_capacity}->{used_tb}; }
+                if ( exists $var->{effective}->{physical_capacity}->{free_tb} )  { $data{conf}{'SRP'}{$srp_id}{physical_capacity}{'free_tb'}  = $var->{effective}->{physical_capacity}->{free_tb}; }
+              }
+            }
+            if ( exists $var->{provisioned} ) {
+              if ( exists $var->{provisioned}->{provisioned_tb} )      { $data{conf}{'SRP'}{$srp_id}{'provisioned_tb'}      = $var->{provisioned}->{provisioned_tb}; }
+              if ( exists $var->{provisioned}->{provisioned_percent} ) { $data{conf}{'SRP'}{$srp_id}{'provisioned_percent'} = $var->{provisioned}->{provisioned_percent}; }
+            }
+            if ( exists $var->{data_reduction} ) {
+              if ( exists $var->{data_reduction}->{savings_tb} )            { $data{conf}{'SRP'}{$srp_id}{'savings_tb'}            = $var->{data_reduction}->{savings_tb}; }
+              if ( exists $var->{data_reduction}->{reducing_data_percent} ) { $data{conf}{'SRP'}{$srp_id}{'reducing_data_percent'} = $var->{data_reduction}->{reducing_data_percent}; }
             }
           }
-          if ( exists $var->{provisioned} ) {
-            if ( exists $var->{provisioned}->{provisioned_tb} )      { $data{conf}{'SRP'}{$_->{srpId}}{'provisioned_tb'}      = $var->{provisioned}->{provisioned_tb}; }
-            if ( exists $var->{provisioned}->{provisioned_percent} ) { $data{conf}{'SRP'}{$_->{srpId}}{'provisioned_percent'} = $var->{provisioned}->{provisioned_percent}; }
-          }
-          if ( exists $var->{data_reduction} ) {
-            if ( exists $var->{data_reduction}->{savings_tb} )            { $data{conf}{'SRP'}{$_->{srpId}}{'savings_tb'}            = $var->{data_reduction}->{savings_tb}; }
-            if ( exists $var->{data_reduction}->{reducing_data_percent} ) { $data{conf}{'SRP'}{$_->{srpId}}{'reducing_data_percent'} = $var->{data_reduction}->{reducing_data_percent}; }
-          }
         }
 
-        # add data_reduction_ratio_to_one and overall_efficiency_ratio_to_one
-        if ( exists $conf_result->{srp_efficiency}->{data_reduction_ratio_to_one} )     { $data{conf}{'SRP'}{$_->{srpId}}{data_reduction_ratio_to_one}     = $conf_result->{srp_efficiency}->{data_reduction_ratio_to_one}; }
-        if ( exists $conf_result->{srp_efficiency}->{overall_efficiency_ratio_to_one} ) { $data{conf}{'SRP'}{$_->{srpId}}{overall_efficiency_ratio_to_one} = $conf_result->{srp_efficiency}->{overall_efficiency_ratio_to_one}; }
+        if ( exists $conf_result->{srp_efficiency}->{data_reduction_ratio_to_one} )     { $data{conf}{'SRP'}{$srp_id}{data_reduction_ratio_to_one}     = $conf_result->{srp_efficiency}->{data_reduction_ratio_to_one}; }
+        if ( exists $conf_result->{srp_efficiency}->{overall_efficiency_ratio_to_one} ) { $data{conf}{'SRP'}{$srp_id}{overall_efficiency_ratio_to_one} = $conf_result->{srp_efficiency}->{overall_efficiency_ratio_to_one}; }
       }
     }
   }
@@ -3104,6 +3383,69 @@ sub new_get_request {
     eval { $result = decode_json( $results->content ); 1 };
 
     return $result;
+  }
+
+  return undef;
+}
+
+sub select_active_host {
+  return unless exists $cfg->{'apiHost2'} && defined $cfg->{'apiHost2'} && $cfg->{'apiHost2'} ne '';
+
+  my $last1     = get_last_available_date( $cfg->{'apiHost'} );
+  my $last2     = get_last_available_date( $cfg->{'apiHost2'} );
+
+  my $host1      = $cfg->{'apiHost'};
+  my $host2      = $cfg->{'apiHost2'};
+  my $date1_str  = 'N/A';
+  my $date2_str  = 'N/A';
+  if ( defined $last1 ) { $date1_str = $last1 . ' : ' . localtime( int($last1/1000) ); }
+  if ( defined $last2 ) { $date2_str = $last2 . ' : ' . localtime( int($last2/1000) ); }
+  $logger->info("select_active_host : apiHost=$host1 lastAvailableDate=$date1_str");
+  $logger->info("select_active_host : apiHost2=$host2 lastAvailableDate=$date2_str");
+
+  if ( defined $last2 && ( !defined $last1 || $last2 > $last1 ) ) {
+    $logger->info("select_active_host : switching to apiHost2=$cfg->{'apiHost2'}");
+    $cfg->{'apiHost'} = $cfg->{'apiHost2'};
+  }
+
+  return 1;
+}
+
+sub get_last_available_date {
+  my $host = shift;
+
+  my $data;
+  my $url     = "https://$host:$cfg->{'apiPort'}/univmax/restapi/performance/Array/keys";
+  my $agent   = LWP::UserAgent->new( ssl_opts => { SSL_cipher_list => 'DEFAULT:!DH', verify_hostname => 0, SSL_verify_mode => 0 }, timeout => 10 );
+  my $request = HTTP::Request->new( GET => $url );
+  $request->header( 'Content-Type' => 'application/json' );
+  $request->authorization_basic( $cfg->{'apiUsername'}, $cfg->{'apiPassword'} );
+
+  my $results = $agent->request($request);
+
+  if ( !$results->is_success ) {
+    my $st_line = $results->status_line;
+    my $res_con = $results->content;
+    $logger->error("GET url      : $url");
+    $logger->error("Request error: $st_line");
+    $logger->error("Request error: $res_con");
+
+    if ( $connection_test ) {
+      push(@rows, "GET url      : $url\n");
+      push(@rows, "Request error: $st_line\n");
+      push(@rows, "Request error: $res_con\n");
+    }
+
+    return undef;
+  }
+
+  eval { $data = decode_json( $results->content ); 1 };
+  return undef if $@;
+
+  if ( exists $data->{arrayInfo} && ref($data->{arrayInfo}) eq "ARRAY" ) {
+    foreach my $arr ( @{ $data->{arrayInfo} } ) {
+      return $arr->{lastAvailableDate} if exists $arr->{lastAvailableDate};
+    }
   }
 
   return undef;

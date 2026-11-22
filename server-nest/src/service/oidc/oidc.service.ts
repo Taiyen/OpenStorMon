@@ -1,16 +1,16 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { SettingKey, SettingsItem } from "@xormon/common/settings.dto";
+import { SettingKey, SettingsItem } from "@dto/settings.dto";
 import { Request } from "express";
 import _ from "lodash";
 import Client from 'openid-client';
 import { In, Repository } from "typeorm";
 import { LoggerFactory } from '../log/WinstonLogger';
 import { Settings } from "../configuration/Settings";
-import { GroupSsoRole } from '@xormon/entity/groupSsoRole.entity';
+import { GroupSsoRole } from '@entity/groupSsoRole.entity';
 import fetch from 'node-fetch';
 import { Agent } from 'node:https';
-import { rootCertificates } from 'node:tls';
+import { trustedCACertificates } from '@xormon/util/CertUtil';
 import fs from 'node:fs';
 import path from "node:path";
 
@@ -256,7 +256,7 @@ export class OidcService {
   }
 
   /**
-   * OIDC config, cannot be cached (PM2 clustering)
+   * OIDC config, cannot be cached (process manager clustering)
    * @param settings SSO {@linkcode SettingsItem}
    * @returns Metadata {@link Client.Configuration}
    */
@@ -265,11 +265,12 @@ export class OidcService {
     const clientId = settings.SSO_CLIENT_ID;
     const clientSecret = settings.SSO_CLIENT_SECRET;
     const certs = fs.existsSync(OIDC_DIR) ? fs.readdirSync(OIDC_DIR).map(filename => fs.readFileSync(path.join(OIDC_DIR, filename), 'utf8')) : [];
-    const agent = new Agent({ ca: [...rootCertificates, ...certs] });
+    const trustedCerts = trustedCACertificates();
+    const agent = new Agent({ ca: [...trustedCerts, ...certs] });
     this.log.debug('server', server);
     this.log.debug('client ID', clientId);
     this.log.debug('custom certificates', certs.length);
-    this.log.debug('root certificates', rootCertificates.length);
+    this.log.debug('trusted CA certificates', trustedCerts.length);
     return client.discovery(server, clientId, clientSecret, undefined, {
       // @ts-ignore
       [client.customFetch]: (url: fetch.RequestInfo, init?: fetch.RequestInit) => fetch(url, { ...init, agent })

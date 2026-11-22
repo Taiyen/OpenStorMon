@@ -1,0 +1,212 @@
+{
+  "about": "Hand-read evidence for the TS4500 pilot of the NG metadata audit. Every claim cites the source lines it rests on; the audit re-reads each cited line on every run and marks the claim evidence_stale when the line no longer says what is quoted. Nothing here is a fix: proposals name the NG source where a fix belongs and leave the decision to the owner.",
+  "class": "tape",
+  "platform": "ibmts4500",
+  "kinds": ["device", "drive", "logicallibrary"],
+  "findings": [
+    {
+      "id": "ts4500-throughput-binary-conversion",
+      "problem": "unit_conflict",
+      "status": "needs_evidence",
+      "targets": {
+        "device": ["read", "write", "data_rate", "compressed_data_write", "read_max", "write_max", "data_rate_max", "compressed_data_write_max"],
+        "drive": ["read", "write", "data_rate", "compressed_data_write", "read_max", "write_max", "data_rate_max", "compressed_data_write_max"]
+      },
+      "current": "definition unit terabytes_per_hour (TB/h); collector divides the report value by 1024*1024",
+      "detail": "The collector turns the report value from MB into 'TB' by dividing by 1024*1024, which is a binary step (TiB if the input is MiB), while the definition says terabytes_per_hour 'TB/h'. NG keeps a separate binary unit 'tebibytes'. Which unit is right depends on the unit of the TS4500 report field (MB or MiB); the source does not state it. No unit change is proposed until the TS4500 report documentation settles it.",
+      "proposal": "Confirm the unit of dataReadByHosts/dataWrittenByHosts/dataWrittenToCartridges in the TS4500 report documentation; then either keep TB/h and change the collector step, or state a binary unit in the definition.",
+      "fix_location": "server-nest/src/service/metrics/class/SubsystemConfigBuilder.ts (driveTransferMetrics, driveThroughputMetrics, transfersMetrics, libraryMetrics) or server-nest/microservices/node/src/tape-core/utils/TapeUtils.ts (convertMBtoTB)",
+      "evidence": [
+        {"file": "server-nest/microservices/node/src/tape-core/utils/TapeUtils.ts", "line": 527, "contains": "valueInMB / (1024 * 1024)"},
+        {"file": "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DeviceHandler.ts", "line": 264, "contains": "read: TapeUtils.convertMBtoTB(dataReadByHostMB, 3)"},
+        {"file": "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DriveHandler.ts", "line": 237, "contains": "read: TapeUtils.convertMBtoTB(dataReadByHostMB, 3)"},
+        {"file": "server-nest/src/service/metrics/class/SubsystemConfigBuilder.ts", "line": 215, "contains": "unit: UNIT.terabytes_per_hour"},
+        {"file": "common/constants/subsystemMetricsResponse.constants.ts", "line": 138, "contains": "[UNIT.terabytes_per_hour]: 'TB/h'"},
+        {"file": "common/constants/subsystemMetricsResponse.constants.ts", "line": 46, "contains": "tebibytes: 'tebibytes'"}
+      ]
+    },
+    {
+      "id": "ts4500-throughput-per-report",
+      "problem": "unverified_calculation",
+      "status": "needs_evidence",
+      "targets": {
+        "device": ["read", "write", "data_rate", "compressed_data_write", "read_max", "write_max", "data_rate_max", "compressed_data_write_max"],
+        "drive": ["read", "write", "data_rate", "compressed_data_write", "read_max", "write_max", "data_rate_max", "compressed_data_write_max"]
+      },
+      "current": "stored value = data volume of one TS4500 report; definition unit is a rate per hour",
+      "detail": "The collector stores the volume of one report (converted MB) under the report time and does not divide it by the report duration. The duration is kept only as the device property reportDuration, with 3600 s used when the report does not carry one. The collector fetches reports over a 1 h query window, which is the window of the request, not the length of a report. The 'per hour' unit therefore holds only if every report covers exactly 3600 s.",
+      "proposal": "Confirm the TS4500 report interval (product documentation or a stored duration); if it can differ from 3600 s, divide by the duration in the collector or state 'volume per report' in the definition.",
+      "fix_location": "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DeviceHandler.ts and TS4500DriveHandler.ts (generatePerformance), or server-nest/src/service/metrics/class/SubsystemConfigBuilder.ts (unit of the definitions)",
+      "evidence": [
+        {"file": "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DeviceHandler.ts", "line": 186, "contains": "reportDuration: latestReport.duration || 3600"},
+        {"file": "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DeviceHandler.ts", "line": 266, "contains": "data_rate: TapeUtils.convertMBtoTB(dataReadByHostMB + dataWrittenByHostMB, 3)"},
+        {"file": "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DriveHandler.ts", "line": 239, "contains": "data_rate: TapeUtils.convertMBtoTB(dataReadByHostMB + dataWrittenByHostMB, 3)"},
+        {"file": "server-nest/microservices/node/src/ibmts4500/TS4500Collector.ts", "line": 224, "contains": "private getReportsTimeParams1h(): ReportTimeParams"}
+      ]
+    },
+    {
+      "id": "ts4500-counters-per-report",
+      "problem": "unverified_calculation",
+      "status": "needs_evidence",
+      "targets": {
+        "device": ["mounts", "imports", "exports", "moves", "mounts_max", "imports_max", "exports_max", "moves_max"],
+        "drive": ["mounts", "cleans", "read_error", "write_error", "uncorected_error", "mounts_max", "cleans_max", "read_error_max", "write_error_max", "uncorected_error_max"]
+      },
+      "current": "unit count with no period; stored value = count of one TS4500 report",
+      "detail": "The counters are copied from one TS4500 report (mounts, cleans, corrected and uncorrected errors, imports, exports, moves). The definition states the unit 'count' but not the period the count covers, which is the report duration (see the throughput finding). A reader cannot tell 'per report' from 'since start' without that.",
+      "proposal": "State the period (count per report interval) in the normalized definition once the report interval is confirmed.",
+      "fix_location": "server-nest/src/service/metrics/class/SubsystemConfigBuilder.ts (mountMetrics, driveOperationsMetrics, driveErrorsMetrics, libraryMetrics)",
+      "evidence": [
+        {"file": "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DriveHandler.ts", "line": 243, "contains": "mounts: driveReport.mounts || 0"},
+        {"file": "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DriveHandler.ts", "line": 247, "contains": "uncorected_error: driveReport.errorsUncorrected || 0"},
+        {"file": "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DeviceHandler.ts", "line": 271, "contains": "imports: latestReport.imports || 0"}
+      ]
+    },
+    {
+      "id": "ts4500-drive-cartridge-name-text",
+      "problem": "datatype_mismatch",
+      "status": "open",
+      "targets": {"drive": ["drive_cartridge_name"]},
+      "current": "varchar column with metricType max in a metrics table; no definition",
+      "detail": "drive_cartridge_name holds the volser of the loaded cartridge or an empty string. It is a text column in a numeric metrics table, and the continuous aggregates take MAX over it, which for text is the alphabetically last name in the bucket, not a value of any measure. The same fact is shown as the drive property currentVolser. It must not be offered or read as a numeric metric.",
+      "proposal": "Record in the drive definition that the column is an internal text state series (with the reason), or define it as a text-valued series once the normalized definition has a value type; do not give it a unit.",
+      "fix_location": "server-nest/src/service/metrics/class/Tape.ts (ibmts4500 drive) and server-nest/src/entity/metrics/ibmts4500/ibmts4500Drive.entity.ts",
+      "evidence": [
+        {"file": "server-nest/src/entity/metrics/ibmts4500/ibmts4500Drive.entity.ts", "line": 8, "contains": "drive_cartridge_name: { type: 'varchar', metricType: 'max' }"},
+        {"file": "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DriveHandler.ts", "line": 222, "contains": "drive_cartridge_name: drive.volser ? drive.volser : \"\""},
+        {"file": "server-nest/src/service/metrics/TableGenerator.ts", "line": 228, "contains": "metricType === 'max'"},
+        {"file": "server-nest/src/service/metrics/class/Tape.ts", "line": 582, "contains": "currentVolser: { label: 'Current Volser' }"}
+      ]
+    },
+    {
+      "id": "ts4500-utilization-percent-heuristic",
+      "problem": "unverified_calculation",
+      "status": "open",
+      "targets": {"drive": ["utilization_percent"]},
+      "current": "float column, no definition; value set from the drive state by fixed numbers",
+      "detail": "utilization_percent is not measured. The collector sets it from the drive operation state: loading 90, ready 70, unloading 80, unloaded 10, anything else 0. The item page has a chart for it in a method that nothing calls, and the logical-library page call is commented out, so NG does not show it today.",
+      "proposal": "Keep it out of the published metrics, with the reason written next to the drive definition. If the owner wants it published, define it as a state-derived estimate and state the mapping; do not present it as utilization.",
+      "fix_location": "server-nest/src/service/metrics/class/Tape.ts (ibmts4500 drive) or server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DriveHandler.ts (calculateDriveUtilization)",
+      "evidence": [
+        {"file": "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DriveHandler.ts", "line": 221, "contains": "utilization_percent: this.calculateDriveUtilization(drive)"},
+        {"file": "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DriveHandler.ts", "line": 289, "contains": "return 90;"},
+        {"file": "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DriveHandler.ts", "line": 292, "contains": "return 70;"},
+        {"file": "server-nest/src/service/menu/menu/ibmts4500/pages/drives/Ibmts4500DrivePage.ts", "line": 159, "contains": "private async createUtilizationTab()"},
+        {"file": "server-nest/src/service/menu/menu/ibmts4500/pages/drives/Ibmts4500DrivesutilizationPage.ts", "line": 93, "contains": "// const utilizationTab = await this.createUtilizationPercentageTab();"}
+      ]
+    },
+    {
+      "id": "ts4500-drive-operation-enum",
+      "problem": "missing_enum_values",
+      "status": "open",
+      "targets": {"drive": ["drive_operation", "property:operation"]},
+      "current": "numeric code 0..5 without a definition; text property 'Operation' without allowed values",
+      "detail": "drive_operation stores a code of the drive state: null 0, empty 1, loading 2, ready 3, unloading 4, unloaded 5. An unknown state also becomes 0, so 0 means both 'not online' and 'unknown'. The drive property operation shows the same state as text. Neither NG definition lists the allowed values; the list exists only in the collector.",
+      "proposal": "Carry the allowed values in the normalized NG definition (property operation and, if published, the code series drive_operation), and give unknown states a code of their own.",
+      "fix_location": "server-nest/src/service/metrics/class/Tape.ts (ibmts4500 drive configuration) and server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DriveHandler.ts (normalizeOperationToNumber)",
+      "evidence": [
+        {"file": "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DriveHandler.ts", "line": 219, "contains": "drive_operation: this.normalizeOperationToNumber(drive.operation)"},
+        {"file": "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DriveHandler.ts", "line": 430, "contains": "const operationMap: Record<string, number> = {"},
+        {"file": "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DriveHandler.ts", "line": 440, "contains": "return operationMap[normalized] || 0;"},
+        {"file": "server-nest/src/service/metrics/class/Tape.ts", "line": 581, "contains": "operation: { label: 'Operation' }"}
+      ]
+    },
+    {
+      "id": "ts4500-corrected-errors-label",
+      "problem": "label_meaning_mismatch",
+      "status": "open",
+      "targets": {"drive": ["read_error_max", "write_error_max", "read_error", "write_error"]},
+      "current": "labels 'Read Errors' / 'Write Errors'",
+      "detail": "The collector fills read_error and write_error from the report's corrected errors (errorsCorrectedRead, errorsCorrectedWrite). The metric labels say 'Read Errors' and 'Write Errors', while the same report values shown as drive properties are labelled 'Corrected Read Errors' and 'Corrected Write Errors'. A reader would take the metric for all errors. The builder is used only by the TS4500 drive.",
+      "proposal": "Label them 'Corrected Read Errors' and 'Corrected Write Errors'; the keys stay.",
+      "fix_location": "server-nest/src/service/metrics/class/SubsystemConfigBuilder.ts (driveErrorsMetrics)",
+      "evidence": [
+        {"file": "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DriveHandler.ts", "line": 245, "contains": "read_error: driveReport.errorsCorrectedRead || 0"},
+        {"file": "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DriveHandler.ts", "line": 246, "contains": "write_error: driveReport.errorsCorrectedWrite || 0"},
+        {"file": "server-nest/src/service/metrics/class/SubsystemConfigBuilder.ts", "line": 285, "contains": "label: 'Read Errors'"},
+        {"file": "server-nest/src/service/metrics/class/SubsystemConfigBuilder.ts", "line": 294, "contains": "label: 'Write Errors'"},
+        {"file": "server-nest/src/service/metrics/class/Tape.ts", "line": 597, "contains": "reportErrorsCorrectedRead: { label: 'Corrected Read Errors'"},
+        {"file": "server-nest/src/service/metrics/class/Tape.ts", "line": 568, "contains": "SubsystemConfigBuilder.driveErrorsMetrics()"}
+      ]
+    },
+    {
+      "id": "ts4500-library-metrics-stored-on-device",
+      "problem": "wrong_kind",
+      "status": "open",
+      "targets": {"library": ["capacity_total", "capacity_compressed_total", "drives_total", "drives_with_cartridge"]},
+      "current": "metric definitions on kind 'library'; no metrics table for that kind",
+      "detail": "The library kind is built 'without metrics' (all tools excluded) and still carries the standard metric set, so NG's metric list returns four metrics for it. No metrics_ibmts4500_library table is declared, and the collector writes the library's performance into the device section. The values a reader would ask for live on the device kind.",
+      "proposal": "Drop the metric set from the library kind, or state that the library values are read from the device kind; decide together with the kind list the API offers.",
+      "fix_location": "server-nest/src/service/metrics/class/Tape.ts (ibmts4500 library)",
+      "evidence": [
+        {"file": "server-nest/src/service/metrics/class/Tape.ts", "line": 882, "contains": "...SubsystemConfigBuilder.withoutMetrics('Library')"},
+        {"file": "server-nest/src/service/metrics/class/Tape.ts", "line": 1011, "contains": "metrics: SubsystemConfigBuilder.standardMetrics()"},
+        {"file": "server-nest/microservices/node/src/ibmts4500/configuration/TS4500PerformanceManager.ts", "line": 70, "contains": "'library': 'device'"}
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "ts4500-capacity-bytes",
+      "targets": {"device": ["capacity_total", "capacity_compressed_total"], "logicallibrary": ["capacity_total", "capacity_compressed_total"]},
+      "result": "consistent",
+      "detail": "The collector stores bytes (native and compressed cartridge capacity); the definition uses metricTypes.capacity with unit bytes and a tebi display prefix.",
+      "evidence": [
+        {"file": "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DeviceHandler.ts", "line": 241, "contains": "capacity_total: byteCapacityAnalysis.totalNativeCapacityBytes"},
+        {"file": "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500LogicalLibraryHandler.ts", "line": 210, "contains": "capacity_total: byteCapacityAnalysis.totalNativeCapacityBytes"},
+        {"file": "server-nest/src/service/metrics/Definitions.ts", "line": 64, "contains": "unit: UNIT.bytes"}
+      ]
+    },
+    {
+      "id": "ts4500-uncorected-error-key",
+      "targets": {"drive": ["uncorected_error", "uncorected_error_max"]},
+      "result": "consistent (key kept)",
+      "detail": "The key is misspelled but it is the stable identifier and must not be renamed; the collector fills it from errorsUncorrected and the label 'Uncorrected Errors' matches the drive property of the same report.",
+      "evidence": [
+        {"file": "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DriveHandler.ts", "line": 247, "contains": "uncorected_error: driveReport.errorsUncorrected || 0"},
+        {"file": "server-nest/src/service/metrics/class/SubsystemConfigBuilder.ts", "line": 303, "contains": "label: 'Uncorrected Errors'"},
+        {"file": "server-nest/src/service/metrics/class/Tape.ts", "line": 599, "contains": "reportErrorsUncorrected: { label: 'Uncorrected Errors'"}
+      ]
+    },
+    {
+      "id": "ts4500-logical-library-drive-counts",
+      "targets": {"logicallibrary": ["drives_total", "drives_with_cartridge"]},
+      "result": "consistent",
+      "detail": "Counted from the drives assigned to the logical library and those holding a cartridge; defined as counts with 0 decimals.",
+      "evidence": [
+        {"file": "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500LogicalLibraryHandler.ts", "line": 176, "contains": "drives_total: llDrives.length"},
+        {"file": "server-nest/src/service/metrics/class/SubsystemConfigBuilder.ts", "line": 169, "contains": "drives_total: { metric: 'drives_total', label: 'Total Drives'"}
+      ]
+    },
+    {
+      "id": "ts4500-drive-has-cartridge",
+      "targets": {"drive": ["drive_has_cartridge"]},
+      "result": "consistent",
+      "detail": "1 when a volser is loaded, else 0; defined as a count with 0 decimals.",
+      "evidence": [
+        {"file": "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DriveHandler.ts", "line": 220, "contains": "drive_has_cartridge: drive.volser ? 1 : 0"},
+        {"file": "server-nest/src/service/metrics/class/SubsystemConfigBuilder.ts", "line": 176, "contains": "drive_has_cartridge: {"}
+      ]
+    },
+    {
+      "id": "ts4500-compression-ratio",
+      "targets": {"device": ["compression_ratio", "compression_ratio_max"], "drive": ["compression_ratio", "compression_ratio_max"]},
+      "result": "consistent",
+      "detail": "Host-written data divided by data written to cartridges, stored as a ratio; the definition unit is ratio.",
+      "evidence": [
+        {"file": "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DeviceHandler.ts", "line": 278, "contains": "dataWrittenByHostMB / dataWrittenToCartridgesMB"},
+        {"file": "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DriveHandler.ts", "line": 252, "contains": "dataWrittenByHostMB / dataWrittenToCartridgesMB"}
+      ]
+    },
+    {
+      "id": "ts4500-device-graphs-read-drives",
+      "targets": {"device": ["read_max", "write_max", "compressed_data_write_max", "compression_ratio_max"]},
+      "result": "consistent (kept apart)",
+      "detail": "The device overview has four 'Drives ...' graphs that draw the drive kind's values (childSubsystem drive); the same keys are also the device's own, stored in the device table. The audit keeps the two apart.",
+      "evidence": [
+        {"file": "server-nest/src/service/metrics/class/Tape.ts", "line": 425, "contains": "childSubsystem: ['drive']"},
+        {"file": "server-nest/src/service/metrics/class/Tape.ts", "line": 458, "contains": "childSubsystem: ['drive']"}
+      ]
+    }
+  ]
+}

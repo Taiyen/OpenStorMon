@@ -1,25 +1,25 @@
-import { MenuFolder, MenuItem, MenuLink } from "@xormon/common/menuResponse.dto";
-import { ChartType, FourGraphBox, Metric, MetricAggregate, Page, Tab, TableBox, TextBox } from '@xormon/common/pageResponse.dto';
+import { MenuFolder, MenuItem, MenuLink } from "@dto/menuResponse.dto";
+import { ChartType, FourGraphBox, Metric, MetricAggregate, Page, Tab, TableBox, TextBox } from '@dto/pageResponse.dto';
 import { getDataSource } from "@xormon/config/dataSource";
-import { ItemRelation } from "@xormon/entity/itemRelation.entity";
-import { ItemProperty } from "@xormon/entity/itemProperty.entity";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
+import { ItemRelation } from "@entity/itemRelation.entity";
+import { ItemProperty } from "@entity/itemProperty.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
 import { StorDeviceFolder, StorHealthstatusPage, StorRootFolder, StorCapacityPage } from "./Stor";
 import { PerformanceTable } from "./PerformanceTable";
 import { MetricsWrapper } from "@xormon/service/metrics/MetricsWrapper";
 import * as Menu from './Menu';
-import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE, TEXT_STYLE_CLASS, UNIT_PREFIX } from "@xormon/common/constants/pageResponse.constants";
+import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE, TEXT_STYLE_CLASS, UNIT_PREFIX } from "@const/pageResponse.constants";
 import { Color } from "@const/color.constants";
 import { CapacityTable } from "./CapacityTable";
 import { HealthStatus } from "./HealthStatus";
 import { ConfigurationTable } from "./ConfigurationTable";
 import { ITableColumn, Table } from "./Table";
 import { AbstractFolder, AbstractPage } from './AbstractMenu';
-import { ClassKey } from "@xormon/common/constants/class.constants";
-import { HwTypeKey } from "@xormon/common/constants/hwTypeKey.constants";
+import { ClassKey } from "@const/class.constants";
+import { HwTypeKey } from "@const/hwTypeKey.constants";
 import { CapacityTableBuilder } from "./CapacityTableBuilder";
 import { URL } from './URL';
-import { SHORTCUT, UNIT } from "@xormon/common/constants/subsystemMetricsResponse.constants";
+import { SHORTCUT, UNIT } from "@const/subsystemMetricsResponse.constants";
 
 function convertArrayToObject(arr) {
   return arr.reduce((acc, curr) => {

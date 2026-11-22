@@ -2,7 +2,7 @@ import { KeyboardCode } from "@dnd-kit/core";
 import { Modal, ModalProps } from "antd";
 import { MaskType } from "antd/es/_util/hooks";
 import { FC, KeyboardEvent, UIEvent, useCallback, useEffect, useRef } from "react";
-import "./XmModal.less";
+import "./Modal.less";
 
 interface XmModalProps extends ModalProps {
   onOk?: (e: UIEvent<HTMLElement>) => void;
@@ -19,7 +19,10 @@ const XmModalFn: FC<XmModalProps> = props => {
     if (props.open) {
       // Delay focus to allow the modal to render
       const timer = setTimeout(() => {
-        wrapperRef.current?.focus();
+        const wrapper = wrapperRef.current;
+        // Keep focus already inside the modal, so autoFocus keeps working (same guard as rc-dialog)
+        if (wrapper && !wrapper.contains(document.activeElement))
+          wrapper.focus();
       }, 100);
       return () => clearTimeout(timer);
     }
@@ -46,7 +49,11 @@ const XmModalFn: FC<XmModalProps> = props => {
         if (e.key === 'Enter' && !isDropdownOpen) {
           const okButton = lastModal.querySelector<HTMLButtonElement>('.ant-btn-primary');
           okButton?.click();
-          setTimeout(() => wrapperRef.current?.focus(), 300);
+          setTimeout(() => {
+            const wrapper = wrapperRef.current;
+            if (wrapper && !wrapper.contains(document.activeElement))
+              wrapper.focus();
+          }, 300);
         }
         e.stopPropagation();
         return;

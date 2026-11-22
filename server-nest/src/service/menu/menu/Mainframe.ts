@@ -1,24 +1,24 @@
-import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE, TEXT_STYLE_CLASS, UNIT_PREFIX } from '@xormon/common/constants/pageResponse.constants';
-import { MenuFolder, MenuItem, MenuLink, Newable } from '@xormon/common/menuResponse.dto';
-import { ChartType, FourGraphBox, HeatmapBox, HtmlTextBox, Metric, MetricAggregate, Page, SingleGraphBox, SingleTimeRangeGraphBox, Tab, TextBox, TopologyRequestBox } from '@xormon/common/pageResponse.dto';
+import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
+import { MenuFolder, MenuItem, MenuLink, Newable } from '@dto/menuResponse.dto';
+import { HeatmapBox, Page, Tab, TextBox } from '@dto/pageResponse.dto';
 import { Heatmap } from './Heatmap';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
 import { Color } from '@const/color.constants';
-import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { ConfigurationTable } from './ConfigurationTable';
 import { Request } from 'express';
-import { ClassKey } from '@xormon/common/constants/class.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { AbstractFolder, AbstractPage } from './AbstractMenu';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 import { URL } from './URL';
 import { Table } from './Table';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import { Summary } from './Summary';
 import { In } from "typeorm";
+import { TabFactory } from './TabFactory';
 
 /**
  * ----------------------------------------------
@@ -236,61 +236,6 @@ export const MainframeTableKeys = {
 
 };
 
-
-// keep for now..
-// TODO: all usage to TabFactory
-function makeGraphTab(
-  _title: string = "",
-  _label: String = "",
-  _metrics: Metric[] = [],
-  _uuids: String[] = [],
-  _aggregated: boolean = false,
-  _skipNull: boolean = false,
-): Tab {
-  return {
-    title: _title,
-    content: [
-      {
-        type: BOX_TYPE.FourGraphBox,
-        metrics: _metrics,
-        uuids: _uuids,
-        aggregated: _aggregated,
-        skipNull: _skipNull, // NOTE: metrics can differ in between Z versions, temp solution
-        label: _label,
-      } as FourGraphBox,
-    ],
-  };
-}
-
-
-function makeParentGraphTab(
-  _title: string = "",
-  _label: String = "",
-  _metrics: Metric[] = [],
-  _uuids: String[] = [],
-  _aggregated: boolean = false,
-  _parent_label: string = "CPC",
-  _subsystem: string = "cpc",
-  _skipNull: boolean = false,
-): Tab {
-  return {
-    title: _title,
-    content: [
-      {
-        type: BOX_TYPE.FourGraphBox,
-        metrics: _metrics,
-        uuids: _uuids,
-        aggregated: _aggregated,
-        skipNull: _skipNull, // NOTE: metrics can differ in between Z versions, temp solution
-        label: _label,
-        parent: {
-          label: _parent_label,
-          subsystem: _subsystem
-        }
-      } as FourGraphBox,
-    ],
-  };
-}
 
 // TODO: make it reusable..
 async function generateCpcModeMap() {
@@ -576,8 +521,8 @@ export class MainframeRootFolder extends MainframeFolder {
   async getChildren() {
     let menuItems = [];
 
-    menuItems.push(new MenuLink('Configuration', `${this.hwType}/configuration`, 'configuration'));
     menuItems.push(new MenuLink('Heatmap', `${this.hwType}/heatmap`, 'heatmap'));
+    menuItems.push(new MenuLink('Configuration', `${this.hwType}/configuration`, 'configuration'));
     menuItems.push(new MenuFolder('Totals', `${this.hwType}/total`, this.hwType, 'total', null, MainframeTotalFolder));
 
     let subsystem_server = 'cpc';
@@ -676,50 +621,41 @@ export class MainframeCpctotalPage extends MainframeTotalPage {
     }
 
 
-    let cpc_processor_usage = await new MainframeMetrics.cpc_processor_usage().init();
-    //cpc_processor_usage.aggregationMetricWrap();
+    const cpc_processor_usage = { metric: 'cpc_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary };
+    const channel_usage = { metric: 'channel_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary };
+    const power_usage = { metric: 'power_consumption_watts', type: CHART_TYPE.area, stacked: true, order: 2, color: Color.metric.primary, aggregate: METRIC_AGGREGATE.items };
 
-    let channel_usage = await new MainframeMetrics.channel_usage().init();
-    //channel_usage.aggregationMetricWrap();
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.MAINFRAME, 'cpc', cpc_ids);
 
-    let power_usage = await new MainframeMetrics.power_consumption_watts().init();
-    power_usage.aggregationMetricWrap();
+    tabFactory.addTab("CPU", [cpc_processor_usage], { label: "CPC", setAggregated: true });
 
-    tabs.push(makeGraphTab("CPU", "CPC", [cpc_processor_usage], cpc_ids, true));
+    const all_shared_processor_usage = { metric: 'all_shared_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary };
+    tabFactory.addTab("Shared", [all_shared_processor_usage], { label: "CPC", setAggregated: true, skipNull: true });
 
-    let all_shared_processor_usage = await new MainframeMetrics.all_shared_processor_usage().init();
-    //all_shared_processor_usage.aggregationMetricWrap();
-    tabs.push(makeGraphTab("Shared", "CPC", [all_shared_processor_usage], cpc_ids, true, true));
+    const all_dedicated_processor_usage = { metric: 'all_dedicated_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary };
+    tabFactory.addTab("Dedicated", [all_dedicated_processor_usage], { label: "CPC", setAggregated: true, skipNull: true });
 
-    let all_dedicated_processor_usage = await new MainframeMetrics.all_dedicated_processor_usage().init();
-    //all_dedicated_processor_usage.aggregationMetricWrap();
-    tabs.push(makeGraphTab("Dedicated", "CPC", [all_dedicated_processor_usage], cpc_ids, true, true));
+    const cp_all_processor_usage = { metric: 'cp_all_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: CP_COLOR };
+    const ifl_all_processor_usage = { metric: 'ifl_all_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: IFL_COLOR };
+    const icf_all_processor_usage = { metric: 'icf_all_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: ICF_COLOR };
+    const iip_all_processor_usage = { metric: 'iip_all_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: IIP_COLOR };
 
-    let cp_all_processor_usage = await new MainframeMetrics.cp_all_processor_usage().init();
-    //cp_all_processor_usage.aggregationMetricWrap();
-    let ifl_all_processor_usage = await new MainframeMetrics.ifl_all_processor_usage().init();
-    //ifl_all_processor_usage.aggregationMetricWrap();
-    let icf_all_processor_usage = await new MainframeMetrics.icf_all_processor_usage().init();
-    //icf_all_processor_usage.aggregationMetricWrap();
-    let iip_all_processor_usage = await new MainframeMetrics.iip_all_processor_usage().init();
-    //iip_all_processor_usage.aggregationMetricWrap();
+    tabFactory.addTab("CP", [cp_all_processor_usage], { label: "CPC", setAggregated: true, skipNull: true });
+    tabFactory.addTab("IFL", [ifl_all_processor_usage], { label: "CPC", setAggregated: true, skipNull: true });
+    tabFactory.addTab("ICF", [icf_all_processor_usage], { label: "CPC", setAggregated: true, skipNull: true });
+    tabFactory.addTab("IIP", [iip_all_processor_usage], { label: "CPC", setAggregated: true, skipNull: true });
 
-    tabs.push(makeGraphTab("CP", "CPC", [cp_all_processor_usage], cpc_ids, true, true));
-    tabs.push(makeGraphTab("IFL", "CPC", [ifl_all_processor_usage], cpc_ids, true, true));
-    tabs.push(makeGraphTab("ICF", "CPC", [icf_all_processor_usage], cpc_ids, true, true));
-    tabs.push(makeGraphTab("IIP", "CPC", [iip_all_processor_usage], cpc_ids, true, true));
-
-    tabs.push(makeGraphTab("Channel", "CPC", [channel_usage], cpc_ids, true, true));
+    tabFactory.addTab("Channel", [channel_usage], { label: "CPC", setAggregated: true, skipNull: true });
 
     // DPM
-    tabs.push(makeGraphTab("Network", "CPC", [await new MainframeMetrics.network_usage().init()], cpc_ids, true, true));
-    tabs.push(makeGraphTab("Storage", "CPC", [await new MainframeMetrics.storage_usage().init()], cpc_ids, true, true));
-    tabs.push(makeGraphTab("Accelerator", "CPC", [await new MainframeMetrics.accelerator_usage().init()], cpc_ids, true, true));
-    tabs.push(makeGraphTab("Crypto", "CPC", [await new MainframeMetrics.crypto_usage().init()], cpc_ids, true, true));
+    tabFactory.addTab("Network", [{ metric: 'network_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: CP_COLOR }], { label: "CPC", setAggregated: true, skipNull: true });
+    tabFactory.addTab("Storage", [{ metric: 'storage_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: CP_COLOR }], { label: "CPC", setAggregated: true, skipNull: true });
+    tabFactory.addTab("Accelerator", [{ metric: 'accelerator_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: CP_COLOR }], { label: "CPC", setAggregated: true, skipNull: true });
+    tabFactory.addTab("Crypto", [{ metric: 'crypto_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: CP_COLOR }], { label: "CPC", setAggregated: true, skipNull: true });
 
-    tabs.push(makeGraphTab("Power", "CPC", [power_usage], cpc_ids, true));
+    tabFactory.addTab("Power", [power_usage], { label: "CPC", setAggregated: true });
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabs.concat(tabFactory.getTabs()));
     return this.page;
   }
 }
@@ -765,51 +701,25 @@ export class MainframeLpartotalPage extends MainframeTotalPage {
 
     let tabs: Tab[] = [];
 
-    let processor_usage = await new MainframeMetrics.lpar_processor_usage().init();
-    //processor_usage.aggregationMetricWrap();
+    const cpcParent = this.itemId ? {} : { parent: { label: 'CPC', subsystem: 'cpc' } };
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.MAINFRAME, 'lpar', item_ids);
+
+    const processor_usage = { metric: 'processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary };
 
     // CPU
-    this.itemId ?
-      tabs.push(makeGraphTab("CPU", "LPAR", [processor_usage], item_ids, true))
-      :
-      tabs.push(makeParentGraphTab("CPU", "LPAR", [processor_usage], item_ids, true, 'CPC', 'cpc'));
-
-    //this.itemId ?
-    //tabs.push(makeGraphTab("Processor", "LPAR", [cp_processor_usage, ifl_processor_usage, icf_processor_usage,iip_processor_usage], item_ids, true))
-    //:
-    //tabs.push(makeParentGraphTab("Processor", "LPAR", [cp_processor_usage, ifl_processor_usage, icf_processor_usage,iip_processor_usage], item_ids, true, 'CPC', 'cpc'))
+    tabFactory.addTab("CPU", [processor_usage], { label: "LPAR", setAggregated: true, ...cpcParent });
 
     if (!this.itemId || CpcMode != "dpm") {
       // CP
-      let cp_processor_usage = await new MainframeMetrics.cp_processor_usage().init();
-      //cp_processor_usage.aggregationMetricWrap();
-      let ifl_processor_usage = await new MainframeMetrics.ifl_processor_usage().init();
-      //ifl_processor_usage.aggregationMetricWrap();
-      let icf_processor_usage = await new MainframeMetrics.icf_processor_usage().init();
-      //icf_processor_usage.aggregationMetricWrap();
-      let iip_processor_usage = await new MainframeMetrics.iip_processor_usage().init();
-      //iip_processor_usage.aggregationMetricWrap();
+      const cp_processor_usage = { metric: 'cp_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary };
+      const ifl_processor_usage = { metric: 'ifl_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary };
+      const icf_processor_usage = { metric: 'icf_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary };
+      const iip_processor_usage = { metric: 'iip_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary };
 
-      this.itemId ?
-        tabs.push(makeGraphTab("CP", "LPAR", [cp_processor_usage], item_ids, true))
-        :
-        tabs.push(makeParentGraphTab("CP", "LPAR", [cp_processor_usage], item_ids, true, 'CPC', 'cpc', true));
-
-      this.itemId ?
-        tabs.push(makeGraphTab("IFL", "LPAR", [ifl_processor_usage], item_ids, true))
-        :
-        tabs.push(makeParentGraphTab("IFL", "LPAR", [ifl_processor_usage], item_ids, true, 'CPC', 'cpc', true));
-
-      this.itemId ?
-        tabs.push(makeGraphTab("ICF", "LPAR", [icf_processor_usage], item_ids, true))
-        :
-        tabs.push(makeParentGraphTab("ICF", "LPAR", [icf_processor_usage], item_ids, true, 'CPC', 'cpc', true));
-
-
-      this.itemId ?
-        tabs.push(makeGraphTab("IIP", "LPAR", [iip_processor_usage], item_ids, true))
-        :
-        tabs.push(makeParentGraphTab("IIP", "LPAR", [iip_processor_usage], item_ids, true, 'CPC', 'cpc', true));
+      tabFactory.addTab("CP", [cp_processor_usage], { label: "LPAR", setAggregated: true, skipNull: !this.itemId, ...cpcParent });
+      tabFactory.addTab("IFL", [ifl_processor_usage], { label: "LPAR", setAggregated: true, skipNull: !this.itemId, ...cpcParent });
+      tabFactory.addTab("ICF", [icf_processor_usage], { label: "LPAR", setAggregated: true, skipNull: !this.itemId, ...cpcParent });
+      tabFactory.addTab("IIP", [iip_processor_usage], { label: "LPAR", setAggregated: true, skipNull: !this.itemId, ...cpcParent });
     }
     if (!this.itemId || CpcMode == "dpm") {
       let nics = this.itemId ?
@@ -836,39 +746,22 @@ export class MainframeLpartotalPage extends MainframeTotalPage {
           }
         });
 
-      let networkTab: Tab = this.itemId ?
-        makeGraphTab("Adapter", "LPAR", [await new MainframeMetrics.network_usage().init()], item_ids, true)
-        :
-        makeParentGraphTab("Adapter", "LPAR", [await new MainframeMetrics.network_usage().init()], item_ids, true, 'CPC', 'cpc', true);
+      tabFactory.addSubtab('Network', 'lpar-adapter', 'Adapter', [{ metric: 'network_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: CP_COLOR }], { label: "LPAR", setAggregated: true, skipNull: !this.itemId, ...cpcParent });
 
-      tabs.push({
-        title: 'Network',
-        content: [],
-        subTabs: [
-          await networkTab,
-          await makeParentGraphTab("In", "NIC", [await new MainframeMetrics.nic_bytes_received().init()], nics.map(item => item.item_id), true, 'LPAR', 'lpar', true),
-          await makeParentGraphTab("Out", "NIC", [await new MainframeMetrics.nic_bytes_sent().init()], nics.map(item => item.item_id), true, 'LPAR', 'lpar', true),
-        ],
-      });
+      const nic_ids = nics.map(item => item.item_id);
+      tabFactory.setSubsystem('nic');
+      tabFactory.setItems(nic_ids);
+      tabFactory.addSubtab('Network', 'nic-in', 'In', [{ metric: 'bytes_per_second_received', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.network.throughput.read }], { label: "NIC", setAggregated: true, skipNull: true, parent: { label: 'LPAR', subsystem: 'lpar' } });
+      tabFactory.addSubtab('Network', 'nic-out', 'Out', [{ metric: 'bytes_per_second_sent', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.network.throughput.write }], { label: "NIC", setAggregated: true, skipNull: true, parent: { label: 'LPAR', subsystem: 'lpar' } });
+      tabFactory.setSubsystem('lpar');
+      tabFactory.setItems(item_ids);
 
-      this.itemId ?
-        tabs.push(makeGraphTab("Storage", "LPAR", [await new MainframeMetrics.storage_usage().init()], item_ids, true))
-        :
-        tabs.push(makeParentGraphTab("Storage", "LPAR", [await new MainframeMetrics.storage_usage().init()], item_ids, true, 'CPC', 'cpc', true));
-
-      this.itemId ?
-        tabs.push(makeGraphTab("Accelerator", "LPAR", [await new MainframeMetrics.accelerator_usage().init()], item_ids, true))
-        :
-        tabs.push(makeParentGraphTab("Accelerator", "LPAR", [await new MainframeMetrics.accelerator_usage().init()], item_ids, true, 'CPC', 'cpc', true));
-
-      this.itemId ?
-        tabs.push(makeGraphTab("Crypto", "LPAR", [await new MainframeMetrics.crypto_usage().init()], item_ids, true))
-        :
-        tabs.push(makeParentGraphTab("Crypto", "LPAR", [await new MainframeMetrics.crypto_usage().init()], item_ids, true, 'CPC', 'cpc', true));
-
+      tabFactory.addTab("Storage", [{ metric: 'storage_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: CP_COLOR }], { label: "LPAR", setAggregated: true, skipNull: !this.itemId, ...cpcParent });
+      tabFactory.addTab("Accelerator", [{ metric: 'accelerator_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: CP_COLOR }], { label: "LPAR", setAggregated: true, skipNull: !this.itemId, ...cpcParent });
+      tabFactory.addTab("Crypto", [{ metric: 'crypto_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: CP_COLOR }], { label: "LPAR", setAggregated: true, skipNull: !this.itemId, ...cpcParent });
     }
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabs.concat(tabFactory.getTabs()));
     return this.page;
   }
 }
@@ -912,78 +805,30 @@ export class MainframeAdaptertotalPage extends MainframeTotalPage {
       adapter_ids.push(i.item_id);
     }
 
-    let restingTabs: Tab[] = [];
-
-    let adapter_usage = await new MainframeMetrics.single_adapter_usage().init();
+    const adapter_usage = { metric: 'adapter_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary };
     let adapterFamilyMap = await generateAdapterFamilyMap();
-    let netSubtabs: Tab[] = [];
-    let storageSubtabs: Tab[] = [];
+
+    const cpcParent = this.itemId ? {} : { parent: { label: 'CPC', subsystem: 'cpc' } };
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.MAINFRAME, 'adapter', adapter_ids);
 
     for (let ad in adapterFamilyConfiguration) {
+      const AdapterFamilyName = adapterFamilyConfiguration[ad]["name"];
+      const result = adapters.filter((word) => ad == adapterFamilyMap[word.item_id.toString()]);
+      if (!result.length) {
+        continue;
+      }
+      tabFactory.setItems(result.map(item => item.item_id));
+
       if (adapterFamilyConfiguration[ad]["type"] == "network") {
-        const AdapterFamilyName = adapterFamilyConfiguration[ad]["name"];
-        const result = adapters.filter((word) => ad == adapterFamilyMap[word.item_id.toString()]);
-        let adapterConfKeys = [];
-        if (adapterFamilyConfiguration[ad]["configuration"].length) {
-          adapterConfKeys = adapterFamilyConfiguration[ad]["configuration"];
-        } else {
-          adapterConfKeys = MainframeTableKeys.adapter;
-        }
-        if (result.length) {
-          this.itemId ?
-            netSubtabs.push(makeGraphTab(AdapterFamilyName, AdapterFamilyName, [adapter_usage], result.map(item => item.item_id), true))
-            :
-            netSubtabs.push(makeParentGraphTab(AdapterFamilyName, AdapterFamilyName, [adapter_usage], result.map(item => item.item_id), true, 'CPC', 'cpc'));
-        }
-
+        tabFactory.addSubtab('Network', ad, AdapterFamilyName, [adapter_usage], { label: AdapterFamilyName, setAggregated: true, ...cpcParent });
       } else if (adapterFamilyConfiguration[ad]["type"] == "storage") {
-        const AdapterFamilyName = adapterFamilyConfiguration[ad]["name"];
-        const result = adapters.filter((word) => ad == adapterFamilyMap[word.item_id.toString()]);
-        if (result.length) {
-          this.itemId ?
-            storageSubtabs.push(makeGraphTab(AdapterFamilyName, AdapterFamilyName, [adapter_usage], result.map(item => item.item_id), true))
-            :
-            storageSubtabs.push(makeParentGraphTab(AdapterFamilyName, AdapterFamilyName, [adapter_usage], result.map(item => item.item_id), true, 'CPC', 'cpc'));
-        }
-
+        tabFactory.addSubtab('Storage', ad, AdapterFamilyName, [adapter_usage], { label: AdapterFamilyName, setAggregated: true, ...cpcParent });
+      } else {
+        tabFactory.addTab(AdapterFamilyName, [adapter_usage], { label: AdapterFamilyName, setAggregated: true, ...cpcParent });
       }
-      else {
-        const AdapterFamilyName = adapterFamilyConfiguration[ad]["name"];
-        const result = adapters.filter((word) => ad == adapterFamilyMap[word.item_id.toString()]);
-        if (result.length) {
-          this.itemId ?
-            restingTabs.push(makeGraphTab(AdapterFamilyName, AdapterFamilyName, [adapter_usage], result.map(item => item.item_id), true))
-            :
-            restingTabs.push(makeParentGraphTab(AdapterFamilyName, AdapterFamilyName, [adapter_usage], result.map(item => item.item_id), true, 'CPC', 'cpc'));
-        }
-      }
-
     }
 
-    let tabs: Tab[] = [];
-
-    tabs.push({
-      title: 'Network',
-      content: [],
-      subTabs: [
-        ...netSubtabs,
-      ],
-    });
-
-    tabs.push({
-      title: "Storage",
-      content: [],
-      subTabs: [
-        ...storageSubtabs,
-      ]
-    });
-
-    tabs = [
-      ...tabs,
-      ...restingTabs,
-    ];
-
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -1021,15 +866,15 @@ export class MainframeNictotalPage extends MainframeTotalPage {
       nic_ids.push(i.item_id);
     }
 
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.MAINFRAME, 'nic', nic_ids);
 
-    let nic_bytes_received = await new MainframeMetrics.nic_bytes_received().init();
-    tabs.push(makeParentGraphTab("In", "NIC", [nic_bytes_received], nic_ids, true, 'LPAR', 'lpar'));
+    const nic_bytes_received = { metric: 'bytes_per_second_received', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.network.throughput.read };
+    tabFactory.addTab("In", [nic_bytes_received], { label: "NIC", setAggregated: true, parent: { label: 'LPAR', subsystem: 'lpar' } });
 
-    let nic_bytes_sent = await new MainframeMetrics.nic_bytes_sent().init();
-    tabs.push(makeParentGraphTab("Out", "NIC", [nic_bytes_sent], nic_ids, true, 'LPAR', 'lpar'));
+    const nic_bytes_sent = { metric: 'bytes_per_second_sent', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.network.throughput.write };
+    tabFactory.addTab("Out", [nic_bytes_sent], { label: "NIC", setAggregated: true, parent: { label: 'LPAR', subsystem: 'lpar' } });
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -1068,17 +913,17 @@ export class MainframeChanneltotalPage extends MainframeTotalPage {
       cpc_ids.push(i.item_id);
     }
 
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.MAINFRAME, 'channel', cpc_ids);
 
-    let channel_usage = await new MainframeMetrics.single_channel_usage().init();
-    //channel_usage.aggregationMetricWrap();
+    const channel_usage = { metric: 'channel_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary };
 
-    this.itemId ?
-      tabs.push(makeGraphTab("Channel", "Channel", [channel_usage], cpc_ids, true))
-      :
-      tabs.push(makeParentGraphTab("Channel", "Channel", [channel_usage], cpc_ids, true, 'CPC', 'cpc'));
+    tabFactory.addTab("Channel", [channel_usage], {
+      label: "Channel",
+      setAggregated: true,
+      ...(this.itemId ? {} : { parent: { label: 'CPC', subsystem: 'cpc' } }),
+    });
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -1090,8 +935,6 @@ export class MainframeProcessortotalPage extends MainframeTotalPage {
 
   async getPage() {
     let title = 'IBM Z Mainframe Processor Total';
-
-    let tabs: Tab[] = [];
 
     // TODO: ref
     let items = this.itemId
@@ -1119,39 +962,22 @@ export class MainframeProcessortotalPage extends MainframeTotalPage {
     }
 
 
-    let processor_usage = await new MainframeMetrics.processor_usage().init();
-    //processor_usage.aggregationMetricWrap();
+    const cpcParent = this.itemId ? {} : { parent: { label: 'CPC', subsystem: 'cpc' } };
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.MAINFRAME, 'processor', ids);
 
-    this.itemId ?
-      tabs.push(makeGraphTab("Usage", "Processor", [processor_usage], ids, true))
-      :
-      tabs.push(makeParentGraphTab("Usage", "Processor", [processor_usage], ids, true, 'CPC', 'cpc'));
+    const processor_usage = { metric: 'processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary };
+    tabFactory.addTab("Usage", [processor_usage], { label: "Processor", setAggregated: true, ...cpcParent });
 
-    let smt_usage = await new MainframeMetrics.smt_usage().init();
-    //smt_usage.aggregationMetricWrap();
+    const smt_usage = { metric: 'smt_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary };
+    tabFactory.addTab("SMT", [smt_usage], { label: "Processor", setAggregated: true, ...cpcParent });
 
-    this.itemId ?
-      tabs.push(makeGraphTab("SMT", "Processor", [smt_usage], ids, true))
-      :
-      tabs.push(makeParentGraphTab("SMT", "Processor", [smt_usage], ids, true, 'CPC', 'cpc'));
+    const thread_0_usage = { metric: 'thread_0_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary };
+    tabFactory.addTab("Thread 0", [thread_0_usage], { label: "Processor", setAggregated: true, ...cpcParent });
 
-    let thread_0_usage = await new MainframeMetrics.thread_0_usage().init();
-    //thread_0_usage.aggregationMetricWrap();
+    const thread_1_usage = { metric: 'thread_1_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary };
+    tabFactory.addTab("Thread 1", [thread_1_usage], { label: "Processor", setAggregated: true, ...cpcParent });
 
-    this.itemId ?
-      tabs.push(makeGraphTab("Thread 0", "Processor", [thread_0_usage], ids, true))
-      :
-      tabs.push(makeParentGraphTab("Thread 0", "Processor", [thread_0_usage], ids, true, 'CPC', 'cpc'));
-
-    let thread_1_usage = await new MainframeMetrics.thread_1_usage().init();
-    //thread_1_usage.aggregationMetricWrap();
-
-    this.itemId ?
-      tabs.push(makeGraphTab("Thread 1", "Processor", [thread_1_usage], ids, true))
-      :
-      tabs.push(makeParentGraphTab("Thread 1", "Processor", [thread_1_usage], ids, true, 'CPC', 'cpc'));
-
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -2471,91 +2297,41 @@ export class MainframeCpccpuPage extends MainframePage {
   async getPage() {
 
     let title = this.title;
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.MAINFRAME, 'cpc', [this.itemId]);
 
-
-    tabs.push({
-      title: 'CPU',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new MainframeMetrics.cpc_processor_usage().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Shared',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new MainframeMetrics.all_shared_processor_usage().init(),
-            await new MainframeMetrics.ifl_shared_processor_usage().init(),
-            await new MainframeMetrics.icf_shared_processor_usage().init(),
-            await new MainframeMetrics.iip_shared_processor_usage().init(),
-            await new MainframeMetrics.aap_shared_processor_usage().init(),
-          ],
-          uuids: [this.itemId],
-          skipNull: true,
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('CPU', [{ metric: 'cpc_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary }]);
+    tabFactory.addTab('Shared', [
+      { metric: 'all_shared_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary },
+      { metric: 'ifl_shared_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: IFL_COLOR },
+      { metric: 'icf_shared_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: ICF_COLOR },
+      { metric: 'iip_shared_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: IIP_COLOR },
+      { metric: 'aap_shared_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: AAP_COLOR },
+    ], { skipNull: true });
 
     let cpcIdClassMap = await generateCpcModeMap();
     const CpcMode = cpcIdClassMap[this.itemId];
     if (CpcMode != "dpm") {
-      tabs.push({
-        title: 'Dedicated',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              await new MainframeMetrics.all_dedicated_processor_usage().init(),
-              await new MainframeMetrics.ifl_dedicated_processor_usage().init(),
-              await new MainframeMetrics.icf_dedicated_processor_usage().init(),
-              await new MainframeMetrics.iip_dedicated_processor_usage().init(),
-              await new MainframeMetrics.aap_dedicated_processor_usage().init(),
-            ],
-            uuids: [this.itemId],
-            skipNull: true,
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Dedicated', [
+        { metric: 'all_dedicated_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary },
+        { metric: 'ifl_dedicated_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: IFL_COLOR },
+        { metric: 'icf_dedicated_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: ICF_COLOR },
+        { metric: 'iip_dedicated_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: IIP_COLOR },
+        { metric: 'aap_dedicated_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: AAP_COLOR },
+      ], { skipNull: true });
     }
-    let cp_all_processor_usage = await new MainframeMetrics.cp_all_processor_usage().init();
-    //cp_all_processor_usage.aggregationMetricWrap();
-    let ifl_all_processor_usage = await new MainframeMetrics.ifl_all_processor_usage().init();
-    //ifl_all_processor_usage.aggregationMetricWrap();
-    let icf_all_processor_usage = await new MainframeMetrics.icf_all_processor_usage().init();
-    //icf_all_processor_usage.aggregationMetricWrap();
-    let iip_all_processor_usage = await new MainframeMetrics.iip_all_processor_usage().init();
-    //iip_all_processor_usage.aggregationMetricWrap();
+    const cp_all_processor_usage = { metric: 'cp_all_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: CP_COLOR };
+    const ifl_all_processor_usage = { metric: 'ifl_all_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: IFL_COLOR };
+    const icf_all_processor_usage = { metric: 'icf_all_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: ICF_COLOR };
+    const iip_all_processor_usage = { metric: 'iip_all_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: IIP_COLOR };
 
-    tabs.push({
-      title: 'Processor',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            cp_all_processor_usage,
-            ifl_all_processor_usage,
-            icf_all_processor_usage,
-            iip_all_processor_usage,
-          ],
-          uuids: [this.itemId],
-          skipNull: true,
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('Processor', [
+      cp_all_processor_usage,
+      ifl_all_processor_usage,
+      icf_all_processor_usage,
+      iip_all_processor_usage,
+    ], { skipNull: true });
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -2570,24 +2346,11 @@ export class MainframeCpcchannelPage extends MainframePage {
   async getPage() {
 
     let title = this.title;
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.MAINFRAME, 'cpc', [this.itemId]);
 
-    tabs.push({
-      title: 'Channel',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new MainframeMetrics.channel_usage().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('Channel', [{ metric: 'channel_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary }]);
 
-
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -2601,7 +2364,7 @@ export class MainframeCpcadapterPage extends MainframePage {
   async getPage() {
 
     let title = this.title;
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.MAINFRAME, 'cpc', [this.itemId]);
 
     let adapters = this.itemId
       ?
@@ -2629,106 +2392,38 @@ export class MainframeCpcadapterPage extends MainframePage {
       });
 
     let adapterFamilyMap = await generateAdapterFamilyMap();
-    let netSubtabs: Tab[] = [];
-    let storageSubtabs: Tab[] = [];
-    let adapter_usage = await new MainframeMetrics.single_adapter_usage().init();
+    const adapter_usage = { metric: 'adapter_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary };
+
+    tabFactory.addSubtab('Network', 'cpc-network', 'CPC', [{ metric: 'network_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: CP_COLOR }]);
+    tabFactory.addSubtab('Storage', 'cpc-storage', 'CPC', [{ metric: 'storage_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: CP_COLOR }]);
+
+    const cpcParent = this.itemId ? {} : { parent: { label: 'CPC', subsystem: 'cpc' } };
+    tabFactory.setSubsystem('adapter');
 
     for (let ad in adapterFamilyConfiguration) {
-      if (adapterFamilyConfiguration[ad]["type"] == "network") {
-        const AdapterFamilyName = adapterFamilyConfiguration[ad]["name"];
-        const result = adapters.filter((word) => ad == adapterFamilyMap[word.item_id.toString()]);
-        if (result.length) {
-          this.itemId ?
-            netSubtabs.push(makeGraphTab(AdapterFamilyName, AdapterFamilyName, [adapter_usage], result.map(item => item.item_id), true))
-            :
-            netSubtabs.push(makeParentGraphTab(AdapterFamilyName, AdapterFamilyName, [adapter_usage], result.map(item => item.item_id), true, 'CPC', 'cpc'));
-        }
+      const AdapterFamilyName = adapterFamilyConfiguration[ad]["name"];
+      const result = adapters.filter((word) => ad == adapterFamilyMap[word.item_id.toString()]);
+      if (!result.length) {
+        continue;
+      }
+      tabFactory.setItems(result.map(item => item.item_id));
 
+      if (adapterFamilyConfiguration[ad]["type"] == "network") {
+        tabFactory.addSubtab('Network', ad, AdapterFamilyName, [adapter_usage], { label: AdapterFamilyName, setAggregated: true, ...cpcParent });
       }
 
       if (adapterFamilyConfiguration[ad]["type"] == "storage") {
-        const AdapterFamilyName = adapterFamilyConfiguration[ad]["name"];
-        const result = adapters.filter((word) => ad == adapterFamilyMap[word.item_id.toString()]);
-        if (result.length) {
-          this.itemId ?
-            storageSubtabs.push(makeGraphTab(AdapterFamilyName, AdapterFamilyName, [adapter_usage], result.map(item => item.item_id), true))
-            :
-            storageSubtabs.push(makeParentGraphTab(AdapterFamilyName, AdapterFamilyName, [adapter_usage], result.map(item => item.item_id), true, 'CPC', 'cpc'));
-        }
-
+        tabFactory.addSubtab('Storage', ad, AdapterFamilyName, [adapter_usage], { label: AdapterFamilyName, setAggregated: true, ...cpcParent });
       }
-
     }
 
-    tabs.push({
-      title: 'Network',
-      content: [],
-      subTabs: [
-        {
-          title: 'CPC',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                await new MainframeMetrics.network_usage().init()
-              ],
-              uuids: [this.itemId],
-              aggregated: false,
-            } as FourGraphBox,
-          ],
-        },
-        ...netSubtabs,
-      ],
-    });
+    tabFactory.setSubsystem('cpc');
+    tabFactory.setItems([this.itemId]);
 
-    tabs.push({
-      title: "Storage",
-      content: [],
-      subTabs: [
-        {
-          title: 'CPC',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                await new MainframeMetrics.storage_usage().init()
-              ],
-              uuids: [this.itemId],
-              aggregated: false,
-            } as FourGraphBox,
-          ],
-        },
-        ...storageSubtabs,
-      ]
-    });
-    tabs.push({
-      title: 'Accelerator',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new MainframeMetrics.accelerator_usage().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Crypto',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new MainframeMetrics.crypto_usage().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('Accelerator', [{ metric: 'accelerator_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: CP_COLOR }]);
+    tabFactory.addTab('Crypto', [{ metric: 'crypto_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: CP_COLOR }]);
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -2742,24 +2437,11 @@ export class MainframeCpcpowerPage extends MainframePage {
   async getPage() {
 
     let title = this.title;
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.MAINFRAME, 'cpc', [this.itemId]);
 
-    tabs.push({
-      title: 'Power',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new MainframeMetrics.power_consumption_watts().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('Power', [{ metric: 'power_consumption_watts', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary }]);
 
-
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -2773,22 +2455,9 @@ export class MainframeLparPage extends MainframePage {
   async getPage() {
 
     let title = this.title;
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.MAINFRAME, 'lpar', [this.itemId]);
 
-
-    tabs.push({
-      title: 'CPU',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new MainframeMetrics.lpar_processor_usage().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('CPU', [{ metric: 'processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary }]);
 
     const lparClassMap = await generateLparClassMap();
     const lparClass = lparClassMap[this.itemId];
@@ -2807,157 +2476,37 @@ export class MainframeLparPage extends MainframePage {
         }
       });
 
-      tabs.push({
-        title: 'Network',
-        content: [],
-        subTabs: [
-          {
-            title: 'Adapter',
-            content: [
-              {
-                type: BOX_TYPE.FourGraphBox,
-                metrics: [
-                  await new MainframeMetrics.network_usage().init()
-                ],
-                uuids: [this.itemId],
-                aggregated: false,
-              } as FourGraphBox,
-            ],
-          },
-          await makeParentGraphTab("In", "NIC", [await new MainframeMetrics.nic_bytes_received().init()], nics.map(item => item.item_id), true, 'LPAR', 'lpar'),
-          await makeParentGraphTab("Out", "NIC", [await new MainframeMetrics.nic_bytes_sent().init()], nics.map(item => item.item_id), true, 'LPAR', 'lpar'),
+      tabFactory.addSubtab('Network', 'lpar-adapter', 'Adapter', [{ metric: 'network_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: CP_COLOR }]);
 
-        ],
-      });
+      const nic_ids = nics.map(item => item.item_id);
+      tabFactory.setSubsystem('nic');
+      tabFactory.setItems(nic_ids);
+      tabFactory.addSubtab('Network', 'nic-in', 'In', [{ metric: 'bytes_per_second_received', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.network.throughput.read }], { label: "NIC", setAggregated: true, parent: { label: 'LPAR', subsystem: 'lpar' } });
+      tabFactory.addSubtab('Network', 'nic-out', 'Out', [{ metric: 'bytes_per_second_sent', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.network.throughput.write }], { label: "NIC", setAggregated: true, parent: { label: 'LPAR', subsystem: 'lpar' } });
+      tabFactory.setSubsystem('lpar');
+      tabFactory.setItems([this.itemId]);
 
-      tabs.push({
-        title: 'Storage',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              await new MainframeMetrics.storage_usage().init()
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
-      tabs.push({
-        title: 'Accelerator',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              await new MainframeMetrics.accelerator_usage().init()
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
-      tabs.push({
-        title: 'Crypto',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              await new MainframeMetrics.crypto_usage().init()
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Storage', [{ metric: 'storage_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: CP_COLOR }]);
+      tabFactory.addTab('Accelerator', [{ metric: 'accelerator_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: CP_COLOR }]);
+      tabFactory.addTab('Crypto', [{ metric: 'crypto_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: CP_COLOR }]);
 
     } else {
 
-      tabs.push({
-        title: 'z/VM Paging',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              await new MainframeMetrics.zvm_paging_rate().init()
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
-      tabs.push({
-        title: 'Processor',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              await new MainframeMetrics.cp_processor_usage().init(),
-              await new MainframeMetrics.ifl_processor_usage().init(),
-              await new MainframeMetrics.icf_processor_usage().init(),
-              await new MainframeMetrics.iip_processor_usage().init(),
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-            skipNull: true,
-          } as FourGraphBox,
-        ],
-      });
-      tabs.push({
-        title: 'CP',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              await new MainframeMetrics.cp_processor_usage().init()
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
-      tabs.push({
-        title: 'IFL',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              await new MainframeMetrics.ifl_processor_usage().init()
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
-      tabs.push({
-        title: 'ICF',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              await new MainframeMetrics.icf_processor_usage().init()
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
-      tabs.push({
-        title: 'IIP',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              await new MainframeMetrics.iip_processor_usage().init()
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('z/VM Paging', [{ metric: 'zvm_paging_rate', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary }]);
+      tabFactory.addTab('Processor', [
+        { metric: 'cp_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: CP_COLOR },
+        { metric: 'ifl_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: IFL_COLOR },
+        { metric: 'icf_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: ICF_COLOR },
+        { metric: 'iip_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: IIP_COLOR },
+      ], { skipNull: true });
+      tabFactory.addTab('CP', [{ metric: 'cp_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary }]);
+      tabFactory.addTab('IFL', [{ metric: 'ifl_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary }]);
+      tabFactory.addTab('ICF', [{ metric: 'icf_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary }]);
+      tabFactory.addTab('IIP', [{ metric: 'iip_processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary }]);
 
     }
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -2971,24 +2520,11 @@ export class MainframeChannelPage extends MainframePage {
   async getPage() {
 
     let title = this.title;
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.MAINFRAME, 'channel', [this.itemId]);
 
+    tabFactory.addTab('Usage', [{ metric: 'channel_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary }]);
 
-    tabs.push({
-      title: 'Usage',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new MainframeMetrics.single_channel_usage().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -3002,24 +2538,11 @@ export class MainframeAdapterPage extends MainframePage {
   async getPage() {
 
     let title = this.title;
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.MAINFRAME, 'adapter', [this.itemId]);
 
+    tabFactory.addTab('Usage', [{ metric: 'adapter_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary }]);
 
-    tabs.push({
-      title: 'Usage',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new MainframeMetrics.single_adapter_usage().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -3033,36 +2556,12 @@ export class MainframeNicPage extends MainframePage {
   async getPage() {
 
     let title = this.title;
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.MAINFRAME, 'nic', [this.itemId]);
 
-    tabs.push({
-      title: 'In',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new MainframeMetrics.nic_bytes_received().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Out',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new MainframeMetrics.nic_bytes_sent().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('In', [{ metric: 'bytes_per_second_received', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.network.throughput.read }]);
+    tabFactory.addTab('Out', [{ metric: 'bytes_per_second_sent', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.network.throughput.write }]);
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -3076,418 +2575,14 @@ export class MainframeProcessorPage extends MainframePage {
   async getPage() {
 
     let title = this.title;
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.MAINFRAME, 'processor', [this.itemId]);
 
+    tabFactory.addTab('Usage', [{ metric: 'processor_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary }]);
+    tabFactory.addTab('SMT', [{ metric: 'smt_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary }]);
+    tabFactory.addTab('Thread 0', [{ metric: 'thread_0_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary }]);
+    tabFactory.addTab('Thread 1', [{ metric: 'thread_1_usage', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.primary }]);
 
-    tabs.push({
-      title: 'Usage',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new MainframeMetrics.processor_usage().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'SMT',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new MainframeMetrics.smt_usage().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Thread 0',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new MainframeMetrics.thread_0_usage().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Thread 1',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new MainframeMetrics.thread_1_usage().init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
-
-export class MainframeMetrics {
-
-
-  static Metric = class extends Metric {
-    subsystem: string;
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'cpc_processor_usage';
-    order: number = 2;
-    color = Color.metric.primary;
-
-    init() {
-      let hwTypeKey = HwTypeKey.MAINFRAME;
-
-      const metric = MetricsWrapper.getMetric(ClassKey.VIRTUALIZATION, hwTypeKey, this.subsystem, this.metric);
-      if (metric) {
-        Object.assign(this, metric);
-      }
-
-      return this;
-    }
-
-    // NOTE..
-    aggregationMetricWrap() {
-      this.aggregate = METRIC_AGGREGATE.items;
-      this.type = CHART_TYPE.area;
-      this.stacked = true;
-    }
-  };
-
-  //
-  // CPC
-  //
-  static cpc_processor_usage = class extends this.Metric {
-    subsystem: string = 'cpc';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'cpc_processor_usage';
-    order: number = 2;
-    color = Color.metric.primary;
-  };
-  static channel_usage = class extends this.Metric {
-    subsystem: string = 'cpc';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'channel_usage';
-    order: number = 2;
-    color = Color.metric.primary;
-  };
-  static power_consumption_watts = class extends this.Metric {
-    subsystem: string = 'cpc';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'power_consumption_watts';
-    order: number = 2;
-    color = Color.metric.primary;
-  };
-  //
-  // DPM
-  static network_usage = class extends this.Metric {
-    subsystem: string = 'cpc';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'network_usage';
-    order: number = 2;
-    color = CP_COLOR;
-  };
-  static storage_usage = class extends this.Metric {
-    subsystem: string = 'cpc';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'storage_usage';
-    order: number = 2;
-    color = CP_COLOR;
-  };
-  static accelerator_usage = class extends this.Metric {
-    subsystem: string = 'cpc';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'accelerator_usage';
-    order: number = 2;
-    color = CP_COLOR;
-  };
-  static crypto_usage = class extends this.Metric {
-    subsystem: string = 'cpc';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'crypto_usage';
-    order: number = 2;
-    color = CP_COLOR;
-  };
-  //
-  // Processor usage per type
-  static cp_shared_processor_usage = class extends this.Metric {
-    subsystem: string = 'cpc';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'cp_shared_processor_usage';
-    order: number = 2;
-    color = CP_COLOR;
-  };
-  static cp_dedicated_processor_usage = class extends this.Metric {
-    subsystem: string = 'cpc';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'cp_dedicated_processor_usage';
-    order: number = 2;
-    color = CP_COLOR;
-  };
-  static ifl_shared_processor_usage = class extends this.Metric {
-    subsystem: string = 'cpc';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'ifl_shared_processor_usage';
-    order: number = 2;
-    color = IFL_COLOR;
-  };
-  static ifl_dedicated_processor_usage = class extends this.Metric {
-    subsystem: string = 'cpc';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'ifl_dedicated_processor_usage';
-    order: number = 2;
-    color = IFL_COLOR;
-  };
-  static icf_shared_processor_usage = class extends this.Metric {
-    subsystem: string = 'cpc';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'icf_shared_processor_usage';
-    order: number = 2;
-    color = ICF_COLOR;
-  };
-  static icf_dedicated_processor_usage = class extends this.Metric {
-    subsystem: string = 'cpc';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'icf_dedicated_processor_usage';
-    order: number = 2;
-    color = ICF_COLOR;
-  };
-  static iip_shared_processor_usage = class extends this.Metric {
-    subsystem: string = 'cpc';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'iip_shared_processor_usage';
-    order: number = 2;
-    color = IIP_COLOR;
-  };
-  static iip_dedicated_processor_usage = class extends this.Metric {
-    subsystem: string = 'cpc';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'iip_dedicated_processor_usage';
-    order: number = 2;
-    color = IIP_COLOR;
-  };
-  static aap_shared_processor_usage = class extends this.Metric {
-    subsystem: string = 'cpc';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'aap_shared_processor_usage';
-    order: number = 2;
-    color = AAP_COLOR;
-  };
-  static aap_dedicated_processor_usage = class extends this.Metric {
-    subsystem: string = 'cpc';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'aap_dedicated_processor_usage';
-    order: number = 2;
-    color = AAP_COLOR;
-  };
-  // Sum
-  static all_shared_processor_usage = class extends this.Metric {
-    subsystem: string = 'cpc';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'all_shared_processor_usage';
-    order: number = 2;
-    color = Color.metric.primary;
-  };
-  static all_dedicated_processor_usage = class extends this.Metric {
-    subsystem: string = 'cpc';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'all_dedicated_processor_usage';
-    order: number = 2;
-    color = Color.metric.primary;
-  };
-  //
-  // All processor usage / type
-  static cp_all_processor_usage = class extends this.Metric {
-    subsystem: string = 'cpc';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'cp_all_processor_usage';
-    order: number = 2;
-    color = CP_COLOR;
-  };
-  static ifl_all_processor_usage = class extends this.Metric {
-    subsystem: string = 'cpc';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'ifl_all_processor_usage';
-    order: number = 2;
-    color = IFL_COLOR;
-  };
-  static icf_all_processor_usage = class extends this.Metric {
-    subsystem: string = 'cpc';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'icf_all_processor_usage';
-    order: number = 2;
-    color = ICF_COLOR;
-  };
-  static iip_all_processor_usage = class extends this.Metric {
-    subsystem: string = 'cpc';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'iip_all_processor_usage';
-    order: number = 2;
-    color = IIP_COLOR;
-  };
-  //
-  // LPAR
-  //
-  static lpar_processor_usage = class extends this.Metric {
-    subsystem: string = 'lpar';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'processor_usage';
-    order: number = 2;
-    color = Color.metric.primary;
-  };
-  static zvm_paging_rate = class extends this.Metric {
-    subsystem: string = 'lpar';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'zvm_paging_rate';
-    order: number = 2;
-    color = Color.metric.primary;
-  };
-  static cp_processor_usage = class extends this.Metric {
-    subsystem: string = 'lpar';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'cp_processor_usage';
-    order: number = 2;
-    color = Color.metric.primary;
-  };
-  static ifl_processor_usage = class extends this.Metric {
-    subsystem: string = 'lpar';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'ifl_processor_usage';
-    order: number = 2;
-    color = Color.metric.primary;
-  };
-  static icf_processor_usage = class extends this.Metric {
-    subsystem: string = 'lpar';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'icf_processor_usage';
-    order: number = 2;
-    color = Color.metric.primary;
-  };
-  static iip_processor_usage = class extends this.Metric {
-    subsystem: string = 'lpar';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'iip_processor_usage';
-    order: number = 2;
-    color = Color.metric.primary;
-  };
-  //
-  // Channel
-  //
-  static single_channel_usage = class extends this.Metric {
-    subsystem: string = 'channel';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'channel_usage';
-    order: number = 2;
-    color = Color.metric.primary;
-  };
-  //
-  // Adapter
-  //
-  static single_adapter_usage = class extends this.Metric {
-    subsystem: string = 'adapter';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'adapter_usage';
-    order: number = 2;
-    color = Color.metric.primary;
-  };
-  //
-  // NIC
-  //
-  static nic_bytes_sent = class extends this.Metric {
-    subsystem: string = 'nic';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'bytes_per_second_sent';
-    order: number = 2;
-    color = Color.metric.network.throughput.write;
-  };
-  static nic_bytes_received = class extends this.Metric {
-    subsystem: string = 'nic';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'bytes_per_second_received';
-    order: number = 2;
-    color = Color.metric.network.throughput.read;
-  };
-  //
-  // Processor
-  //
-  static processor_usage = class extends this.Metric {
-    subsystem: string = 'processor';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'processor_usage';
-    order: number = 2;
-    color = Color.metric.primary;
-  };
-  static smt_usage = class extends this.Metric {
-    subsystem: string = 'processor';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'smt_usage';
-    order: number = 2;
-    color = Color.metric.primary;
-  };
-  static thread_0_usage = class extends this.Metric {
-    subsystem: string = 'processor';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'thread_0_usage';
-    order: number = 2;
-    color = Color.metric.primary;
-  };
-  static thread_1_usage = class extends this.Metric {
-    subsystem: string = 'processor';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'thread_1_usage';
-    order: number = 2;
-    color = Color.metric.primary;
-  };
-}
-
-

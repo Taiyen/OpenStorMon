@@ -48,7 +48,7 @@ const ReporterItemsSortForm: FC<Props> = ({
           options={options}
           disabled={disabled}
           allowClear
-          showSearch={{ optionFilterProp }}
+          showSearch={optionFilterProp ? { optionFilterProp } : true}
           ignoreReadonly
           fieldNames={fieldNames}
         />

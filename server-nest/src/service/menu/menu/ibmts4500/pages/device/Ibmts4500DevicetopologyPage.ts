@@ -5,12 +5,12 @@
  * Actual topology building happens in Topology.ts 'tape-topology-v2' method.
  */
 
-import { Box, Tab } from '@xormon/common/pageResponse.dto';
+import { Box, Tab } from '@dto/pageResponse.dto';
 import { Request } from 'express';
 
 import { TapeLibrarySectionPage } from '@xormon/service/menu/menu/tapelibrary/base/TapeLibrarySectionPage';
 import { TapeLibraryMenuType } from '@xormon/service/menu/menu/tapelibrary/constants/types';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { Topology } from '../../../Topology';
 
 /**

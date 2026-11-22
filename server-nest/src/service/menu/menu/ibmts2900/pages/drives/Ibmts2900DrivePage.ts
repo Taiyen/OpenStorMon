@@ -1,10 +1,10 @@
 import { TapeLibraryDriveChartGanttPage } from '../../../tapelibrary/base/TapeLibraryDriveChartGanttPage';
 import { Request } from 'express';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { Tab, Box, TextBox } from '@xormon/common/pageResponse.dto';
-import { BOX_TYPE, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
+import { BOX_TYPE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
 import { TabFactory, MPDefault } from '../../../TabFactory';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { ClassKey } from '@const/class.constants';
 import { Color } from '@const/color.constants';
 
 /**
@@ -102,7 +102,7 @@ export class Ibmts2900DrivePage extends TapeLibraryDriveChartGanttPage {
           color: color,
           default: MPDefault.LINE
         },
-        tabTitle, undefined, false
+        { label: tabTitle }
       );
 
       const tabs = tabFactory.getTabs();

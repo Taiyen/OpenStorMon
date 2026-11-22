@@ -2,7 +2,7 @@ import { CloseCircleOutlined } from "@ant-design/icons";
 import { LoginRequestDTO } from "@dto/session.dto";
 import { WelcomeMessagePosition } from "@dto/settings.dto";
 import { Button, Input, InputProps, InputRef } from 'antd';
-import { ChangeEvent, CSSProperties, FormEvent, forwardRef, useEffect, useReducer, useRef, useState } from "react";
+import { ChangeEvent, CSSProperties, forwardRef, SyntheticEvent, useEffect, useReducer, useRef, useState } from "react";
 import { useAppGlobStore } from "src/appGlobalStore";
 import { XmSpinner } from "src/component/spinner/XmSpinner";
 import { API_URL } from "src/data/Api";
@@ -13,6 +13,9 @@ import { ChangeExpiredPasswordModal, ChangePasswordProps } from "./ChangeExpired
 import "./Login.less";
 
 type logInput = "username" | "password";
+
+/** Give up on a pending SSO popup after this long, so an abandoned login does not leak its listener */
+const SSO_TIMEOUT_MS = 10 * 60_000;
 
 export interface InputItem extends InputProps {
   inputKey: logInput;
@@ -111,11 +114,17 @@ export function Login() {
 
   const { logoSrc } = useTheme();
   const [isLogging, setIsLogging] = useState(false);
+  const ssoCleanup = useRef<(() => void) | null>(null);
+
   useEffect(() => {
     if (globalThis.location.pathname.endsWith(RoutePath.LOGOUT))
       globalThis.history.replaceState(null, "OpenStorMon", GLOB.getPublicUrl() ? GLOB.getPublicUrl() : '/');
 
     userInputRef.current?.focus();
+
+    return () => {
+      ssoCleanup.current?.();
+    };
   }, []);
 
   useEffect(() => {
@@ -123,7 +132,7 @@ export function Login() {
       initialState.password.value = initialState.username.value = 'xormon';
   }, [demo]);
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = async (e: SyntheticEvent) => {
     e.preventDefault();
 
     if (!password.value || !username.value) {
@@ -159,28 +168,54 @@ export function Login() {
   const handleChange = (inputKey: logInput) => ({ target: { value } }: ChangeEvent<HTMLInputElement>) => dispatch({ type: act.SET, input: { inputKey, value } });
 
   const onSSO = () => {
+    ssoCleanup.current?.(); // an earlier attempt may still be listening
     // MS Entra ID sends Cross-Origin-Opener-Policy headers that sever window.opener, so the popup
     // reports back over a same-origin BroadcastChannel; window.opener is the fallback for DEV (cross-origin).
     const channel = 'BroadcastChannel' in globalThis ? new BroadcastChannel('xormon-sso') : null;
     let done = false;
+    const expiry = globalThis.setTimeout(() => {
+      cleanup();
+      dispatch({ type: act.SUB_ERR, error: 'SSO login timed out! Please try again.' });
+    }, SSO_TIMEOUT_MS);
+
+    // a COOP-severed popup reports closed===true right away, so polling popup.closed would abort the very
+    // flow the BroadcastChannel exists for - unmount and the timeout are the only safe teardown triggers
+    const cleanup = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(expiry);
+      globalThis.removeEventListener('message', listener);
+      channel?.close();
+      ssoCleanup.current = null;
+    };
 
     const finish = async (data?: { search?: string; hash?: string; }) => {
       const { search, hash } = data ?? {};
       if (done || search == null || hash == null) return;
-      done = true;
-      globalThis.removeEventListener('message', listener);
-      channel?.close();
+      cleanup();
       try { popup?.close(); } catch { /* opener severed by COOP */ }
       const response = await GLOB.authService.logIn(null, GLOB.SERVER_URL + API_URL.OIDC + '/login' + search + hash);
       if (!GLOB.authService.isLoggedIn())
         dispatch({ type: act.SUB_ERR, error: response as string });
     };
 
-    const listener = (event: MessageEvent) => finish(event?.data);
+    // accept messages only from the SSO callback page origin (backend origin in DEV, own origin in PROD),
+    // otherwise any window could inject its own search/hash into the OIDC login request
+    const trustedOrigin = new URL(GLOB.SERVER_URL || '/', window.location.href).origin;
+    const listener = (event: MessageEvent) => {
+      if (event.origin !== trustedOrigin) return;
+      return finish(event?.data);
+    };
     globalThis.addEventListener('message', listener);
     if (channel) channel.onmessage = (event: MessageEvent) => finish(event.data);
+    ssoCleanup.current = cleanup;
 
     const popup = globalThis.open('', '', 'height=500,width=500,scrollbars=1');
+    if (!popup) {
+      cleanup();
+      dispatch({ type: act.SUB_ERR, error: 'Popup was blocked! Allow popups for this site to use SSO login.' });
+      return;
+    }
     popup.document.title = 'OpenStorMon SSO';
     popup.document.body.textContent = 'Authorizing...';
     //Start the SSO login sequence using the request URL
@@ -258,17 +293,10 @@ export function Login() {
         </div>}
         {demo && <>
           <div className="xm-demo">
-            Try the UI with a demo account:
             <div>Username/Password: xormon/xormon</div>
           </div>
           <div className="xm-demo">
-            This is a feature preview demo.<br />
-            For full list of supported devices and metrics go to:<br />
-            <a href="https://www.lpar2rrd.com/demo.php" target="_blank">demo.lpar2rrd.com</a> - Server, DB, Cloud, Container<br />
-            <a href="https://www.stor2rrd.com/demo.php" target="_blank">demo.stor2rrd.com</a> - Storage, SAN, LAN
-          </div>
-          <div className="xm-demo">
-            Would you be interested in a live Webex session with one of our experts<br />
+            Would you be interested in a live session with one of our experts<br />
             to show you all the features of the product?<br />
             <a href="https://xormon.com/live_form.html" target="_blank">Apply here</a>
           </div>

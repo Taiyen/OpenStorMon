@@ -16,11 +16,21 @@ try {
     }
   }
   console.info('appVersion: ' + version);
+  // Merge into .env.production.local: keep any existing keys (e.g. local VITE_SERVER override),
+  // only refresh VITE_VERSION and VITE_BUILD_DATE.
+  const envFile = './.env.production.local';
+  const keep = fs.existsSync(envFile) ?
+    fs.readFileSync(envFile, 'utf8').split('\n').filter(line => line.trim() && !/^\s*(VITE_VERSION|VITE_BUILD_DATE)=/.test(line)) : [];
+
   const buildDate = process.env.SOURCE_DATE_EPOCH
     ? new Date(Number(process.env.SOURCE_DATE_EPOCH) * 1000)
     : new Date();
-  fs.writeFileSync('./.env.production.local', `VITE_VERSION=${version}
-VITE_BUILD_DATE=${buildDate.toISOString()}`);
+  const merged = [
+    ...keep,
+    `VITE_VERSION=${version}`,
+    `VITE_BUILD_DATE=${buildDate.toISOString()}`,
+  ].join('\n') + '\n';
+  fs.writeFileSync(envFile, merged);
 } catch (err) {
   console.error(err);
 }

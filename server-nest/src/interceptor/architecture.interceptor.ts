@@ -1,8 +1,8 @@
 import { CallHandler, ExecutionContext, HttpStatus, Injectable, NestInterceptor } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ITEM_STATUS } from '@xormon/common/constants/aclResponse.constants';
-import { MenuLink } from '@xormon/common/menuResponse.dto';
-import { User as UserEntity } from '@xormon/entity/user.entity';
+import { ITEM_STATUS } from '@const/aclResponse.constants';
+import { MenuLink } from '@dto/menuResponse.dto';
+import { User as UserEntity } from '@entity/user.entity';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import { User } from '@xormon/service/users/User';
 import { ApiKey } from '@xormon/service/public/ApiKey';
@@ -11,8 +11,8 @@ import { map } from 'rxjs/operators';
 import { Repository } from 'typeorm';
 
 import { getDataSource } from '@xormon/config/dataSource';
-import { AdminGroup } from '@xormon/entity/adminGroup.entity';
-import { RULE_TYPE } from '@xormon/common/constants/adminGroups.constants';
+import { AdminGroup } from '@entity/adminGroup.entity';
+import { RULE_TYPE } from '@const/adminGroups.constants';
 
 @Injectable()
 export class ArchitectureInterceptor implements NestInterceptor {
@@ -58,58 +58,31 @@ export class ArchitectureInterceptor implements NestInterceptor {
 
           if (caller === 'getClasses') {
             const skipAcl = tmpUrl.searchParams.get('skip_acl');
-            const classes = items.map((item) => item.class);
-            const filteredClasses = skipAcl ? classes : await ACLCheck.filterClasses(groupIds, classes, false);
-
-            for (const item of items) {
-              //const itemStatus = await ACLCheck.getClassStatus(groupIds, item.class, false);
-              //if (itemStatus !== ITEM_STATUS.denied) {
-              if (filteredClasses.includes(item.class)) {
-                filteredItems.push(item);
+            if (skipAcl) {
+              filteredItems.push(...items);
+            } else {
+              const managed = tmpUrl.searchParams.get('managed') === "true";
+              const classes = items.map((item) => item.class);
+              const filteredClasses = (await ACLCheck.filter(groupIds, classes.map((c) => ({ class: c })), undefined, managed)).map((c) => c.class);
+              for (const item of items) {
+                if (filteredClasses.includes(item.class)) {
+                  filteredItems.push(item);
+                }
               }
             }
           }
           else if (caller === 'hw_types') {
-            const adminGroups = tmpUrl.searchParams.get('admin_groups');
-            if (adminGroups === 'true') {
-              const rulesRepository = getDataSource().getRepository(AdminGroup);
-
-              for (let groupId of groupIds) {
-                for (let item of data.data) {
-                  if (item.allowed) {
-                    continue;
-                  }
-
-                  let found = false;
-                  const classRules = await rulesRepository.find({ relations: { group: true }, where: { group: { group_id: groupId }, type: RULE_TYPE.CLASS } });
-                  for (let rule of classRules) {
-                    if (rule.value == item.class) {
-                      item.allowed = true;
-                      found = true;
-                      break;
-                    }
-                  }
-                  if (found) {
-                    continue;
-                  }
-                  const hwTypeRules = await rulesRepository.find({ relations: { group: true }, where: { group: { group_id: groupId }, type: RULE_TYPE.HWTYPE } });
-                  for (let rule of hwTypeRules) {
-                    if (rule.value == item.hw_type) {
-                      item.allowed = true;
-                      break;
-                    }
-                  }
-                }
-              }
-            }
-
             const skipAcl = tmpUrl.searchParams.get('skip_acl');
-            const hwTypes = items.map((item) => item.hw_type);
-            const filteredHwTypes = skipAcl ? hwTypes : await ACLCheck.filterHwTypes(groupIds, hwTypes, false);
-
-            for (const item of items) {
-              if (filteredHwTypes.includes(item.hw_type)) {
-                filteredItems.push(item);
+            if (skipAcl) {
+              filteredItems.push(...items);
+            } else {
+              const managed = (tmpUrl.searchParams.get('managed') === 'true');
+              const hwTypes = items.map((item) => item.hw_type);
+              const filteredHwTypes = (await ACLCheck.filter(groupIds, hwTypes.map((hwt) => ({ hw_type: hwt })), undefined, managed)).map((i) => i.hw_type);
+              for (const item of items) {
+                if (filteredHwTypes.includes(item.hw_type)) {
+                  filteredItems.push(item);
+                }
               }
             }
           }
@@ -209,6 +182,9 @@ export class ArchitectureInterceptor implements NestInterceptor {
                 }
               }
             }
+          }
+          else if (caller === "getAliases") {
+            filteredItems.push(...(await ACLCheck.partitionFilter(groupIds, items)));
           }
 
           return {

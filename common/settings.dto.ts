@@ -27,6 +27,7 @@ class GlobKeyTypes {
   readonly CSV_SEPARATOR = ','; // ',' or ';'
   readonly LOG_INTERVAL = 60 * 60 * 24; // last 24 hours by default, in seconds
   readonly INSTANCE_LABEL = '';
+  readonly DASHBOARD_AUTOPLAY_INTERVAL = 0; // 30; // seconds between dashboards
 }
 
 class AlertingKeyTypes {
@@ -117,13 +118,20 @@ class SsoKeyTypes {
 }
 
 class LLMKeyTypes {
-  readonly PROVIDER = ''; // e. g. ollama, deepseek, openai, watsonx
+  readonly PROVIDER = ''; // e. g. ollama, deepseek, openai, anthropic, watsonx
   readonly ENDPOINT = ''; // ful endpoint URL, e. g. http://10.22.66.39:11434/api/chat
   readonly MODEL = ''; // model name, e. g. qwen3:1.7b
   readonly API_KEY = ''; // API key for authentication, if required
+  readonly WORKSPACE_ID = ''; // Anthropic only, e. g. wrkspc_011CZkZaBF1tNoB5wlCeusgy; empty for a normal workspace key
   readonly ENABLED = false;
   readonly PROJECT_ID = '';
   readonly MCP_ENABLED = false;
+}
+
+// own prefix, not part of LLMKeyTypes: pyxbot doesn't need a server-side LLM, so an LLM key must not gate it
+class PyxbotKeyTypes {
+  readonly MCP_ENABLED = false;
+  readonly TRIAL_START = ''; // encrypted time of the first Xbot use on a free installation
 }
 
 class HealthMonitorKeyTypes {
@@ -136,12 +144,47 @@ class HealthMonitorKeyTypes {
   readonly PAGING_THRESHOLD = 80;
 }
 
+// netflow-collector settings; the values are the defaults
+class NetflowKeyTypes {
+  readonly ENABLED = true; // false = ports closed, nothing collected or stored
+  readonly PORT = 2055; // UDP, NetFlow v5/v9 + IPFIX
+  readonly SFLOW_PORT = 6343; // UDP
+  readonly DEDUP = true; // count a flow reported by several exporters once
+  readonly MIN_CONVERSATION_BYTES = 102400; // 100 kB per flush interval
+  readonly MAX_CONVERSATIONS = 250; // largest conversations stored per flush interval
+  readonly MAX_TALKERS = 500; // largest talkers stored per flush interval, each of source and destination
+}
 
+export const NETFLOW_DEFAULTS = new NetflowKeyTypes();
+
+// plain string enum: key is what's stored, value is just the UI label
 export enum LLM_PROVIDER {
-  ollama = 'Ollama (self-hosted)' as any,
-  openai = 'OpenAI' as any,
-  deepseek = 'DeepSeek' as any,
-  watsonx = 'WatsonX' as any,
+  ollama = 'Ollama (self-hosted)',
+  openai = 'OpenAI',
+  anthropic = 'Anthropic (Claude)',
+  deepseek = 'DeepSeek',
+  watsonx = 'WatsonX',
+}
+
+// goes into a request header, so only this shape is stored and sent
+export const LLM_WORKSPACE_ID_PATTERN = /^wrkspc_[A-Za-z0-9_-]{1,64}$/;
+
+// empty means "no workspace header", which a normal workspace key needs
+export function isLlmWorkspaceIdAllowed(value: string | null | undefined): boolean {
+  return value == null || value === '' || LLM_WORKSPACE_ID_PATTERN.test(value);
+}
+
+// older settings pages stored the label instead of the key, so accept both
+export function llmProviderKey(value: string | null | undefined): keyof typeof LLM_PROVIDER | undefined {
+  if (value == null) {
+    return undefined;
+  }
+  for (const [key, label] of Object.entries(LLM_PROVIDER)) {
+    if (value === key || value === label) {
+      return key as keyof typeof LLM_PROVIDER;
+    }
+  }
+  return undefined;
 }
 
 export enum WelcomeMessagePosition {
@@ -168,7 +211,9 @@ const PROXY_ = 'PROXY_';
 const PASSWORD_ = 'PASSWORD_';
 const SSO_ = 'SSO_';
 const LLM_ = 'LLM_';
+const PYXBOT_ = 'PYXBOT_';
 const HEALTHMONITOR_ = 'HEALTHMONITOR_';
+const NETFLOW_ = 'NETFLOW_';
 
 export class SettingKey<T = Record<string, any>> {
   static readonly ALERTING = new SettingKey(ALERTING_, new AlertingKeyTypes());
@@ -181,7 +226,9 @@ export class SettingKey<T = Record<string, any>> {
   static readonly PASSWORD = new SettingKey(PASSWORD_, new PasswordKeyTypes());
   static readonly SSO = new SettingKey(SSO_, new SsoKeyTypes());
   static readonly LLM = new SettingKey(LLM_, new LLMKeyTypes());
+  static readonly PYXBOT = new SettingKey(PYXBOT_, new PyxbotKeyTypes());
   static readonly HEALTHMONITOR = new SettingKey(HEALTHMONITOR_, new HealthMonitorKeyTypes());
+  static readonly NETFLOW = new SettingKey(NETFLOW_, NETFLOW_DEFAULTS);
 
   readonly PREFIX: string;
   protected readonly keyTypes: T;
@@ -256,7 +303,9 @@ export type SettingsItem = Partial<
     | `${typeof PASSWORD_}${keyof PasswordKeyTypes}`
     | `${typeof SSO_}${keyof SsoKeyTypes}`
     | `${typeof HEALTHMONITOR_}${keyof HealthMonitorKeyTypes}`
-    | `${typeof LLM_}${keyof LLMKeyTypes}`,
+    | `${typeof LLM_}${keyof LLMKeyTypes}`
+    | `${typeof PYXBOT_}${keyof PyxbotKeyTypes}`
+    | `${typeof NETFLOW_}${keyof NetflowKeyTypes}`,
     string
   >
 >;
@@ -293,6 +342,7 @@ export const SETTINGS_LABELS: Record<string, string> = {
   GLOB_DECIMAL_SEPARATOR: "Decimal separator",
   GLOB_CSV_SEPARATOR: "CSV separator",
   GLOB_INSTANCE_LABEL: "Browser tab instance label",
+  GLOB_DASHBOARD_AUTOPLAY_INTERVAL: "Dashboard autoplay interval",
 
   // ALERTING
   ALERTING_NAGIOS: "Nagios integration enabled",
@@ -365,12 +415,26 @@ export const SETTINGS_LABELS: Record<string, string> = {
   LLM_ENDPOINT: "LLM endpoint URL",
   LLM_MODEL: "LLM model name",
   LLM_API_KEY: "LLM API key",
+  LLM_WORKSPACE_ID: "LLM workspace ID (Anthropic)",
   LLM_ENABLED: "LLM integration enabled",
   LLM_PROJECT_ID: "LLM project ID",
+
+  // PYXBOT
+  PYXBOT_MCP_ENABLED: "XBot MCP server enabled",
+  PYXBOT_TRIAL_START: "XBot free trial start",
 
   // Health Monitor
   HEALTHMONITOR_ENABLED: "Enable Health Monitor",
   HEALTHMONITOR_ADMIN_GROUP: "Send Health Monitor emails to admins",
   HEALTHMONITOR_EMAIL_GROUPS: "Send Health Monitor emails to selected email groups",
   HEALTHMONITOR_FS_THRESHOLD: "Health Monitor FS alert percentual threshold",
+
+  // NetFlow
+  NETFLOW_ENABLED: "NetFlow collection enabled",
+  NETFLOW_PORT: "NetFlow / IPFIX port",
+  NETFLOW_SFLOW_PORT: "sFlow port",
+  NETFLOW_DEDUP: "NetFlow deduplicate flows from multiple exporters",
+  NETFLOW_MIN_CONVERSATION_BYTES: "NetFlow minimum conversation size",
+  NETFLOW_MAX_CONVERSATIONS: "NetFlow maximum conversations",
+  NETFLOW_MAX_TALKERS: "NetFlow maximum talkers",
 };

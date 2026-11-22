@@ -1,9 +1,9 @@
 import { Body, Controller, Delete, ForbiddenException, Get, HttpException, HttpStatus, Param, Post, Put, Query, Req, Res, StreamableFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { UserModifyGuard } from '@xormon/guard/userModify.guard';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IMetric, Item } from '@xormon/common/architecture.dto';
-import { BasicResponseDTO } from '@xormon/common/basicResponse.dto';
-import { EXPORT_FORMAT, EXPORT_TYPE } from '@xormon/common/constants/exporter.constants';
+import { IMetric, Item } from '@dto/architecture.dto';
+import { BasicResponseDTO } from '@dto/basicResponse.dto';
+import { EXPORT_FORMAT, EXPORT_TYPE } from '@const/exporter.constants';
 import {
   ExportCapacityRequestDTO,
   ExportConfigurationRequestDTO,
@@ -12,7 +12,7 @@ import {
   ExportValuesRequestDTO,
   ExporterDetailResponseDTO, ExporterHistoryResponseDTO,
   SaveExport
-} from '@xormon/common/exporter.dto';
+} from '@dto/exporter.dto';
 import { Metric } from '@xormon/service/metrics/Metric';
 import { Request, Response } from 'express';
 import { CustomGroupService } from '../custom_group/custom_group.service';
@@ -25,13 +25,13 @@ import { CustomGroupWrapper } from '../custom_group/CustomGroupWrapper';
 import { License } from '@xormon/config/License';
 import { XormonException } from '@xormon/exception/xormon.exception';
 import { Item as ItemClass } from "../configuration/Item";
-import { ItemGroupWithLabels } from '@xormon/common/customGroup.dto';
+import { ItemGroupWithLabels } from '@dto/customGroup.dto';
 import { AdminGroupsInterceptor } from '@xormon/interceptor/adminGroups.interceptor';
-import { ClassKey } from '@xormon/common/constants/class.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { Readable } from 'stream';
 import { Audit } from '@xormon/service/configuration/Audit';
-import { auditEventId } from '@xormon/entity/auditEvent.entity';
+import { auditEventId } from '@entity/auditEvent.entity';
 import { Settings } from '../configuration/Settings';
 
 interface MetricItems {

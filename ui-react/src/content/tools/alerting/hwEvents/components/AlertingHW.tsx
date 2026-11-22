@@ -5,7 +5,9 @@ import { DefaultOptionType } from "antd/lib/select";
 import axios from "axios";
 import { Dispatch, FC, SetStateAction, createContext, useCallback, useContext, useMemo, useState } from "react";
 import { useAppGlobStore } from "src/appGlobalStore";
+import { useAbortController } from "src/hook/useAbortController";
 import { GLOB } from "src/util/Glob";
+import { getApi } from "src/util/apiCalls";
 import { AlertingGlobalContext } from "../../Alerting";
 import { IntegrationTarget, TargetOptionType, emailGroupToOption } from "../../AlertingTypes";
 import { Expression } from "../interface/typesAPI";
@@ -54,20 +56,22 @@ const AlertingHW: FC = () => {
   const [isEdit, setIsEdit] = useState(false);
   const [editedValues, setEditedValues] = useState<DeviceGroup>(null);
   const optsContext = useContext(AlertingGlobalContext);
+  const { signal } = useAbortController();
 
   const getDataDevice = useCallback(async () => {
     try {
-      const response = await axios.get<DeviceGroupsResponseDTO>(
-        "/api/alerting/v1/hw/deviceGroups"
+      const response = await getApi<DeviceGroupsResponseDTO>(
+        "/api/alerting/v1/hw/deviceGroups", signal
       );
       const { data } = response.data;
       setDataDevices(data.map(el => ({ ...el, key: el.device_group_id })));
     } catch (error) {
+      if (axios.isCancel(error)) return;
       console.error(error);
     } finally {
       setIsLoadingData(false);
     }
-  }, []);
+  }, [signal]);
 
   const valueContext = useMemo(() => {
     const groupOptions = optsContext[0].groupOptions?.length

@@ -1,9 +1,10 @@
 import { Class, IHwTypeBase, Subsystem } from '@dto/architecture.dto'
 import { CustomGroup } from '@dto/customGroup.dto'
-import { Recurrence, UpdateReport } from '@dto/report.dto'
+import { UpdateReport } from '@dto/report.dto'
 import { Device } from '@dto/storageGroups.dto'
 import { FormInstance } from 'antd'
 import { Dispatch, SetStateAction, createContext } from 'react'
+import { RecurrenceValues } from 'src/component/recurrence/types'
 import { ISavedReport, IUpdateReportItem } from '../interface/iReporterItemsModal'
 
 interface iReporterContext {
@@ -27,7 +28,7 @@ interface iReporterContext {
 
 export interface iFormContext {
   formReporter: FormInstance<ISavedReport>
-  formRecurrence: FormInstance<Recurrence>
+  formRecurrence: FormInstance<RecurrenceValues>
   dataSaveReport: UpdateReport
   setDataSaveReport: Dispatch<SetStateAction<UpdateReport>>
   isFormValidate: boolean

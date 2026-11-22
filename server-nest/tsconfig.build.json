@@ -8,10 +8,8 @@
     "**/*spec.ts",
     "install.ts",
     "destroy.ts",
-    "generateData.ts",
     "ormconfig.ts",
     "migration.ts",
-    "gitlabMac.ts",
     "generateDemoData.ts",
     "microservices/**/*",
     "ts-modules/**/*"

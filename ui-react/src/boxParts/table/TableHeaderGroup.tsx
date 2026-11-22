@@ -3,18 +3,19 @@ import { Export, Help, OrientationType, SavingsConfig, TableContentRequest } fro
 import { DateUtil } from "@dto/util/DateUtil";
 import { UnitUtil } from "@dto/util/UnitUtil";
 import AdvisorSavings from "@parts/table/advisorSavings/AdvisorSavings";
-import { Dispatch, FC, SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { GridScope } from 'src/component/grid/Grid';
-import { GridTableType, RenderProps } from "src/component/grid/gridTypes";
+import { Dispatch, FC, SetStateAction, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { XmTableScope } from 'src/component/table/XmTable';
+import { RenderProps, XmTableType } from "src/component/table/tableTypes";
 import { IconSize } from 'src/component/tableUtil/XmResetFilterIcon';
 import XmTableUtil from "src/component/tableUtil/XmTableUtil";
 import { Const } from "src/data/Const";
-import { redirectGroup } from './Table';
+import { buildValueFilters, ColWidthContext, redirectGroup } from './BoxTable';
 import './table.less';
-import { GridColumn, KTC } from './utils';
+import { useTableToolbar } from './useTableToolbar';
+import { BoxColumn, KTC } from './utils';
 
 interface Props {
-  columns: GridColumn[];
+  columns: BoxColumn[];
   data: KTC[];
   export?: Export;
   fixedCols?: number;
@@ -25,7 +26,7 @@ interface Props {
   setTableExport?: Dispatch<SetStateAction<Export>>;
   iconsSize?: IconSize;
   label?: string;
-  gridType?: GridTableType;
+  tableType?: XmTableType;
   horizontalVirtualization?: boolean;
   maxVisibleColumns?: number;
   contentRequest?: TableContentRequest;
@@ -33,7 +34,7 @@ interface Props {
   savingsConfig?: SavingsConfig;
 }
 
-export const mapTableGroupHeaderToSingleLevelTitles = (headers: GridColumn[]): string[] => {
+export const mapTableGroupHeaderToSingleLevelTitles = (headers: BoxColumn[]): string[] => {
   const cols = [];
   for (const header of headers) {
     if (header.items && header.items.length > 0) {
@@ -47,7 +48,7 @@ export const mapTableGroupHeaderToSingleLevelTitles = (headers: GridColumn[]): s
   return cols;
 };
 
-export const mapTableGroupHeaderExportValues = (data: KTC[], headers: GridColumn[]): any[][] => {
+export const mapTableGroupHeaderExportValues = (data: KTC[], headers: BoxColumn[]): any[][] => {
   const flatHeader = headers.flatMap((col) => col.items ?? []);
   const values = data.map((item) => {
     if (item.data && item.data.length > 0) {
@@ -81,37 +82,42 @@ const TableHeaderGroup: FC<Props> = (props) => {
     stretch,
     iconsSize = 'medium',
     label,
-    gridType = 'virtual',
+    tableType = 'virtual',
     horizontalVirtualization,
     maxVisibleColumns,
+    visibleRows,
     // contentRequest,
     // help,
     savingsConfig,
   } = props;
 
-  const [gs] = useState(() => new GridScope<KTC>(gridType));
-  const [filteredExport, setFilteredExport] = useState<Export>({
-    ...Const.DEFAULT_EXPORT,
-    body: {
-      headers: mapTableGroupHeaderToSingleLevelTitles(columns),
-      values: mapTableGroupHeaderExportValues(data, columns),
-    }
-  });
-  const [useReset, setUseReset] = useState(false);
-  const [key, setKey] = useState(() => Date.now().toString());
+  const [tscope] = useState(() => new XmTableScope<KTC>(tableType));
+  // When rendered inside a TableGroupBox, share column widths with the other
+  // tables in the group so their columns line up (no-op default when standalone).
+  const { colWidths, reportWidths } = useContext(ColWidthContext);
   const ref = useRef<HTMLDivElement>(null);
+  const [visibleRowIds, setVisibleRowIds] = useState<(string | number)[]>([]);
+  const setDefaultVisibleRowIds = () => setVisibleRowIds(data.map(x => x.key));
 
-  useEffect(() => {
-    setFilteredExport((prevExport) => {
-      return {
-        ...prevExport,
-        body: {
-          headers: mapTableGroupHeaderToSingleLevelTitles(columns),
-          values: mapTableGroupHeaderExportValues(data, columns),
-        },
-      };
-    });
-  }, [columns, data]);
+  const { tableKey, filteredExport, useReset, resetFilters, handleChange } = useTableToolbar<KTC>({
+    buildInitialExport: () => ({
+      ...Const.DEFAULT_EXPORT,
+      body: {
+        headers: mapTableGroupHeaderToSingleLevelTitles(columns),
+        values: mapTableGroupHeaderExportValues(data, columns),
+      },
+    }),
+    buildFilteredExport: (_prev, rows) => ({
+      ...Const.DEFAULT_EXPORT,
+      body: {
+        headers: mapTableGroupHeaderToSingleLevelTitles(columns),
+        values: mapTableGroupHeaderExportValues(rows, columns),
+      },
+    }),
+    resyncDeps: [columns, data],
+    onChange: rows => setVisibleRowIds(rows.map(x => x.key)),
+    onReset: setDefaultVisibleRowIds,
+  });
 
   const { noTooltipColumns } = useMemo(() => {
     if (!columns?.length) {
@@ -134,12 +140,14 @@ const TableHeaderGroup: FC<Props> = (props) => {
     [noTooltipColumns]
   );
 
+  const valueFilters = useMemo(() => buildValueFilters(columns, data), [columns, data]);
+
   const memoizedColumns = useMemo(
     () =>
       columns.map(
-        redirectGroup({ fixedCols, pivot: false, ref, noWrap: headerNoWrap }, [], orientation)
+        redirectGroup({ fixedCols, pivot: false, ref, noWrap: headerNoWrap, valueFilters }, colWidths, orientation)
       ),
-    [columns, fixedCols, headerNoWrap, orientation]
+    [columns, fixedCols, headerNoWrap, orientation, colWidths, valueFilters]
   );
 
   const shouldShowReset = useMemo(
@@ -147,62 +155,9 @@ const TableHeaderGroup: FC<Props> = (props) => {
     [columns]
   );
 
-  const gridClassName = useMemo(
-    () => `xm-table-part ${fixedCols || stretch ? 'xm-table-fill' : ''}`,
-    [fixedCols, stretch]
-  );
-
-  const containerClassName = useMemo(
-    () => `xm-table-header-group xm-table-flex-col ${!fixedCols && !stretch ? 'xm-table-layout-fit' : ''}`,
-    [fixedCols, stretch]
-  );
-
-  const resetFilters = useCallback(
-    (key: string) => {
-      setKey(key);
-      setFilteredExport({
-        ...Const.DEFAULT_EXPORT,
-        body: {
-          headers: mapTableGroupHeaderToSingleLevelTitles(columns),
-          values: mapTableGroupHeaderExportValues(data, columns),
-        }
-      });
-      setUseReset(false);
-      setDefaultVisibleRowIds();
-    },
-    [columns]
-  );
-
-  function setDefaultVisibleRowIds() {
-    setVisibleRowIds(data.map(x => x.key));
-  }
-
-  const [visibleRowIds, setVisibleRowIds] = useState<(string | number)[]>([]);
-
   useEffect(() => {
     setDefaultVisibleRowIds();
   }, [data]);
-
-  const handleTableChange =
-    (_pagination, filters, _sorter, extra) => {
-      if (filters) {
-        const hasActiveFilters = Object.values(filters).some(
-          (filterValue) => Array.isArray(filterValue) && filterValue.length > 0
-        );
-        if (hasActiveFilters) setUseReset(true);
-      }
-
-      setVisibleRowIds(extra.currentDataSource.map(x => x.key));
-
-      const updatedExport = {
-        ...Const.DEFAULT_EXPORT,
-        body: {
-          headers: mapTableGroupHeaderToSingleLevelTitles(columns),
-          values: mapTableGroupHeaderExportValues(extra.currentDataSource, columns),
-        }
-      };
-      setFilteredExport(updatedExport);
-    };
 
   const hasContent = !!(columns?.length && data?.length);
 
@@ -215,7 +170,7 @@ const TableHeaderGroup: FC<Props> = (props) => {
           savingsConfig={savingsConfig}
         />
       )}
-      <div className={containerClassName} ref={ref}>
+      <div className="xm-table-header-group xm-table-with-toolbar" ref={ref}>
         <XmTableUtil
           label={label}
           useReset={shouldShowReset}
@@ -229,17 +184,25 @@ const TableHeaderGroup: FC<Props> = (props) => {
 
         {hasContent && (
           <div className="xm-table-header-group-scroll">
-            <gs.Grid
-              key={key}
+            <tscope.XmTable
+              key={tableKey}
               dataSource={data}
               columns={memoizedColumns}
-              className={gridClassName}
-              scroll={{ x: 'max-content', y: `calc(100vh - 430px)` }}
+              stretch={stretch}
+              scroll={{ x: 'max-content' }}
+              fillHeight
+              visibleRows={visibleRows}
               sticky={true}
               renderProps={renderProps}
               horizontalVirtualization={horizontalVirtualization}
               maxVisibleColumns={maxVisibleColumns}
-              onChange={handleTableChange}
+              onChange={handleChange}
+              onWidthsComputed={reportWidths}
+              // Once the group has fed back synced widths, switch to fixed layout
+              // so the <col> widths are authoritative and stacked tables line up
+              // (auto layout re-sizes columns to each table's own content). A
+              // standalone table (no provider) keeps colWidths empty → stays auto.
+              tableLayout={colWidths.length > 0 ? 'fixed' : 'auto'}
             />
           </div>
         )}

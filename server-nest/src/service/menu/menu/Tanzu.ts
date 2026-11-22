@@ -10,6 +10,10 @@ export namespace Tanzu {
         hwType = "tanzu";
     }
 
+    export class GroupFolder extends Kubernetes.GroupFolder {
+        hwType = "tanzu";
+    }
+
     export class NodeFolder extends Kubernetes.NodeFolder {
         hwType = "tanzu";
     }
@@ -96,6 +100,11 @@ export namespace Tanzu {
     }
 
     export class ClustertotalsPage extends Kubernetes.ClustertotalsPage {
+        hwType = "tanzu";
+        rootFolder = RootFolder;
+    }
+
+    export class GrouptotalsPage extends Kubernetes.GrouptotalsPage {
         hwType = "tanzu";
         rootFolder = RootFolder;
     }

@@ -60,6 +60,12 @@ export class TS4300Utils {
     'LTO-1': false
   };
 
+  /** NAA 5 + IEEE OUI 00-0E-11 that the library uses for drive names (see deriveDriveWwpn) */
+  private static readonly LIBRARY_ASSIGNED_WWN_PREFIX = '5000E11';
+
+  /** Largest 36-bit vendor value of an NAA 5 name */
+  private static readonly MAX_VENDOR_VALUE = 0xFFFFFFFFF;
+
   /**
    * Get LTO capacity for a given media type
    */
@@ -287,5 +293,39 @@ export class TS4300Utils {
     });
 
     return totalCapacity;
+  }
+
+  /**
+   * Check if the drive interface reported by the API is Fibre Channel
+   * TS4300 returns 'fibreChannel', other values are normalized just in case (Dell ML3)
+   */
+  public static isFibreChannelInterface(driveInterface: string | undefined): boolean {
+    const normalized = (driveInterface || '').toLowerCase().replace(/[\s_-]/g, '');
+    return normalized === 'fc' || normalized.startsWith('fibre') || normalized.startsWith('fiber');
+  }
+
+  /**
+   * Derive the FC port name (WWPN) of a drive from its node name (WWNN)
+   *
+   * The library assigns drive names per drive bay (PNUM) from the IEEE OUI 00-0E-11 in NAA 5 format:
+   * 5 | 000E11 | 36-bit vendor value. The port that logs into the SAN switch uses the next value
+   * after the node name (WWNN + 1), e.g. 5000E1116C88605B -> 5000E1116C88605C, 5000E11180A4706F -> 5000E11180A47070.
+   * The API returns only the WWNN, while switches report the WWPN.
+   *
+   * @param wwnn - formatted WWNN (16 hex characters, uppercase, no colons)
+   * @returns derived WWPN, or undefined for other WWN formats or when the vendor value would overflow into the OUI
+   */
+  public static deriveDriveWwpn(wwnn: string | undefined): string | undefined {
+    if (!wwnn || !/^[0-9A-F]{16}$/.test(wwnn) || !wwnn.startsWith(this.LIBRARY_ASSIGNED_WWN_PREFIX)) {
+      return undefined;
+    }
+
+    const prefix = wwnn.slice(0, this.LIBRARY_ASSIGNED_WWN_PREFIX.length);
+    const vendorValue = parseInt(wwnn.slice(prefix.length), 16);
+    if (vendorValue >= this.MAX_VENDOR_VALUE) {
+      return undefined;
+    }
+
+    return prefix + (vendorValue + 1).toString(16).toUpperCase().padStart(16 - prefix.length, '0');
   }
 }

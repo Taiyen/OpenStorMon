@@ -3,7 +3,7 @@ import { TapeLibraryMenuType } from '../../constants/types';
 import { TapeLibraryRepository } from '../../repositories/TapeLibraryRepository';
 import { TapeLibraryStatusHelper } from '../../helpers/StatusHelper';
 import { Request } from 'express';
-import { Tab, Box, SummaryBox, TableBox, SummaryBoxConfigurationSection, SummaryBoxConfigurationSectionData, TableHeader, TableCell, OrientationType } from '@xormon/common/pageResponse.dto';
+import { Tab, Box, SummaryBox, TableBox, SummaryBoxConfigurationSection, SummaryBoxConfigurationSectionData, TableHeader, TableCell, OrientationType } from '@dto/pageResponse.dto';
 import { Table } from '@xormon/service/menu/menu/Table';
 
 export abstract class TapeLibraryHealthStatusPage extends TapeLibrarySectionPage {

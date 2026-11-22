@@ -4,7 +4,7 @@ import { DomUtil } from "src/util/DomUtil";
 const useDetectScrolling = (duration: number, scrolledObject = DomUtil.MAIN_SCROLL_ID) => {
   const [durationInit] = useState(duration);
   const [isScrolled, setIsScrolled] = useState(false);
-  const timer = useRef<number>();
+  const timer = useRef<number>(undefined);
 
   useEffect(() => {
     const handleScroll = () => {

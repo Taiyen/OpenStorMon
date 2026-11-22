@@ -1,24 +1,24 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { CreateCustomGroupDTO, CreateCustomGroupFolder, CustomGroupItemGroup, ParentTag, UpdateCustomGroupDTO } from '@xormon/common/customGroup.dto';
+import { CreateCustomGroupDTO, CreateCustomGroupFolder, CustomGroupItemGroup, ParentTag, UpdateCustomGroupDTO } from '@dto/customGroup.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { CustomGroup } from '@xormon/entity/customGroup.entity';
-import { CustomGroupFolder } from '@xormon/entity/customGroupFolder.entity';
-import { ItemGroup } from '@xormon/entity/itemGroup.entity';
-import { ItemGroupItem } from '@xormon/entity/itemGroupItem.entity';
-import { ItemGroupParent } from '@xormon/entity/itemGroupParent.entity';
-import { ItemGroupParentTag } from '@xormon/entity/itemGroupParentTag.entity';
-import { ItemGroupRegexParent } from '@xormon/entity/itemGroupRegexParent.entity';
-import { ItemGroupTag } from '@xormon/entity/itemGroupTag.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { CustomGroup } from '@entity/customGroup.entity';
+import { CustomGroupFolder } from '@entity/customGroupFolder.entity';
+import { ItemGroup } from '@entity/itemGroup.entity';
+import { ItemGroupItem } from '@entity/itemGroupItem.entity';
+import { ItemGroupParent } from '@entity/itemGroupParent.entity';
+import { ItemGroupParentTag } from '@entity/itemGroupParentTag.entity';
+import { ItemGroupRegexParent } from '@entity/itemGroupRegexParent.entity';
+import { ItemGroupTag } from '@entity/itemGroupTag.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { San, Storage } from '@xormon/service/metrics/Classes';
 import { FindOptionsWhere, In, IsNull, Repository, TreeRepository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import { CustomGroupWrapper } from './CustomGroupWrapper';
-import { ClassKey } from '@xormon/common/constants/class.constants';
-import { CustomGroupFavorite } from '@xormon/entity/customGroupFavorite.entity';
+import { ClassKey } from '@const/class.constants';
+import { CustomGroupFavorite } from '@entity/customGroupFavorite.entity';
 import { User } from '../users/User';
-import { MenuItem } from '@xormon/common/menuResponse.dto';
+import { MenuItem } from '@dto/menuResponse.dto';
 import { ItemGroupWrapper } from './ItemGroupWrapper';
 
 interface CustomGroupFolderItem {

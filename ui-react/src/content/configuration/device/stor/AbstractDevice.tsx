@@ -1,7 +1,7 @@
 import { HwTypeKey } from "@const/hwTypeKey.constants";
 import { SoftLimit } from "@dto/backendResponse.dto";
 import { BaseDeviceProps } from "@hostcfgs/deviceProps";
-import { Card, Checkbox, Col, Form, FormInstance, Input, InputNumber, Row, Select } from "antd";
+import { Card, Checkbox, Col, Form, FormInstance, Input, InputNumber, Row } from "antd";
 import { FormItemProps } from 'antd/es/form/FormItem';
 import { NamePath } from "antd/es/form/interface";
 import { Component, ReactNode } from 'react';
@@ -115,9 +115,10 @@ export abstract class AbstractDevice<P extends BaseDeviceProps, S = unknown> ext
   }
 
   public static protoSelect() {
-    return <XmSelect ignoreReadonly>
-      {Object.entries(PROTO).map(([key, val]) => <Select.Option key={key} value={val}>{val}</Select.Option>)}
-    </XmSelect>;
+    return <XmSelect
+      ignoreReadonly
+      options={Object.entries(PROTO).map(([, val]) => ({ label: val, value: val }))}
+    />;
   }
 
   protected getProtoSelect() {

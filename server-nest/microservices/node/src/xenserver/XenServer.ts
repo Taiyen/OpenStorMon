@@ -2,6 +2,30 @@ import { PROTO } from "@dto/hostcfgs/hostcfgData.types";
 import { RequestBuilder, RequestMethod } from "@xormon/request/request.builder";
 import { XMLParser } from "fast-xml-parser";
 import { ServiceLogger } from '../ts-modules/ServiceLogger';
+import { UtilityFunctions } from '../ts-modules/UtilityFunctions';
+
+const scsiIdToWwn = (scsiId: unknown): string | undefined => {
+  if (typeof scsiId !== 'string') return undefined;
+  const raw = scsiId.trim();
+  if (!raw || !/^[0-9a-fA-F]+$/.test(raw)) return undefined;
+  const isPrefixedNaa = raw[0] === '3' && (raw.length === 33 || raw.length === 17);
+  return UtilityFunctions.formatWWN(isPrefixedNaa ? raw.slice(1) : raw) || undefined;
+};
+
+// Converts a UUID from RFC 4122 format to the SMBIOS format for agent mapping
+const rfc4122ToSmbiosUuid = (uuid: string): string | undefined => {
+  const parts = uuid.toLowerCase().split('-');
+  if (parts.length !== 5) return undefined;
+  const reverseBytes = (hex: string) =>
+    hex.match(/.{2}/g)?.reverse().join('') ?? hex;
+  return [
+    reverseBytes(parts[0]),
+    reverseBytes(parts[1]),
+    reverseBytes(parts[2]),
+    parts[3],
+    parts[4],
+  ].join('-');
+};
 
 export class XenServer {
   private sessionRef: string | null = null;
@@ -13,6 +37,7 @@ export class XenServer {
   private vmsGuestMetrics: any = null;
   private storageRepositories: any = null;
   private pifs: any = null;
+  private pifsMetrics: any = null;
   private pbds: any = null;
   private vdis: any = null;
   private vbds: any = null;
@@ -31,6 +56,9 @@ export class XenServer {
     },
     PIF: {
       method: 'PIF.get_all_records'
+    },
+    PIF_METRICS: {
+      method: 'PIF_metrics.get_all_records'
     },
     SR: {
       method: 'SR.get_all_records'
@@ -408,6 +436,15 @@ export class XenServer {
     );
   }
 
+  async getPifsMetrics() {
+    const session = await this.login();
+    return this.makeRequest(
+      RequestMethod.POST,
+      XenServer.METHODS.PIF_METRICS.method,
+      [session]
+    );
+  }
+
   async getStorageRepositories() {
     const session = await this.login();
     return this.makeRequest(
@@ -564,6 +601,7 @@ export class XenServer {
     const vmsMetricsData = await this.getVmsMetrics();
     const vmsGuestMetricsData = await this.getVMsGuestMetrics();
     const pifsData = await this.getPifs();
+    const pifsMetricsData = await this.getPifsMetrics();
     const srData = await this.getStorageRepositories();
     const pbdData = await this.getPBD();
     const vdiData = await this.getVirtualDisks();
@@ -576,6 +614,7 @@ export class XenServer {
     this.vmsMetrics = this.parseXapiResponse(vmsMetricsData, 'VM_metrics.get_all_records');
     this.vmsGuestMetrics = this.parseXapiResponse(vmsGuestMetricsData, 'VM_guest_metrics.get_all_records');
     this.pifs = this.parseXapiResponse(pifsData, 'PIF.get_all_records');
+    this.pifsMetrics = this.parseXapiResponse(pifsMetricsData, 'PIF_metrics.get_all_records');
     this.storageRepositories = this.parseXapiResponse(srData, 'SR.get_all_records');
     this.pbds = this.parseXapiResponse(pbdData, 'PBD.get_all_records');
     this.vdis = this.parseXapiResponse(vdiData, 'VDI.get_all_records');
@@ -633,6 +672,8 @@ export class XenServer {
       subsystem: string;
       parents: string[];
       hostcfg_id?: string;
+      wwns?: string[];
+      mapping_value?: string;
     }[] = [];
     const emittedVmUuids = new Set<string>();
     const emittedStorageUuids = new Set<string>();
@@ -669,15 +710,97 @@ export class XenServer {
       hostRefToUuid[ref] = host.uuid;
     });
 
-    // ALL VMs (non-template, non-control-domain)
+    const isEmittableVm = (vm: any) =>
+      !!vm && !vm.is_a_template && !vm.is_control_domain && !!vm.uuid;
+
+    const filterByActiveSr = activeSrUuids && activeSrUuids.size > 0;
+
+    // SR -> hosts attached via PBD
+    const srHost: Record<string, string[]> = {};
+
+    Object.values(this.pbds).forEach((pbd: any) => {
+      if (!pbd.currently_attached) return;
+
+      const sr = this.storageRepositories[pbd.SR];
+      const host = this.hosts[pbd.host];
+      if (!sr || !host) return;
+
+      srHost[sr.uuid] ??= [];
+      if (!srHost[sr.uuid].includes(host.uuid)) {
+        srHost[sr.uuid].push(host.uuid);
+      }
+    });
+
+    // only for block based Storage repositories
+    const srWwns: Record<string, string[]> = {};
+
+    Object.values(this.pbds).forEach((pbd: any) => {
+      const sr = this.storageRepositories[pbd.SR];
+      if (!sr) return;
+
+      const wwn = scsiIdToWwn(pbd.device_config?.SCSIid);
+      if (!wwn) return;
+
+      srWwns[sr.uuid] ??= [];
+      if (!srWwns[sr.uuid].includes(wwn)) {
+        srWwns[sr.uuid].push(wwn);
+      }
+    });
+
+    Object.values(this.storageRepositories).forEach((sr: any) => {
+      if (filterByActiveSr && !activeSrUuids.has(sr.uuid) && !this.isDataSr(sr)) return;
+      if (!(srHost[sr.uuid] ?? []).length) return;
+      emittedStorageUuids.add(sr.uuid);
+    });
+
+    const vmSr: Record<string, string[]> = {};
+
+    Object.values(this.vbds).forEach((vbd: any) => {
+      if (vbd.type !== 'Disk') return;
+
+      const vdi = this.vdis[vbd.VDI];
+      const vm = this.vms[vbd.VM];
+      if (!vdi || vdi.is_a_snapshot || !isEmittableVm(vm)) return;
+
+      const sr = this.storageRepositories[vdi.SR];
+      if (!sr || !emittedStorageUuids.has(sr.uuid)) return;
+
+      vmSr[vm.uuid] ??= [];
+      if (!vmSr[vm.uuid].includes(sr.uuid)) {
+        vmSr[vm.uuid].push(sr.uuid);
+      }
+    });
+
+    // SRs are emitted before VMs: VM items list their SRs as parents, and the
+    // architecture is saved in batches of 100 with an FK on item_relations.parent,
+    // so a parent must never come after its child in archData.
+    Object.values(this.storageRepositories).forEach((sr: any) => {
+      if (!emittedStorageUuids.has(sr.uuid)) return;
+
+      archData.push({
+        item_id: sr.uuid,
+        label: sr.name_label,
+        hw_type: XenServer.hwType,
+        subsystem: 'storage',
+        // All parent hosts connected to this SR by PBD
+        parents: [poolUuid, ...srHost[sr.uuid]],
+        hostcfg_id: this.hostcfg_id,
+        // Maps the SR onto the SAN LUN it lives on; absent for SRs without a LUN.
+        ...(srWwns[sr.uuid]?.length ? { wwns: srWwns[sr.uuid] } : {}),
+      });
+    });
+
+    // all VMs (non-template, non-control-domain)
     // Control domains (dom0) are internal XenServer management VMs that lack
     // user-visible performance data and should not appear in the menu
     Object.entries(this.vms).forEach(([ref, vm]: any) => {
-      if (vm.is_a_template) return;
-      if (vm.is_control_domain) return;
-      if (!vm.uuid) return;
+      if (!isEmittableVm(vm)) return;
       const hostUuid = hostRefToUuid[vm.resident_on] ?? poolUuid;
-      const parents = hostUuid === poolUuid ? [poolUuid] : [poolUuid, hostUuid];
+      const parents = [...new Set([
+        poolUuid,
+        ...(hostUuid === poolUuid ? [] : [hostUuid]),
+        ...(vmSr[vm.uuid] ?? []),
+      ])];
       archData.push({
         item_id: vm.uuid,
         label: vm.name_label,
@@ -685,6 +808,7 @@ export class XenServer {
         subsystem: "vm",
         parents,
         hostcfg_id: this.hostcfg_id,
+        mapping_value: rfc4122ToSmbiosUuid(vm.uuid),
       });
       emittedVmUuids.add(vm.uuid);
     });
@@ -693,12 +817,16 @@ export class XenServer {
     Object.entries(this.pifs).forEach(([ref, pif]: any) => {
       const hostUuid = hostRefToUuid[pif.host];
       if (!hostUuid) return;
+      // A VLAN PIF carries the same `device as its physical parent, so without the
+      // VLAN tag several interfaces of one host would share an identical label.
+      const vlan = Number(pif.VLAN);
+      const label = Number.isFinite(vlan) && vlan >= 0 ? `${pif.device}.${vlan}` : pif.device;
       archData.push({
         item_id: pif.uuid,
-        label: pif.device,
+        label,
         hw_type: XenServer.hwType,
         subsystem: "lan",
-        parents: [hostUuid],
+        parents: [poolUuid, hostUuid],
         hostcfg_id: this.hostcfg_id,
       });
     });
@@ -740,22 +868,6 @@ export class XenServer {
       }
     }); */
 
-    // NOVE TEST
-    const srHost: Record<string, string[]> = {};
-
-    Object.values(this.pbds).forEach((pbd: any) => {
-      if (!pbd.currently_attached) return;
-
-      const sr = this.storageRepositories[pbd.SR];
-      const host = this.hosts[pbd.host];
-      if (!sr || !host) return;
-
-      srHost[sr.uuid] ??= [];
-      if (!srHost[sr.uuid].includes(host.uuid)) {
-        srHost[sr.uuid].push(host.uuid);
-      }
-    });
-
     const srVdi: Record<string, string[]> = {};
 
     Object.values(this.vdis).forEach((vdi: any) => {
@@ -775,10 +887,8 @@ export class XenServer {
 
       const vdi = this.vdis[vbd.VDI];
       const vm = this.vms[vbd.VM];
-      if (!vdi || !vm) return;
       // Keep volume->VM parent mapping consistent with VM nodes emitted above
-      if (vm.is_a_template || vm.is_control_domain) return;
-      if (!vm.uuid || !emittedVmUuids.has(vm.uuid)) return;
+      if (!vdi || !isEmittableVm(vm) || !emittedVmUuids.has(vm.uuid)) return;
 
       vdiVm[vdi.uuid] ??= [];
       if (!vdiVm[vdi.uuid].includes(vm.uuid)) {
@@ -800,37 +910,13 @@ export class XenServer {
         hostcfg_id: this.hostcfg_id,
       });
     }); */
-    const isLocalSr = (sr: any) => !sr.shared && sr.content_type === 'user';
-
-    const filterByActiveSr = activeSrUuids && activeSrUuids.size > 0;
-
-    Object.values(this.storageRepositories).forEach((sr: any) => {
-      if (filterByActiveSr && !activeSrUuids.has(sr.uuid) && !isLocalSr(sr)) return;
-
-      // All parent hosts connected to this SR via PBD
-      const allParents = srHost[sr.uuid] ?? [];
-      if (!allParents.length) return;
-
-      archData.push({
-        item_id: sr.uuid,
-        label: sr.name_label,
-        hw_type: XenServer.hwType,
-        subsystem: 'storage',
-        parents: [poolUuid, ...allParents],
-        hostcfg_id: this.hostcfg_id,
-      });
-      emittedStorageUuids.add(sr.uuid);
-    });
-
     Object.values(this.vdis).forEach((vdi: any) => {
       if (vdi.is_a_snapshot) return;
 
       const parentSr = this.storageRepositories[vdi.SR];
       if (!parentSr) return;
 
-      // If SR perf filter is active, skip VDIs without perf-backed parent SR
-      if (filterByActiveSr && !activeSrUuids.has(parentSr.uuid) && !isLocalSr(parentSr)) return;
-      // Do not emit volumes with a parent SR that was not emitted to archData
+
       if (!emittedStorageUuids.has(parentSr.uuid)) return;
 
       // Include VM parents via VBD mapping (a volume can be attached to multiple VMs)
@@ -848,6 +934,25 @@ export class XenServer {
     });
 
     return archData;
+  }
+
+  private isDataSr(sr: any): boolean {
+    return !!sr && !['iso', 'udev', 'tmpfs'].includes(sr.type) && sr.content_type !== 'iso';
+  }
+
+  private toBool(value: any): boolean {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'number') return value === 1;
+    if (typeof value === 'string') return value === 'true' || value === '1';
+    return false;
+  }
+
+  private getPifType(pif: any): string {
+    if (Array.isArray(pif.bond_master_of) && pif.bond_master_of.length > 0) return 'Bond';
+    if (pif.bond_slave_of && pif.bond_slave_of !== 'OpaqueRef:NULL') return 'Bond slave';
+    if (Number(pif.VLAN) >= 0) return 'VLAN';
+    if (this.toBool(pif.physical)) return 'Physical';
+    return 'Virtual';
   }
 
   async getConfiguration(activeSrUuids: Set<string> = new Set()) {
@@ -879,6 +984,13 @@ export class XenServer {
           .join(' ')
           || 'Unknown';
 
+        let vmRunningState;
+        if (vm.power_state === 'Running') {
+          vmRunningState = 'on';
+        } else {
+          vmRunningState = 'off';
+        }
+
         return {
           [vm.uuid]: {
             name_label: vm.name_label ?? 'Unknown',
@@ -887,18 +999,64 @@ export class XenServer {
             vcpu_at_startup: vm.VCPUs_at_startup ?? null,
             vcpu_max: vm.VCPUs_max ?? null,
             os: osFull,
-            power_state: vm.power_state,
+            power_state_vm: vm.power_state,
+            power_state: vmRunningState,
             ip_address: guestMetrics?.networks?.['0/ip'] ?? ''
           }
         };
       });
 
-    const isLocalSr = (sr: any) => !sr.shared && sr.content_type === 'user';
+    const transformedPifData = (Object.entries(this.pifs) as [string, any][]).map(([ref, pif]) => {
+      const metrics = (pif.metrics && pif.metrics !== 'OpaqueRef:NULL')
+        ? this.pifsMetrics?.[pif.metrics]
+        : null;
+
+      // PIF_metrics.speed is in Mbit/s, LAN subsystem expects bits per second
+      const speedMbits = metrics?.speed != null ? Number(metrics.speed) : NaN;
+      const speed = Number.isFinite(speedMbits) && speedMbits > 0 ? speedMbits * 1000000 : null;
+
+      const vlan = Number(pif.VLAN);
+
+      return {
+        [pif.uuid]: {
+          mac_address: pif.MAC ?? '',
+          ip_address: pif.IP ?? '',
+          netmask: pif.netmask ?? '',
+          gateway: pif.gateway ?? '',
+          dns: pif.DNS ?? '',
+          ip_configuration_mode: pif.ip_configuration_mode ?? '',
+          vlan_id: Number.isFinite(vlan) && vlan >= 0 ? String(vlan) : '',
+          mtu: pif.MTU != null && pif.MTU !== '' ? Number(pif.MTU) : null,
+          speed,
+          duplex: metrics?.duplex === undefined || metrics?.duplex === null
+            ? ''
+            : (this.toBool(metrics.duplex) ? 'Full' : 'Half'),
+          carrier: metrics?.carrier === undefined || metrics?.carrier === null
+            ? ''
+            : (this.toBool(metrics.carrier) ? 'true' : 'false'),
+          nic_type: this.getPifType(pif),
+          management: this.toBool(pif.management) ? 'true' : 'false',
+          attached: this.toBool(pif.currently_attached) ? 'true' : 'false',
+          device_name: metrics?.device_name ?? '',
+          vendor_name: metrics?.vendor_name ?? '',
+        }
+      };
+    });
+
     const filterByActiveSr = activeSrUuids && activeSrUuids.size > 0;
 
-    const srConfig = Object.values(this.storageRepositories)
-      .filter((sr: any) => !filterByActiveSr || activeSrUuids.has(sr.uuid) || isLocalSr(sr))
-      .map((sr: any) => ({
+    const srScsiId: Record<string, string> = {};
+    Object.values(this.pbds).forEach((pbd: any) => {
+      const scsiId = pbd?.device_config?.SCSIid;
+      if (!pbd?.SR || typeof scsiId !== 'string' || !scsiId.trim()) return;
+      if (!srScsiId[pbd.SR] || pbd.currently_attached) {
+        srScsiId[pbd.SR] = scsiId.trim();
+      }
+    });
+
+    const srConfig = Object.entries(this.storageRepositories)
+      .filter(([, sr]: [string, any]) => !filterByActiveSr || activeSrUuids.has(sr.uuid) || this.isDataSr(sr))
+      .map(([srRef, sr]: [string, any]) => ({
         [sr.uuid]: {
           label: sr.name_label,
           type: sr.type,
@@ -907,7 +1065,8 @@ export class XenServer {
           physical_utilisation: sr.physical_utilisation < 0 ? null : sr.physical_utilisation,
           physical_size: sr.physical_size < 0 ? 'Unknown' : sr.physical_size,
           content_type: sr.content_type,
-          sr_type: sr.type
+          sr_type: sr.type,
+          ...(srScsiId[srRef] ? { scsi_id: srScsiId[srRef] } : {}),
         }
       }));
 
@@ -915,7 +1074,7 @@ export class XenServer {
       .filter((vdi: any) => {
         if (vdi.is_a_snapshot) return false;
         const parentSr = this.storageRepositories[vdi.SR];
-        return !!parentSr && (!filterByActiveSr || activeSrUuids.has(parentSr.uuid) || isLocalSr(parentSr));
+        return !!parentSr && (!filterByActiveSr || activeSrUuids.has(parentSr.uuid) || this.isDataSr(parentSr));
       })
       .map((vdi: any) => ({
         [vdi.uuid]: {
@@ -935,6 +1094,10 @@ export class XenServer {
 
     transformedVmData.forEach(vm => {
       Object.assign(configObject, vm);
+    });
+
+    transformedPifData.forEach(pif => {
+      Object.assign(configObject, pif);
     });
 
     return configObject;

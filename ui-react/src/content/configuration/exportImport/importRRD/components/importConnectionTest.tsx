@@ -2,8 +2,10 @@ import { HwTypeKey } from "@const/hwTypeKey.constants";
 import { HostCfgDTO } from "@dto/hostCfgResponse.dto";
 import { ITestSection } from "@dto/microserviceResponse.dto";
 import { VendorWithModelsDTO } from "@dto/vendor.dto";
+import { WS_NS_MSTEST, WS_TOKEN_PARAM, WsConTestEventsFromServer } from "@dto/websocketMessage.dto";
 import { FC, useEffect, useRef, useState } from "react";
 import { FaCheck, FaExclamationTriangle, FaTimes } from "react-icons/fa";
+import { io, Socket } from "socket.io-client";
 import { XmModal } from "src/component/modal/XmModal";
 import { Log } from "src/service/log.service";
 import { GLOB } from "src/util/Glob";
@@ -49,7 +51,7 @@ export const ImportConnectionTest: FC<Props> = (props) => {
     const [shownStatusId, setShownStatusId] = useState<string>(null); const [devicesToDisable, setDevicesToDisable] = useState([]);
     const [isFinished, setIsFinished] = useState(false);
     const [updatedSwitches, setUpdatedSwitches] = useState([]);
-    const webSocket = useRef<WebSocket>();
+    const webSocket = useRef<Socket<WsConTestEventsFromServer>>(undefined);
 
     const deviceConnectionTest = async (device: HostCfgDTO) => {
 
@@ -59,9 +61,15 @@ export const ImportConnectionTest: FC<Props> = (props) => {
             const deviceWithStatus: HostCfgWithStatus = { ...device, status: "unknown", sections: [] };
 
             webSocket.current?.close();
-            const ws = webSocket.current = new WebSocket(GLOB.SERVER_WS_URL + "/websocket/mstest?hostcfg_id=" + device.hostcfg_id);
+            webSocket.current = io(GLOB.SOCKET_IO.url + WS_NS_MSTEST, {
+                addTrailingSlash: false,
+                path: GLOB.SOCKET_IO.path,
+                auth: { hostcfg_id: device.hostcfg_id, [WS_TOKEN_PARAM]: GLOB.userInfo?.wsToken },
+                withCredentials: true,
+            });
 
-            ws.onerror = ev => {
+            const ws = webSocket.current;
+            ws.on('connect_error', err => {
                 deviceWithStatus.status = "failure";
                 setDevicesToDisable((prevState) => [...prevState, device]);
 
@@ -73,8 +81,8 @@ export const ImportConnectionTest: FC<Props> = (props) => {
                 });
                 webSocket.current?.close();
                 resolve();
-            };
-            ws.onclose = ev => {
+            });
+            ws.on('disconnect', reason => {
                 deviceWithStatus.status = "success";
 
                 deviceWithStatus.sections.forEach(section => {
@@ -103,11 +111,10 @@ export const ImportConnectionTest: FC<Props> = (props) => {
 
                 webSocket.current?.close();
                 resolve();
-            };
-            ws.onmessage = ev => {
-                const msg: ITestSection = JSON.parse(ev.data);
+            });
+            ws.on('replySection', msg => {
                 deviceWithStatus.sections = [...deviceWithStatus.sections, msg];
-            };
+            });
         });
 
 

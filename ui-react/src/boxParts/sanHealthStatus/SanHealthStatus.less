@@ -54,8 +54,24 @@
 
   .ant-card-body {
     overflow-x: auto;
+    overflow-y: hidden; // stated on purpose — see alertCfg.less
     padding: unset;
     margin: 1em;
+
+    .device-tables {
+      width: max-content;
+      min-width: 100%;
+    }
+
+    .device-table {
+      width: 100%;
+
+      tr::after {
+        content: '';
+        display: table-cell;
+        width: 100%;
+      }
+    }
 
     .device-table:not(:last-child) {
       margin-bottom: 1em;

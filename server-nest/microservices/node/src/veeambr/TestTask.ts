@@ -164,6 +164,8 @@ export class TestTask extends Task {
       }
     }
 
+    await connectionTestResult.httpClient?.logout();
+
     this.client.shutdown();
 
     if (logger) {

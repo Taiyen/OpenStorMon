@@ -31,6 +31,15 @@ my $conn_err = "";
 my %hs_mirror_map;
 my %excluded_volumes; # just for logging purpose
 
+# WSAPI diskType enumeration (physicaldiskcapacity 'type', /api/v1/disks 'type') -> tier
+my %disk_type_tier = (
+  1 => "FC",
+  2 => "NL",
+  3 => "SSD",
+  4 => "SCM",
+  5 => "QLC",
+);
+
 sub collect {
     $xormon = shift;
     $cfg    = shift;
@@ -237,112 +246,112 @@ sub connection_test {
   return $test->stop();
 }
 
-sub connection_test_cli {
-  #my $xormon = shift;
-  my $cfg    = shift;
-  #print "#############\n";
-  #print Dumper $cfg;
-  my $host   = $cfg->{'host'};
-  my $password = "testpw"; #CFG
-  my $sshkey = "";
-  my $device = $cfg->{'device'};
-  my $hp3par_clidir = $cfg->{'cliDir'};
-  my @output = ();
-  my $cmd    = "";
-  my $basedir = cwd;
-  my $ssh = "ssh"; # ??
+# sub connection_test_cli {
+#   #my $xormon = shift;
+#   my $cfg    = shift;
+#   #print "#############\n";
+#   #print Dumper $cfg;
+#   my $host   = $cfg->{'host'};
+#   my $password = "pass"; #CFG
+#   my $sshkey = "";
+#   my $device = $cfg->{'device'};
+#   my $hp3par_clidir = $cfg->{'cliDir'};
+#   my @output = ();
+#   my $cmd    = "";
+#   my $basedir = cwd;
+#   my $ssh = "ssh"; # ??
 
-  if (defined $cfg->{'sshKeyFile'} && $cfg->{'sshKeyFile'} ne ""){
-    $sshkey = $cfg->{'sshKeyFile'};
-  }
+#   if (defined $cfg->{'sshKeyFile'} && $cfg->{'sshKeyFile'} ne ""){
+#     $sshkey = $cfg->{'sshKeyFile'};
+#   }
 
-  if ( !-f "$hp3par_clidir/cli" ) {
-    if ($cfg->{'cliApiSshRadio'} eq "cli"){
-      push(@output,'CLIDIR Not found. Trying to start SSH');
-    }
-    if (!defined $cfg->{'sshUsername'} && $cfg->{'sshUsername'} eq "" ){
-      push(@output,'SSH user is not defined');
-      return Xormon::conn_test(0, \@output);
-    }
-    if ( $sshkey eq "" ) {
-      $cmd = "$ssh $cfg->{'sshUsername'}" . "@" . "$host statvv -rw -d 1 -iter 1";
-    }
-    else {
-      $cmd = "$ssh -i $sshkey $cfg->{'sshUsername'}" . "@" . "$host statvv -rw -d 1 -iter 1";
-    }
-    my $cmd_out = cmd($cmd);
-    if ( $cmd_out =~ m/ssh command failed/ ) {
-      $cmd_out =~ s/-q //g;
-      push(@output,$cmd_out);
-      push(@output,$cmd);
-      return Xormon::conn_test(0, \@output);
-    }
-    else {
-      push(@output,$cmd_out);
-      push(@output,$cmd);
-      return Xormon::conn_test(1, \@output);
-    }
-  }
-  else {
-    my $pwf = "$basedir/etc/$host/.3par-$host.pwf";
-    if ( !defined $cfg->{'cliUsername'} && $cfg->{'cliUsername'} ne "" ){
-      push(@output,'CLI user is not defined');
-      return Xormon::conn_test(0, \@output);
-    }
-    if ( !defined $cfg->{'cliPassword'} && $cfg->{'cliPassword'} ne "" ){
-      push(@output,'CLI password is not defined');
-      return Xormon::conn_test(0, \@output);
-    }
-    if ( !-f $pwf ) {
-      if ( not -d "$basedir/etc" ) {
-        mkdir("$basedir/etc") or push(@output,"ERROR: Cannot create directory '$basedir/etc'. Exitting.") && return Xormon::conn_test(0, \@output);
-      }
-      if ( not -d "$basedir/etc/$host" ) {
-        mkdir("$basedir/etc/$host") or push(@output,"ERROR: Cannot create directory '$basedir/etc/$host'. Exitting.") && return Xormon::conn_test(0, \@output);
-      }
+#   if ( !-f "$hp3par_clidir/cli" ) {
+#     if ($cfg->{'cliApiSshRadio'} eq "cli"){
+#       push(@output,'CLIDIR Not found. Trying to start SSH');
+#     }
+#     if (!defined $cfg->{'sshUsername'} && $cfg->{'sshUsername'} eq "" ){
+#       push(@output,'SSH user is not defined');
+#       return Xormon::conn_test(0, \@output);
+#     }
+#     if ( $sshkey eq "" ) {
+#       $cmd = "$ssh $cfg->{'sshUsername'}" . "@" . "$host statvv -rw -d 1 -iter 1";
+#     }
+#     else {
+#       $cmd = "$ssh -i $sshkey $cfg->{'sshUsername'}" . "@" . "$host statvv -rw -d 1 -iter 1";
+#     }
+#     my $cmd_out = cmd($cmd);
+#     if ( $cmd_out =~ m/ssh command failed/ ) {
+#       $cmd_out =~ s/-q //g;
+#       push(@output,$cmd_out);
+#       push(@output,$cmd);
+#       return Xormon::conn_test(0, \@output);
+#     }
+#     else {
+#       push(@output,$cmd_out);
+#       push(@output,$cmd);
+#       return Xormon::conn_test(1, \@output);
+#     }
+#   }
+#   else {
+#     my $pwf = "$basedir/etc/$host/.3par-$host.pwf";
+#     if ( !defined $cfg->{'cliUsername'} && $cfg->{'cliUsername'} ne "" ){
+#       push(@output,'CLI user is not defined');
+#       return Xormon::conn_test(0, \@output);
+#     }
+#     if ( !defined $cfg->{'cliPassword'} && $cfg->{'cliPassword'} ne "" ){
+#       push(@output,'CLI password is not defined');
+#       return Xormon::conn_test(0, \@output);
+#     }
+#     if ( !-f $pwf ) {
+#       if ( not -d "$basedir/etc" ) {
+#         mkdir("$basedir/etc") or push(@output,"ERROR: Cannot create directory '$basedir/etc'. Exitting.") && return Xormon::conn_test(0, \@output);
+#       }
+#       if ( not -d "$basedir/etc/$host" ) {
+#         mkdir("$basedir/etc/$host") or push(@output,"ERROR: Cannot create directory '$basedir/etc/$host'. Exitting.") && return Xormon::conn_test(0, \@output);
+#       }
 
-      my $result = create_password_file($cfg->{'cliUsername'}, $cfg->{'cliPassword'}, $host, $basedir);
-      #print "result $result\n";
-      if ($result =~ m/failed/ ){
-        push(@output,"$result");
-        return Xormon::conn_test(0, \@output);
-      }
-      else{
-        $cmd = "export TPDCERTDIR=$basedir/etc/$host; export TPDPWFILE=$pwf; yes yes | $hp3par_clidir/cli -sys $host -pwf $basedir/etc/$host/.3par-$host.pwf statvv -rw -d 1 -iter 1";
-        my $cmd_out = cmd($cmd);
-        if ( $cmd_out !~ m/VVname/ ) {
-          push(@output, "Data test Failed\n");
-          push(@output,$cmd_out);
-          push(@output,$cmd);
-          return Xormon::conn_test(0, \@output);
-        }
-        else {
-          my $out = get_hp3par_info($cmd_out);
-          #push(@output,$cmd_out);
-          push(@output,$out);
-          #push(@output,$cmd);
-          return Xormon::conn_test(1, \@output);
-        }
-      }
-    }
-    else {
-      $cmd = "export TPDCERTDIR=$basedir/etc/$host; export TPDPWFILE=$pwf; yes yes | $hp3par_clidir/cli -sys $host -pwf $basedir/etc/$host/.3par-$host.pwf statvv -rw -d 1 -iter 1";
-      my $cmd_out = cmd($cmd);
-      if ( $cmd_out !~ m/VVname/ ) {
-        push(@output, "Data test Failed\n");
-        #push(@output,$cmd_out);
-        push(@output,$cmd);
-        return Xormon::conn_test(0, \@output);
-      }
-      else {
-        push(@output,$cmd_out);
-        push(@output,$cmd);
-        return Xormon::conn_test(1, \@output);
-      }
-    }
-  }
+#       my $result = create_password_file($cfg->{'cliUsername'}, $cfg->{'cliPassword'}, $host, $basedir);
+#       #print "result $result\n";
+#       if ($result =~ m/failed/ ){
+#         push(@output,"$result");
+#         return Xormon::conn_test(0, \@output);
+#       }
+#       else{
+#         $cmd = "export TPDCERTDIR=$basedir/etc/$host; export TPDPWFILE=$pwf; yes yes | $hp3par_clidir/cli -sys $host -pwf $basedir/etc/$host/.3par-$host.pwf statvv -rw -d 1 -iter 1";
+#         my $cmd_out = cmd($cmd);
+#         if ( $cmd_out !~ m/VVname/ ) {
+#           push(@output, "Data test Failed\n");
+#           push(@output,$cmd_out);
+#           push(@output,$cmd);
+#           return Xormon::conn_test(0, \@output);
+#         }
+#         else {
+#           my $out = get_hp3par_info($cmd_out);
+#           #push(@output,$cmd_out);
+#           push(@output,$out);
+#           #push(@output,$cmd);
+#           return Xormon::conn_test(1, \@output);
+#         }
+#       }
+#     }
+#     else {
+#       $cmd = "export TPDCERTDIR=$basedir/etc/$host; export TPDPWFILE=$pwf; yes yes | $hp3par_clidir/cli -sys $host -pwf $basedir/etc/$host/.3par-$host.pwf statvv -rw -d 1 -iter 1";
+#       my $cmd_out = cmd($cmd);
+#       if ( $cmd_out !~ m/VVname/ ) {
+#         push(@output, "Data test Failed\n");
+#         #push(@output,$cmd_out);
+#         push(@output,$cmd);
+#         return Xormon::conn_test(0, \@output);
+#       }
+#       else {
+#         push(@output,$cmd_out);
+#         push(@output,$cmd);
+#         return Xormon::conn_test(1, \@output);
+#       }
+#     }
+#   }
 
-}
+# }
 
 sub cmd {
 
@@ -1330,26 +1339,14 @@ sub print_data {
         }
 
         # BLOCK SIZE
-        if ( Xormon::isdigit($io_rate) && Xormon::isdigit($data_rate) ) {
-          if ($io_rate != 0) {
-            $block_size = Xormon::formatNumberByType("float4", $data_rate / $io_rate);
-          } else {
-            $block_size = 0;
-          }
+        if ( Xormon::isdigit($io_rate) && Xormon::isdigit($data_rate) && $io_rate != 0 ) {
+          $block_size = Xormon::formatNumberByType("float4", $data_rate / $io_rate);
         }
-        if ( Xormon::isdigit($read_io) && Xormon::isdigit($read) ) {
-          if ($read_io != 0) {
-            $block_size_r = Xormon::formatNumberByType("float4", $read / $read_io);
-          } else {
-            $block_size_r = 0;
-          }
+        if ( Xormon::isdigit($read_io) && Xormon::isdigit($read) && $read_io != 0 ) {
+          $block_size_r = Xormon::formatNumberByType("float4", $read / $read_io);
         }
-        if ( Xormon::isdigit($write_io) && Xormon::isdigit($write) ) {
-          if ($write_io != 0) {
-            $block_size_w = Xormon::formatNumberByType("float4", $write / $write_io);
-          } else {
-            $block_size_w = 0;
-          }
+        if ( Xormon::isdigit($write_io) && Xormon::isdigit($write) && $write_io != 0 ) {
+          $block_size_w = Xormon::formatNumberByType("float4", $write / $write_io);
         }
 
         ## SIZE OF VOLUME - CAPACITY_TOTAL
@@ -1589,6 +1586,9 @@ sub print_data {
 
           $conf{$hash_key}{name} = $name;
           $conf{$hash_key}{lun_id} = $wwn;
+          if (defined $data{'perf'}{'volume'}{$volume}{'nguid'} && $data{'perf'}{'volume'}{$volume}{'nguid'} ne ""){
+            $conf{$hash_key}{nguid} = Xormon::formatWWN($data{'perf'}{'volume'}{$volume}{'nguid'});
+          }
           # $conf{$hash_key}{wwn} = Xormon::formatWWN($wwn);
 
         push(@architecture, \%arch);
@@ -1922,26 +1922,14 @@ sub print_data {
       }
 
       # BLOCK SIZE
-      if ( Xormon::isdigit($io_rate) && Xormon::isdigit($data_rate) ) {
-        if ($io_rate != 0) {
-          $block_size = Xormon::formatNumberByType("float4", $data_rate / $io_rate);
-        } else {
-          $block_size = 0;
-        }
+      if ( Xormon::isdigit($io_rate) && Xormon::isdigit($data_rate) && $io_rate != 0 ) {
+        $block_size = Xormon::formatNumberByType("float4", $data_rate / $io_rate);
       }
-      if ( Xormon::isdigit($read_io) && Xormon::isdigit($read) ) {
-        if ($read_io != 0) {
-          $block_size_r = Xormon::formatNumberByType("float4", $read / $read_io);
-        } else {
-          $block_size_r = 0;
-        }
+      if ( Xormon::isdigit($read_io) && Xormon::isdigit($read) && $read_io != 0 ) {
+        $block_size_r = Xormon::formatNumberByType("float4", $read / $read_io);
       }
-      if ( Xormon::isdigit($write_io) && Xormon::isdigit($write) ) {
-        if ($write_io != 0) {
-          $block_size_w = Xormon::formatNumberByType("float4", $write / $write_io);
-        } else {
-          $block_size_w = 0;
-        }
+      if ( Xormon::isdigit($write_io) && Xormon::isdigit($write) && $write_io != 0 ) {
+        $block_size_w = Xormon::formatNumberByType("float4", $write / $write_io);
       }
 
       my $hash_key = Xormon::create_hash_key($st_serial."POOL".$pool ); $hash_key = lc($hash_key);
@@ -2009,26 +1997,14 @@ sub print_data {
     }
 
     # BLOCK SIZE
-    if ( Xormon::isdigit($device_io) && Xormon::isdigit($device_data) ) {
-      if ($device_io != 0) {
-        $device_block_size = Xormon::formatNumberByType("float4", $device_data / $device_io);
-      } else {
-        $device_block_size = 0;
-      }
+    if ( Xormon::isdigit($device_io) && Xormon::isdigit($device_data) && $device_io != 0 ) {
+      $device_block_size = Xormon::formatNumberByType("float4", $device_data / $device_io);
     }
-    if ( Xormon::isdigit($device_io_r) && Xormon::isdigit($device_data_r) ) {
-      if ($device_io_r != 0) {
-        $device_block_size_r = Xormon::formatNumberByType("float4", $device_data_r / $device_io_r);
-      } else {
-        $device_block_size_r = 0;
-      }
+    if ( Xormon::isdigit($device_io_r) && Xormon::isdigit($device_data_r) && $device_io_r != 0 ) {
+      $device_block_size_r = Xormon::formatNumberByType("float4", $device_data_r / $device_io_r);
     }
-    if ( Xormon::isdigit($device_io_w) && Xormon::isdigit($device_data_w) ) {
-      if ($device_io_w != 0) {
-        $device_block_size_w = Xormon::formatNumberByType("float4", $device_data_w / $device_io_w);
-      } else {
-        $device_block_size_w = 0;
-      }
+    if ( Xormon::isdigit($device_io_w) && Xormon::isdigit($device_data_w) && $device_io_w != 0 ) {
+      $device_block_size_w = Xormon::formatNumberByType("float4", $device_data_w / $device_io_w);
     }
 
     $device_out .= "$cfg->{'hostcfg_id'};$time;$device_io;$device_io_r;$device_io_w;$device_data;$device_data_r;$device_data_w;$device_resp_t;$device_resp_t_r;$device_resp_t_w;$device_total;$device_used;$device_free;$device_used_pct;$device_reduction;$device_compaction;$device_compression;$device_deduplication;$device_block_size;$device_block_size_r;$device_block_size_w\n";
@@ -2313,26 +2289,14 @@ sub print_data {
       }
 
       # BLOCK SIZE
-      if ( Xormon::isdigit($io_rate) && Xormon::isdigit($data_rate) ) {
-        if ($io_rate != 0) {
-          $block_size = Xormon::formatNumberByType("float4", $data_rate / $io_rate);
-        } else {
-          $block_size = 0;
-        }
+      if ( Xormon::isdigit($io_rate) && Xormon::isdigit($data_rate) && $io_rate != 0 ) {
+        $block_size = Xormon::formatNumberByType("float4", $data_rate / $io_rate);
       }
-      if ( Xormon::isdigit($read_io) && Xormon::isdigit($read) ) {
-        if ($read_io != 0) {
-          $block_size_r = Xormon::formatNumberByType("float4", $read / $read_io);
-        } else {
-          $block_size_r = 0;
-        }
+      if ( Xormon::isdigit($read_io) && Xormon::isdigit($read) && $read_io != 0 ) {
+        $block_size_r = Xormon::formatNumberByType("float4", $read / $read_io);
       }
-      if ( Xormon::isdigit($write_io) && Xormon::isdigit($write) ) {
-        if ($write_io != 0) {
-          $block_size_w = Xormon::formatNumberByType("float4", $write / $write_io);
-        } else {
-          $block_size_w = 0;
-        }
+      if ( Xormon::isdigit($write_io) && Xormon::isdigit($write) && $write_io != 0 ) {
+        $block_size_w = Xormon::formatNumberByType("float4", $write / $write_io);
       }
 
       my $hash_key = Xormon::create_hash_key($st_serial."TIER".$tier ); $hash_key = lc($hash_key);
@@ -2659,6 +2623,16 @@ sub get_time_utc {
   if ( $sec < 10 )    { $sec    = "0$sec"; }
   my $time_end = "$year-$month-$day" . "T" . "$hour:$minute:$sec" . "Z";
   return $time_end;
+}
+
+# tier of a disk from its type: physicaldiskcapacity first, /api/v1/disks as fallback, "" when unknown
+sub disk_tier {
+  my $id   = shift;
+  my $disk = $data{'perf'}{'disk'}{$id};
+  return "" unless ref($disk) eq "HASH";
+  my $type = ( defined $disk->{'type'} && $disk->{'type'} ne "" ) ? $disk->{'type'} : $disk->{'type_api'};
+  return "" unless defined $type && $type ne "";
+  return $disk_type_tier{$type} // "";
 }
 
 sub get_api_data {
@@ -3224,6 +3198,30 @@ sub get_api_data {
     }
   }
 
+  ###Disk type fallback
+  # Alletra MP does not return 'type' in physicaldiskcapacity, /api/v1/disks does (WSAPI >= 1.6.15, same diskType enum)
+  # asked only when some disk has no type, so arrays that return it (3PAR, Alletra 9000) do not call it at all
+  my @untyped_disks = grep { !defined $data{'perf'}{'disk'}{$_}{'type'} || $data{'perf'}{'disk'}{$_}{'type'} eq "" } keys %{ $data{'perf'}{'disk'} // {} };
+  if ( @untyped_disks ) {
+    my $disks = eval { new_get_request("https://$cfg->{'host'}:$cfg->{'apiPort'}/api/v1/disks") };
+    if ( $@ ) {
+      $logger->error("Disk type: /api/v1/disks request failed: $@");
+    }
+    elsif ( ref($disks) eq "HASH" && ref( $disks->{'members'} ) eq "ARRAY" ) {
+      my $typed = 0;
+      foreach my $member ( @{ $disks->{'members'} } ) {
+        next unless defined $member->{'id'} && $member->{'id'} ne "" && defined $member->{'type'} && $member->{'type'} ne "";
+        next unless exists $data{'perf'}{'disk'}{ $member->{'id'} };    # only disks known from physicaldiskcapacity
+        $data{'perf'}{'disk'}{ $member->{'id'} }{'type_api'} = $member->{'type'};
+        $typed++;
+      }
+      $logger->info("Disk type: " . scalar(@untyped_disks) . " disks without type in physicaldiskcapacity, $typed typed from /api/v1/disks");
+    }
+    else {
+      $logger->info("Disk type: " . scalar(@untyped_disks) . " disks without type, /api/v1/disks returned no data");
+    }
+  }
+
   ###Statistics
   $return = new_get_request("https://$cfg->{'host'}:$cfg->{'apiPort'}/api/v1/systemreporter/attime/physicaldiskspacedata/hires;groupby:id?query=\"sampleTime GE $cfg->{'start-time'} AND sampleTime LE $cfg->{'end-time'}\"");
   if (defined $return && $return ne "" && defined $data{'system'}{'chunkletSizeMiB'} && $data{'system'}{'chunkletSizeMiB'} ne "" ){
@@ -3270,7 +3268,6 @@ sub get_api_data {
   $return = new_get_request("https://$cfg->{'host'}:$cfg->{'apiPort'}/api/v1/systemreporter/attime/physicaldiskstatistics/hires;groupby:id?query=\"sampleTime GE $cfg->{'start-time'} AND sampleTime LE $cfg->{'end-time'}\"");
   if (defined $return && $return ne ""){
     if (defined $return->{'members'} && $return->{'members'} ne "" && ref($return->{'members'}) eq "ARRAY" ){
-      my @tier_types = ('FC','NL','SSD','SCM');
       while ((my $index, my $member) = each (@{$return->{'members'}}))
       {
         my $id        = "";
@@ -3321,26 +3318,11 @@ sub get_api_data {
           }
 
           # Tier statistics here
-          if (defined $data{'perf'}{'disk'}{$id}{'type'} && $data{'perf'}{'disk'}{$id}{'type'} ne "") {
-            my $tier_type = "";
-            if ($data{'perf'}{'disk'}{$id}{'type'} eq "1") {
-              $tier_type = "FC";
-              $data{'perf'}{'disk'}{$id}{'type_word'} = "FC";
-            }
-            elsif ($data{'perf'}{'disk'}{$id}{'type'} eq "2") {
-              $tier_type = "NL";
-              $data{'perf'}{'disk'}{$id}{'type_word'} = "NL";
-            }
-            elsif ($data{'perf'}{'disk'}{$id}{'type'} eq "3") {
-              $tier_type = "SSD";
-              $data{'perf'}{'disk'}{$id}{'type_word'} = "SSD";
-            }
-            elsif ($data{'perf'}{'disk'}{$id}{'type'} eq "4") {
-              $tier_type = "SCM";
-              $data{'perf'}{'disk'}{$id}{'type_word'} = "SCM";
-            }
-
+          {
+            my $tier_type = disk_tier($id);
             if ($tier_type ne "") {
+              $data{'perf'}{'disk'}{$id}{'type_word'} = $tier_type;
+
               # IO total
               if (defined $member->{'IO'}->{'total'} && $member->{'IO'}->{'total'} ne "") {
                 if (Xormon::isdigit($data{'perf'}{'tier'}{$tier_type}{'io_rate'})) {
@@ -3546,7 +3528,8 @@ sub get_api_data {
 
         }
       }
-      foreach my $tier_type (@tier_types){
+      # only tiers that exist (from /capacity or from disks), iterating a fixed list created empty tiers
+      foreach my $tier_type (keys %{ $data{'perf'}{'tier'} // {} }){
         #
         #weighted average average from disk
         #
@@ -3573,6 +3556,34 @@ sub get_api_data {
         # }
       }
     }
+  }
+
+  ###Tier capacity from disks
+  # only for tiers /capacity does not report (it has FC/NL/SSD only, e.g. QLC on Alletra MP)
+  # sum of disks is raw capacity, the same as /capacity per disk type on 3PAR and showsys -space "Raw Capacity"
+  my %tier_disk_capacity;
+  my %unknown_disk_types;
+  foreach my $id ( keys %{ $data{'perf'}{'disk'} // {} } ) {
+    my $tier_type = disk_tier($id);
+    if ( $tier_type eq "" ) {
+      my $type = $data{'perf'}{'disk'}{$id}{'type'} // $data{'perf'}{'disk'}{$id}{'type_api'};
+      $unknown_disk_types{$type}++ if defined $type && $type ne "";
+      next;
+    }
+    next if exists $data{'perf'}{'tier'}{$tier_type} && defined $data{'perf'}{'tier'}{$tier_type}{'totalMiB'} && $data{'perf'}{'tier'}{$tier_type}{'totalMiB'} ne "";    # from /capacity
+    next unless Xormon::isdigit( $data{'perf'}{'disk'}{$id}{'total'} ) && Xormon::isdigit( $data{'perf'}{'disk'}{$id}{'free'} );
+    $tier_disk_capacity{$tier_type}{'total'} += $data{'perf'}{'disk'}{$id}{'total'};
+    $tier_disk_capacity{$tier_type}{'free'}  += $data{'perf'}{'disk'}{$id}{'free'};
+    $tier_disk_capacity{$tier_type}{'disks'}++;
+  }
+  foreach my $tier_type ( keys %tier_disk_capacity ) {
+    $data{'perf'}{'tier'}{$tier_type}{'totalMiB'}  = $tier_disk_capacity{$tier_type}{'total'};
+    $data{'perf'}{'tier'}{$tier_type}{'freeMiB'}   = $tier_disk_capacity{$tier_type}{'free'};
+    $data{'perf'}{'tier'}{$tier_type}{'allocated'} = $tier_disk_capacity{$tier_type}{'total'} - $tier_disk_capacity{$tier_type}{'free'};
+    $logger->info("Tier $tier_type capacity from $tier_disk_capacity{$tier_type}{'disks'} disks: total $tier_disk_capacity{$tier_type}{'total'} MiB, free $tier_disk_capacity{$tier_type}{'free'} MiB");
+  }
+  if ( %unknown_disk_types ) {
+    $logger->info( "Unknown disk type, disks not counted in any tier: " . join( ", ", map { "type $_ ($unknown_disk_types{$_} disks)" } sort keys %unknown_disk_types ) );
   }
 
   ##########
@@ -4270,6 +4281,10 @@ sub vol_cap {
           if ( defined $member->{'snapCPG'} && $member->{'snapCPG'} ne "" ) {
             $snap_cpg = $member->{'snapCPG'};
           }
+          #nguid
+          if ( defined $member->{'nguid'} && $member->{'nguid'} ne "" ) {
+            $data{'perf'}{'volume'}{$name}{'nguid'} = $member->{'nguid'};
+          }
 
           $data{'perf'}{'volume'}{$name}{'size'}         = $size;
           $data{'perf'}{'volume'}{$name}{'used_user'}    = $user_u;
@@ -4528,511 +4543,517 @@ sub health_status {
 ######################
 
 sub collect_ssh{
-  my $cfg = shift;
-  #Xormon::log("CLIIIIIIIIIII");
-  #print Dumper $cfg;
+  # 22/10/2026
+  # DUMLA
 
-  #
-  # mandatory cfg
-  #
-
-  unless ( exists $cfg->{'hostcfg_id'}  && $cfg->{'hostcfg_id'} ne '' )  { $logger->error("Cannot continue, 'hostcfg_id' is not configured!") && return "error"; }
-  unless ( exists $cfg->{'hostalias'}   && $cfg->{'hostalias'} ne '' )   { $logger->error("Cannot continue, 'hostalias' is not configured!")  && return "error"; }
-  unless ( exists $cfg->{'device'}      && $cfg->{'device'} ne '' )      { $logger->error("Cannot continue, 'device' is not configured!")     && return "error"; }
-  unless ( exists $cfg->{'host'}        && $cfg->{'host'} ne '' )        { $logger->error("Cannot continue, 'host' is not configured!")       && return "error"; }
-  #unless ( exists $cfg->{'ssh-port'} )                                   { Xormon::error("Cannot continue, 'ssh-port' is not configured!")            && exit 0; }
+  # DEAD CODE, SSH NOT USED
 
 
+  # my $cfg = shift;
+  # #Xormon::log("CLIIIIIIIIIII");
+  # #print Dumper $cfg;
 
-  my $wrkdir = "$act_dir/data/$cfg->{'hostcfg_id'}";
+  # #
+  # # mandatory cfg
+  # #
 
-  $ENV{'XormonNG'}                = 1;
-  $ENV{'HP3PAR_USER'}             = $cfg->{'sshUsername'};
-  $ENV{'HP3PAR_KEYFILE'}          = $cfg->{'sshKeyFile'} || "";
-  $ENV{'HP3PAR_DIR'}              = $wrkdir;
-  $ENV{'HP3PAR_HOSTCFG_ID'}       = $cfg->{'hostcfg_id'};
-  $ENV{'HPE3PAR_CLIDIR'}          = $cfg->{'cliDir'} || "";
-  $ENV{'ACT_DIR'}                 = $act_dir;
-  #$ENV{'SAMPLE_RATE'}             = Global set....
-  #$ENV{'HP3PAR_VV_SAMPLE_RATE'}   = Global set....
-
-  #$ENV{'PUTTY'}                   = ????
-  $ENV{'DEBUG'}                   = 0; ## Set global? 0 off 1 on
-  $ENV{'DEBUG_FULL'}              = 0; ## Set global? 0 off 1 on
-  $ENV{'HP3PAR_IP'}               = $cfg->{'host'};
-  $ENV{'STORAGE_NAME'}            = $cfg->{'hostalias'};
-
-  $ENV{'CLI_USER'}                = $cfg->{'cliUsername'} || '';
-  $ENV{'CLI_PASS'}                = $cfg->{'cliPassword'} || '';
-
-  if ( not -d "$act_dir/etc" ) {
-    mkdir("$act_dir/etc") or die("ERROR: Cannot create directory '$act_dir/etc'. Exitting.");
-  }
-
-  if ( not -d "$act_dir/data" ) {
-    mkdir("$act_dir/data") or die("ERROR: Cannot create directory '$act_dir/data'. Exitting.");
-  }
-
-  if ( not -d "$wrkdir" ) {
-    mkdir("$wrkdir") or die("ERROR: Cannot create directory '$wrkdir'. Exitting.");
-  }
-
-  if ( not -d "$wrkdir/bin" ) {
-    mkdir("$wrkdir/bin") or die("ERROR: Cannot create directory '$wrkdir/bin'. Exitting.");
-  }
-
-  $ENV{BINDIR}                    = "$wrkdir/bin";
-  if ( not -d "$wrkdir/www" ) {
-    mkdir("$wrkdir/www") or die("ERROR: Cannot create directory '$wrkdir/www'. Exitting.");
-  }
-
-  $ENV{WEBDIR}                    = "$wrkdir/www";
+  # unless ( exists $cfg->{'hostcfg_id'}  && $cfg->{'hostcfg_id'} ne '' )  { $logger->error("Cannot continue, 'hostcfg_id' is not configured!") && return "error"; }
+  # unless ( exists $cfg->{'hostalias'}   && $cfg->{'hostalias'} ne '' )   { $logger->error("Cannot continue, 'hostalias' is not configured!")  && return "error"; }
+  # unless ( exists $cfg->{'device'}      && $cfg->{'device'} ne '' )      { $logger->error("Cannot continue, 'device' is not configured!")     && return "error"; }
+  # unless ( exists $cfg->{'host'}        && $cfg->{'host'} ne '' )        { $logger->error("Cannot continue, 'host' is not configured!")       && return "error"; }
+  # #unless ( exists $cfg->{'ssh-port'} )                                   { Xormon::error("Cannot continue, 'ssh-port' is not configured!")            && exit 0; }
 
 
 
-  #
-  # create password file only for CLI
-  #
-  if (defined $cfg->{'cliDir'} && $cfg->{'cliDir'} ne ""){
-    if (!-f "$act_dir/etc/$cfg->{'host'}/.3par-$cfg->{'host'}.pwf"){ # If not exist password file
-      if ( -f "$cfg->{'cliDir'}/cli" ) { # if exist cli dir
-        if ( defined $cfg->{'cliUsername'} && $cfg->{'cliUsername'} ne "" && defined $cfg->{'cliPassword'} && $cfg->{'cliPassword'} ne "" ){
-          my $result = create_password_file($cfg->{'cliUsername'}, $cfg->{'cliPassword'}, $cfg->{'host'}, $act_dir);
-          if ($result !~ m/failed/ ){
-            my $pwf = "$act_dir/etc/$cfg->{'host'}/.3par-$cfg->{'host'}.pwf";
-            my $cmd = "export TPDCERTDIR=$act_dir/etc/$cfg->{'host'}; export TPDPWFILE=$pwf; yes yes | $cfg->{'cliDir'}/cli -sys $cfg->{'host'} -pwf $act_dir/etc/$cfg->{'host'}/.3par-$cfg->{'host'}.pwf statvv -rw -d 1 -iter 1";
-            my $cmd_out = cmd($cmd);
-            if ( $cmd_out !~ m/VVname/ ) {
-              die("ERROR: Testing password command failed: export TPDCERTDIR=$act_dir/etc/$cfg->{'host'}; export TPDPWFILE=$pwf; yes yes | $cfg->{'cliDir'}/cli -sys $cfg->{'host'} -pwf $act_dir/etc/$cfg->{'host'}/.3par-$cfg->{'host'}.pwf statvv -rw -d 1 -iter 1");
-            }
-          }
-          else{
-            die("ERROR: Create password command failed: $result");
-          }
-        }
-      }
-    }
-  }
+  # my $wrkdir = "$act_dir/data/$cfg->{'hostcfg_id'}";
+
+  # $ENV{'XormonNG'}                = 1;
+  # $ENV{'HP3PAR_USER'}             = $cfg->{'sshUsername'};
+  # $ENV{'HP3PAR_KEYFILE'}          = $cfg->{'sshKeyFile'} || "";
+  # $ENV{'HP3PAR_DIR'}              = $wrkdir;
+  # $ENV{'HP3PAR_HOSTCFG_ID'}       = $cfg->{'hostcfg_id'};
+  # $ENV{'HPE3PAR_CLIDIR'}          = $cfg->{'cliDir'} || "";
+  # $ENV{'ACT_DIR'}                 = $act_dir;
+  # #$ENV{'SAMPLE_RATE'}             = Global set....
+  # #$ENV{'HP3PAR_VV_SAMPLE_RATE'}   = Global set....
+
+  # #$ENV{'PUTTY'}                   = ????
+  # $ENV{'DEBUG'}                   = 0; ## Set global? 0 off 1 on
+  # $ENV{'DEBUG_FULL'}              = 0; ## Set global? 0 off 1 on
+  # $ENV{'HP3PAR_IP'}               = $cfg->{'host'};
+  # $ENV{'STORAGE_NAME'}            = $cfg->{'hostalias'};
+
+  # $ENV{'CLI_USER'}                = $cfg->{'cliUsername'} || '';
+  # $ENV{'CLI_PASS'}                = $cfg->{'cliPassword'} || '';
+
+  # if ( not -d "$act_dir/etc" ) {
+  #   mkdir("$act_dir/etc") or die("ERROR: Cannot create directory '$act_dir/etc'. Exitting.");
+  # }
+
+  # if ( not -d "$act_dir/data" ) {
+  #   mkdir("$act_dir/data") or die("ERROR: Cannot create directory '$act_dir/data'. Exitting.");
+  # }
+
+  # if ( not -d "$wrkdir" ) {
+  #   mkdir("$wrkdir") or die("ERROR: Cannot create directory '$wrkdir'. Exitting.");
+  # }
+
+  # if ( not -d "$wrkdir/bin" ) {
+  #   mkdir("$wrkdir/bin") or die("ERROR: Cannot create directory '$wrkdir/bin'. Exitting.");
+  # }
+
+  # $ENV{BINDIR}                    = "$wrkdir/bin";
+  # if ( not -d "$wrkdir/www" ) {
+  #   mkdir("$wrkdir/www") or die("ERROR: Cannot create directory '$wrkdir/www'. Exitting.");
+  # }
+
+  # $ENV{WEBDIR}                    = "$wrkdir/www";
 
 
-  #
-  # configurable cfg
-  #
-  if ( exists $cfg->{'sample-rate'} && Xormon::isdigit($cfg->{'sample-rate'}) ) {
-    $ENV{'SAMPLE_RATE'} = $cfg->{'sample-rate'} / 60;
-    $ENV{'HP3PAR_VV_SAMPLE_RATE'}  = $cfg->{'sample-rate'} / 60;
-  }
-  else {
-    # default
-    $ENV{'SAMPLE_RATE'} = 5;
-    $ENV{'HP3PAR_VV_SAMPLE_RATE'}  = 5;
-  }
 
-  #
-  # create directories
-  #
-  #$wrkdir = "$act_dir/data/$cfg->{'hostalias'}";
-  #$wrkdir = "$act_dir/data/$cfg->{'hostcfg_id'}";
-  $wrkdir = "$act_dir/data/$cfg->{'hostcfg_id'}";
-  $ENV{'HP3PAR_DIR'}  = $wrkdir;
-
-  unless ( -d "$act_dir/data" )   { mkdir( "$act_dir/data", 0755 )   || $logger->error( "Cannot mkdir '$act_dir/data': $!" . __FILE__ . ":" . __LINE__ )   && return "error"; }
-  unless ( -d "$wrkdir" )         { mkdir( "$wrkdir", 0755 )         || $logger->error( "Cannot mkdir '$wrkdir': $!" . __FILE__ . ":" . __LINE__ )         && return "error"; }
-  unless ( -d "$wrkdir/iostats" ) { mkdir( "$wrkdir/iostats", 0755 ) || $logger->error( "Cannot mkdir '$wrkdir/iostats': $!" . __FILE__ . ":" . __LINE__ ) && return "error"; }
-
-  #NS HS
-  unless ( -d "$wrkdir/health_status" ) { mkdir( "$wrkdir/health_status", 0755 ) || $logger->error( "Cannot mkdir '$wrkdir/health_status': $!" . __FILE__ . ":" . __LINE__ ) && return "error"; }
-
-  #
-  # test agent scripts
-  #
-  unless ( -f "$act_dir/hp3parperf.pl" )   { $logger->error( "Script '$act_dir/hp3parperf.pl doesn't exist!': $!" . __FILE__ . ":" . __LINE__ ) && return "error"; }
-  unless ( -f "$act_dir/HP3PAR.pm" )       { $logger->error( "Script '$act_dir/HP3PAR.pm doesn't exist!': $!" . __FILE__ . ":" . __LINE__ )     && return "error"; }
+  # #
+  # # create password file only for CLI
+  # #
+  # if (defined $cfg->{'cliDir'} && $cfg->{'cliDir'} ne ""){
+  #   if (!-f "$act_dir/etc/$cfg->{'host'}/.3par-$cfg->{'host'}.pwf"){ # If not exist password file
+  #     if ( -f "$cfg->{'cliDir'}/cli" ) { # if exist cli dir
+  #       if ( defined $cfg->{'cliUsername'} && $cfg->{'cliUsername'} ne "" && defined $cfg->{'cliPassword'} && $cfg->{'cliPassword'} ne "" ){
+  #         my $result = create_password_file($cfg->{'cliUsername'}, $cfg->{'cliPassword'}, $cfg->{'host'}, $act_dir);
+  #         if ($result !~ m/failed/ ){
+  #           my $pwf = "$act_dir/etc/$cfg->{'host'}/.3par-$cfg->{'host'}.pwf";
+  #           my $cmd = "export TPDCERTDIR=$act_dir/etc/$cfg->{'host'}; export TPDPWFILE=$pwf; yes yes | $cfg->{'cliDir'}/cli -sys $cfg->{'host'} -pwf $act_dir/etc/$cfg->{'host'}/.3par-$cfg->{'host'}.pwf statvv -rw -d 1 -iter 1";
+  #           my $cmd_out = cmd($cmd);
+  #           if ( $cmd_out !~ m/VVname/ ) {
+  #             die("ERROR: Testing password command failed: export TPDCERTDIR=$act_dir/etc/$cfg->{'host'}; export TPDPWFILE=$pwf; yes yes | $cfg->{'cliDir'}/cli -sys $cfg->{'host'} -pwf $act_dir/etc/$cfg->{'host'}/.3par-$cfg->{'host'}.pwf statvv -rw -d 1 -iter 1");
+  #           }
+  #         }
+  #         else{
+  #           die("ERROR: Create password command failed: $result");
+  #         }
+  #       }
+  #     }
+  #   }
+  # }
 
 
-  #
-  # create perf and conf
-  #
-  if ( is_process_running("hp3parperf.pl $ENV{'STORAGE_NAME'}") ) {
-    # restart hp3parperf process only in the first run after midnight
-    restart_hp3parperf("$wrkdir/hp3parperf-run", "hp3parperf.pl $ENV{'STORAGE_NAME'}");
-  }
-  unless ( is_process_running("hp3parperf.pl $ENV{'STORAGE_NAME'}") ) {
-    #system ("$PERL", "-w", "$act_dir/hp3parperf.pl", "&"); # cannot be used like this, bcs this will not run it on the backgroud
-    $logger->info( "starting a background task: $act_dir/hp3parperf.pl $ENV{'STORAGE_NAME'}" );
-    system "perl -w $act_dir/hp3parperf.pl $ENV{'STORAGE_NAME'} &";
-    system ("touch", "$wrkdir/hp3parperf-run");
-  }
+  # #
+  # # configurable cfg
+  # #
+  # if ( exists $cfg->{'sample-rate'} && Xormon::isdigit($cfg->{'sample-rate'}) ) {
+  #   $ENV{'SAMPLE_RATE'} = $cfg->{'sample-rate'} / 60;
+  #   $ENV{'HP3PAR_VV_SAMPLE_RATE'}  = $cfg->{'sample-rate'} / 60;
+  # }
+  # else {
+  #   # default
+  #   $ENV{'SAMPLE_RATE'} = 5;
+  #   $ENV{'HP3PAR_VV_SAMPLE_RATE'}  = 5;
+  # }
 
-  process_collected_data($xormon,$cfg);
-  return 1;
+  # #
+  # # create directories
+  # #
+  # #$wrkdir = "$act_dir/data/$cfg->{'hostalias'}";
+  # #$wrkdir = "$act_dir/data/$cfg->{'hostcfg_id'}";
+  # $wrkdir = "$act_dir/data/$cfg->{'hostcfg_id'}";
+  # $ENV{'HP3PAR_DIR'}  = $wrkdir;
+
+  # unless ( -d "$act_dir/data" )   { mkdir( "$act_dir/data", 0755 )   || $logger->error( "Cannot mkdir '$act_dir/data': $!" . __FILE__ . ":" . __LINE__ )   && return "error"; }
+  # unless ( -d "$wrkdir" )         { mkdir( "$wrkdir", 0755 )         || $logger->error( "Cannot mkdir '$wrkdir': $!" . __FILE__ . ":" . __LINE__ )         && return "error"; }
+  # unless ( -d "$wrkdir/iostats" ) { mkdir( "$wrkdir/iostats", 0755 ) || $logger->error( "Cannot mkdir '$wrkdir/iostats': $!" . __FILE__ . ":" . __LINE__ ) && return "error"; }
+
+  # #NS HS
+  # unless ( -d "$wrkdir/health_status" ) { mkdir( "$wrkdir/health_status", 0755 ) || $logger->error( "Cannot mkdir '$wrkdir/health_status': $!" . __FILE__ . ":" . __LINE__ ) && return "error"; }
+
+  # #
+  # # test agent scripts
+  # #
+  # unless ( -f "$act_dir/hp3parperf.pl" )   { $logger->error( "Script '$act_dir/hp3parperf.pl doesn't exist!': $!" . __FILE__ . ":" . __LINE__ ) && return "error"; }
+  # unless ( -f "$act_dir/HP3PAR.pm" )       { $logger->error( "Script '$act_dir/HP3PAR.pm doesn't exist!': $!" . __FILE__ . ":" . __LINE__ )     && return "error"; }
+
+
+  # #
+  # # create perf and conf
+  # #
+  # if ( is_process_running("hp3parperf.pl $ENV{'STORAGE_NAME'}") ) {
+  #   # restart hp3parperf process only in the first run after midnight
+  #   restart_hp3parperf("$wrkdir/hp3parperf-run", "hp3parperf.pl $ENV{'STORAGE_NAME'}");
+  # }
+  # unless ( is_process_running("hp3parperf.pl $ENV{'STORAGE_NAME'}") ) {
+  #   #system ("$PERL", "-w", "$act_dir/hp3parperf.pl", "&"); # cannot be used like this, bcs this will not run it on the backgroud
+  #   $logger->info( "starting a background task: $act_dir/hp3parperf.pl $ENV{'STORAGE_NAME'}" );
+  #   system "perl -w $act_dir/hp3parperf.pl $ENV{'STORAGE_NAME'} &";
+  #   system ("touch", "$wrkdir/hp3parperf-run");
+  # }
+
+  # process_collected_data($xormon,$cfg);
+  # return 1;
 }
 
-sub restart_hp3parperf {
-  my $file           = shift;
-  my $process_string = shift;
+# sub restart_hp3parperf {
+#   my $file           = shift;
+#   my $process_string = shift;
 
-  if ( -f $file ) {
-    if ( ( localtime( ( stat($file) )[9] ) )[3] != ( localtime() )[3] ) {
-      # day of the last modification --> ( localtime( ( stat($file) )[9] ) )[3]
-      # today                        --> ( localtime() )[3] )
-      #print "############# ".( localtime( ( stat($file) )[9] ) )[3]." : ".( localtime() )[3]."\n";
+#   if ( -f $file ) {
+#     if ( ( localtime( ( stat($file) )[9] ) )[3] != ( localtime() )[3] ) {
+#       # day of the last modification --> ( localtime( ( stat($file) )[9] ) )[3]
+#       # today                        --> ( localtime() )[3] )
+#       #print "############# ".( localtime( ( stat($file) )[9] ) )[3]." : ".( localtime() )[3]."\n";
 
-      $logger->info( "First run after midnight, restart old '$process_string' processes:" );
-      my @pids = ();
-      foreach ( grep {/$process_string/} @{ get_ps_list() } ) {
-        chomp $_;
-        my ( undef, $pid, undef ) = split(/\s+/, $_);
-        push(@pids, $pid);
-        #print "$_\n";
-      }
-      if ( scalar(@pids) > 0 ) {
-        #kill(15,@pids);
-        #Xormon::log( "kill 15 " . join(" ", @pids) );
-        kill('SIGTERM',@pids);
-        $logger->info( "kill 'SIGTERM', " . join(" ", @pids) );
-      }
-      else {
-        $logger->info( "Old hp3parperf.pl processes have not been found..." );
-      }
-    }
-  }
+#       $logger->info( "First run after midnight, restart old '$process_string' processes:" );
+#       my @pids = ();
+#       foreach ( grep {/$process_string/} @{ get_ps_list() } ) {
+#         chomp $_;
+#         my ( undef, $pid, undef ) = split(/\s+/, $_);
+#         push(@pids, $pid);
+#         #print "$_\n";
+#       }
+#       if ( scalar(@pids) > 0 ) {
+#         #kill(15,@pids);
+#         #Xormon::log( "kill 15 " . join(" ", @pids) );
+#         kill('SIGTERM',@pids);
+#         $logger->info( "kill 'SIGTERM', " . join(" ", @pids) );
+#       }
+#       else {
+#         $logger->info( "Old hp3parperf.pl processes have not been found..." );
+#       }
+#     }
+#   }
 
-  return 1;
-}
+#   return 1;
+# }
 
-sub terminate_old_processes {
-  #Xormon::log( "Terminate old hp3parperf.pl processes:" );
-  my @pids = ();
-  foreach ( @{ get_ps_list() } ) {
-    if ( $_ =~ m/hp3parperf\.pl/ ) {
-      my ( undef, $pid, undef ) = split(/\s+/, $_);
-      push(@pids, $pid);
-      #print "$_\n";
-    }
-  }
-  if ( scalar(@pids) > 0 ) {
-    #kill(15,@pids);
-    #Xormon::log( "kill 15 " . join(" ", @pids) );
-    kill('SIGTERM',@pids);
-    $logger->info( "kill 'SIGTERM', " . join(" ", @pids) );
-  }
-  else {
-    $logger->info( "Old hp3parperf.pl processes have not been found..." );
-  }
+# sub terminate_old_processes {
+#   #Xormon::log( "Terminate old hp3parperf.pl processes:" );
+#   my @pids = ();
+#   foreach ( @{ get_ps_list() } ) {
+#     if ( $_ =~ m/hp3parperf\.pl/ ) {
+#       my ( undef, $pid, undef ) = split(/\s+/, $_);
+#       push(@pids, $pid);
+#       #print "$_\n";
+#     }
+#   }
+#   if ( scalar(@pids) > 0 ) {
+#     #kill(15,@pids);
+#     #Xormon::log( "kill 15 " . join(" ", @pids) );
+#     kill('SIGTERM',@pids);
+#     $logger->info( "kill 'SIGTERM', " . join(" ", @pids) );
+#   }
+#   else {
+#     $logger->info( "Old hp3parperf.pl processes have not been found..." );
+#   }
 
-  return 1;
-}
+#   return 1;
+# }
 
-sub is_process_running {
-  my $process_string = shift;
+# sub is_process_running {
+#   my $process_string = shift;
 
-  if ( ( grep {/$process_string$/} @{ get_ps_list() } ) > 0 ) {
-    return 1;
-  }
-  else {
-    return 0;
-  }
-}
+#   if ( ( grep {/$process_string$/} @{ get_ps_list() } ) > 0 ) {
+#     return 1;
+#   }
+#   else {
+#     return 0;
+#   }
+# }
 
-sub get_ps_list {
-  open(my $ps,"ps -ef |") || $logger->error("'ps -ef' command failed! $!" . __FILE__ . ":" . __LINE__ ) && return "error";
-  my @ps_list = <$ps>;
-  chomp @ps_list;
-  close($ps);
+# sub get_ps_list {
+#   open(my $ps,"ps -ef |") || $logger->error("'ps -ef' command failed! $!" . __FILE__ . ":" . __LINE__ ) && return "error";
+#   my @ps_list = <$ps>;
+#   chomp @ps_list;
+#   close($ps);
 
-  return \@ps_list;
-}
+#   return \@ps_list;
+# }
 
-sub process_collected_data {
-  $xormon = shift;
-  $cfg    = shift;
+# sub process_collected_data {
+#   $xormon = shift;
+#   $cfg    = shift;
 
-  #Xormon::log("process_collected_data");
+#   #Xormon::log("process_collected_data");
 
-  #
-  # Health Status !!! only NG !!
-  #
+#   #
+#   # Health Status !!! only NG !!
+#   #
 
-  my $table = "$ENV{'HP3PAR_DIR'}/health_status/tables.json";
-  my $hs    = "$ENV{'HP3PAR_DIR'}/health_status/hs.json";
+#   my $table = "$ENV{'HP3PAR_DIR'}/health_status/tables.json";
+#   my $hs    = "$ENV{'HP3PAR_DIR'}/health_status/hs.json";
 
-  open( JSONTABLE, "< $table" ) || $logger->error(" Cannot open file $table") && return "error";
-    my $table_data = <JSONTABLE>;
-  close(JSONTABLE);
+#   open( JSONTABLE, "< $table" ) || $logger->error(" Cannot open file $table") && return "error";
+#     my $table_data = <JSONTABLE>;
+#   close(JSONTABLE);
 
-  if ( defined $table_data && $table_data ne "" ) {
-    my %hs_tables = %{ decode_json($table_data) };
-    $xormon->saveConfJSON(\%hs_tables);
-  }
+#   if ( defined $table_data && $table_data ne "" ) {
+#     my %hs_tables = %{ decode_json($table_data) };
+#     $xormon->saveConfJSON(\%hs_tables);
+#   }
 
-  open( JSONHS, "< $hs" ) || $logger->error(" Cannot open file $hs") && return "error";
-    my $hs_data = <JSONHS>;
-  close(JSONHS);
+#   open( JSONHS, "< $hs" ) || $logger->error(" Cannot open file $hs") && return "error";
+#     my $hs_data = <JSONHS>;
+#   close(JSONHS);
 
-  if ( defined $hs_data && $hs_data ne "" ) {
-    my @hs = ();
-    my %device_status = %{ decode_json($hs_data) };
-    push(@hs, \%device_status);
-    $xormon->saveStatus(\@hs);
-  }
+#   if ( defined $hs_data && $hs_data ne "" ) {
+#     my @hs = ();
+#     my %device_status = %{ decode_json($hs_data) };
+#     push(@hs, \%device_status);
+#     $xormon->saveStatus(\@hs);
+#   }
 
-  #
-  # test main variables
-  #
+#   #
+#   # test main variables
+#   #
 
-  unless ( exists $cfg->{'hostcfg_id'} )        { $logger->error("Cannot continue, 'uuid' is not configured!")        && return "error"; }
-  unless ( exists $cfg->{'hostalias'} )         { $logger->error("Cannot continue, 'devicealias' is not configured!") && return "error"; }
+#   unless ( exists $cfg->{'hostcfg_id'} )        { $logger->error("Cannot continue, 'uuid' is not configured!")        && return "error"; }
+#   unless ( exists $cfg->{'hostalias'} )         { $logger->error("Cannot continue, 'devicealias' is not configured!") && return "error"; }
 
-  my $wrkdir = "$act_dir/data/$cfg->{'hostcfg_id'}";
+#   my $wrkdir = "$act_dir/data/$cfg->{'hostcfg_id'}";
 
-  opendir( my $dir, "$wrkdir" ) || $logger->error( "Cannot open directory '$wrkdir' " . __FILE__ . ":" . __LINE__ ) && return "error";
-  my @files = grep !/^\.\.?$/, readdir($dir);
-  closedir($dir);
-  chomp @files;
+#   opendir( my $dir, "$wrkdir" ) || $logger->error( "Cannot open directory '$wrkdir' " . __FILE__ . ":" . __LINE__ ) && return "error";
+#   my @files = grep !/^\.\.?$/, readdir($dir);
+#   closedir($dir);
+#   chomp @files;
 
-  my @conf_files        = grep( /$cfg->{'hostalias'}\_hp3parconf\_.*out$/, @files );
-  my @perf_files        = grep( /$cfg->{'hostalias'}\_hp3parperf\_.*out$/, @files );
-  my @state_files       = grep( /$cfg->{'hostalias'}\_hp3parstate\_.*out$/, @files );
+#   my @conf_files        = grep( /$cfg->{'hostalias'}\_hp3parconf\_.*out$/, @files );
+#   my @perf_files        = grep( /$cfg->{'hostalias'}\_hp3parperf\_.*out$/, @files );
+#   my @state_files       = grep( /$cfg->{'hostalias'}\_hp3parstate\_.*out$/, @files );
 
-  #
-  # conf files
-  #
-  if ( scalar(@conf_files) > 0 ) {
-    chomp @conf_files;
+#   #
+#   # conf files
+#   #
+#   if ( scalar(@conf_files) > 0 ) {
+#     chomp @conf_files;
 
-    foreach my $file ( sort { lc $a cmp lc $b } @conf_files ) {
-      my $data = parse_conf("$wrkdir/$file");
-      send_conf($data);
-      print "$wrkdir/$file\n";
-      if (-f "$wrkdir/$file" ){
-        print "$wrkdir/$file\n";
-        unlink ("$wrkdir/$file");
-      }
-      last;
-      #if ( $data ) {
-      #  # send conf data
-      #}
+#     foreach my $file ( sort { lc $a cmp lc $b } @conf_files ) {
+#       my $data = parse_conf("$wrkdir/$file");
+#       send_conf($data);
+#       print "$wrkdir/$file\n";
+#       if (-f "$wrkdir/$file" ){
+#         print "$wrkdir/$file\n";
+#         unlink ("$wrkdir/$file");
+#       }
+#       last;
+#       #if ( $data ) {
+#       #  # send conf data
+#       #}
 
-      # always save last processed file for debug purposes
-      #LoadDataModule::delete_storage_data( $ret, "$wrkdir/$st_name/$file", $st_name, $DEBUG, $wrkdir );
-    }
-  }
+#       # always save last processed file for debug purposes
+#       #LoadDataModule::delete_storage_data( $ret, "$wrkdir/$st_name/$file", $st_name, $DEBUG, $wrkdir );
+#     }
+#   }
 
-  #
-  # perf files
-  #
-  my $status = ""; # status code
-  if ( scalar(@perf_files) > 0 ) {
-    chomp @perf_files;
+#   #
+#   # perf files
+#   #
+#   my $status = ""; # status code
+#   if ( scalar(@perf_files) > 0 ) {
+#     chomp @perf_files;
 
-    foreach my $file ( sort { lc $a cmp lc $b } @perf_files ) {
-      my $data     = parse_perf("$wrkdir/$file");
-      my $perf_out = prepare_perf($data);
-      #print Dumper $perf_out;
-      my $rc       = $xormon->saveJSON2($perf_out);
+#     foreach my $file ( sort { lc $a cmp lc $b } @perf_files ) {
+#       my $data     = parse_perf("$wrkdir/$file");
+#       my $perf_out = prepare_perf($data);
+#       #print Dumper $perf_out;
+#       my $rc       = $xormon->saveJSON2($perf_out);
 
-      #print "RC: $rc\n";
+#       #print "RC: $rc\n";
 
-      if ( $rc eq "201" ) {
-        $status = "successful";
-        unlink ("$wrkdir/$file");
-      }
-      else {
-        if ( $rc eq "401" ) {
-          $status = "unauthorized";
-        }
-        else {
-          $status = "error";
-        }
-        last;
-      }
-      #last;
-      #if ( $data ) {
-      #  # send conf data
-      #}
+#       if ( $rc eq "201" ) {
+#         $status = "successful";
+#         unlink ("$wrkdir/$file");
+#       }
+#       else {
+#         if ( $rc eq "401" ) {
+#           $status = "unauthorized";
+#         }
+#         else {
+#           $status = "error";
+#         }
+#         last;
+#       }
+#       #last;
+#       #if ( $data ) {
+#       #  # send conf data
+#       #}
 
-      # always save last processed file for debug purposes
-      #LoadDataModule::delete_storage_data( $ret, "$wrkdir/$st_name/$file", $st_name, $DEBUG, $wrkdir );
-    }
-  }
+#       # always save last processed file for debug purposes
+#       #LoadDataModule::delete_storage_data( $ret, "$wrkdir/$st_name/$file", $st_name, $DEBUG, $wrkdir );
+#     }
+#   }
 
-  #
-  # State files
-  #
-  if ( scalar(@state_files ) > 0 ) {
-    chomp @state_files ;
+#   #
+#   # State files
+#   #
+#   if ( scalar(@state_files ) > 0 ) {
+#     chomp @state_files ;
 
-    foreach my $file ( sort { lc $a cmp lc $b } @state_files  ) {
-      if (-f "$wrkdir/$file" ){
-        #print "STATE FILE EXISTUJE\n";
-        #print "$wrkdir/$file\n";
-        unlink ("$wrkdir/$file");
-      }
-      last;
-      #if ( $data ) {
-      #  # send conf data
-      #}
+#     foreach my $file ( sort { lc $a cmp lc $b } @state_files  ) {
+#       if (-f "$wrkdir/$file" ){
+#         #print "STATE FILE EXISTUJE\n";
+#         #print "$wrkdir/$file\n";
+#         unlink ("$wrkdir/$file");
+#       }
+#       last;
+#       #if ( $data ) {
+#       #  # send conf data
+#       #}
 
-      # always save last processed file for debug purposes
-      #LoadDataModule::delete_storage_data( $ret, "$wrkdir/$st_name/$file", $st_name, $DEBUG, $wrkdir );
-    }
-  }
+#       # always save last processed file for debug purposes
+#       #LoadDataModule::delete_storage_data( $ret, "$wrkdir/$st_name/$file", $st_name, $DEBUG, $wrkdir );
+#     }
+#   }
 
-}
+# }
 
-sub parse_conf {
-  my $conf_file = shift;
+# sub parse_conf {
+#   my $conf_file = shift;
 
-  open( IN, "<$conf_file" ) || $logger->error( "Couldn't open file $conf_file $!" . __FILE__ . ":" . __LINE__ ) && return 0;
-  my @lines = <IN>;
-  close(IN);
+#   open( IN, "<$conf_file" ) || $logger->error( "Couldn't open file $conf_file $!" . __FILE__ . ":" . __LINE__ ) && return 0;
+#   my @lines = <IN>;
+#   close(IN);
 
-  my %data_in;
-  my $section    = "";
-  my $act_header = "";
+#   my %data_in;
+#   my $section    = "";
+#   my $act_header = "";
 
-  my $line_idx = 0;
-  foreach my $line (@lines) {
-    chomp $line;
-    $line_idx++;
+#   my $line_idx = 0;
+#   foreach my $line (@lines) {
+#     chomp $line;
+#     $line_idx++;
 
-    $line =~ s/^\s+//g;
-    $line =~ s/\s+$//g;
+#     $line =~ s/^\s+//g;
+#     $line =~ s/\s+$//g;
 
-    if ( $line =~ m/^----------/ )              { next; }
-    if ( $line =~ m/Interval Start/ )           { next; }
-    if ( $line =~ m/Interval Length/ )          { next; }
+#     if ( $line =~ m/^----------/ )              { next; }
+#     if ( $line =~ m/Interval Start/ )           { next; }
+#     if ( $line =~ m/Interval Length/ )          { next; }
 
-    if ( $line =~ m/^$/ && $section ne "DEVICE" )        { $section = "NA";           next; }
-    if ( $line =~ m/Pool Level Configuration/ )          { $section = "POOL";         next; }
-    if ( $line =~ m/Host Level Configuration/ )          { $section = "HOST";         next; }
-    if ( $line =~ m/Physical Disk Configuration/ )       { $section = "DRIVE";        next; }
-    if ( $line =~ m/Port Level Configuration/ )          { $section = "PORT";         next; }
-    if ( $line =~ m/System Level Configuration/ )        { $section = "SYSTEM";       next; }
-    if ( $line =~ m/Volume Level Configuration/ )        { $section = "VOLUME";       next; }
+#     if ( $line =~ m/^$/ && $section ne "DEVICE" )        { $section = "NA";           next; }
+#     if ( $line =~ m/Pool Level Configuration/ )          { $section = "POOL";         next; }
+#     if ( $line =~ m/Host Level Configuration/ )          { $section = "HOST";         next; }
+#     if ( $line =~ m/Physical Disk Configuration/ )       { $section = "DRIVE";        next; }
+#     if ( $line =~ m/Port Level Configuration/ )          { $section = "PORT";         next; }
+#     if ( $line =~ m/System Level Configuration/ )        { $section = "SYSTEM";       next; }
+#     if ( $line =~ m/Volume Level Configuration/ )        { $section = "VOLUME";       next; }
 
-    # main cfg, Configuration Data
-    if ( $section eq "SYSTEM" ) {
-      if ( $line =~ m/^Total Capacity,/ ) {
-        $line =~ s/^Total Capacity,//g;
-        $data_in{DEVICE}{'Total Capacity'} = $line;
-      }
-      if ( $line =~ m/^Allocated,/ ) {
-        $line =~ s/^Allocated,//g;
-        $data_in{DEVICE}{'Allocated'} = $line;
-      }
-      if ( $line =~ m/^Allocated_Volumes,/ ) {
-        $line =~ s/^Allocated_Volumes,//g;
-        $data_in{DEVICE}{'Allocated_Volumes'} = $line;
-      }
-      if ( $line =~ m/^Allocated_System,/ ) {
-        $line =~ s/^Allocated_System,//g;
-        $data_in{DEVICE}{'Allocated_System'} = $line;
-      }
-      if ( $line =~ m/^Free,/ ) {
-        $line =~ s/^Free,//g;
-        $data_in{DEVICE}{'Free'} = $line;
-      }
-      if ( $line =~ m/^Failed,/ ) {
-        $line =~ s/^Failed,//g;
-        $data_in{DEVICE}{'Failed'} = $line;
-      }
-      if ( $line =~ m/^Release version,/ ) {
-        $line =~ s/^Release version,\s+//;
-        $data_in{DEVICE}{'Release version'} = $line;
-      }
-      if ( $line =~ m/^Patches,/ ) {
-        $line =~ s/^Patches,//g;
-        $data_in{DEVICE}{'Patches'} = $line;
-      }
-      if ( $line =~ m/^Storage System ID,/ ) {
-        $line =~ s/^Storage System ID,//g;
-        $data_in{DEVICE}{'Storage System ID'} = $line;
-      }
-      if ( $line =~ m/^Storage System Name,/ ) {
-        $line =~ s/^Storage System Name,//g;
-        $data_in{DEVICE}{'Storage System Name'} = $line;
-      }
-      if ( $line =~ m/^Storage System Model,\s+/ ) {
-        $line =~ s/^Storage System Model,//g;
-        $data_in{DEVICE}{'Storage System Model'} = $line;
-      }
-      if ( $line =~ m/^Storage System Serial,\s+/ ) {
-        $line =~ s/^Storage System Serial,//g;
-        $data_in{DEVICE}{'Storage System Serial'} = $line;
-      }
+#     # main cfg, Configuration Data
+#     if ( $section eq "SYSTEM" ) {
+#       if ( $line =~ m/^Total Capacity,/ ) {
+#         $line =~ s/^Total Capacity,//g;
+#         $data_in{DEVICE}{'Total Capacity'} = $line;
+#       }
+#       if ( $line =~ m/^Allocated,/ ) {
+#         $line =~ s/^Allocated,//g;
+#         $data_in{DEVICE}{'Allocated'} = $line;
+#       }
+#       if ( $line =~ m/^Allocated_Volumes,/ ) {
+#         $line =~ s/^Allocated_Volumes,//g;
+#         $data_in{DEVICE}{'Allocated_Volumes'} = $line;
+#       }
+#       if ( $line =~ m/^Allocated_System,/ ) {
+#         $line =~ s/^Allocated_System,//g;
+#         $data_in{DEVICE}{'Allocated_System'} = $line;
+#       }
+#       if ( $line =~ m/^Free,/ ) {
+#         $line =~ s/^Free,//g;
+#         $data_in{DEVICE}{'Free'} = $line;
+#       }
+#       if ( $line =~ m/^Failed,/ ) {
+#         $line =~ s/^Failed,//g;
+#         $data_in{DEVICE}{'Failed'} = $line;
+#       }
+#       if ( $line =~ m/^Release version,/ ) {
+#         $line =~ s/^Release version,\s+//;
+#         $data_in{DEVICE}{'Release version'} = $line;
+#       }
+#       if ( $line =~ m/^Patches,/ ) {
+#         $line =~ s/^Patches,//g;
+#         $data_in{DEVICE}{'Patches'} = $line;
+#       }
+#       if ( $line =~ m/^Storage System ID,/ ) {
+#         $line =~ s/^Storage System ID,//g;
+#         $data_in{DEVICE}{'Storage System ID'} = $line;
+#       }
+#       if ( $line =~ m/^Storage System Name,/ ) {
+#         $line =~ s/^Storage System Name,//g;
+#         $data_in{DEVICE}{'Storage System Name'} = $line;
+#       }
+#       if ( $line =~ m/^Storage System Model,\s+/ ) {
+#         $line =~ s/^Storage System Model,//g;
+#         $data_in{DEVICE}{'Storage System Model'} = $line;
+#       }
+#       if ( $line =~ m/^Storage System Serial,\s+/ ) {
+#         $line =~ s/^Storage System Serial,//g;
+#         $data_in{DEVICE}{'Storage System Serial'} = $line;
+#       }
 
 
-    }
+#     }
 
-    # Pool Level Configuration
-    if ( $section eq "POOL" ) {
-      #Xormon::log("Jsem tady POOL");
-      # parse header
-      if ( $line =~ m/^CPG ID,CPG name,/ ) {
-        $line =~ s/ /_/g;
-        $act_header = $line;
-        next;
-      }
-      # parse data lines
-      $data_in{$section}{$line_idx} = Xormon::parse_CSV_line_by_header(",",$act_header,$line);
-    }
+#     # Pool Level Configuration
+#     if ( $section eq "POOL" ) {
+#       #Xormon::log("Jsem tady POOL");
+#       # parse header
+#       if ( $line =~ m/^CPG ID,CPG name,/ ) {
+#         $line =~ s/ /_/g;
+#         $act_header = $line;
+#         next;
+#       }
+#       # parse data lines
+#       $data_in{$section}{$line_idx} = Xormon::parse_CSV_line_by_header(",",$act_header,$line);
+#     }
 
-    # Host Level Configuration
-    if ( $section eq "HOST" ) {
-      # parse header
-      if ( $line =~ m/^host_id,id,name,port_count,,status,IQN WWPN,Volume IDs,Volume Names/ ) {
-        $line =~ s/ /_/g;
-        $act_header = $line;
-        next;
-      }
-      # parse data lines
-      $data_in{$section}{$line_idx} = Xormon::parse_CSV_line_by_header(",",$act_header,$line);
-    }
+#     # Host Level Configuration
+#     if ( $section eq "HOST" ) {
+#       # parse header
+#       if ( $line =~ m/^host_id,id,name,port_count,,status,IQN WWPN,Volume IDs,Volume Names/ ) {
+#         $line =~ s/ /_/g;
+#         $act_header = $line;
+#         next;
+#       }
+#       # parse data lines
+#       $data_in{$section}{$line_idx} = Xormon::parse_CSV_line_by_header(",",$act_header,$line);
+#     }
 
-    # Physical Disk Configuration
-    if ( $section eq "DRIVE" ) {
-      # parse header
-      if ( $line =~ m/^Physical Disk ID,Cage Position/ ) {
-        $line =~ s/ /_/g;
-        $act_header = $line;
-        next;
-      }
-      # parse data lines
-      $data_in{$section}{$line_idx} = Xormon::parse_CSV_line_by_header(",",$act_header,$line);
-    }
+#     # Physical Disk Configuration
+#     if ( $section eq "DRIVE" ) {
+#       # parse header
+#       if ( $line =~ m/^Physical Disk ID,Cage Position/ ) {
+#         $line =~ s/ /_/g;
+#         $act_header = $line;
+#         next;
+#       }
+#       # parse data lines
+#       $data_in{$section}{$line_idx} = Xormon::parse_CSV_line_by_header(",",$act_header,$line);
+#     }
 
-    # Port Level Configuration
-    if ( $section eq "PORT" ) {
-      # parse header
-      if ( $line =~ m/^N\:S\:P,Mode,State,Node WWN,Port WWN,Type,Protocol/ ) {
-        $line =~ s/ /_/g;
-        $act_header = $line;
-        next;
-      }
-      # parse data lines
-      $data_in{$section}{$line_idx} = Xormon::parse_CSV_line_by_header(",",$act_header,$line);
-    }
+#     # Port Level Configuration
+#     if ( $section eq "PORT" ) {
+#       # parse header
+#       if ( $line =~ m/^N\:S\:P,Mode,State,Node WWN,Port WWN,Type,Protocol/ ) {
+#         $line =~ s/ /_/g;
+#         $act_header = $line;
+#         next;
+#       }
+#       # parse data lines
+#       $data_in{$section}{$line_idx} = Xormon::parse_CSV_line_by_header(",",$act_header,$line);
+#     }
 
-    # Volume Level Configuration
-    if ( $section eq "VOLUME" ) {
-      # parse header
-      if ( $line =~ m/^Volume ID,Volume name,CPG ID,CPG name,State,Provisioning,Type,Copy Of/ ) {
-        $line =~ s/ /_/g;
-        $act_header = $line;
+#     # Volume Level Configuration
+#     if ( $section eq "VOLUME" ) {
+#       # parse header
+#       if ( $line =~ m/^Volume ID,Volume name,CPG ID,CPG name,State,Provisioning,Type,Copy Of/ ) {
+#         $line =~ s/ /_/g;
+#         $act_header = $line;
 
-        next;
-      }
-      # parse data lines
-      $data_in{$section}{$line_idx} = Xormon::parse_CSV_line_by_header(",",$act_header,$line);
-    }
-  }
+#         next;
+#       }
+#       # parse data lines
+#       $data_in{$section}{$line_idx} = Xormon::parse_CSV_line_by_header(",",$act_header,$line);
+#     }
+#   }
 
-  #print Dumper \%data_in;
+#   #print Dumper \%data_in;
 
-  return \%data_in;
-}
+#   return \%data_in;
+# }
 
 sub send_conf {
   my $data = shift;
@@ -5791,103 +5812,104 @@ sub prepare_perf{
   return \%data_out;
 
 }
-sub parse_perf {
-  my $perf_file = shift;
 
-  open( IN, "<$perf_file" ) || $logger->error( "Couldn't open file $perf_file $!" . __FILE__ . ":" . __LINE__ ) && return 0;
-  my @lines = <IN>;
-  close(IN);
+# sub parse_perf {
+#   my $perf_file = shift;
 
-  my %data_in;
-  my $section    = "";
-  my $act_header = "";
-  my $stat_time  = "";
+#   open( IN, "<$perf_file" ) || $logger->error( "Couldn't open file $perf_file $!" . __FILE__ . ":" . __LINE__ ) && return 0;
+#   my @lines = <IN>;
+#   close(IN);
 
-  my $line_idx = 0;
-  foreach my $line (@lines) {
-    chomp $line;
-    $line_idx++;
+#   my %data_in;
+#   my $section    = "";
+#   my $act_header = "";
+#   my $stat_time  = "";
 
-
-
-    $line =~ s/^\s+//g;
-    $line =~ s/\s+$//g;
-
-    if ( $line =~ m/^----------/ )              { next; }
-    if ( $line =~ m/^Interval Length/ )          { next; }
-    if ( $line =~ m/^$/ && $section ne "DEVICE" )        { $section = "NA";        next; }
-
-    if ( $line =~ m/Pool Capacity Statistics/ )          { $section = "POOL-CAP";      next; }
-    if ( $line =~ m/Volume Cache Level Statistics/ )     { $section = "VOLUME-CACHE";  next; }
-    if ( $line =~ m/Physical Disk Level Statistics/ )    { $section = "DRIVE";         next; }
-    if ( $line =~ m/Node Cache Level Statistics/ )       { $section = "NODE";          next; }
-    if ( $line =~ m/Port Level Statistics/ )             { $section = "PORT";          next; }
-    if ( $line =~ m/Volume Level Statistics/ )           { $section = "VOLUME";        next; }
-    if ( $line =~ m/Drive Level Statistics/ )            { $section = "DRIVE";         next; }
-    if ( $line =~ m/CPU-Node Level Statistics/ )         { $section = "CPU-NODE";      next; }
-    if ( $line =~ m/CPU-Core Level Statistics/ )         { $section = "CPU-CORE";      next; }
-    if ( $line =~ m/Host Level Statistics/ )             { $section = "HOST";          next; }
-
-    if ( $line =~ m/^Node/ )                                                                        { $act_header = $line; next; }
-    if ( $line =~ m/^Node,Time,Interval (s),CPU Utilization - User,CPU Utilization - System/ )      { $act_header = $line; next; }
-    if ( $line =~ m/^Node-CPU Core,Time,Interval (s),Node,CPU Core/ )                               { $act_header = $line; next; }
-    if ( $line =~ m/^host_id,Time,/ )                     { $act_header = $line; next; }
-    if ( $line =~ m/^Physical Disk ID,Time,Interval/ )    { $act_header = $line; next; }
-    if ( $line =~ m/^N\:S\:P,Time,Interval/ )             { $act_header = $line; next; }
-    if ( $line =~ m/^Volume ID,Time,Interval/ )           { $act_header = $line; next; }
+#   my $line_idx = 0;
+#   foreach my $line (@lines) {
+#     chomp $line;
+#     $line_idx++;
 
 
-    if ( $line =~ m/Interval End:/ || $line =~ m/Interval Start:/ ) {
-      $line =~ s/>//g;
-      $line =~ s/Interval End:     //g;
-      $line =~ s/GMT.*//g;
-      my $line_conv = $line;    # temp fix when data is in wrong format
-      if ( $line =~ m/_/ ) {
-        $line =~ s/_/ /g;
-        $line =~ s/Interval Start:   //g;
-        $line =~ s/\(STOR2RRD Server time\)//g;
-        $line_conv = "20" . substr( $line, 0, 2 ) . "-" . substr( $line, 2, 2 ) . "-" . substr( $line, 4, 2 ) . "T" . substr( $line, 7, 2 ) . ":" . substr( $line, 9, 2 ) . ":" . substr( $line, 11, 2 );
-        #$line_conv = $line;
-        #2015:01:27T03:30:03.000000 --> right one
-        #Next Gen => 2015-01-27T03:30:03.000000 --> right one (str2time does not work with : in date ( NG ))
-        #160128_052000
-      } ## end if ( $line =~ m/_/ )
-      ( my $trash1, my $trash2, my $date, my $time_only ) = split( / /, $line );
-      $stat_time = str2time($line_conv);
-      if ( !defined($stat_time) || Xormon::isdigit($stat_time) == 0 ) {
-        $logger->info( "no correct time format: $line : $line_conv " . __FILE__ . ":" . __LINE__ );
-      }
-      #print "003 $line - $stat_time\n";
-      next;
-    } ## end if ( $line =~ m/Interval End:/...)
 
-    if ( $section eq "HOST" || $section eq "PORT" || $section eq "NODE" || $section eq "VOLUME" || $section eq "DRIVE"|| $section eq "CPU-NODE" || $section eq "CPU-CORE" || $section eq "POOL-CAP" || $section eq "VOLUME-CACHE" ) {
-      if ( defined $stat_time && $stat_time ne '' ) {
-        $data_in{$stat_time}{$section}{$line_idx} = Xormon::parse_CSV_line_by_header(",",$act_header,$line);
-      }
-    }
-  }
+#     $line =~ s/^\s+//g;
+#     $line =~ s/\s+$//g;
 
-  #/print Dumper \%data_in;
+#     if ( $line =~ m/^----------/ )              { next; }
+#     if ( $line =~ m/^Interval Length/ )          { next; }
+#     if ( $line =~ m/^$/ && $section ne "DEVICE" )        { $section = "NA";        next; }
 
-  return \%data_in;
-}
-sub create_password_file {
-  my $user = shift;
-  my $pass = shift;
-  my $host = shift;
-  my $basedir = shift;
-  if ( not -d "$basedir/etc" ) {
-    mkdir("$basedir/etc") or die("ERROR: Cannot create directory '$basedir/etc'. Exitting.");
-  }
-  if ( not -d "$basedir/etc/$host" ) {
-    mkdir("$basedir/etc/$host") or die("ERROR: Cannot create directory '$basedir/etc/$host'. Exitting.");
-  }
+#     if ( $line =~ m/Pool Capacity Statistics/ )          { $section = "POOL-CAP";      next; }
+#     if ( $line =~ m/Volume Cache Level Statistics/ )     { $section = "VOLUME-CACHE";  next; }
+#     if ( $line =~ m/Physical Disk Level Statistics/ )    { $section = "DRIVE";         next; }
+#     if ( $line =~ m/Node Cache Level Statistics/ )       { $section = "NODE";          next; }
+#     if ( $line =~ m/Port Level Statistics/ )             { $section = "PORT";          next; }
+#     if ( $line =~ m/Volume Level Statistics/ )           { $section = "VOLUME";        next; }
+#     if ( $line =~ m/Drive Level Statistics/ )            { $section = "DRIVE";         next; }
+#     if ( $line =~ m/CPU-Node Level Statistics/ )         { $section = "CPU-NODE";      next; }
+#     if ( $line =~ m/CPU-Core Level Statistics/ )         { $section = "CPU-CORE";      next; }
+#     if ( $line =~ m/Host Level Statistics/ )             { $section = "HOST";          next; }
 
-  #print "basedir $basedir\n";
-  my $result = `expect -d -f $basedir/script.exp $user $pass $host $basedir 2>&1`;
-  return $result;
-}
+#     if ( $line =~ m/^Node/ )                                                                        { $act_header = $line; next; }
+#     if ( $line =~ m/^Node,Time,Interval (s),CPU Utilization - User,CPU Utilization - System/ )      { $act_header = $line; next; }
+#     if ( $line =~ m/^Node-CPU Core,Time,Interval (s),Node,CPU Core/ )                               { $act_header = $line; next; }
+#     if ( $line =~ m/^host_id,Time,/ )                     { $act_header = $line; next; }
+#     if ( $line =~ m/^Physical Disk ID,Time,Interval/ )    { $act_header = $line; next; }
+#     if ( $line =~ m/^N\:S\:P,Time,Interval/ )             { $act_header = $line; next; }
+#     if ( $line =~ m/^Volume ID,Time,Interval/ )           { $act_header = $line; next; }
+
+
+#     if ( $line =~ m/Interval End:/ || $line =~ m/Interval Start:/ ) {
+#       $line =~ s/>//g;
+#       $line =~ s/Interval End:     //g;
+#       $line =~ s/GMT.*//g;
+#       my $line_conv = $line;    # temp fix when data is in wrong format
+#       if ( $line =~ m/_/ ) {
+#         $line =~ s/_/ /g;
+#         $line =~ s/Interval Start:   //g;
+#         $line =~ s/\(STOR2RRD Server time\)//g;
+#         $line_conv = "20" . substr( $line, 0, 2 ) . "-" . substr( $line, 2, 2 ) . "-" . substr( $line, 4, 2 ) . "T" . substr( $line, 7, 2 ) . ":" . substr( $line, 9, 2 ) . ":" . substr( $line, 11, 2 );
+#         #$line_conv = $line;
+#         #2015:01:27T03:30:03.000000 --> right one
+#         #Next Gen => 2015-01-27T03:30:03.000000 --> right one (str2time does not work with : in date ( NG ))
+#         #160128_052000
+#       } ## end if ( $line =~ m/_/ )
+#       ( my $trash1, my $trash2, my $date, my $time_only ) = split( / /, $line );
+#       $stat_time = str2time($line_conv);
+#       if ( !defined($stat_time) || Xormon::isdigit($stat_time) == 0 ) {
+#         $logger->info( "no correct time format: $line : $line_conv " . __FILE__ . ":" . __LINE__ );
+#       }
+#       #print "003 $line - $stat_time\n";
+#       next;
+#     } ## end if ( $line =~ m/Interval End:/...)
+
+#     if ( $section eq "HOST" || $section eq "PORT" || $section eq "NODE" || $section eq "VOLUME" || $section eq "DRIVE"|| $section eq "CPU-NODE" || $section eq "CPU-CORE" || $section eq "POOL-CAP" || $section eq "VOLUME-CACHE" ) {
+#       if ( defined $stat_time && $stat_time ne '' ) {
+#         $data_in{$stat_time}{$section}{$line_idx} = Xormon::parse_CSV_line_by_header(",",$act_header,$line);
+#       }
+#     }
+#   }
+
+#   #/print Dumper \%data_in;
+
+#   return \%data_in;
+# }
+# sub create_password_file {
+#   my $user = shift;
+#   my $pass = shift;
+#   my $host = shift;
+#   my $basedir = shift;
+#   if ( not -d "$basedir/etc" ) {
+#     mkdir("$basedir/etc") or die("ERROR: Cannot create directory '$basedir/etc'. Exitting.");
+#   }
+#   if ( not -d "$basedir/etc/$host" ) {
+#     mkdir("$basedir/etc/$host") or die("ERROR: Cannot create directory '$basedir/etc/$host'. Exitting.");
+#   }
+
+#   #print "basedir $basedir\n";
+#   my $result = `expect -d -f $basedir/script.exp $user $pass $host $basedir 2>&1`;
+#   return $result;
+# }
 
 sub load_mirror_status_map {
   my %mirror_status_map = (

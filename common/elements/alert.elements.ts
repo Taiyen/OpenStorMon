@@ -15,7 +15,8 @@ export const pingMetric: IMetric = {
     minInterval: 5
 };
 
-export const OneMinutePingClasses: string[] = [ClassKey.SAN.toString().toLowerCase(), ClassKey.LAN.toString().toLowerCase(), ClassKey.STORAGE.toString().toLowerCase()];
+export const OneMinutePingClasses: string[] = [ClassKey.SAN.toString().toLowerCase(), ClassKey.LAN.toString().toLowerCase(), ClassKey.STORAGE.toString().toLowerCase(), 'xormon'];
+export const OneMinutePingSubsystems: string[] = ['vm'];
 
 export interface PredictionRequestBody {
     item_id: string,

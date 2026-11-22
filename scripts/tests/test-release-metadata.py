@@ -36,8 +36,8 @@ class MetadataTests(unittest.TestCase):
         path.write_text(yaml.safe_dump(data))
 
     def test_invalid_hash_is_rejected(self):
-        self.mutate("source_sha512", "not-a-hash")
-        with self.assertRaisesRegex(ValueError, "source_sha512"):
+        self.mutate("source_sha256", "not-a-hash")
+        with self.assertRaisesRegex(ValueError, "source_sha256"):
             metadata.read_metadata(self.root)
 
     def test_mismatched_source_runtime_is_rejected(self):

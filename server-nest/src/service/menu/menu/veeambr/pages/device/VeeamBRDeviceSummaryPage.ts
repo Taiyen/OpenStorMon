@@ -1,14 +1,14 @@
 import { Request } from 'express';
 import { VeeamBRPage } from '../../base/VeeamBRPage';
-import { Box, Tab, TextBox } from '@xormon/common/pageResponse.dto';
+import { Box, Tab, TextBox } from '@dto/pageResponse.dto';
 import { Summary } from '@xormon/service/menu/menu/Summary';
 import { Table } from '@xormon/service/menu/menu/Table';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 import { URL } from '@xormon/service/menu/menu/URL';
-import { UNIT_PREFIX, CHART_TYPE } from "@xormon/common/constants/pageResponse.constants";
+import { UNIT_PREFIX, CHART_TYPE } from "@const/pageResponse.constants";
 import { FormatHelper } from '../../../veeam/helpers/FormatHelper';
 import { StatusHelper } from '../../helpers/StatusHelper';
-import { Status } from '@xormon/common/healthStatus.dto';
+import { Status } from '@dto/healthStatus.dto';
 
 /**
  * Device Summary page for VeeamBR - shows overview of Veeam B&R server

@@ -66,7 +66,7 @@ while ($client = $server->accept()) {
     my $data = "";
     $client->recv($data, 2048);
 
-    my $decoded = from_json($data);
+    my $decoded = decode_json($data);
     my $cfg     = $decoded->{data};
 
     #
@@ -454,7 +454,7 @@ sub ssh_statistics_frequency_test {
     close($cmd);
   }
   else {
-    open(my $cmd,"perl $act_dir/ssh_test_svc.pl $ENV{'SVC_IP'} $ENV{'SVC_USER'} '' '30' 'sshstatstest' '$ENV{'SVC_PASSWORD'}' $ENV{'SVC_PASSWORD_ENABLE'} 2>$error_log |") || $logger->error("'ps -ef' command failed! $!" . __FILE__ . ":" . __LINE__ ) && exit 0;
+    open(my $cmd,"perl $act_dir/ssh_test_svc.pl $ENV{'SVC_IP'} $ENV{'SVC_USER'} '' '30' 'sshstatstest' '' $ENV{'SVC_PASSWORD_ENABLE'} 2>$error_log |") || $logger->error("'ps -ef' command failed! $!" . __FILE__ . ":" . __LINE__ ) && exit 0;
     @output = <$cmd>;
     close($cmd);
   }
@@ -512,7 +512,7 @@ sub ssh_connection_test {
   }
   else {
     # $PERL $BINDIR/ssh_test_svc.pl $SVC_IP $SVC_USER "" "30" "sshtest" "$encode_pw" "$SVC_PASS_ENABLE" ""
-    open(my $cmd,"perl $act_dir/ssh_test_svc.pl $ENV{'SVC_IP'} $ENV{'SVC_USER'} '' '30' 'sshtest' '$ENV{'SVC_PASSWORD'}' $ENV{'SVC_PASSWORD_ENABLE'} 2>$error_log |") || $logger->error("'ps -ef' command failed! $!" . __FILE__ . ":" . __LINE__ ) && exit 0;
+    open(my $cmd,"perl $act_dir/ssh_test_svc.pl $ENV{'SVC_IP'} $ENV{'SVC_USER'} '' '30' 'sshtest' '' $ENV{'SVC_PASSWORD_ENABLE'} 2>$error_log |") || $logger->error("'ps -ef' command failed! $!" . __FILE__ . ":" . __LINE__ ) && exit 0;
     @output = <$cmd>;
     #chomp @output;
     close($cmd);

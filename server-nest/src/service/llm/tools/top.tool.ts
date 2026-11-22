@@ -1,10 +1,10 @@
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { sharedProperties, ToolDefinition } from './ToolDefinition';
 import { Item } from '../../configuration/Item';
-import { IMetric } from '../../../common/architecture.dto';
+import { IMetric } from '@dto/architecture.dto';
 import { LastValueInterval, PerformanceBuilder } from '../../metrics/PerformanceBuilder';
 import { ILastMetricItem, IMetricItem } from '@xormon/service/metrics/MetricsWrapper';
-import { ExporterValuesEnum } from '@xormon/common/constants/exporter.constants';
+import { ExporterValuesEnum } from '@const/exporter.constants';
 import { findItems } from './search.tool';
 import { getDataSource } from '@xormon/config/dataSource';
 import { Any } from 'typeorm';
@@ -92,7 +92,7 @@ export const TopTool: ToolDefinition = {
             if (!data[itemId]) {
               data[itemId] = {};
             }
-            data[itemId][metric] = agData[itemId][metric][int]; 
+            data[itemId][metric] = agData[itemId][metric][int];
           }
         }
       }
@@ -126,7 +126,7 @@ export const TopTool: ToolDefinition = {
       response += ` ${i}. ${itemMap[itemId].label}: ${sortedData[itemId]}\n`;
       i++;
     }
-    
+
     return response + "\nShow with values and unit. Max 2 decimal places. Convert units from bytes & bytes per second & B/s.";
   }
 };

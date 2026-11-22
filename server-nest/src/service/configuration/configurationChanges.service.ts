@@ -1,21 +1,50 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Any, Between, In, LessThan, MoreThan, Not, Repository } from 'typeorm';
-import { ItemPropertyChange } from '@xormon/entity/itemPropertyChange.entity';
+import { ItemPropertyChange } from '@entity/itemPropertyChange.entity';
 import { IConfiguration } from '../metrics/Classes';
 import { ConfigurationDetection, PropertyArchitecture } from './ConfigurationDetection';
-import { ConfigurationChange, ConfigurationChangeFilter, ConfigurationChangeFilterBase, ConfigurationChangeFilterRule, GetConfigurationChangeFilterRule, SaveConfigurationChangeFilterRule } from '@xormon/common/configurationChanges.dto';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ConfigurationChange, ConfigurationChangeFilter, ConfigurationChangeFilterBase, ConfigurationChangeFilterRule, GetConfigurationChangeFilterRule, SaveConfigurationChangeFilterRule } from '@dto/configurationChanges.dto';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { addRootParent, ObjectItemToArchItem } from '../metrics/Definitions';
-import { IMetric, Item } from '@xormon/common/architecture.dto';
-import { UnitUtil } from '@xormon/common/util/UnitUtil';
+import { IMetric, Item } from '@dto/architecture.dto';
+import { UnitUtil } from '@common/util/UnitUtil';
 import { Request } from "express";
 import { ACLCheck } from '../acl/ACLCheck';
-import { ItemPropertyChangeFilter } from '@xormon/entity/itemPropertyChangeFilter.entity';
-import { ItemPropertyChangeFilterRule } from '@xormon/entity/itemPropertyChangeFilterRule.entity';
+import { ItemPropertyChangeFilter } from '@entity/itemPropertyChangeFilter.entity';
+import { ItemPropertyChangeFilterRule } from '@entity/itemPropertyChangeFilterRule.entity';
 import { ItemGroupWrapper } from '../custom_group/ItemGroupWrapper';
 import { getDataSource } from "../../config/dataSource";
 import { AgentMapping } from "../../entity/agentMapping.entity";
+import { URL } from '../menu/menu/URL';
+
+// The only changes of an OS agent that belong to the object it is mapped to.
+export const OS_AGENT_PROPERTIES = ['version', 'OS'];
+// An OS agent's own properties are defined by the Linux server kind, whatever it is mapped to.
+export const OS_AGENT_KIND = { hw_type: 'linux', subsystem: 'server' };
+
+export function trackedDefinition(architecture: PropertyArchitecture, hwType: string, subsystem: string, property: string): IConfiguration[string] | undefined {
+  return architecture[hwType]?.[subsystem]?.[property];
+}
+
+export function trackedPropertyLabel(architecture: PropertyArchitecture, hwType: string, subsystem: string, property: string): string {
+  return trackedDefinition(architecture, hwType, subsystem, property)?.label ?? property;
+}
+
+export function trackedValueText(architecture: PropertyArchitecture, hwType: string, subsystem: string, property: string, value: number | string): string {
+  if (value === null || value === undefined) {
+    return '';
+  }
+  const definition = trackedDefinition(architecture, hwType, subsystem, property);
+  if (definition?.unit) {
+    if (definition.unit === 'bytes') {
+      return UnitUtil.formatSI(+value, definition.decimal ?? 2, false, { shortcut: 'B', unit: 'bytes' });
+    } else if (definition.shortcut && definition.unit) {
+      return UnitUtil.formatSI(+value, definition.decimal ?? 2, false, { shortcut: definition.shortcut, unit: definition.unit });
+    }
+  }
+  return value.toString();
+}
 
 @Injectable()
 export class ConfigurationChangesService {
@@ -151,17 +180,18 @@ export class ConfigurationChangesService {
         continue;
       }
 
-      if (mappedItem.agent && !['version', 'OS'].includes(change.property_name)) {
+      if (mappedItem.agent && !OS_AGENT_PROPERTIES.includes(change.property_name)) {
         // skip certain properties for mapped agents
         continue;
       }
 
+      const rootParent = rootParentMapping[mappedItem.item_id];
       configurationChanges.push({
         item_id: mappedItem.item_id,
         label: mappedItem.label,
-        root_parent: rootParentMapping[mappedItem.item_id]
-          ? rootParentMapping[mappedItem.item_id].label
-          : null,
+        url: URL.generate(mappedItem.hw_type, mappedItem.subsystem, mappedItem.item_id),
+        root_parent: rootParent ? rootParent.label : null,
+        root_parent_url: rootParent ? URL.generate(rootParent.hw_type, rootParent.subsystem, rootParent.item_id) : null,
         hw_type: mappedItem.hw_type,
         subsystem: mappedItem.subsystem,
         property: this.getPropertyLabel(mappedItem.agent ? 'linux' : mappedItem.hw_type, mappedItem.agent ? 'server' : mappedItem.subsystem, change.property_name),
@@ -175,28 +205,11 @@ export class ConfigurationChangesService {
   }
 
   getPropertyLabel(hwType: string, subsystem: string, property: string): string {
-    if (this.propertyArchitecture[hwType] && this.propertyArchitecture[hwType][subsystem] && this.propertyArchitecture[hwType][subsystem][property]) {
-      return this.propertyArchitecture[hwType][subsystem][property].label ?? property;
-    } else {
-      return property;
-    }
+    return trackedPropertyLabel(this.propertyArchitecture, hwType, subsystem, property);
   }
 
   getFormattedValue(hwType: string, subsystem: string, property: string, value: number | string): string {
-    if (value === null || value === undefined) {
-      return '';
-    }
-    if (this.propertyArchitecture[hwType] && this.propertyArchitecture[hwType][subsystem] && this.propertyArchitecture[hwType][subsystem][property]) {
-      const definition = this.propertyArchitecture[hwType][subsystem][property];
-      if (definition.unit) {
-        if (definition.unit === 'bytes') {
-          return UnitUtil.formatSI(+value, definition.decimal ?? 2, false, { shortcut: 'B', unit: 'bytes' });
-        } else if (definition.shortcut && definition.unit) {
-          return UnitUtil.formatSI(+value, definition.decimal ?? 2, false, { shortcut: definition.shortcut, unit: definition.unit });
-        }
-      }
-    }
-    return value.toString();
+    return trackedValueText(this.propertyArchitecture, hwType, subsystem, property, value);
   }
 
   async saveConfigurationChangeFilter(trackerFilter: SaveConfigurationChangeFilterRule): Promise<string> {

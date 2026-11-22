@@ -60,11 +60,32 @@ body .xm-tab-sticky.xm-tab-filters {
   }
 
   &.rules>.ant-tabs-nav {
+    contain: size;
     min-width: 10em;
     margin-right: 0.5em;
+
+    .ant-tabs-nav-operations {
+      display: none;
+    }
+
+    .ant-tabs-nav-wrap {
+      &::before,
+      &::after {
+        height: 3em;
+        box-shadow: none;
+      }
+
+      &::before {
+        background: linear-gradient(to bottom, var(--ant-color-bg-container), transparent);
+      }
+
+      &::after {
+        background: linear-gradient(to top, var(--ant-color-bg-container), transparent);
+      }
+    }
   }
 
-  .ant-tabs-content-holder {
+  .ant-tabs-body-holder {
     min-height: 386px;
 
     .xm-basic-form-item .ant-form-item-control-input {

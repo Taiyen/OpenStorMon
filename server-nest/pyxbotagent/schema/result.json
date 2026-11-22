@@ -1,0 +1,415 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:xormon:pyxbot:agent:schema:result",
+  "title": "Result (r_n) - the data one tool call produced, with its identity kept apart from its bulk",
+  "description": "The identity part (this record) lives with the thread: which tool, which recipe, which subject, which window, how many rows or points, a summary, and the state of the bulk data. The bulk (rows, points) is stored separately with its own expiry. Three states are told apart on purpose: data present; data expired while the identity (and the selection's ids) remain - a reload for the same objects is possible and is said; purged - nothing to reload from.",
+  "$defs": {
+    "Column": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The unit a person reads after the numbers of the column (\"%\"), never NG's unit key."
+        },
+        "kind": {
+          "enum": [
+            "text",
+            "number",
+            "status",
+            "time",
+            "link",
+            "id",
+            "json",
+            "schedule",
+            "names"
+          ],
+          "description": "What the cells of the column are: text, a number, a state word, a date and time, a link to a named item, an id (never drawn, only exported), a structure NG gave (never drawn, only exported), a schedule said in words with its time zone, or a list of named items said as \"A, B + 3 more\"."
+        },
+        "unit_key": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "NG's key of the unit (\"percent\") when NG gave one; for code, never shown."
+        },
+        "show": {
+          "enum": [
+            "row",
+            "detail",
+            "export"
+          ],
+          "description": "Where a person reads the column: in the table's rows, in the details a row opens to, or only in a copy or a file. Left out means the rows; a column of ids or of raw structures is always export only, whatever it says."
+        },
+        "palette": {
+          "enum": [
+            "health",
+            "advisor",
+            "alerts",
+            "switch"
+          ],
+          "description": "The palette of the state words of a status column (switch: enabled, disabled, unknown); left out means the block's own palette."
+        },
+        "empty_text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "What an empty cell of the column says to a person (\"No record\": a missing last run does not prove the report never ran); left out means the client's own mark for no value. An export keeps the empty value."
+        },
+        "precision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 12,
+          "description": "How many decimal places the numbers of the column are shown with, from NG's definition of the metric; left out means a number is rounded by its size."
+        }
+      },
+      "required": [
+        "key",
+        "label",
+        "unit",
+        "kind",
+        "unit_key"
+      ],
+      "additionalProperties": false
+    },
+    "DataState": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "enum": [
+            "present",
+            "expired",
+            "purged"
+          ]
+        },
+        "stored_at": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_read_at": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "bytes": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Bytes"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Sha256Hex"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "state",
+        "stored_at",
+        "expires_at",
+        "last_read_at",
+        "bytes",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "Subject": {
+      "type": "object",
+      "properties": {
+        "object_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+          }
+        },
+        "selection_ref": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/SelectionRefId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The scope as sent when the tool ran over a kind rather than named objects."
+        },
+        "measure_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/MeasureRefId"
+          }
+        }
+      },
+      "required": [
+        "object_refs",
+        "selection_ref",
+        "scope",
+        "measure_refs"
+      ],
+      "additionalProperties": false
+    },
+    "Freshness": {
+      "type": "object",
+      "properties": {
+        "read_at": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+        },
+        "latest_sample_at": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Newest timestamp inside the data (last point, newest event, status time), when the source gives one."
+        }
+      },
+      "required": [
+        "read_at",
+        "latest_sample_at"
+      ],
+      "additionalProperties": false
+    },
+    "Result": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ResultRefId"
+        },
+        "tool": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ToolName"
+        },
+        "recipe": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:selection#/$defs/Recipe"
+        },
+        "subject": {
+          "$ref": "#/$defs/Subject"
+        },
+        "shape": {
+          "enum": [
+            "rows",
+            "series",
+            "distribution",
+            "relations",
+            "value",
+            "hits"
+          ]
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Column"
+          }
+        },
+        "row_count": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        },
+        "point_count": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        },
+        "series_count": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        },
+        "summary": {
+          "type": "object",
+          "description": "Computed by code over the whole data: counts per value, min/max with time, average, last; whatever the tool defines. This is what the model sees instead of the rows.",
+          "additionalProperties": true
+        },
+        "window": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:period#/$defs/Window"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "values_mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "avg",
+                "max",
+                "last",
+                "sum",
+                "min"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "empty": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:tool-envelope#/$defs/EmptyMeaning"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "narrowed": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:tool-envelope#/$defs/Narrowed"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "coverage": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:tool-envelope#/$defs/Coverage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "also_platforms": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:xormon:pyxbot:agent:schema:tool-envelope#/$defs/AlsoPlatform"
+          },
+          "description": "Sibling platforms of the same family that record the kind read but were outside the read's scope (veeambr beside veeam). Every answer resting on the result names them unless another read of the answer covers them. Left out on a result stored before it was kept: none known."
+        },
+        "missing_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ItemId"
+          },
+          "description": "Ids asked for that the source answered no row for: the aggregate door's items_dropped (no_data) and any id the answer lacks. Ids dropped by ACL are counted in coverage.items_dropped.acl and the result is marked incomplete. Not narrowed: those are said in narrowed."
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "freshness": {
+          "$ref": "#/$defs/Freshness"
+        },
+        "data": {
+          "$ref": "#/$defs/DataState"
+        },
+        "reloaded_from": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ResultRefId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set when this result was read again for the same objects after the older data expired."
+        },
+        "created_at": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+        }
+      },
+      "required": [
+        "ref",
+        "tool",
+        "recipe",
+        "subject",
+        "shape",
+        "columns",
+        "row_count",
+        "point_count",
+        "series_count",
+        "summary",
+        "window",
+        "values_mode",
+        "empty",
+        "narrowed",
+        "coverage",
+        "missing_ids",
+        "complete",
+        "freshness",
+        "data",
+        "reloaded_from",
+        "created_at"
+      ],
+      "additionalProperties": false
+    },
+    "ResultAccess": {
+      "type": "object",
+      "description": "What a reader of a stored result gets: the three recovery cases, never merged.",
+      "properties": {
+        "ref": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ResultRefId"
+        },
+        "outcome": {
+          "enum": [
+            "data_present",
+            "data_expired_identity_present",
+            "identity_expired",
+            "forbidden",
+            "unknown_ref"
+          ],
+          "description": "data_expired_identity_present: the selection ids and the recipe still exist; the caller may reload for the same objects (reload_result) and must say it was reloaded. identity_expired: the thread no longer holds the ids; a new selection is only made when the user asks for one explicitly. forbidden: the live access check failed for the caller."
+        },
+        "reload_possible": {
+          "type": "boolean"
+        },
+        "selection_ref": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/SelectionRefId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "ref",
+        "outcome",
+        "reload_possible",
+        "selection_ref"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$ref": "#/$defs/Result"
+}

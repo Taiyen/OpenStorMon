@@ -1,0 +1,193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:xormon:pyxbot:agent:schema:suggest",
+  "title": "Suggest - the objects the chat's editor offers while the person writes",
+  "description": "POST /v1/suggest, called by Nest with the service bearer token while the person types a name in the chat's editor. The service answers at most eight light candidates - never refs - from the rows the last answer showed (read from the store, not from NG again), from the objects the conversation holds in front of the person, and from one live NG search with the caller's key. It calls no model, starts no turn and writes nothing to any thread: no thread row, no turn, no ref, no message. A suggestion is not a reference: an object becomes a ref only when the person sends the sentence with its binding and NG confirms again that the person sees it. The fragment searched is a piece of the text next to the cursor; the whole sentence is never sent.",
+  "$ref": "#/$defs/SuggestRequest",
+  "$defs": {
+    "NameOp": {
+      "enum": [ "eq", "prefix", "suffix", "contains" ],
+      "description": "How a name is matched: the whole name, its start, its end, or anywhere in it; case aside and the words taken literally. The same four words as NG's name_op (PUBLIC_NAME_OPS) and the tools' name operations."
+    },
+    "Utf16Range": {
+      "$ref": "urn:xormon:pyxbot:agent:schema:ask-request#/$defs/Utf16Range"
+    },
+    "SuggestFilter": {
+      "type": "object",
+      "description": "What the person narrowed the offer to. scope last_answer searches the last answer and the conversation, and NG only when they hold nothing of the name; scope all always searches NG as well. platform, kind and class narrow every source and go to NG as hw_type, subsystem and class. They are never passed to the model.",
+      "properties": {
+        "scope": { "enum": [ "last_answer", "all" ] },
+        "platform": { "anyOf": [ { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PlatformKey" }, { "type": "null" } ] },
+        "kind": { "anyOf": [ { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/KindKey" }, { "type": "null" } ] },
+        "class": { "anyOf": [ { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ClassKey" }, { "type": "null" } ] }
+      },
+      "required": [ "scope", "platform", "kind", "class" ],
+      "additionalProperties": false
+    },
+    "Selected": {
+      "type": "object",
+      "description": "An object already picked in the draft. In this version it only orders the offer: objects of its platform and kind come first within a source.",
+      "properties": {
+        "item_id": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ItemId" },
+        "platform": { "anyOf": [ { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PlatformKey" }, { "type": "null" } ] },
+        "kind": { "anyOf": [ { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/KindKey" }, { "type": "null" } ] }
+      },
+      "required": [ "item_id", "platform", "kind" ],
+      "additionalProperties": false
+    },
+    "SuggestBody": {
+      "type": "object",
+      "description": "What the editor asks: the draft it types in, a number that grows with every request of that draft (the answer repeats both, so a late answer is known), the fragment next to the cursor and the range it would replace (repeated, never read), what to offer and how to match.",
+      "properties": {
+        "draft_id": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Uuid" },
+        "request_id": { "type": "integer", "minimum": 1, "maximum": 999999999 },
+        "fragment": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "range": { "$ref": "#/$defs/Utf16Range" },
+        "mode": { "enum": [ "auto", "objects", "measures" ], "description": "auto means objects in this version; measures are refused as unsupported." },
+        "name_op": { "$ref": "#/$defs/NameOp" },
+        "filter": { "$ref": "#/$defs/SuggestFilter" },
+        "selected": { "anyOf": [ { "$ref": "#/$defs/Selected" }, { "type": "null" } ] }
+      },
+      "required": [ "draft_id", "request_id", "fragment", "range", "mode", "name_op", "filter", "selected" ],
+      "additionalProperties": false
+    },
+    "SuggestRequest": {
+      "type": "object",
+      "description": "Nest to the agent: the caller's context (a chat context naming the thread the draft belongs to, turn_seq null), the thread's NG key (credentials.model null: no model is asked) and the editor's request.",
+      "properties": {
+        "schema_version": { "const": "agent.suggest/1" },
+        "context": { "$ref": "urn:xormon:pyxbot:agent:schema:call-context" },
+        "credentials": { "$ref": "urn:xormon:pyxbot:agent:schema:credentials" },
+        "suggest": { "$ref": "#/$defs/SuggestBody" },
+        "context_raw": { "type": [ "string", "null" ], "description": "Always null, as for an ask." }
+      },
+      "required": [ "schema_version", "context", "credentials", "suggest" ],
+      "additionalProperties": false
+    },
+    "Suggestion": {
+      "type": "object",
+      "description": "One candidate: the object's name as NG gives it (label, and insert_text to put in the text as it is), its identity by keys, NG's labels beside them, its parent as NG or the stored row named it, the words that tell it from others of its name (kind, platform, parent, and the end of its item id when those are the same), the path of its page, where it was found, how its name matched, and the ref when the conversation already holds it (for the trace only; a binding always carries the item id).",
+      "properties": {
+        "type": { "const": "object" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "insert_text": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "target": {
+          "type": "object",
+          "properties": {
+            "item_id": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ItemId" },
+            "platform": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PlatformKey" },
+            "kind": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/KindKey" },
+            "class": { "anyOf": [ { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ClassKey" }, { "type": "null" } ] }
+          },
+          "required": [ "item_id", "platform", "kind", "class" ],
+          "additionalProperties": false
+        },
+        "labels": {
+          "type": "object",
+          "properties": {
+            "platform_label": { "type": [ "string", "null" ] },
+            "kind_label": { "type": [ "string", "null" ] },
+            "class_label": { "type": [ "string", "null" ] }
+          },
+          "required": [ "platform_label", "kind_label", "class_label" ],
+          "additionalProperties": false
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "item_id": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ItemId" },
+                "name": { "type": "string" },
+                "kind": { "type": [ "string", "null" ] }
+              },
+              "required": [ "item_id", "name", "kind" ],
+              "additionalProperties": false
+            },
+            { "type": "null" }
+          ]
+        },
+        "distinguish": { "type": "array", "minItems": 1, "maxItems": 4, "items": { "type": "string", "minLength": 1 } },
+        "ui_path": { "type": [ "string", "null" ] },
+        "source": { "enum": [ "last_answer", "thread", "ng" ] },
+        "match": {
+          "type": "object",
+          "properties": {
+            "field": { "const": "name" },
+            "op": { "$ref": "#/$defs/NameOp" },
+            "text": { "type": "string" }
+          },
+          "required": [ "field", "op", "text" ],
+          "additionalProperties": false
+        },
+        "ref": { "anyOf": [ { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId" }, { "type": "null" } ] }
+      },
+      "required": [ "type", "label", "insert_text", "target", "labels", "parent", "distinguish", "ui_path", "source", "match", "ref" ],
+      "additionalProperties": false
+    },
+    "SourceState": {
+      "type": "object",
+      "description": "What one source did: ok (it gave candidates), empty (searched, nothing matched), skipped (not searched: too_short, or scope when the conversation already held the name), timeout and error (NG did not answer in time, or failed), no_thread (the service holds no such conversation yet), stale (the last answer was read too long ago to offer from it). searched is how many stored rows or held objects were looked at; read and total are how many objects NG answered and counted; turn_seq is the turn whose answer was searched; name_filter says how NG matched the name.",
+      "properties": {
+        "state": { "enum": [ "ok", "empty", "skipped", "timeout", "error", "no_thread", "stale" ] },
+        "reason": { "type": [ "string", "null" ] },
+        "searched": { "type": [ "integer", "null" ], "minimum": 0 },
+        "read": { "type": [ "integer", "null" ], "minimum": 0 },
+        "total": { "type": [ "integer", "null" ], "minimum": 0 },
+        "turn_seq": { "type": [ "integer", "null" ], "minimum": 1 },
+        "name_filter": {
+          "anyOf": [
+            {
+              "type": "object",
+              "description": "asked is the operation sent; applied is the one NG confirmed it used (its metadata.name_filter.op), or contains when NG did not say - an older NG matches anywhere in the name; confirmed says whether NG said it.",
+              "properties": {
+                "asked": { "$ref": "#/$defs/NameOp" },
+                "applied": { "$ref": "#/$defs/NameOp" },
+                "confirmed": { "type": "boolean" }
+              },
+              "required": [ "asked", "applied", "confirmed" ],
+              "additionalProperties": false
+            },
+            { "type": "null" }
+          ]
+        }
+      },
+      "required": [ "state", "reason", "searched", "read", "total", "turn_seq", "name_filter" ],
+      "additionalProperties": false
+    },
+    "SuggestResponse": {
+      "type": "object",
+      "description": "The answer, already in order (the editor reorders nothing): equal names first, then by source (last_answer, thread, ng), then objects of the selected one's platform and kind, then the strength of the match (prefix, suffix, contains), then by name and item id. One object is offered once. partial is true when a source timed out or failed, when NG counted more than it answered, or when more than eight matched.",
+      "properties": {
+        "schema_version": { "const": "agent.suggest/1" },
+        "draft_id": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Uuid" },
+        "request_id": { "type": "integer", "minimum": 1, "maximum": 999999999 },
+        "range": { "$ref": "#/$defs/Utf16Range" },
+        "suggestions": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/Suggestion" } },
+        "sources": {
+          "type": "object",
+          "properties": {
+            "last_answer": { "$ref": "#/$defs/SourceState" },
+            "thread": { "$ref": "#/$defs/SourceState" },
+            "ng": { "$ref": "#/$defs/SourceState" }
+          },
+          "required": [ "last_answer", "thread", "ng" ],
+          "additionalProperties": false
+        },
+        "partial": { "type": "boolean" }
+      },
+      "required": [ "schema_version", "draft_id", "request_id", "range", "suggestions", "sources", "partial" ],
+      "additionalProperties": false
+    },
+    "SuggestError": {
+      "type": "object",
+      "description": "A request the route could not take at all (a wrong service token, a body that is not a suggest request, a context that does not check out, another person's thread, measures asked for, no NG client, a failure inside the service), with its HTTP status. NG failing on the search is not one: it answers 200 with sources.ng.state error or timeout.",
+      "properties": {
+        "schema_version": { "const": "agent.suggest/1" },
+        "error": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ErrorBody" }
+      },
+      "required": [ "schema_version", "error" ],
+      "additionalProperties": false
+    }
+  }
+}

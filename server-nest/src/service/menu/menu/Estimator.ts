@@ -1,5 +1,6 @@
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
-import { BOX_TYPE } from "@xormon/common/constants/pageResponse.constants";
+import { ObjectItem } from "@entity/objectItem.entity";
+import { BOX_TYPE } from "@const/pageResponse.constants";
+import { escapeHtml } from "@common/util/util";
 import { getDataSource } from "@xormon/config/dataSource";
 import { PowerMetrics } from "./Power";
 import { Table } from "./Table";
@@ -16,7 +17,7 @@ import {
   EstimatorGraphGroup,
   EstimatorMultipliedMetric,
   EstimatorGraphBox
-} from "@xormon/common/pageResponse.dto";
+} from "@dto/pageResponse.dto";
 import {
   EstimatorData,
   EstimatorBaseRequest,
@@ -25,8 +26,8 @@ import {
   EstimatorSourceServer,
   EstimatorDestinationExistingServer,
   EstimatorDestinationNewMachineGroup
-} from "@xormon/common/estimator.dto";
-import { MIGRATION_MODE, TargetMetric } from "@xormon/common/constants/estimator.constants";
+} from "@dto/estimator.dto";
+import { MIGRATION_MODE, TargetMetric } from "@const/estimator.constants";
 import { PerformanceBuilder } from '@xormon/service/metrics/PerformanceBuilder';
 import { App } from '@xormon/service/configuration/App';
 
@@ -186,11 +187,11 @@ export class Estimator {
       }
       if (! serverInventoryIdentifiers[sourceServer.item_id].hasAgent) {
         console.log(`MISSING agent metrics for ${sourceServer.item_id}`);
-        userInfo = `${userInfo}<br>${sourceServer.label}`
+        userInfo = `${userInfo}<br>${escapeHtml(sourceServer.label)}`;
       }
       if (estimatorRequest.sizingMetric==="CPW") {
         if (!serverInventoryIdentifiers[sourceServer.item_id].dataline[DatalineProps.CPW]) {
-          CPWMessage = `${CPWMessage}<br>${sourceServer.label}`;
+          CPWMessage = `${CPWMessage}<br>${escapeHtml(sourceServer.label)}`;
         }
       }
     }

@@ -1,3 +1,4 @@
+import { Color } from '@const/color.constants';
 /**
  * Commvault Job Status Enumeration
  * Based on official Commvault API documentation
@@ -121,12 +122,12 @@ export function getTimelineStateName(stateNumber: number): string {
  */
 export function getTimelineStateColor(stateNumber: number): string {
   const colorMap: Record<number, string> = {
-    0: '#ecf0f1',   // Light gray - not active
-    1: '#27ae60',   // Green - running
-    2: '#f39c12',   // Orange - pending
-    3: '#e74c3c'    // Red - suspended/interrupted
+    0: Color.job.status.notActive,   // Light gray - not active
+    1: Color.job.status.running,   // Green - running
+    2: Color.job.status.pending,   // Orange - pending
+    3: Color.job.status.suspended    // Red - suspended/interrupted
   };
-  return colorMap[stateNumber] || '#ecf0f1';
+  return colorMap[stateNumber] || Color.job.status.notActive;
 }
 
 /**

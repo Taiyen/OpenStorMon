@@ -1,7 +1,7 @@
-import { Tab, EventRequestBox, TextBox } from '@xormon/common/pageResponse.dto';
+import { Tab, EventRequestBox, TextBox } from '@dto/pageResponse.dto';
 import { MetricsWrapper } from "../../metrics/MetricsWrapper";
-import { ClassKey } from "@xormon/common/constants/class.constants";
-import { BOX_TYPE } from "@xormon/common/constants/pageResponse.constants";
+import { ClassKey } from "@const/class.constants";
+import { BOX_TYPE } from "@const/pageResponse.constants";
 import { text } from "stream/consumers";
 
 export class EventWrapper {

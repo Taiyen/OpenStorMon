@@ -193,7 +193,10 @@ class Config {
 
   appendToFile(file, text) {
     try {
-      fs.writeFileSync(file, text, { flag: 'a+' });
+      fs.writeFileSync(file, text, { flag: 'a+', mode: 0o640 });
+      if ((fs.statSync(file).mode & 0o777) !== 0o640) {
+        fs.chmodSync(file, 0o640);
+      }
       winstonLogger.log("info", 'Created file.');
     } catch (err) {
       console.log(err);
@@ -203,7 +206,8 @@ class Config {
 
   writeToFile(file, text) {
     try {
-      fs.writeFileSync(file, text, { flag: 'w' });
+      fs.writeFileSync(file, text, { flag: 'w', mode: 0o640 });
+      fs.chmodSync(file, 0o640);
       winstonLogger.log("info", 'Created file.');
     } catch (err) {
       console.log(err);
@@ -316,6 +320,18 @@ class Config {
 
 function hasAccessToPrivatePorts() {
   const estimated_caps = 'cap_net_bind_service=ep';
+
+  // capability granted to the process itself (e.g. systemd AmbientCapabilities), CAP_NET_BIND_SERVICE is bit 10
+  try {
+    const capEff = fs.readFileSync('/proc/self/status', 'utf-8').match(/^CapEff:\s*([0-9a-f]+)/m);
+    if (capEff && (BigInt('0x' + capEff[1]) & (1n << 10n))) {
+      return true;
+    }
+  } catch (error) {
+    const msg = `Couldn't read process capabilities from /proc/self/status (${error.message}), checking the node binary with 'getcap' instead.`;
+    console.log(msg);
+    winstonLogger.log("info", msg);
+  }
 
   const execSync = require('child_process').execSync;
 
@@ -756,13 +772,17 @@ async function checkEnv() {
 
   if (!process.env.DOCKER && (+config.appInfo.APP_PORT < 1024 && !hasAccessToPrivatePorts())) {
     const message = `
-    Application is unable to run on privileged ports(1024 and lower)
+      !!!!!!!!!!!!!!!!!
+      Error: XorMon UI cannot start up as nodejs binary was changed
+      Fix it by this under root:
+          su - root
+          setcap 'cap_net_bind_service=+ep' \`readlink -f $(which node)\`
 
-    This can be fixed by executing the commands below:
-
-    su root
-    setcap 'cap_net_bind_service=+ep' \`readlink -f $(which node)\`
-
+      Then restart XorMon:
+          su - xormon
+          cd xormon-ng
+          ./xormon.sh restart
+      !!!!!!!!!!!!!!!!!
     `;
     console.log(message);
 

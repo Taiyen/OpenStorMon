@@ -106,9 +106,10 @@ sub collect {
     }
     if (defined $cfg->{"sshKeyFile"} && $cfg->{"sshKeyFile"} ne ""){
       my $key_file = $cfg->{"sshKeyFile"};
-      $ssh = $ssh . "-i $key_file ";
+      $ssh = $ssh . "-i " . Xormon::shell_quote($key_file) . " ";
     }
-    $connection = "$ssh $username" . "@" . $cfg->{'node1Host'};
+    $ssh = $ssh . "-o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedKeyTypes=+ssh-rsa -o Ciphers=+aes128-cbc ";
+    $connection = "$ssh -- " . Xormon::shell_quote("$username\@$cfg->{'node1Host'}");
   }
   else{
     $ssh = Xormon::openssh_new(  $cfg->{'node1Host'},  $cfg->{'sshPort'},  $cfg->{'sshUsername'}, $timeout_config, $password, "", "ETERNUS" );
@@ -512,7 +513,7 @@ sub connection_test {
     }
     $test->addSection("SSH host network connection", 1, $tcp_text);
     if ($code1 == 0 && $code2 == 1){
-      $connection = "$ssh $username" . "@" . $cfg->{'node2Host'};
+      $connection = "$ssh -- " . Xormon::shell_quote("$username\@$cfg->{'node2Host'}");
       $node_actual = $cfg->{node2Host};
     }
   }
@@ -538,10 +539,11 @@ sub connection_test {
     }
     if (defined $cfg->{"sshKeyFile"} && $cfg->{"sshKeyFile"} ne ""){
       my $key_file = $cfg->{"sshKeyFile"};
-      $ssh = $ssh . "-i $key_file ";
+      $ssh = $ssh . "-i " . Xormon::shell_quote($key_file) . " ";
     }
+    $ssh = $ssh . "-o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedKeyTypes=+ssh-rsa -o Ciphers=+aes128-cbc ";
     if ($connection eq ""){
-      $connection = "$ssh $username" . "@" . $cfg->{'node1Host'};
+      $connection = "$ssh -- " . Xormon::shell_quote("$username\@$cfg->{'node1Host'}");
     }
   }
   else{
@@ -961,7 +963,7 @@ sub check_connection {
   }
   else{
     if (defined $cfg->{'node2Host'} && $password eq ""){
-      $connection = "$ssh $username" . "@" . $cfg->{'node2Host'};
+      $connection = "$ssh -- " . Xormon::shell_quote("$username\@$cfg->{'node2Host'}");
       cmd_to_file( $cmd, $file, $timeout_config);
       if (-f $file){
         return 1;

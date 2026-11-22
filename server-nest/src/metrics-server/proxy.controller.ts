@@ -2,8 +2,9 @@ import { Body, Controller, HttpStatus, Post,} from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ConfigurationService } from './configuration.service';
 import { HeatmapItem } from '@xormon/service/metrics/Classes';
-import { Top } from '@xormon/entity/top.entity';
-import { Heatmap } from '@xormon/entity/heatmap.entity';
+import { Top } from '@entity/top.entity';
+import { Heatmap } from '@entity/heatmap.entity';
+import { CustomLinkSyncPayload } from '@dto/customLinks.dto';
 
 @ApiTags('Proxy')
 @ApiBearerAuth()
@@ -32,6 +33,15 @@ export class ProxyController {
     return {
       statusCode: HttpStatus.OK,
       message: 'Heatmaps saved successfully',
+    };
+  }
+
+  @Post("v1/custom-links")
+  async postCustomLinks(@Body() body: CustomLinkSyncPayload){
+    await this.configurationService.replaceCustomLinksForHostcfg(body.hostcfg_id, body.links);
+    return {
+      statusCode: HttpStatus.OK,
+      message: 'Custom links saved successfully',
     };
   }
 }

@@ -1,5 +1,5 @@
 import { VeeamBRFolder } from '../base/VeeamBRFolder';
-import { MenuFolder, MenuLink, MenuItem } from '@xormon/common/menuResponse.dto';
+import { MenuFolder, MenuLink, MenuItem } from '@dto/menuResponse.dto';
 import { VeeamBRDeviceFolder } from './VeeamBRDeviceFolder';
 
 const HWTYPE = 'veeambr';

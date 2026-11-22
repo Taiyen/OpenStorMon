@@ -21,6 +21,11 @@ export const PowerstoreDevice = createSchema({
     capacity_used: {},
     capacity_free: {},
     capacity_used_percent: {},
+    logical_capacity_total: {},
+    logical_capacity_used: {},
+    logical_capacity_free: {},
+    logical_capacity_used_percent: {},
+    virtual_capacity_total: {},
   },
-  tmpColumns: { avg: [0, 15] },
+  tmpColumns: { avg: [5, 15] },
 });

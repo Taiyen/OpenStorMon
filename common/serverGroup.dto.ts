@@ -6,6 +6,8 @@ export class ServerGroup {
     description: string;
     user_id?: number;
     items: Item[];
+    hw_type?: string;
+    class?: string;
     group_folder_id?: string;
     group_id?: number;
 }

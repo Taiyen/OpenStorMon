@@ -42,7 +42,7 @@ sub process {
     my $continue_loop = 1;
 
     while ($continue_loop) {
-        my $volume_groups = $nutanix->getVolumeGroups('v4', $page_max, $page);
+        my $volume_groups = $nutanix->getVolumeGroups('v4', $self->page_size('v4'), $page);
         Xormon::keepLastResponse($volume_groups, 'nutanix', $ctx->{hostcfg_id}, 'volume_groups_' . $page);
 
         # Check if we should continue
@@ -72,7 +72,7 @@ sub process {
 sub should_continue_pagination_vg {
     my ($self, $response, $page) = @_;
 
-    my $page_max = $self->ctx->{page_max};
+    my $page_max = $self->page_size('v4');
 
     my $total = $response->{metadata}{totalAvailableResults};
     my $data = $response->{data};
@@ -91,7 +91,7 @@ sub should_continue_pagination_vg {
 sub get_entity_count_for_log_vg {
     my ($self, $response, $page) = @_;
 
-    my $page_max = $self->ctx->{page_max};
+    my $page_max = $self->page_size('v4');
 
     my $total = $response->{metadata}{totalAvailableResults};
     my $data = $response->{data};

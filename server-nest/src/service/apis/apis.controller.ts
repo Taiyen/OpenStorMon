@@ -1,6 +1,6 @@
 import { Controller, Get, Param, Post, Response } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { ApisResponseDTO } from '@xormon/common/apisResponse.dto';
+import { ApisResponseDTO } from '@dto/apisResponse.dto';
 import { HttpResponse } from '@xormon/dto/HttpResponse';
 
 @ApiTags('External APIs')

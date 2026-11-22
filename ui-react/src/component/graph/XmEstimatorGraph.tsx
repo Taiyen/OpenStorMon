@@ -2,22 +2,23 @@ import { EstimatorGraph as EsGra, EstimatorGraphBox, EstimatorMultipliedMetric, 
 import { UnitUtil } from '@dto/util/UnitUtil';
 import { ColorMap } from '@parts/graph/AbstractGraphPart';
 import { MenuProps, Modal } from 'antd';
-import { ItemType } from "antd/es/menu/interface";
-import { Config, Datum, PlotData, PlotRelayoutEvent } from 'plotly.js';
-import React, { FC, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ItemType } from 'antd/es/menu/interface';
+import type { Config, Datum, PlotRelayoutEvent, ScatterData } from 'plotly.js';
+import Plotly from 'plotly.js/lib/core';
+import { FC, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FaExpand } from 'react-icons/fa';
-import Plot from 'react-plotly.js';
 import { useResizeDetector } from 'react-resize-detector';
-import { ColorUtil } from 'src/util/ColorUtil';
 import { ThemeUtil } from 'src/util/ThemeUtil';
-import { GridScope } from '../grid/Grid';
+import Plot from '../../PlotlyFactory';
 import { XmSpinner } from '../spinner/XmSpinner';
+import { XmTableScope } from '../table/XmTable';
 import './graph.less';
 import { GraphBtns } from './GraphBtns';
 import { GraphPlotUtil } from './GraphPlotUtil';
 import { colorSquare, ColorSquareParams } from './GraphTable';
-import { createPlotlyLayout, GraphType, KTM, LayoutProps, PlotCmp, PropsKTM } from './GraphTypes';
+import { createPlotlyLayout, GraphType, KTM, LayoutProps, PlotEl, PropsKTM } from './GraphTypes';
+import { COLOR_SQUARE_WIDTH } from './XmColorSquare';
 
 interface EstimatorGraphProps {
   box: EstimatorGraphBox;
@@ -25,74 +26,59 @@ interface EstimatorGraphProps {
   tabName: string;
 }
 
-interface EstimatorKTMProps extends PropsKTM, EstimatorMultipliedMetric {
-}
+interface EstimatorKTMProps extends PropsKTM, EstimatorMultipliedMetric { }
 
-export const XmEstimatorGraph: React.FC<EstimatorGraphProps> = (props) => {
+export const XmEstimatorGraph: FC<EstimatorGraphProps> = (props) => {
   const { box, type } = props;
   const graph = box.graph;
-  const [gs] = useState(() => new GridScope<KTM<EstimatorKTMProps>>());
-  const [state] = useState<{ updateTimeout: number; colorMap: Record<string, string>; }>({ updateTimeout: 0, colorMap: {} });
+  const [tscope] = useState(() => new XmTableScope<KTM<EstimatorKTMProps>>());
+  const colorMap = useRef<Record<string, string>>({});
   const [modalFullscreenVisible, setModalFullscreenVisible] = useState(false);
-  const [data, setData] = useState<Partial<PlotData>[]>([]);
+  const [data, setData] = useState<Partial<ScatterData>[]>([]);
   const [tableDataSource, setTableDataSource] = useState<KTM[]>([]);
   const [tableDataTarget, setTableDataTarget] = useState<KTM[]>([]);
   const [tableDataLimit, setTableDataLimit] = useState<KTM[]>([]);
   const [plotVisible, setPlotVisible] = useState(true);
-  const initialized = useRef(false);
-  const plotlyRef = useRef<PlotCmp>();
+  const plotlyRef = useRef<PlotEl>(undefined);
   const maxVal = useRef(0);
 
   const [propsFS, setPropsFS] = useState(props);
 
   const [dropdownItems] = useState<MenuProps>(() => {
     const items: ItemType[] = [];
-
     if (type === GraphType.regular) {
       items.push({
         key: 'fullscreen',
         icon: <FaExpand />,
-        title: 'Fullscreen',
-        onClick: () => openFullscreen()
+        label: 'Fullscreen',
+        title: 'Show graph in fullscreen',
+        onClick: openFullscreen
       });
-    };
-
+    }
     return { items };
   });
 
-  const [config] = useState(() => {
-
-    const cfg: Partial<Config> = {
-      displaylogo: false, autosizable: true, responsive: true, displayModeBar: true,
-      modeBarButtons: [[]],
-    };
-
-    return cfg;
-  });
+  const [config] = useState<Partial<Config>>(() => ({
+    displaylogo: false, autosizable: true, responsive: true, displayModeBar: true,
+    modeBarButtons: [[]],
+  }));
 
   const [metricLimit] = useState<Metric>(() => ({ ...graph.sourceLoad.metrics[0].metric, metric: 'cpuLimit', label: 'Limit', color: ThemeUtil.getColor('black'), type: 'line', stacked: false }));
 
-  const layoutProps = useMemo<LayoutProps>(() => ({
-    ...props, box: {
-      ...props.box,
-      metrics: getMetrics()
-    }
-  }), [props]);
+  const layoutProps = useMemo<LayoutProps>(() => ({ ...props, box: { ...props.box, metrics: getMetrics() } }), [props]);
 
   const layout = useMemo(() => {
     const pl = createPlotlyLayout(layoutProps);
     pl.xaxis.fixedrange = true;
     pl.yaxis.fixedrange = true;
     pl.yaxis.title = { text: graph.targetMetricName };
-
     return pl;
   }, [props]);
 
   const onResize = useCallback(() => {
-    if (!plotlyRef.current?.el?._fullData?.length)
+    if (!plotlyRef.current?._fullData?.length)
       return;
-    if (!plotlyRef.current?.resizeHandler) return;
-    plotlyRef.current?.resizeHandler();
+    Plotly.Plots.resize(plotlyRef.current);
   }, []);
   const { ref } = useResizeDetector<HTMLDivElement>({ onResize, skipOnMount: true, refreshMode: 'debounce' });
 
@@ -101,56 +87,29 @@ export const XmEstimatorGraph: React.FC<EstimatorGraphProps> = (props) => {
   }, [props]);
 
   function getMetrics() {
-    return [...[graph.sourceLoad, graph.targetLoad].filter(e => e).flatMap(egg => egg.metrics.flatMap(emm => emm.metric)), metricLimit];
+    return [...[graph.sourceLoad, graph.targetLoad].filter(Boolean).flatMap(load => load.metrics.map(emm => emm.metric)), metricLimit];
   }
 
   function openFullscreen() {
-    setPropsFS({
-      ...props,
-      box: { ...box, },
-      type: GraphType.modal,
-    });
+    setPropsFS({ ...props, type: GraphType.modal });
     setModalFullscreenVisible(true);
   }
 
   function createPlotData(emm: EstimatorMultipliedMetric, tableData: Record<string, KTM<EstimatorKTMProps>>) {
-    const pd: Partial<PlotData> = {};
-    const y: number[] = [];
-    const x: string[] = [];
+    const { label: name, metric: metricObj, item_id: uid } = emm;
 
-    for (const key in emm.timeseries) {
-      y.push(emm.timeseries[key]);
-      x.push(key);
-    }
-
-    pd.x = x;
-    pd.y = y;
-    pd.type = 'scatter';
-
-    pd.line = {};
-
-    const name = emm.label;
-    const metricObj = emm.metric;
-    const uid: string = emm.item_id;
-
-    pd.name = name;
-
-    if (metricObj?.color) {
-      pd.line.color = metricObj.color;
-    }
-    else if (state.colorMap) {
-      pd.line.color = state.colorMap[uid];
-    }
-
-    pd.meta = { uid, name, itemName: emm.label, metric: metricObj?.label };
+    const pd: Partial<ScatterData> = {
+      x: Object.keys(emm.timeseries),
+      y: Object.values(emm.timeseries),
+      type: 'scatter',
+      name,
+      line: { color: metricObj?.color ?? colorMap.current[uid], width: 1 },
+      meta: { uid, name, itemName: name, metric: metricObj?.label },
+      visible: true,
+    };
     GraphPlotUtil.assignHoverTemplate(pd, layout.hovermode);
 
-    pd.visible = pd.meta['display'] !== false || 'legendonly';
-
-    pd.line.width = 1;
-
     if (metricObj.stacked) {
-      //pd.fill = 'tonexty';
       pd.stackgroup = metricObj.metric;
     }
 
@@ -184,88 +143,58 @@ export const XmEstimatorGraph: React.FC<EstimatorGraphProps> = (props) => {
     }
 
     const isBi = UnitUtil.isBiUnit(metricObj?.unit);
-    pd.customdata = pd.y.map(y => y == null ? null : UnitUtil.formatSI(Math.abs(y as number), 2, isBi, metricObj));
+    pd.customdata = (pd.y as Datum[]).map(y => y == null ? null : UnitUtil.formatSI(Math.abs(y as number), 2, isBi, metricObj));
 
-    let ktm = tableData[uid];
-    if (!ktm) {
-      ktm = new KTM();
-      tableData[uid] = ktm;
+    if (!tableData[uid]) {
+      const ktm = new KTM<EstimatorKTMProps>();
       ktm.key = uid;
       ktm.name = name;
       ktm.metric = metricObj.metric;
       ktm.uid = uid;
       ktm.props = emm;
+      tableData[uid] = ktm;
     }
 
     return pd;
   }
 
-  function isUniqueColor(color: string, colorMap: ColorMap) {
-    if (colorMap.colorIndex >= ColorUtil.colorPalette.length) return true;
-    return !Object.values(colorMap.colorPalette).includes(color);
-  }
-
-  function assignColors(metricKeys: string[], colorMap: ColorMap) {
-    for (const metric of metricKeys) {
-      if (colorMap.colorPalette[metric]) continue;
-      let color: string;
-      do {
-        color = ColorUtil.colorPalette[colorMap.colorIndex++];
-      } while (!isUniqueColor(color, colorMap));
-
-      colorMap.colorPalette[metric] = color;
-    }
-  }
-
   function updateData() {
+    const colors = new ColorMap();
+    GraphPlotUtil.assignUniqueColors([...graph.sourceLoad.metrics, ...(graph.targetLoad?.metrics || [])].map(emm => emm.item_id), colors);
+    colorMap.current = colors.colorPalette;
 
-    const colorMap = new ColorMap();
-
-    assignColors([...graph.sourceLoad.metrics, ...(graph.targetLoad?.metrics || [])].map(emm => emm.item_id), colorMap);
-    state.colorMap = colorMap.colorPalette;
-
-    const plotData: Partial<PlotData>[] = [];
+    const plotData: Partial<ScatterData>[] = [];
     const tableDataSource: Record<string, KTM<EstimatorKTMProps>> = {};
+    const tableDataTarget: Record<string, KTM<EstimatorKTMProps>> = {};
+    const tableDataLimit: Record<string, KTM<EstimatorKTMProps>> = {};
 
     for (const emm of graph.sourceLoad.metrics) {
-      const pd = createPlotData(emm, tableDataSource);
-      plotData.push(pd);
+      plotData.push(createPlotData(emm, tableDataSource));
     }
-
-    const tableDataTarget: Record<string, KTM<EstimatorKTMProps>> = {};
-
-    if (graph.targetLoad)
-      for (const emm of graph.targetLoad.metrics) {
-        const pd = createPlotData(emm, tableDataTarget);
-        plotData.push(pd);
-      }
-
-    const tableDataLimit: Record<string, KTM<EstimatorKTMProps>> = {};
-    if (graph.extraProps) {
-      for (const ep of graph.extraProps) {
-
-        const pd = createPlotData({
-          fix: null, max: null, metric: metricLimit,
-          avg: ep.value, smt: ep.smt,
-          item_id: ep.label, label: ep.label,
-          //TODO: timezone not matching with timeseries vs. dataRange
-          timeseries: {
-            [new Date(graph.dateRange.start * 1000).toISOString()]: ep.value,
-            [new Date((graph.dateRange.start + graph.dateRange.end) / 2 * 1000).toISOString()]: ep.value,
-            [new Date(graph.dateRange.end * 1000).toISOString()]: ep.value
-          }
-        }, tableDataLimit);
-
-        pd.mode = 'lines';
-        plotData.push(pd);
-      }
+    for (const emm of graph.targetLoad?.metrics ?? []) {
+      plotData.push(createPlotData(emm, tableDataTarget));
+    }
+    for (const ep of graph.extraProps ?? []) {
+      const pd = createPlotData({
+        fix: null, max: null, metric: metricLimit,
+        avg: ep.value, smt: ep.smt,
+        item_id: ep.label, label: ep.label,
+        //TODO: timezone not matching with timeseries vs. dataRange
+        timeseries: {
+          [new Date(graph.dateRange.start * 1000).toISOString()]: ep.value,
+          [new Date((graph.dateRange.start + graph.dateRange.end) / 2 * 1000).toISOString()]: ep.value,
+          [new Date(graph.dateRange.end * 1000).toISOString()]: ep.value
+        }
+      }, tableDataLimit);
+      pd.mode = 'lines';
+      plotData.push(pd);
     }
 
     const sourceTbl = Object.values(tableDataSource);
     const targetTbl = Object.values(tableDataTarget);
     const limitTbl = Object.values(tableDataLimit);
 
-    maxVal.current = plotData.map(pd => (pd.y as number[]).reduce((prev, cur) => Math.max(prev, cur), 0)).reduce((prev, cur) => Math.max(prev, cur), 0);
+    maxVal.current = GraphPlotUtil.maxY(plotData);
     GraphPlotUtil.assignTickFormat([...sourceTbl, ...targetTbl, ...limitTbl], plotData, layoutProps, layout, maxVal.current);
     setData(plotData);
     setTableDataSource(sourceTbl);
@@ -274,14 +203,9 @@ export const XmEstimatorGraph: React.FC<EstimatorGraphProps> = (props) => {
   }
 
   function onRelayout(event: Readonly<PlotRelayoutEvent>) {
-    if (event.autosize) return;
-
-    if (event.hovermode) {
-      const mode = event.hovermode;
-      layout.hovermode = mode;
-      data.forEach(pd => GraphPlotUtil.assignHoverTemplate(pd, layout.hovermode));
-      setData([...data]);
-    }
+    if (event.autosize || !event.hovermode) return;
+    layout.hovermode = event.hovermode;
+    refreshHoverMode();
   }
 
   function refreshHoverMode() {
@@ -291,10 +215,14 @@ export const XmEstimatorGraph: React.FC<EstimatorGraphProps> = (props) => {
 
   const svgContainerEl = ref.current?.querySelector('.svg-container');
 
+  const colorParams = (tableData: KTM[], setTableData: (tableData: KTM[]) => void): ColorSquareParams => ({
+    data, tableData, setData, setTableData, setPlotVisible,
+    assignTickFormat: (tblData, plotData?) => GraphPlotUtil.assignTickFormat(tblData, plotData || data, layoutProps, layout, maxVal.current)
+  });
+
   return (
     <>
       <div ref={ref} className="xm-graph">
-
         {plotVisible ? <>
           {
             type !== GraphType.dashboard && svgContainerEl &&
@@ -302,83 +230,65 @@ export const XmEstimatorGraph: React.FC<EstimatorGraphProps> = (props) => {
             createPortal(<GraphBtns dropdownItems={dropdownItems} layout={layout} refresh={refreshHoverMode}
               modebarBtns={config.modeBarButtons as [][]} />, svgContainerEl)
           }
-          <Plot ref={r => plotlyRef.current = r as PlotCmp}
-            onInitialized={() => initialized.current = true}
-            className={`xm-plotly js-plotly-plot`}
+          <Plot ref={r => { plotlyRef.current = r; }}
+            className="xm-plotly js-plotly-plot"
             data={data} layout={{ ...layout }} onRelayout={onRelayout}
-            useResizeHandler={true} config={config} />
+            useResizeHandler config={config} />
         </>
           : <div style={{ height: layout.height }}><XmSpinner /></div>}
 
-        <LoadGrid key='graph-grid-source'
+        <LoadGrid key="graph-grid-source"
           tableData={tableDataSource}
           title={graph.sourceLoad.headerLabel}
           graph={graph}
-          colorParams={{
-            data, tableData: tableDataSource, setData, setTableData: setTableDataSource, plotlyRef: plotlyRef.current, tblState: state, metricsCount: tableDataSource.length, setPlotVisible,
-            assignTickFormat: (tblData, plotData?) => GraphPlotUtil.assignTickFormat(tblData, plotData || data, layoutProps, layout, maxVal.current)
-          }} />;
+          colorParams={colorParams(tableDataSource, setTableDataSource)} />
 
-
-        {graph.targetLoad && <LoadGrid key='graph-grid-target'
+        {graph.targetLoad && <LoadGrid key="graph-grid-target"
           tableData={tableDataTarget}
           title={graph.targetLoad.headerLabel}
           graph={graph}
-          colorParams={{
-            data, tableData: tableDataTarget, setData, setTableData: setTableDataTarget, plotlyRef: plotlyRef.current, tblState: state, metricsCount: tableDataTarget.length, setPlotVisible,
-            assignTickFormat: (tblData, plotData?) => GraphPlotUtil.assignTickFormat(tblData, plotData || data, layoutProps, layout, maxVal.current)
-          }} />}
+          colorParams={colorParams(tableDataTarget, setTableDataTarget)} />}
 
-
-        <gs.Grid
-          key='graph-grid-limit'
+        <tscope.XmTable
+          key="graph-grid-limit"
           dataSource={tableDataLimit}
           scroll={{ y: '140px' }}
           pagination={false}
-          bordered={true}
+          bordered
           title={() => <strong>Target Server CPU limit</strong>}
         >
           {[
-            <gs.Col key={'metriColor'} className='square-td' render={(value, record) => {
-              return colorSquare(record, undefined, {
-                data, tableData: tableDataLimit, setData, setTableData: setTableDataLimit, plotlyRef: plotlyRef.current, tblState: state, metricsCount: tableDataLimit.length, setPlotVisible,
-                assignTickFormat: (tblData, plotData?) => GraphPlotUtil.assignTickFormat(tblData, plotData || data, layoutProps, layout, maxVal.current)
-              });
-            }} />,
+            <tscope.Col key="metricColor" className="square-td" width={COLOR_SQUARE_WIDTH}
+              render={(value, record) => colorSquare(record, undefined, colorParams(tableDataLimit, setTableDataLimit))} />,
 
-            <gs.Col
-              key={'name'}
+            <tscope.Col
+              key="name"
               className="xm-td-ellipsis"
               title="Name"
               dataIndex="name"
-              render={(value, record) => {
-                return <div className='xm-ellipsis'><div>{value}</div></div>;
-              }}
+              render={value => <div className="xm-ellipsis"><div>{value}</div></div>}
             />,
 
-            <gs.Col
-              key='met'
+            <tscope.Col
+              key="met"
               title={graph.targetMetricName}
               width="12em"
               dataIndex={['props', 'avg']}
             />,
 
-            <gs.Col
-              key='smt'
+            <tscope.Col
+              key="smt"
               title="SMT"
               width="12em"
               dataIndex={['props', 'smt']}
             />,
-
-
-          ].filter(c => c)}
-        </gs.Grid>
-
+          ]}
+        </tscope.XmTable>
       </div>
 
       {type !== GraphType.modal &&
         <Modal centered open={modalFullscreenVisible} onCancel={() => setModalFullscreenVisible(false)} title="CPU Workload Estimator"
-          destroyOnHidden={true} closable={false} footer={null} width="90%">
+          destroyOnHidden closable={false} footer={null} width="90%">
           <XmEstimatorGraph {...propsFS} />
         </Modal>}
     </>
@@ -392,66 +302,61 @@ interface LoadGridProps {
   graph: EsGra;
 }
 
-const LoadGrid: FC<LoadGridProps> = ({ tableData, title, colorParams, graph: { targetMetricName, ...graph }, ...props }) => {
-  const [gs] = useState(() => new GridScope<KTM<EstimatorKTMProps>>());
+const LoadGrid: FC<LoadGridProps> = ({ tableData, title, colorParams, graph: { targetMetricName, ...graph } }) => {
+  const [tscope] = useState(() => new XmTableScope<KTM<EstimatorKTMProps>>());
+  const precision = graph.sourceLoad.metrics[0].metric.defaultPrecision || 2;
 
-  return <gs.Grid
-    key='graph-grid'
+  return <tscope.XmTable
+    key="graph-grid"
     dataSource={tableData}
     scroll={{ y: '140px' }}
     pagination={false}
-    bordered={true}
+    bordered
     title={() => <strong>{title}</strong>}
   >
     {[
-      <gs.Col key={'metriColor'} className='square-td' render={(value, record) => {
-        return colorSquare(record, undefined, colorParams);
-      }} />,
+      <tscope.Col key="metricColor" className="square-td" width={COLOR_SQUARE_WIDTH}
+        render={(value, record) => colorSquare(record, undefined, colorParams)} />,
 
-      <gs.Col
-        key={'name'}
+      <tscope.Col
+        key="name"
         className="xm-td-ellipsis"
         title="Name"
         dataIndex="name"
-        render={(value, record) => {
-          return <div className='xm-ellipsis'><div>{value}</div></div>;
-        }}
+        render={value => <div className="xm-ellipsis"><div>{value}</div></div>}
       />,
 
-      <gs.Col
+      <tscope.Col
         key="parent"
         className="xm-td-ellipsis"
         title="Server"
         dataIndex={['props', 'parentLabel']}
         width="25em"
-        render={(value, record) => {
-          return <div className='xm-ellipsis'><div>{value}</div></div>;
-        }}
+        render={value => <div className="xm-ellipsis"><div>{value}</div></div>}
       />,
 
-      <gs.Col
-        key='avg'
+      <tscope.Col
+        key="avg"
         title={`Avg [${targetMetricName}]`}
         width="6em"
         dataIndex={['props', 'avg']}
-        render={(value: number, record) => value?.toFixed(graph.sourceLoad.metrics[0].metric.defaultPrecision || 2)}
+        render={(value: number) => value?.toFixed(precision)}
       />,
 
-      <gs.Col
-        key='max'
+      <tscope.Col
+        key="max"
         title={`Max [${targetMetricName}]`}
         width="6em"
         dataIndex={['props', 'max']}
-        render={(value: number, record) => value?.toFixed(graph.sourceLoad.metrics[0].metric.defaultPrecision || 2)}
+        render={(value: number) => value?.toFixed(precision)}
       />,
 
-      <gs.Col
-        key='smt'
+      <tscope.Col
+        key="smt"
         title="SMT"
         width="6em"
         dataIndex={['props', 'smt']}
       />,
-
-    ].filter(c => c)}
-  </gs.Grid>;
+    ]}
+  </tscope.XmTable>;
 };

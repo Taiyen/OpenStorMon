@@ -8,57 +8,57 @@ import { Microservice } from "../microservices/Microservice";
 import * as rl from "readline";
 import { MetricsTableService } from "../metrics/metricsTable.service";
 import { unlink } from "fs/promises";
-import { ImportAuth, ImportResult } from "@xormon/common/import.dto";
+import { ImportAuth, ImportResult } from "@dto/import.dto";
 import { HttpStatus } from "@nestjs/common";
 import { XormonException } from "@xormon/exception/xormon.exception";
 import * as https from "https";
 import * as http from "http";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
-import { Vendor } from "@xormon/entity/vendor.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
+import { Vendor } from "@entity/vendor.entity";
 import { createHash } from "@xormon/util/crypto";
-import { AbstractDBProps, AbstractOldDBProps, AuthBaseProps, BaseDeviceProps, ExtensiveSshDeviceProps, OldApiAuthDeviceProps, OldDeviceProps, OldRestDeviceProps, OldSnmpDeviceProps, OldSshDeviceProps, OldUniCliDeviceProps, OldVmProps, PortBaseDeviceProps, ProtoPortBaseDevice, ProtoRestDeviceProps, RestDeviceProps, SnmpDeviceProps, SnmpNetworkDeviceProps, SnmpStorageDeviceProps, SshDeviceProps, TokenRestDeviceProps, TokenRestDevicePropsOld, TwoNodeRestDeviceProps, TwoNodeRestDevicePropsOld, UniCliDeviceProps } from "@xormon/common/hostcfgs/deviceProps";
-import { EcsProps, EcsPropsOld, OldVdc, Vdc } from "@xormon/common/hostcfgs/ecs.data";
-import { DothillOldProps, DothillProps } from "@xormon/common/hostcfgs/dothill.data";
-import { HcpOldProps, HcpProps } from "@xormon/common/hostcfgs/hcp.data";
-import { DatacoreProps, DatacorePropsOld } from "@xormon/common/hostcfgs/datacore.data";
-import { CompellentDeviceProps } from "@xormon/common/hostcfgs/compellent.data";
-import { VmaxProps, VmaxPropsOld } from "@xormon/common/hostcfgs/vmax.data";
-import { VplexProps, VplexPropsOld } from "@xormon/common/hostcfgs/vplex.data";
-import { XtremioProps, XtremioPropsOld } from "@xormon/common/hostcfgs/xtremio.data";
-import { FalconstorProps, FalconstorPropsOld } from "@xormon/common/hostcfgs/falconstor.data";
-import { RubrikProps, RubrikPropsOld } from "@xormon/common/hostcfgs/rubrik.data";
-import { GpfsProps, GpfsPropsOld } from "@xormon/common/hostcfgs/gpfs.data";
-import { InfiniguardProps, InfiniguardPropsOld } from "@xormon/common/hostcfgs/infiniguard.data";
-import { AzureProps, AzurePropsOld } from "@xormon/common/hostcfgs/azure.data";
-import { AwsProps, AwsPropsOld } from "@xormon/common/hostcfgs/aws.data";
-import { KubernetesProps, KubernetesPropsOld } from "@xormon/common/hostcfgs/kubernetes.data";
-import { DataGuardOld, HostService, OldSp, SnmpAuthProto, SnmpLevel, SnmpPrivProto, SnmpVersion, Sp } from "@xormon/common/hostcfgs/hostcfgData.types";
-import { OracledbProps, OracledbPropsOld } from "@xormon/common/hostcfgs/oracledb.data";
-import { CephProps, CephPropsOld } from "@xormon/common/hostcfgs/ceph.data";
-import { NutanixProps } from "@xormon/common/hostcfgs/nutanix.data";
-import { EternusProps, EternusPropsOld } from "@xormon/common/hostcfgs/eternus.data";
-import { GCloudCredentials, GcloudProps, GcloudPropsOld } from "@xormon/common/hostcfgs/gcloud.data";
-import { OraclevmProps, OraclevmPropsOld } from "@xormon/common/hostcfgs/oraclevm.data";
-import { PowerProps, PowerPropsOld } from "@xormon/common/hostcfgs/power.data";
-import { ProxmoxProps } from "@xormon/common/hostcfgs/proxmox.data";
-import { VmwareProps } from "@xormon/common/hostcfgs/vmware.data";
-import { VnxProps, VnxPropsOld } from "@xormon/common/hostcfgs/vnx.data";
-import { Par3Props, Par3PropsOld, Par3OldRadio, Par3Radio } from "@xormon/common/hostcfgs/3par.data";
-import { Ds8kProps, Ds8kPropsOld } from "@xormon/common/hostcfgs/ds8k.data";
-import { FusioncomputeProps, FusioncomputePropsOld } from "@xormon/common/hostcfgs/fusioncompute.data";
-import { MacrosanProps, MacroSANOldProps } from "@xormon/common/hostcfgs/macrosan.data";
-import { NimbleProps, NimblePropsOld } from "@xormon/common/hostcfgs/nimble.data";
-import { OpenshiftProps, OpenshiftPropsOld } from "@xormon/common/hostcfgs/openshift.data";
-import { RaidixProps, RaidixPropsOld } from "@xormon/common/hostcfgs/raidix.data";
-import { XenserverProps, XenserverPropsOld } from "@xormon/common/hostcfgs/xenserver.data";
-import { XivProps, XivPropsOld } from "@xormon/common/hostcfgs/xiv.data";
-import { QnapProps, QnapPropsOld } from "@xormon/common/hostcfgs/qnap.data";
-import { SwizProps, SwizPropsOld } from "@xormon/common/hostcfgs/swiz.data";
-import { VspgProps, VspgPropsOld } from "@xormon/common/hostcfgs/vspg.data";
-import { HwTypeKey } from "@xormon/common/constants/hwTypeKey.constants";
+import { AbstractDBProps, AbstractOldDBProps, AuthBaseProps, BaseDeviceProps, ExtensiveSshDeviceProps, OldApiAuthDeviceProps, OldDeviceProps, OldRestDeviceProps, OldSnmpDeviceProps, OldSshDeviceProps, OldUniCliDeviceProps, OldVmProps, PortBaseDeviceProps, ProtoPortBaseDevice, ProtoRestDeviceProps, RestDeviceProps, SnmpDeviceProps, SnmpNetworkDeviceProps, SnmpStorageDeviceProps, SshDeviceProps, TokenRestDeviceProps, TokenRestDevicePropsOld, TwoNodeRestDeviceProps, TwoNodeRestDevicePropsOld, UniCliDeviceProps } from "@common/hostcfgs/deviceProps";
+import { EcsProps, EcsPropsOld, OldVdc, Vdc } from "@common/hostcfgs/ecs.data";
+import { DothillOldProps, DothillProps } from "@common/hostcfgs/dothill.data";
+import { HcpOldProps, HcpProps } from "@common/hostcfgs/hcp.data";
+import { DatacoreProps, DatacorePropsOld } from "@common/hostcfgs/datacore.data";
+import { CompellentDeviceProps } from "@common/hostcfgs/compellent.data";
+import { VmaxProps, VmaxPropsOld } from "@common/hostcfgs/vmax.data";
+import { VplexProps, VplexPropsOld } from "@common/hostcfgs/vplex.data";
+import { XtremioProps, XtremioPropsOld } from "@common/hostcfgs/xtremio.data";
+import { FalconstorProps, FalconstorPropsOld } from "@common/hostcfgs/falconstor.data";
+import { RubrikProps, RubrikPropsOld } from "@common/hostcfgs/rubrik.data";
+import { GpfsProps, GpfsPropsOld } from "@common/hostcfgs/gpfs.data";
+import { InfiniguardProps, InfiniguardPropsOld } from "@common/hostcfgs/infiniguard.data";
+import { AzureProps, AzurePropsOld } from "@common/hostcfgs/azure.data";
+import { AwsProps, AwsPropsOld } from "@common/hostcfgs/aws.data";
+import { KubernetesProps, KubernetesPropsOld } from "@common/hostcfgs/kubernetes.data";
+import { DataGuardOld, HostService, OldSp, SnmpAuthProto, SnmpLevel, SnmpPrivProto, SnmpVersion, Sp } from "@common/hostcfgs/hostcfgData.types";
+import { OracledbProps, OracledbPropsOld } from "@common/hostcfgs/oracledb.data";
+import { CephProps, CephPropsOld } from "@common/hostcfgs/ceph.data";
+import { NutanixProps } from "@common/hostcfgs/nutanix.data";
+import { EternusProps, EternusPropsOld } from "@common/hostcfgs/eternus.data";
+import { GCloudCredentials, GcloudProps, GcloudPropsOld } from "@common/hostcfgs/gcloud.data";
+import { OraclevmProps, OraclevmPropsOld } from "@common/hostcfgs/oraclevm.data";
+import { PowerProps, PowerPropsOld } from "@common/hostcfgs/power.data";
+import { ProxmoxProps } from "@common/hostcfgs/proxmox.data";
+import { VmwareProps } from "@common/hostcfgs/vmware.data";
+import { VnxProps, VnxPropsOld } from "@common/hostcfgs/vnx.data";
+import { Par3Props, Par3PropsOld, Par3OldRadio, Par3Radio } from "@common/hostcfgs/3par.data";
+import { Ds8kProps, Ds8kPropsOld } from "@common/hostcfgs/ds8k.data";
+import { FusioncomputeProps, FusioncomputePropsOld } from "@common/hostcfgs/fusioncompute.data";
+import { MacrosanProps, MacroSANOldProps } from "@common/hostcfgs/macrosan.data";
+import { NimbleProps, NimblePropsOld } from "@common/hostcfgs/nimble.data";
+import { OpenshiftProps, OpenshiftPropsOld } from "@common/hostcfgs/openshift.data";
+import { RaidixProps, RaidixPropsOld } from "@common/hostcfgs/raidix.data";
+import { XenserverProps, XenserverPropsOld } from "@common/hostcfgs/xenserver.data";
+import { XivProps, XivPropsOld } from "@common/hostcfgs/xiv.data";
+import { QnapProps, QnapPropsOld } from "@common/hostcfgs/qnap.data";
+import { SwizProps, SwizPropsOld } from "@common/hostcfgs/swiz.data";
+import { VspgProps, VspgPropsOld } from "@common/hostcfgs/vspg.data";
+import { HwTypeKey } from "@const/hwTypeKey.constants";
 import { RequestBuilder, RequestMethod } from "@xormon/request/request.builder";
-import { PROTO as PROTOCOL } from "@xormon/common/hostcfgs/hostcfgData.types"
-import { CMCProps, CMCPropsOld } from "@xormon/common/hostcfgs/cmc.data";
+import { PROTO as PROTOCOL } from "@common/hostcfgs/hostcfgData.types";
+import { CMCProps, CMCPropsOld } from "@common/hostcfgs/cmc.data";
 
 
 type ResolvedVendorModel = { vendor_key: string; model_key: string; device: string; };
@@ -1302,6 +1302,7 @@ const hwTypeClassMap: ClassMap = {
     [HwTypeKey.ETERNUS]: [new EternusDeviceTransformer, EternusProps, EternusPropsOld],
     [HwTypeKey.FALCONSTOR]: [new FalconStorTransformer, FalconstorProps, FalconstorPropsOld],
     [HwTypeKey.TRUENAS]: transformProtoRest,
+    [HwTypeKey.TRUENAS_SCALE]: transformProtoRest,
     [HwTypeKey.HCP]: [new HcpDeviceTransformer, HcpProps, HcpOldProps],
     [HwTypeKey.HNAS]: transformSnmpStorage,
     [HwTypeKey.HUS]: transformBasic,

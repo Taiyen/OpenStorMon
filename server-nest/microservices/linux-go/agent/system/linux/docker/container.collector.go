@@ -35,15 +35,18 @@ type DockerContainerCollector struct {
 	client        *dockerClient
 	lastState     map[string]*containerLastState
 	physicalDisks map[string]bool
-	mu            sync.Mutex
-	log           *logger.Logger
+	// cgroupPaths caches the resolved cgroup v2 directory per container ID.
+	cgroupPaths map[string]string
+	mu          sync.Mutex
+	log         *logger.Logger
 }
 
 func NewDockerContainerCollector(UUID string) *DockerContainerCollector {
 	return &DockerContainerCollector{
-		SystemUUID: extendables.SystemUUID{UUID: UUID},
-		lastState:  make(map[string]*containerLastState),
-		log:        logger.GetLogger("docker_container"),
+		SystemUUID:  extendables.SystemUUID{UUID: UUID},
+		lastState:   make(map[string]*containerLastState),
+		cgroupPaths: make(map[string]string),
+		log:         logger.GetLogger("docker_container"),
 	}
 }
 
@@ -182,7 +185,6 @@ func (c *DockerContainerCollector) Collect() (model.ConfigurationMetricsCollecti
 				ms.AddMetricValue("cpu_cores_usage", fmt.Sprintf("%.2f", float64(numCPUs)*float64(cpuUsage)/100.0))
 			}
 
-
 			// Disk I/O – accumulate counters for physical disks only.
 			readBytesCounter := make(map[string]int64)
 			writeBytesCounter := make(map[string]int64)
@@ -211,6 +213,16 @@ func (c *DockerContainerCollector) Collect() (model.ConfigurationMetricsCollecti
 					readIOCounter[key] = e.Value
 				case "write":
 					writeIOCounter[key] = e.Value
+				}
+			}
+
+			if len(stats.BlkioStats.IoServicedRecursive) == 0 && cgroupV2() {
+				for key, entry := range c.containerIOStat(container.Id) {
+					if !physicalDisks[key] {
+						continue
+					}
+					readIOCounter[key] = entry.rios
+					writeIOCounter[key] = entry.wios
 				}
 			}
 
@@ -269,6 +281,7 @@ func (c *DockerContainerCollector) Collect() (model.ConfigurationMetricsCollecti
 
 			// Drop stale state so we don't get bogus deltas when it restarts.
 			delete(c.lastState, container.Id)
+			delete(c.cgroupPaths, container.Id)
 		}
 
 		metrics.AddEntity(container.Id, ms)

@@ -14,8 +14,8 @@ interface Props {
 const ReporterItemsCustomGroupForm: FC<Props> = ({ formItems, optionsCustomGroup }) => {
   const { dataReport } = useContext(ReporterContext);
   const cgOptions = useMemo(() => {
-    return optionsCustomGroup.filter(cg => !dataReport.group_id || cg.group_id === dataReport.group_id);
-  }, [optionsCustomGroup, dataReport.group_id]);
+    return optionsCustomGroup.filter(cg => !dataReport?.group_id || cg.group_id === dataReport.group_id);
+  }, [optionsCustomGroup, dataReport?.group_id]);
 
   return (
     <Form.Item

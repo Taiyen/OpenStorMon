@@ -29,7 +29,7 @@ export interface RuleGroup extends Omit<CustomGroupItemGroup, 'items'> {
 
 export interface Props {
   cls: string;
-  hw_type: string;
+  hw_type?: string;
   subsystem: string;
   mountPoint: NamePath<FormRulesInstance>;// (string | number)[] | string;
   noTagMode?: boolean;
@@ -44,14 +44,15 @@ function XmRuleList({
   mountPoint,
   noTagMode = false,
   withoutParents = false,
+  dependenciesPoint: dependenciesPointProp,
   ...rest
 }: PropsRule<Props>) {
   const mountPointPath: NamePath<FormRulesInstance> = typeof mountPoint === 'string' ? [mountPoint] : mountPoint;
-  const dependenciesPoint = mountPointPath ? typeof mountPointPath[0] === 'number' ? rest.dependenciesPoint : mountPointPath : undefined;
+  const dependenciesPoint = mountPointPath ? typeof mountPointPath[0] === 'number' ? dependenciesPointProp : mountPointPath : undefined;
   const form = Form.useFormInstance<FormRulesInstance>();
   const [showModal, contextHolder] = usePreviewModal();
   const [activeRule, setActiveRule] = useState(0);
-  const rulesCounter = useRef<number>();
+  const rulesCounter = useRef<number>(undefined);
   const { readonly } = GLOB.userInfo;
   const handlePreview = (apiParamsType: 'all' | 'rule') => cgPreviewHandler(rest.cls, rest.hw_type, rest.subsystem, showModal, additionalApiParams?.preview?.[apiParamsType]);
   const handleChangeRule = (key: string[]) => {
@@ -63,7 +64,7 @@ function XmRuleList({
     setActiveRule(+key);
   };
 
-  const getRules = useCallback((): RuleGroup[] => form.getFieldValue(mountPointPath), [form, mountPoint]);
+  const getRules = useCallback((): RuleGroup[] => form.getFieldValue(dependenciesPoint as never) ?? [], [form, dependenciesPoint]);
   // TODO: specify shouldUpdate
   return (
     <AdditionalApiPropsContext.Provider value={{ ...additionalApiParams, additionalPayload }}>
@@ -86,29 +87,26 @@ function XmRuleList({
                         setActiveRule(rulesCounter.current);
                       }}>Add Rule</XmButton>
                     </div>
-                    <Collapse onChange={handleChangeRule} activeKey={activeRule}>
-                      {rules.map(({ key, name }) => {
-                        const rule = getRules()[name];
-                        return <Collapse.Panel
-                          key={key}
-                          header={`Rule #${name + 1}`}
-                          extra={
-                            <PanelExtra
-                              disablePreview={!rest.subsystem || disabledBtns}
-                              disableDelete={readonly || rules.length === 1}
-                              handleDelete={() => { remove(name); setActiveRule(rules.length); }}
-                              handlePreview={handlePreview('rule')([rule])}
-                            />
-                          }>
-                          <XmRule
-                            withoutParents={withoutParents}
-                            mountPoint={[name]}
-                            dependenciesPoint={[...dependenciesPoint, name]}
-                            {...rest}
-                          />
-                        </Collapse.Panel>
-                      })}
-                    </Collapse>
+                    <Collapse onChange={handleChangeRule} activeKey={activeRule} items={rules.map(({ key, name }) => ({
+                      key,
+                      label: `Rule #${name + 1}`,
+                      extra: (
+                        <PanelExtra
+                          disablePreview={!rest.subsystem || disabledBtns}
+                          disableDelete={readonly || rules.length === 1}
+                          handleDelete={() => { remove(name); setActiveRule(rules.length); }}
+                          handlePreview={handlePreview('rule')([getRules()[name]])}
+                        />
+                      ),
+                      children: (
+                        <XmRule
+                          withoutParents={withoutParents}
+                          mountPoint={[name]}
+                          dependenciesPoint={[...dependenciesPoint, name]}
+                          {...rest}
+                        />
+                      ),
+                    }))} />
                     {contextHolder}
                   </div>
                 }}

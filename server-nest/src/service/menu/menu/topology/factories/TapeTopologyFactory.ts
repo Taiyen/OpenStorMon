@@ -6,8 +6,8 @@
  */
 
 import { getDataSource } from '@xormon/config/dataSource';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
 import { Request } from 'express';
 import { In } from 'typeorm';
 import {
@@ -21,11 +21,11 @@ import {
   TapeLibraryInfo,
   TapeTopologyType
 } from '../types/TapeTopologyTypes';
-import { StorageMapping } from '@xormon/entity/storageMapping.entity';
+import { StorageMapping } from '@entity/storageMapping.entity';
 import { URL } from '../../URL';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
-import { vendorsTape } from '@xormon/common/constants/vendors.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { vendorsTape } from '@const/vendors.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 
 /**
  * Factory for creating tape topology data structures
@@ -189,9 +189,12 @@ export class TapeTopologyFactory {
 
     for (const drive of filteredDrives) {
       // Get WWN from storage_mappings when available.
-      // TS4300: LogicalLibraries <-> Drives topology (target=true)
+      // TS4300: LogicalLibraries <-> Drives topology - node name (target=false) of FC drives with derived WWPN,
+      //         otherwise the node name stored as target=true
       // TS4500: Drives <-> Ports (SAN topology) (target=false)
-      const driveMapping = drive.mappings?.find((mapping) => hwType === HwTypeKey.IBMTS4300 ? mapping.target === true : mapping.target === false);
+      const driveMapping = hwType === HwTypeKey.IBMTS4300
+        ? drive.mappings?.find((mapping) => mapping.target === false) ?? drive.mappings?.find((mapping) => mapping.target === true)
+        : drive.mappings?.find((mapping) => mapping.target === false);
       const wwn = driveMapping?.wwn;
 
       tapeDrives.push({
@@ -509,16 +512,22 @@ export class TapeTopologyFactory {
       true   // Drives are target (target=true)
     );
 
+    // Drive WWN must be the same as on the drive items (getDrives), otherwise WWN based connections don't match
+    const driveWwns = new Map(drives.map(drive => [drive.item_id, drive.wwn]));
+
     // Convert to TapeLogicalLibraryConnection format
-    return genericConnections.map(conn => ({
-      logicalLibraryId: conn.sourceId,
-      driveId: conn.targetId,
-      logicalLibraryWwn: conn.sourceNodeWwn,
-      driveWwn: conn.targetNodeWwn,
-      connectionType: 'assigned' as const,
-      quality: conn.quality,
-      isWwn: conn.isWwn
-    }));
+    return genericConnections.map(conn => {
+      const driveWwn = driveWwns.get(conn.targetId) ?? conn.targetNodeWwn;
+      return {
+        logicalLibraryId: conn.sourceId,
+        driveId: conn.targetId,
+        logicalLibraryWwn: conn.sourceNodeWwn,
+        driveWwn,
+        connectionType: 'assigned' as const,
+        quality: conn.quality,
+        isWwn: Boolean(conn.sourceNodeWwn && driveWwn)
+      };
+    });
   }
 
   /**

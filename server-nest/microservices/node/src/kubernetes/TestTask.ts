@@ -11,6 +11,7 @@ import { parsePrometheusText } from "./PrometheusParser";
 import { Technology } from "./FetchTask";
 import { OpenshiftProps } from "../openshift/types/Common";
 import { PerformanceTask } from "./PerformanceTask";
+import { VirtualMachinesResponse } from "../openshift/types/Api";
 
 export class TestTask extends Task {
   private serviceClient: ServiceClient;
@@ -165,19 +166,33 @@ export class TestTask extends Task {
       }
 
       if (technology === 'openshift' && prometheusEndpoint) {
+        let vms: VirtualMachinesResponse;
+        let skip = false;
         try {
-          const prometheusMetrics = await kubernetesWrapper.getPrometheusMetrics();
-          if (prometheusMetrics && prometheusMetrics.data.result.length > 0) {
-            testManager.addSection(
-              "Prometheus Metrics",
-              true,
-              `Successfully fetched ${prometheusMetrics.data.result.length} metrics from Prometheus.`
-            );
-          } else {
-            testManager.addSection("Prometheus Metrics", false, `No metrics fetched from Prometheus.`, true);
+          vms = await kubernetesWrapper.getVirtualMachines();
+        } catch (vmError) {
+          testManager.addSection("Prometheus Metrics", false, `Failed to fetch virtual machines. Error: ${vmError.message}`, true);
+          skip = true;
+        }
+        if (!skip && (!vms || vms.items?.length === 0)) {
+          testManager.addSection("Prometheus Metrics", false, `No virtual machines found, skipped Prometheus metrics collection.`, true);
+          skip = true;
+        }
+        if (!skip) {
+          try {
+            const prometheusMetrics = await kubernetesWrapper.getPrometheusMetrics();
+            if (prometheusMetrics && prometheusMetrics.data.result.length > 0) {
+              testManager.addSection(
+                "Prometheus Metrics",
+                true,
+                `Successfully fetched ${prometheusMetrics.data.result.length} metrics from Prometheus.`
+              );
+            } else {
+              testManager.addSection("Prometheus Metrics", false, `No metrics fetched from Prometheus.`, true);
+            }
+          } catch (e) {
+            testManager.addSection("Prometheus Metrics", false, `Failed to fetch metrics from Prometheus. Error: ${e.message}`, true);
           }
-        } catch (e) {
-          testManager.addSection("Prometheus Metrics", false, `Failed to fetch metrics from Prometheus. Error: ${e.message}`, true);
         }
       }
 

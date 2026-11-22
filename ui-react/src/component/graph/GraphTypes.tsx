@@ -7,31 +7,24 @@ import { ItemParent, TimeseriesMetadata } from "@dto/timeseriesResponse.dto";
 import { UnitUtil } from "@dto/util/UnitUtil";
 import { CommonSelectProps } from "@parts/dashboard/select/AbstractDashboardSelect";
 import { capitalize } from "lodash-es";
-import type { Datum, Layout, LayoutAxis, PlotData, PlotlyHTMLElement } from "plotly.js";
+import type { Datum, Layout, LayoutAxis, PlotlyHTMLElement, ScatterData } from "plotly.js";
 import { createContext } from "react";
-import type Plot from "react-plotly.js";
 import { ColorUtil } from "src/util/ColorUtil";
 import { ThemeUtil } from "src/util/ThemeUtil";
-import { IGridEntry } from "../grid/gridTypes";
+import { XmTableEntry } from "../table/tableTypes";
 
-export interface PlotCmp extends Plot {
-  el: PlotEl;
-  resizeHandler: () => void;
-}
-
-interface PlotEl extends PlotlyHTMLElement {
+export interface PlotEl extends PlotlyHTMLElement {
   _fullLayout: Layout;
-  _fullData: PlotData[];
+  _fullData: ScatterData[];
 }
 
-/**
- * Common graph component properties
- */
+/** Common graph component properties */
 export interface CommonGraphProps extends CommonSelectProps {
   availableMetrics?: IMetric[];
   colorMap?: Record<string, string>;
   setMaxValue?: (value: number, interval: GraphInterval) => void;
-  minY?: number;
+  /** Y range top a container computed from {@link getMinYRange} for all its graphs */
+  minYTop?: number;
 }
 
 export interface UidName {
@@ -44,8 +37,6 @@ interface IKTM extends UidName {
   parent?: ItemParent;
   rendered: Record<string, Record<string, string | number>>;
   data: Record<string, TimeseriesMetadata>;
-  updated: boolean;
-  updateCount: number;
 }
 
 export interface PropsKTM {
@@ -53,10 +44,8 @@ export interface PropsKTM {
   separator: boolean;
 }
 
-/**
- * (K)omputed table metric row entry
- */
-export class KTM<P extends PropsKTM = PropsKTM> implements IKTM, IGridEntry {
+/** (K)omputed table metric row entry */
+export class KTM<P extends PropsKTM = PropsKTM> implements IKTM, XmTableEntry {
   static readonly ITEM_OTHERS = 'Others';
   static readonly ITEM_DELETED = 'Deleted (';
   static readonly ITEM_TOTAL = 'Total';
@@ -69,8 +58,6 @@ export class KTM<P extends PropsKTM = PropsKTM> implements IKTM, IGridEntry {
   rendered: Record<string, Record<string, string | number>> = {};
   data: Record<string, TimeseriesMetadata> = {};
   props: Partial<P> = {};
-  updated: boolean = null;
-  updateCount = 0;
 
   constructor(other?: IKTM) {
     if (!other) return;
@@ -118,31 +105,26 @@ export class KTM<P extends PropsKTM = PropsKTM> implements IKTM, IGridEntry {
   }
 }
 
-/**
- * Graph data for modal
- */
+/** Graph data for modal */
 export interface GraphData {
-  data: Partial<PlotData>[];
+  data: Partial<ScatterData>[];
   tableData: KTM[];
   max: number;
   zoomTitle: string;
 }
 
-/**
- * Graph component state properties
- */
+/** Graph component state properties */
 export interface GraphState {
   additionalYaxis: IMetric;
   deletedItems?: TimeseriesRequestParams['deleted'];
   endSec?: number;
   hoverMode: Layout['hovermode'];
-  //layout: Layout;
   loadedItems: number;
   orderBy: TimeseriesTopOrder;
   othersTooltip: string;
   othersCount: number;
   peakMetric?: boolean;
-  plotlyRef: PlotCmp;
+  plotlyRef: PlotEl;
   sortMetric?: string;
   stacked?: boolean;
   startSec?: number;
@@ -177,18 +159,12 @@ export interface LayoutProps {
 }
 export class GraphProps implements LayoutProps {
   title?: string;
-  /**
-   * Filename for saving plot as img or csv
-   */
+  /** Filename for saving plot as img or csv */
   filename?: string;
   box: GraphBase;
-  /**
-   * Unix seconds
-   */
+  /** Unix seconds */
   start: number;
-  /**
-   * Unix seconds
-   */
+  /** Unix seconds */
   end: number;
   interval?: GraphInterval;
   showLegend?: boolean;
@@ -208,14 +184,19 @@ function removeWords(str: string, words: string[]) {
 }
 
 /**
- * Returns metric title used in Y-axis of graph
- * @param graphBase common DTO graph properties
- * @returns
+ * Unit label of the graph Y-axis, also groups graphs whose Y-axes share a range
+ * @param metrics graph metrics, the first one defines the axis unit
+ */
+export function metricUnitLabel(metrics: Metric[]) {
+  return metrics[0].unitLabel || metrics[0].unit;
+}
+
+/**
+ * Metric title used in the Y-axis of a graph; the first letter casing comes from the backend
+ * @param metrics graph metrics, a positive/negative pair gets both labels around the unit
  */
 export function metricTitle(metrics: Metric[]) {
-  // ! First letter casing is determined on the backend. Remove this comment and related lines below when confirmed.
-  // const capitalized = TextUtil.capitalize((metrics[0].unitLabel || metrics[0].unit || '').replaceAll('_', ' '));
-  let titleWithMetrics = (metrics[0].unitLabel || metrics[0].unit || '').replaceAll('_', ' ');
+  let titleWithMetrics = (metricUnitLabel(metrics) || '').replaceAll('_', ' ');
 
   if (metrics.length === 2) {
     const negativeMetric = metrics.find(m => m.order < 0);
@@ -239,14 +220,37 @@ export function metricTitle(metrics: Metric[]) {
 
 export const TICK_FORMAT_SI = '.3~s';
 export const TICK_FORMAT_NO_SI = '.3~r';
-/**
- * Workaround for Plotly 0 tick showing as float e.g. 0.00000044
- */
+/** Workaround for Plotly 0 tick showing as float e.g. 0.00000044 */
 export const TICK_FORMAT_FIXED = '.5~f';
+
+/**
+ * Y range honoring the backend minimum range thresholds of the metrics
+ * @param dataMax highest plotted value
+ * @returns range up to the smallest threshold above dataMax, undefined without thresholds
+ */
+export function getMinYRange(metrics: Metric[], dataMax: number): [number, number] {
+  if (!metrics?.length) return;
+  const minY = metrics.flatMap(m => m.minY).filter(m => m != null).sort((a, b) => b - a);
+  if (!minY.length) return;
+
+  let prev = dataMax;
+  for (const min of minY) {
+    if (dataMax > min) {
+      break;
+    }
+    prev = min;
+  }
+
+  return [0, prev + 1];
+}
+
+/** Percent graphs keep a fixed 0-100 Y range unless a metric asks for autorange via maxY */
+export function hasFixedPercentRange(metrics: Metric[]) {
+  return metrics.some(m => m.unit === UNIT.percent && m.maxY !== true);
+}
 
 export function createYaxis(metrics: Metric[]): Partial<LayoutAxis> {
   return {
-    //fixedrange: true, !GraphProps.isZoomAllowed(props.box),
     gridcolor: ThemeUtil.getBgColorLight(),
     zerolinecolor: ThemeUtil.isDarkMode() ? '#888' : undefined,
     tickformat: UnitUtil.isBaseUnit(metrics[0].unit) ? TICK_FORMAT_NO_SI : TICK_FORMAT_SI,
@@ -261,7 +265,7 @@ export function createYaxis(metrics: Metric[]): Partial<LayoutAxis> {
   };
 }
 
-export const X_HOVER_TIME_FORMAT = "%Y-%m-%d %H:%M";
+export const X_HOVER_TIME_FORMAT = "%e-%b %H:%M";
 export function createPlotlyLayout(props: LayoutProps) {
   const initialLayout: Partial<Layout> = {
     autosize: true,
@@ -269,7 +273,6 @@ export function createPlotlyLayout(props: LayoutProps) {
       size: 10,
       color: ThemeUtil.getColor()
     },
-    //hoverdistance: 1,
     hoverlabel: {
       bgcolor: ThemeUtil.getBgColor("white"),
       font: { size: 11, color: ThemeUtil.getColor() },
@@ -326,7 +329,7 @@ export function createPlotlyLayout(props: LayoutProps) {
     initialLayout.colorway = ColorUtil.colorPalette;
   }
 
-  if (props.box.metrics.some(m => m.unit === UNIT.percent && m.maxY !== true)) {
+  if (hasFixedPercentRange(props.box.metrics)) {
     initialLayout.yaxis.range = [0, 101];
   }
 
@@ -367,14 +370,10 @@ export const RegroupedGraphIntervalLabel = {
 };
 
 export interface RegroupProps {
-  /**
-   * Zoom start/end in unix seconds
-   */
+  /** Zoom start/end in unix seconds */
   readonly zoomRange: Readonly<StartEnd>;
   setZoomRange(range: StartEnd): void;
-  /**
-   * Keys of graph items hidden in plot
-   */
+  /** Keys of graph items hidden in plot */
   readonly hiddenItems: readonly string[];
   setHiddenItems(itemKeys: string[]): void;
   hover?: {
@@ -384,10 +383,36 @@ export interface RegroupProps {
   };
 }
 
-export const RegroupContext = createContext<RegroupProps>({
+/** Graph height override injected by a container, undefined keeps the default from createPlotlyLayout. */
+export const GraphHeightContext = createContext<number | undefined>(undefined);
+
+/** True where a page folds every per-graph button into one hamburger menu (the summary page). */
+export const CollapsedGraphMenuContext = createContext(false);
+
+/** No provider: nothing is shared between graphs. */
+export const DEFAULT_REGROUP: RegroupProps = {
   zoomRange: undefined,
   setZoomRange: () => undefined,
   hiddenItems: [],
   setHiddenItems: () => undefined
-});
+};
+
+export const RegroupContext = createContext<RegroupProps>(DEFAULT_REGROUP);
+
+/******************* SHARED Y RANGE ******************************/
+
+export interface YExtremes {
+  readonly min: number;
+  readonly max: number;
+}
+
+/** Y-axis range shared by graphs plotting the same unit, e.g. on summary pages. */
+export interface SharedYRangeProps {
+  /** Combined extremes per unit key over all reporting graphs */
+  readonly extremes: Readonly<Record<string, YExtremes>>;
+  /** Reports extremes a graph needs on its Y-axis, null when it stops plotting */
+  report(graphId: string, unitKey: string, extremes: YExtremes | null): void;
+}
+
+export const SharedYRangeContext = createContext<SharedYRangeProps>(null);
 

@@ -1,8 +1,7 @@
 import { SpanState, StateConfig } from "@parts/stateTimeline/components/stateConfig";
 import { replaceTooltipValue } from "@parts/stateTimeline/components/utils";
-import { measureTextWidth, XM_FONT_FAMILY } from "src/util/canvasUtils";
-import { useTimelineContext } from "dnd-timeline";
 import { createContext, useContext, useRef, useState } from "react";
+import { measureTextWidth, XM_FONT_FAMILY } from "src/util/canvasUtils";
 
 type TimelineState = string | number;
 
@@ -46,9 +45,8 @@ export const StateTimelineProvider: React.FC<{
   stateConfig: StateConfig<TimelineState>;
   children: React.ReactNode;
 }> = ({ stateConfig, children }) => {
-  const { timelineRef } = useTimelineContext();
   const [tooltip, setTooltip] = useState<TooltipData | null>(null);
-  const [isVisible, setIsVisible] = useState(false)
+  const [isVisible, setIsVisible] = useState(false);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
 
   const getStateColor = <TState extends string | number>(
@@ -67,29 +65,26 @@ export const StateTimelineProvider: React.FC<{
     e: React.MouseEvent,
     tooltipText: string
   ) => {
-    if (!tooltipRef.current || !timelineRef.current) return;
+    if (!tooltipRef.current) return;
 
-    const timelineRect =
-      timelineRef.current.getBoundingClientRect();
+    const rect = tooltipRef.current.getBoundingClientRect();
+    const tooltipWidth = rect.width || measureTextWidth(tooltipText, XM_FONT_FAMILY);
+    const tooltipHeight = rect.height;
 
-    const x = e.clientX - timelineRect.left;
-    const y = e.clientY - timelineRect.top;
+    // Prefer the right of the cursor; flip to the left when the right placement would leave the viewport.
+    let left = e.clientX + offsetPx;
+    if (left + tooltipWidth > window.innerWidth - offsetPx) {
+      left = e.clientX - tooltipWidth - offsetPx;
+    }
+    let top = e.clientY + offsetPx;
 
-    const tooltipTextWidth = measureTextWidth(
-      tooltipText,
-      XM_FONT_FAMILY
-    );
+    // Hard clamp to the viewport so the tooltip can never be clipped at any edge.
+    left = Math.max(offsetPx, Math.min(left, window.innerWidth - tooltipWidth - offsetPx));
+    top = Math.max(offsetPx, Math.min(top, window.innerHeight - tooltipHeight - offsetPx));
 
-    const showOnLeft =
-      x + tooltipTextWidth + offsetPx > timelineRect.width;
-
-    tooltipRef.current.style.transform = `translate3d(
-    ${showOnLeft
-        ? x - tooltipTextWidth - offsetPx
-        : x + offsetPx}px,
-    ${y + offsetPx}px,
-    0
-  )`;
+    tooltipRef.current.style.left = "0px";
+    tooltipRef.current.style.top = "0px";
+    tooltipRef.current.style.transform = `translate3d(${left}px, ${top}px, 0)`;
   };
 
   const showTooltip = (

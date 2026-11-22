@@ -1,18 +1,18 @@
 import { HttpStatus, Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { BackendService } from '@xormon/common/backendResponse.dto';
-import { MicroserviceRequestDTO } from '@xormon/common/microserviceRequest.dto';
+import { BackendService } from '@dto/backendResponse.dto';
+import { MicroserviceRequestDTO } from '@dto/microserviceRequest.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { HostCfg } from '@xormon/entity/hostcfg.entity';
-import { Microservice as MicroserviceEntity } from '@xormon/entity/microservice.entity';
-import { MicroserviceJob } from '@xormon/entity/microserviceJobs.entity';
-import { MicroserviceJobStatus } from '@xormon/entity/microserviceJobsStatus.entity';
+import { HostCfg } from '@entity/hostcfg.entity';
+import { Microservice as MicroserviceEntity } from '@entity/microservice.entity';
+import { MicroserviceJob } from '@entity/microserviceJobs.entity';
+import { MicroserviceJobStatus } from '@entity/microserviceJobsStatus.entity';
 import { XormonException } from '@xormon/exception/xormon.exception';
 import { In, IsNull, Not, Repository } from 'typeorm';
 import { App } from '../configuration/App';
-import { PM2, PM2ServiceDefinition } from '../configuration/PM2';
+import { PM, ServiceDefinition } from '../configuration/PM';
 import { Microservice } from './Microservice';
-import { MicroserviceVariables } from '@xormon/entity/microserviceVariables.entity';
+import { MicroserviceVariables } from '@entity/microserviceVariables.entity';
 import { Crypto } from '@xormon/service/configuration/Crypto';
 import { Variables } from '../configuration/Variables';
 import { LinuxRouterHandler } from "./LinuxRouterHandler";
@@ -41,7 +41,7 @@ export class MicroservicesService implements OnApplicationBootstrap {
 
   async onApplicationBootstrap() {
 
-    if (!PM2.isRunning() || !PM2.isMasterBackend()) {
+    if (!PM.isRunning() || !PM.isMasterBackend()) {
       return;
     }
 
@@ -49,10 +49,10 @@ export class MicroservicesService implements OnApplicationBootstrap {
 
     // restart metrics-server
     try {
-      await PM2.restartService("metrics-server");
-      await PM2.restartService("tasks-server");
+      await PM.restartService("metrics-server");
+      await PM.restartService("tasks-server");
     } catch (e) {
-      this.logger.warn(`[PM2 restart] Failed to restart core services: ${e}`);
+      this.logger.warn(`[process manager restart] Failed to restart core services: ${e}`);
     }
 
     // metrics server scaling
@@ -74,11 +74,11 @@ export class MicroservicesService implements OnApplicationBootstrap {
       }
       if (toSpawn > 0) {
         this.logger.log(`[metrics-server scaling] spawning ${toSpawn} process${toSpawn > 1 ? "es" : ""}`);
-        await PM2.scale('metrics-server', toSpawn + base);
+        await PM.scale('metrics-server', toSpawn + base);
       }
       if (taskScale > 0) {
         this.logger.log(`[tasks-server scaling] spawning ${taskScale} process${taskScale > 1 ? "es" : ""}`);
-        await PM2.scale('tasks-server', taskScale + 1);
+        await PM.scale('tasks-server', taskScale + 1);
       }
     }
 
@@ -92,6 +92,9 @@ export class MicroservicesService implements OnApplicationBootstrap {
         this.startAgentService();
       }, 5000);
     });
+
+    // otel exporter; only starts if the binary has been built
+    this.startOtelExporterService();
 
 
 
@@ -209,7 +212,7 @@ export class MicroservicesService implements OnApplicationBootstrap {
       crtFile = resolve('ssl/xormon.crt');
     }
 
-    const golangLinuxRouterDefinition: PM2ServiceDefinition = {
+    const golangLinuxRouterDefinition: ServiceDefinition = {
       name: golangLinuxLabel + '-router',
       script: `./microservices/${golangLinuxLabel}/bin/linux-router`,
       cwd: `./microservices/${golangLinuxLabel}`,
@@ -227,7 +230,7 @@ export class MicroservicesService implements OnApplicationBootstrap {
 
     const selfMon = await getSelfMonitoringAgent();
 
-    const golangLinuxDefinition: PM2ServiceDefinition = {
+    const golangLinuxDefinition: ServiceDefinition = {
       name: golangLinuxLabel + '-service',
       script: `./microservices/${golangLinuxLabel}/bin/linux-service`,
       error_file: `${App.LOGS_PATH}/${golangLinuxLabel}-service-error.log`,
@@ -256,20 +259,20 @@ export class MicroservicesService implements OnApplicationBootstrap {
 
     try {
       // start golang-linux-router
-      await PM2.registerService(golangLinuxRouterDefinition);
+      await PM.registerService(golangLinuxRouterDefinition);
 
       // check if started
-      const golangLinuxRouter = await PM2.describeService(golangLinuxLabel + '-router');
+      const golangLinuxRouter = await PM.describeService(golangLinuxLabel + '-router');
       if (!golangLinuxRouter.active) {
         this.logger.warn("Failed to start golang-linux-router service");
       }
 
       // start golang-linux-service
-      await PM2.registerService(golangLinuxDefinition);
+      await PM.registerService(golangLinuxDefinition);
       this.logger.log("Golang-linux services started");
 
       // check if started
-      const golangLinux = await PM2.describeService(golangLinuxLabel + '-service');
+      const golangLinux = await PM.describeService(golangLinuxLabel + '-service');
       if (!golangLinux.active) {
         this.logger.warn("Failed to start golang-linux-service service");
       }
@@ -282,10 +285,63 @@ export class MicroservicesService implements OnApplicationBootstrap {
     }
   }
 
+  /**
+   * OpenTelemetry exporter.
+   *
+   * Reads the metrics schema directly and gets the plan, destinations and
+   * resource attributes from our own control plane, so it needs both a DB
+   * connection and a microservice token. DB_PASSWORD is decrypted here because
+   * the value in .env is AES encrypted with the app secret - only this side can
+   * read it.
+   */
+  async startOtelExporterService(): Promise<void> {
+    const otelLabel = 'otel-exporter';
+
+    const jwt = require('jsonwebtoken');
+    const token = await jwt.sign({ microservice: otelLabel }, App.getSecret());
+
+    const settings = await Settings.get({ prefix: 'CERT' });
+    const crtFile = settings['CERT_KEY'] && settings['CERT_KEY'].length >= 1
+      ? resolve(settings['CERT_CRT'])
+      : resolve('ssl/xormon.crt');
+
+    const definition: ServiceDefinition = {
+      name: otelLabel,
+      script: `./microservices/${otelLabel}/bin/${otelLabel}`,
+      cwd: `./microservices/${otelLabel}`,
+      error_file: `${App.LOGS_PATH}/${otelLabel}-error.log`,
+      out_file: `${App.LOGS_PATH}/${otelLabel}.log`,
+      env: {
+        APP_TOKEN: token,
+        APP_PORT: process.env['APP_PORT'] || '443',
+        // the exporter verifies our control plane against this cert
+        SSL_CRT_PATH: crtFile,
+        DB_HOST: process.env['DB_HOST'],
+        DB_PORT: process.env['DB_PORT'],
+        DB_USERNAME: process.env['DB_USERNAME'],
+        DB_PASSWORD: await Crypto.decrypt(process.env['DB_PASSWORD']),
+        DB_DATABASE: process.env['DB_DATABASE'],
+      }
+    };
+
+    try {
+      await PM.registerService(definition);
+
+      const service = await PM.describeService(otelLabel);
+      if (!service.active) {
+        this.logger.warn('Failed to start otel-exporter service');
+        return;
+      }
+      this.logger.log('OTel exporter service started');
+    } catch (e) {
+      this.logger.warn(`[OTel Exporter]: ${e}`);
+    }
+  }
+
   async startAnalyzerService(): Promise<void> {
     const analyzerLabel = 'analyzer';
 
-    const definition: PM2ServiceDefinition = {
+    const definition: ServiceDefinition = {
       name: analyzerLabel,
       script: `./microservices/${analyzerLabel}/analyzer-service.py`,
       cwd: `./microservices/${analyzerLabel}`,
@@ -301,12 +357,16 @@ export class MicroservicesService implements OnApplicationBootstrap {
       }
     };
 
+    if (!App.isProduction()) {
+      definition.watch_paths = [`microservices/${analyzerLabel}/`];
+    }
+
     try {
       // start analyzer
-      await PM2.registerService(definition);
+      await PM.registerService(definition);
 
       // check if started
-      const analyzer = await PM2.describeService(analyzerLabel);
+      const analyzer = await PM.describeService(analyzerLabel);
       if (!analyzer.active) {
         this.logger.warn("Failed to start analyzer service");
       }
@@ -317,7 +377,7 @@ export class MicroservicesService implements OnApplicationBootstrap {
   }
 
   async startAgentService(): Promise<void> {
-    const definition: PM2ServiceDefinition = {
+    const definition: ServiceDefinition = {
       name: 'xormon-agent',
       script: `./microservices/linux-go/bin/xormon-agent`,
       cwd: `./microservices/linux-go/bin`,
@@ -327,10 +387,10 @@ export class MicroservicesService implements OnApplicationBootstrap {
 
     try {
       // start agent
-      await PM2.registerService(definition);
+      await PM.registerService(definition);
 
       // check if started
-      const agent = await PM2.describeService('xormon-agent');
+      const agent = await PM.describeService('xormon-agent');
       if (!agent.active) {
         this.logger.warn("Failed to start xormon-agent service");
       }
@@ -343,10 +403,29 @@ export class MicroservicesService implements OnApplicationBootstrap {
 
   async addRestartListener(): Promise<void> {
     try {
-      await PM2.subscribeRestartListener();
+      await PM.subscribeRestartListener();
+      const jwt = require('jsonwebtoken');
+      process.on('xormon:worker:online' as any, async (msg: any) => {
+        const serviceName: string = msg?.name;
+        if (!serviceName) return;
+        const serviceDef = Microservice.list().find(s => s.microservice === serviceName);
+        if (!serviceDef?.needConf) return;
+        this.logger.log(`[PM Subscriber] Service online: ${serviceName}, sending configuration`);
+        const ms = new Microservice();
+        await ms.init(serviceName);
+        setTimeout(async () => {
+          const token = await jwt.sign({ microservice: ms.microservice }, App.getSecret());
+          const message = { jwt: token, microservice: ms.microservice };
+          try {
+            await ms.sendData(JSON.stringify(message));
+          } catch (error) {
+            this.logger.error('[' + ms.microservice + '] unable to send configuration after restart');
+          }
+        }, 3000);
+      });
     } catch (error) {
-      this.logger.error("Failed to subscribe to PM2 restart listener");
-      this.logger.error(`[PM2 Restart Listener]: ${error}`);
+      this.logger.error("Failed to subscribe to process manager restart listener");
+      this.logger.error(`[PM Restart Listener]: ${error}`);
     }
   }
 
@@ -383,22 +462,14 @@ export class MicroservicesService implements OnApplicationBootstrap {
       ]
     });
 
-    const certs = await App.getCert();
-
     for (const microservice of microservices) {
       try {
         const service = new Microservice();
         await service.init(microservice.microservice);
 
         if (!service.isAvailable()) {
-          const customEnv = microservice.microservice === 'linux'
-            ? {
-              APP_CERT: certs.crt,
-              APP_KEY: certs.key,
-            }
-            : undefined;
           await service.register(
-            service.getServiceData(customEnv)
+            service.getServiceData(await service.getStartupEnv())
           );
           if (!microservice.onStartup) {
             await service.stop();
@@ -414,9 +485,8 @@ export class MicroservicesService implements OnApplicationBootstrap {
               jwt: token,
               microservice: microservice.microservice
             };
-            let received;
             try {
-              received = await service.sendData(JSON.stringify(message));
+              await service.sendData(JSON.stringify(message));
             } catch (error) {
               this.logger.log('[' + microservice.microservice + '] unable to send configuration');
             }
@@ -447,25 +517,20 @@ export class MicroservicesService implements OnApplicationBootstrap {
     const coreServices = Microservice.getCoreServices();
     const servicesFromDB = await this.microservicesRepository.find();
 
-    let list: any = await PM2.listServices();
+    let list = await PM.listServices();
     for (let i = 0; i < list.length; i++) {
       const service = list[i];
       if (coreServices.includes(service.name)) {
         continue;
       }
-      let active = service.pm2_env.status === 'online' ? true : false;
+      let active = service.state === 'running' ? true : false;
       let serviceFromDB = servicesFromDB.find(ser => ser.microservice === service.name);
       data.push({
         label: serviceFromDB ? serviceFromDB.label : service.name,
         microservice: service.name,
-        script: service.pm2_env.script,
+        script: service.script,
         active: active,
-        pid: service.pid,
-        version: service.pm2_env.version,
-        monitor: {
-          memory_byte: service.monit.memory,
-          cpu_percent: service.monit.cpu,
-        },
+        pid: service.pid ?? undefined,
       });
     }
 
@@ -525,9 +590,7 @@ export class MicroservicesService implements OnApplicationBootstrap {
       label: microservice.label,
       microservice: microservice.microservice,
       active: microservice.isActive(),
-      version: microservice.version,
       script: microservice.script,
-      monitor: microservice.monitor,
     };
   }
 
@@ -545,6 +608,7 @@ export class MicroservicesService implements OnApplicationBootstrap {
       } else {
         await microservice.start();
         await this.sleep(1000);
+        await microservice.reloadData();
         if (microservice.isActive()) {
           return microservice.getData();
         } else {

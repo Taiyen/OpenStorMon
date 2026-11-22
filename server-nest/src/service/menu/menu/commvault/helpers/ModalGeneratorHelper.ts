@@ -1,6 +1,6 @@
-import { Box, TextBox, TableBox } from '@xormon/common/pageResponse.dto';
+import { Box, TextBox, TableBox } from '@dto/pageResponse.dto';
 import { Table } from '../../Table';
-import { BOX_TYPE, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
+import { BOX_TYPE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
 
 /**
  * Configuration for table-type modal

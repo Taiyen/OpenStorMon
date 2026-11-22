@@ -2,8 +2,8 @@ import { getDataSource } from "@xormon/config/dataSource";
 import { JobMapType, TaskQueueService } from "../taskQueue.service";
 import { TaskMonitor } from "../TaskMonitor";
 import { getCurrentProcessId } from "./masterProcess";
-import { TaskTypes } from "@xormon/common/constants/taskQueue.constants";
-import { TaskQueue } from "@xormon/entity/taskQueue.entity";
+import { TaskTypes } from "@const/taskQueue.constants";
+import { TaskQueue } from "@entity/taskQueue.entity";
 
 type WorkerStatus = "running" | "waiting" | "stopped" | "errored";
 
@@ -140,6 +140,73 @@ export class TaskWorker {
         }
     }
 
+    async pollAggregateTask() {
+        this.status = "running";
+        let claimed = false;
+        try {
+            const queryRunner = getDataSource().createQueryRunner();
+            await queryRunner.connect();
+            await queryRunner.startTransaction();
+            let type = "unknown";
+
+            try {
+                const result = await queryRunner.query(`
+                    DELETE FROM queue.task_queue
+                    USING (
+                        SELECT id FROM queue.task_queue
+                        WHERE type = 'aggregate_custom' AND status = 'pending'
+                        ORDER BY priority DESC, created_at ASC
+                        LIMIT 500
+                        FOR UPDATE SKIP LOCKED
+                    ) AS locked_rows
+                    WHERE queue.task_queue.id = locked_rows.id
+                    RETURNING queue.task_queue.id, type, payload, status, number_of_items, priority;
+                `);
+
+                // Normalize result access - handle both flat and nested array structures
+                const rows = (result && result.length > 0 && Array.isArray(result[0])) ? result[0] : result;
+                if (rows && rows.length > 0) {
+                    claimed = true;
+                    type = TaskTypes.AGGREGATE_CUSTOM;
+                    const job = this.jobMap[TaskTypes.AGGREGATE_CUSTOM];
+                    if (job) {
+                        if (job.taskLabel) {
+                            this.taskMonitor.setLabel(job.taskLabel);
+                            this.taskMonitor.setTask(job.taskType);
+                            this.taskMonitor.start();
+                        }
+                        const payloads = rows.map((r: TaskQueue) => r.payload);
+                        try {
+                            await job.service[job.taskName](payloads);
+                        } catch (error) {
+                            console.error(error);
+                        }
+                    } else {
+                        throw new Error("No job with type " + TaskTypes.AGGREGATE_CUSTOM + " exists in TaskQueueService job map");
+                    }
+                }
+                await queryRunner.commitTransaction();
+            } catch (error) {
+                console.error(error);
+                console.error("Failed at performing task [" + type + "]");
+                await queryRunner.rollbackTransaction();
+            } finally {
+                if (this.taskMonitor.getWorkerStarted()) {
+                    this.taskMonitor.end();
+                }
+                await queryRunner.release();
+                if (claimed) {
+                    // keep draining while there are pending aggregate tasks
+                    await this.pollAggregateTask();
+                }
+                this.start();
+            }
+        } catch (error) {
+            console.error("Error in TaskWorker pollAggregateTask: ", error);
+            this.start();
+        }
+    }
+
     private async pollForTasks() {
         this.clear();
         let jobDone = false;
@@ -157,7 +224,7 @@ export class TaskWorker {
                             DELETE FROM queue.task_queue
                             WHERE id = (
                                 SELECT id FROM queue.task_queue
-                                WHERE type NOT IN ('sql_commands')
+                                WHERE type NOT IN ('sql_commands', 'aggregate_custom')
                                 AND status = 'pending'
                                 ORDER BY priority DESC FOR UPDATE SKIP LOCKED LIMIT 1
                             )
@@ -284,6 +351,10 @@ export class TaskWorker {
 
     notifySqlCommands() {
         this.pollSqlCommandsTask();
+    }
+
+    notifyAggregate() {
+        this.pollAggregateTask();
     }
 
     private clear() {

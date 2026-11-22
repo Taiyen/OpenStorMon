@@ -1,7 +1,7 @@
-import { SHORTCUT, UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { SHORTCUT, UNIT } from '@const/subsystemMetricsResponse.constants';
 import { IDefaultSubsystem } from '@xormon/service/metrics/Classes';
 import { metricTypes } from '@xormon/service/metrics/Definitions';
-import { UNIT_PREFIX } from '@xormon/common/constants/pageResponse.constants';
+import { UNIT_PREFIX } from '@const/pageResponse.constants';
 import { Color } from '@const/color.constants';
 
 // Inline "count" metric type: metricTypes has no 'count' preset but UNIT.count exists.
@@ -31,7 +31,7 @@ export const morpheusTechnologyDefinition: {
         { label: 'Memory', key: 'memory_percent', percent: 'memory_percent' },
       ],
       configuration: {
-        build_version: { label: 'Build Version' },
+        build_version: { label: 'Build Version', detection: true },
         appliance_url: { label: 'Appliance URL' },
         cpu_load: { label: 'HPE VME CPU', unit: UNIT.percent, decimal: 1 },
         cpu_total_load: { label: 'System CPU', unit: UNIT.percent, decimal: 1 },
@@ -274,7 +274,7 @@ export const morpheusTechnologyDefinition: {
             label: 'Memory %',
             partialMetrics: [
               { metric: 'memory_percent', type: 'line', stacked: false, color: Color.morpheus.metrics.memory.used },
-              { metric: 'system_memory_percent', type: 'line', stacked: false, color: Color.morpheus.metrics.memory.total },
+              { metric: 'system_memory_percent', type: 'line', stacked: false, color: Color.morpheus.metrics.memory.sys },
             ],
           },
           {
@@ -351,7 +351,7 @@ export const morpheusTechnologyDefinition: {
         name: { label: 'Name' },
         type: { label: 'Type' },
         cluster_type_code: { label: 'Cluster Type Code' },
-        status: { label: 'Status' },
+        status: { label: 'Status', detection: true },
         status_message: { label: 'Status Message' },
         layout: { label: 'Layout' },
         zone_name: { label: 'Cloud' },
@@ -363,7 +363,7 @@ export const morpheusTechnologyDefinition: {
         tenant_name: { label: 'Tenant' },
         owner_name: { label: 'Owner' },
         created_by: { label: 'Created By' },
-        servers_count: { label: 'Hosts', unit: UNIT.count, decimal: 0 },
+        servers_count: { label: 'Hosts', unit: UNIT.count, decimal: 0, detection: true },
         last_sync: { label: 'Last Sync' },
         last_updated: { label: 'Last Updated' },
         date_created: { label: 'Date Created' },
@@ -580,20 +580,20 @@ export const morpheusTechnologyDefinition: {
         // Identity
         name: { label: 'Name' },
         hostname: { label: 'Hostname' },
-        status: { label: 'Status' },
+        status: { label: 'Status', detection: true },
         status_message: { label: 'Status Message' },
         server_type: { label: 'Server Type' },
         plan: { label: 'Plan' },
-        maintenance_mode: { label: 'Maintenance Mode' },
+        maintenance_mode: { label: 'Maintenance Mode', detection: true },
         power_state: { label: 'Power State', detection: true },
         agent_installed: { label: 'Agent' },
         agent_version: { label: 'Agent Version', detection: true },
         // OS
         os_type: { label: 'OS Type' },
         platform: { label: 'Platform' },
-        platform_version: { label: 'Platform Version' },
+        platform_version: { label: 'Platform Version', detection: true },
         // Network
-        ip_address: { label: 'IP Address' },
+        ip_address: { label: 'IP Address', detection: true },
         external_ip: { label: 'External IP' },
         internal_ip: { label: 'Internal IP' },
         // Sizing
@@ -1021,14 +1021,14 @@ export const morpheusTechnologyDefinition: {
         // Network
         ip_address: { label: 'IP Address', detection: true },
         internal_ip: { label: 'Internal IP' },
-        mac_address: { label: 'MAC Address' },
+        mac_address: { label: 'MAC Address', detection: true },
         // Agent
         agent_installed: { label: 'Agent' },
-        agent_version: { label: 'Agent Version' },
-        tools_status: { label: 'Tools Status' },
+        agent_version: { label: 'Agent Version', detection: true },
+        tools_status: { label: 'Tools Status', detection: true },
         // OS
-        os_type: { label: 'OS Type', detection: true },
-        platform: { label: 'Platform', detection: true },
+        os_type: { label: 'OS Type' },
+        platform: { label: 'Platform' },
         platform_version: { label: 'Platform Version', detection: true },
         // Sizing
         max_cores: { label: 'vCPU', decimal: 0, detection: true },
@@ -1052,15 +1052,15 @@ export const morpheusTechnologyDefinition: {
         group_name: { label: 'Group' },
         cloud_name: { label: 'Cloud' },
         cluster_name: { label: 'Cluster', detection: true },
-        host_name: { label: 'Host', detection: true },
+        host_name: { label: 'Host' },
         tenant_name: { label: 'Tenant' },
-        owner_name: { label: 'Owner', detection: true },
+        owner_name: { label: 'Owner' },
         // Lifecycle
         date_created: { label: 'Date Created' },
         last_updated: { label: 'Last Updated' },
       },
       metrics: {
-        cpu_usage_percent: { ...metricTypes.percent, metric: 'cpu_usage_percent', label: 'CPU' },
+        cpu_usage_percent: { ...metricTypes.percent, metric: 'cpu_usage_percent', label: 'CPU', longLabel: 'CPU Usage %' },
         cpu_usage_avg_percent: { ...metricTypes.percent, metric: 'cpu_usage_avg_percent', label: 'CPU Avg' },
         cpu_user_percent: { ...metricTypes.percent, metric: 'cpu_user_percent', label: 'CPU User' },
         cpu_system_percent: { ...metricTypes.percent, metric: 'cpu_system_percent', label: 'CPU System' },
@@ -1073,7 +1073,7 @@ export const morpheusTechnologyDefinition: {
           label: 'vCPU cores used',
           longLabel: 'vCPU cores used',
         },
-        memory_used_percent: { ...metricTypes.percent, metric: 'memory_used_percent', label: 'Memory Used' },
+        memory_used_percent: { ...metricTypes.percent, metric: 'memory_used_percent', label: 'Memory Used', longLabel: 'Memory Used %' },
         // VM memory values are typically small (hundreds of MiB to a few GiB). Default
         // precision 0 from metricTypes.memory would round 0.36 GiB -> "0" in the VM TOP
         // table; precision 2 keeps small VMs visible (0.36 GiB stays "0.36").
@@ -1373,7 +1373,7 @@ export const morpheusTechnologyDefinition: {
         allow_write: { label: 'Allow Write', detection: true },
         visibility: { label: 'Visibility' },
         default_store: { label: 'Default Store', detection: true },
-        drs_enabled: { label: 'DRS Enabled' },
+        drs_enabled: { label: 'DRS Enabled', detection: true },
         // Capacity (critical - was the deficit blocking the storage overview)
         storage_size: {
           label: 'Storage Size',

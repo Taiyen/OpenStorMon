@@ -1,10 +1,10 @@
 import { CallHandler, ExecutionContext, HttpStatus, Injectable, NestInterceptor, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ITEM_STATUS } from '@xormon/common/constants/aclResponse.constants';
-import { ItemsResponseDTO } from '@xormon/common/architecture.dto';
-import { PredictionRequestDTO } from '@xormon/common/timeseriesRequest.dto';
-import { PredictionDTO, TimeseriesResponseDTO } from '@xormon/common/timeseriesResponse.dto';
-import { User as UserEntity } from '@xormon/entity/user.entity';
+import { ITEM_STATUS } from '@const/aclResponse.constants';
+import { ItemsResponseDTO } from '@dto/architecture.dto';
+import { PredictionRequestDTO } from '@dto/timeseriesRequest.dto';
+import { PredictionDTO, TimeseriesResponseDTO } from '@dto/timeseriesResponse.dto';
+import { User as UserEntity } from '@entity/user.entity';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import { User } from '@xormon/service/users/User';
 import { Observable } from 'rxjs';
@@ -57,7 +57,7 @@ export class UuidRequestInterceptor implements NestInterceptor {
               error: 'Access denied'
             };
           }
-          
+
           return data;
         })
       );

@@ -12,8 +12,8 @@ export function path<P = RestProps, T extends HostCfgItem<BaseDeviceProps & P> =
 }
 
 export abstract class AbstractRestDevice<P extends RestDeviceProps, S = unknown> extends AbstractDevice<P, S> {
-  static getHostSlice(cls: TypeStatic<BaseDeviceProps & IRestHost>, ad: AbstractDevice<BaseDeviceProps>, namePath = path(t => t.data.apiHost)) {
-    return <Form.Item label={Label.HOST_NAME_IP} name={namePath}
+  static getHostSlice(cls: TypeStatic<BaseDeviceProps & IRestHost>, ad: AbstractDevice<BaseDeviceProps>, namePath = path(t => t.data.apiHost), label: string = Label.HOST_NAME_IP) {
+    return <Form.Item label={label} name={namePath}
       rules={[{ required: true, whitespace: true }]}>
       <Input />
     </Form.Item>;

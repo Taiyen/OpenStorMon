@@ -1,9 +1,9 @@
 import { VeeamBRPage } from '../../base/VeeamBRPage';
-import { Box, Tab, TextBox, TableBox } from '@xormon/common/pageResponse.dto';
-import { BOX_TYPE, TABLE_STYLE_CLASS, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { Table } from '../../../Table';
-import { URL } from '../../../URL';
+import { Box, Tab, TextBox, TableBox } from '@dto/pageResponse.dto';
+import { BOX_TYPE, TABLE_STYLE_CLASS, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
+import { Table } from '@menu/menu/Table';
+import { URL } from '@menu/menu/URL';
 import { StatusHelper } from '../../helpers/StatusHelper';
 import { HealthStatusWithDetails } from '../../repositories/VeeamBRRepository';
 

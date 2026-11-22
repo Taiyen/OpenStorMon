@@ -1,5 +1,5 @@
 import { getDataSource } from "@xormon/config/dataSource";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
 import { App } from "@xormon/service/configuration/App";
 import { TableGenerator } from "@xormon/service/metrics/TableGenerator";
 import { v5 as uuidv5 } from 'uuid';
@@ -45,7 +45,7 @@ export class TaskMonitor {
         if (!this.valid()) {
             return;
         }
-        
+
         const seconds = (new Date().getTime() / 1000) - this.started;
         this.log(`task finished in ${Math.ceil(seconds)} sec.`)
 
@@ -88,7 +88,7 @@ export class TaskMonitor {
             item_id: itemId,
             time: new Date().toISOString(),
             duration: seconds
-        }).orIgnore().execute();  
+        }).orIgnore().execute();
     }
 
     public static async checkInternalMonitoringTable(): Promise<void> {
@@ -108,6 +108,6 @@ export class TaskMonitor {
                 }
             }
         }
-        
+
     }
 }

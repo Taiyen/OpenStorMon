@@ -1,3 +1,4 @@
+import * as fs from 'fs';
 import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
@@ -9,7 +10,7 @@ import { getDataSource } from './config/dataSource';
 import { Backend } from './entity/backend.entity';
 import { ObjectItem } from './entity/objectItem.entity';
 import { App } from './service/configuration/App';
-import { PM2 } from './service/configuration/PM2';
+import { PM } from './service/configuration/PM';
 import { VmWareSDK } from './service/configuration/VmWareSDK';
 import { Storage, Virtualization } from './service/metrics/Classes';
 import { Microservice } from './service/microservices/Microservice';
@@ -26,6 +27,8 @@ import { Class } from './entity/class.entity';
 import { Settings } from './service/configuration/Settings';
 import { SettingsItem } from './common/settings.dto';
 import * as remote from "./util/remote";
+import { StickySession } from './service/configuration/StickySession';
+import { ItemProperty } from "./entity/itemProperty.entity";
 
 
 interface Tables {
@@ -54,6 +57,7 @@ export class AppService implements OnModuleInit, OnApplicationShutdown, OnApplic
     @InjectDataSource() private dataSource: DataSource,
     @InjectRepository(Backend) private backendRepository: Repository<Backend>,
     @InjectRepository(ObjectItem) private objectItemsRepository: Repository<ObjectItem>,
+    @InjectRepository(ItemProperty) private itemPropertiesRepository: Repository<ItemProperty>,
     @InjectRepository(MicroserviceVariables) private microserviceVariablesRepository: Repository<MicroserviceVariables>
   ) { }
 
@@ -82,11 +86,13 @@ export class AppService implements OnModuleInit, OnApplicationShutdown, OnApplic
     }
 
     this.logger.log("Datasource closed");
+
+    await StickySession.teardown();
   }
 
   async onModuleInit() {
     // delete sessions
-    if ((!PM2.isRunning() || PM2.isMasterBackend()) && App.isProduction()) {
+    if ((!PM.isRunning() || PM.isMasterBackend()) && App.isProduction()) {
       try {
         this.logger.log("[Sessions] Deleting sessions on startup...");
         await getDataSource().query("TRUNCATE public.sessions");
@@ -95,13 +101,13 @@ export class AppService implements OnModuleInit, OnApplicationShutdown, OnApplic
       }
     }
 
-    if (PM2.isRunning() && !PM2.isMasterBackend()) {
-      this.logger.warn("[CheckPM2] starting as slave backend process");
+    if (PM.isRunning() && !PM.isMasterBackend()) {
+      this.logger.warn("[CheckPM] starting as slave backend process");
 
       await App.sleep(3000);
     } else {
 
-      this.logger.log("[CheckPM2] starting as master backend process");
+      this.logger.log("[CheckPM] starting as master backend process");
 
       // check version in db
       await App.checkVersionInDatabase();
@@ -321,55 +327,67 @@ export class AppService implements OnModuleInit, OnApplicationShutdown, OnApplic
       instance: 'db',
       member: 'db',
     };
-    const otherItems = await this.objectItemsRepository.find({
-      relations: {
-        hw_type_entity: {
-          _class: true
+
+    let [powerStateProperties, otherItems] = await Promise.all([
+      await this.itemPropertiesRepository.find({
+        where: {
+          property_name: 'power_state'
+        }
+      }),
+      await this.objectItemsRepository.find({
+        relations: {
+          hw_type_entity: {
+            _class: true
+          },
+          agent: true
         },
-        agent: true
-      },
-      where: [{
-        hw_type_entity: {
-          class: In(['virtualization'])
-        },
-        subsystem: 'vm'
-      }, {
-        hw_type: 'linux',
-        subsystem: 'server'
-      },
-      {
-        hw_type: 'as400',
-        subsystem: 'server'
-      }, {
-        hw_type_entity: {
-          class: 'container'
-        },
-        subsystem: In(['cluster', 'pod', 'node', 'host'])
-      }, {
-        hw_type_entity: {
-          class: 'database'
-        },
-        subsystem: In(['db', 'instance', 'member'])
-      }, {
-        hw_type_entity: {
-          class: 'backup'
-        },
-        subsystem: In(['device'])
-      }, {
-        hw_type_entity: {
-          class: 'serversp'
-        },
-        subsystem: In(['device'])
-      }, {
-        hw_type_entity: {
-          class: 'tape'
-        },
-        subsystem: In(['device'])
-      }]
-    });
+        where: [{
+          hw_type_entity: {
+            class: In(['virtualization'])
+          },
+          subsystem: 'vm',
+        }, {
+            hw_type: 'linux',
+            subsystem: 'server'
+          },
+          {
+            hw_type: 'as400',
+            subsystem: 'server'
+          }, {
+            hw_type_entity: {
+              class: 'container'
+            },
+            subsystem: In(['cluster', 'pod', 'node', 'host'])
+          }, {
+            hw_type_entity: {
+              class: 'database'
+            },
+            subsystem: In(['db', 'instance', 'member'])
+          }, {
+            hw_type_entity: {
+              class: 'backup'
+            },
+            subsystem: In(['device'])
+          }, {
+            hw_type_entity: {
+              class: 'serversp'
+            },
+            subsystem: In(['device'])
+          }, {
+            hw_type_entity: {
+              class: 'tape'
+            },
+            subsystem: In(['device'])
+          }]
+      })
+    ]);
+
+    const powerStateMapping: { [key: string]: boolean; } = {};
+    for (const powerStateProperty of powerStateProperties) {
+      powerStateMapping[powerStateProperty.item_id] = powerStateProperty.property_value === 'on';
+    }
 
     const linuxMapped = await getLinuxMappedIds(true);
-
     const agents_ = otherItems.map(item => item.agent).filter(agent => agent !== null);
 
     for (const otherItem of otherItems) {
@@ -379,6 +397,13 @@ export class AppService implements OnModuleInit, OnApplicationShutdown, OnApplic
         }
         otherItem.subsystem = 'vm';
       }
+
+      if (otherItem.hw_type_entity?.class === 'virtualization' && otherItem.subsystem === 'vm' && !['linux', 'windows'].includes(otherItem.hw_type)) {
+        if (!powerStateMapping[otherItem.item_id] === true) {
+          continue; // skip VMs that are not powered on
+        }
+      }
+
       const subsystemLabel = subsystemLabels[otherItem.subsystem];
       const _class = otherItem.hw_type_entity.class;
       if (subsystemMapping[otherItem.subsystem]) {
@@ -461,7 +486,7 @@ export class AppService implements OnModuleInit, OnApplicationShutdown, OnApplic
 
   async getServices(): Promise<BackendService[]> {
     let services: BackendService[] = [];
-    let list: any = await PM2.listServices();
+    let list: any = await PM.listServices();
     let coreServices = Microservice.getCoreServices();
     const msDebugs = await this.microserviceVariablesRepository.findBy({
       key: "debug",
@@ -486,24 +511,50 @@ export class AppService implements OnModuleInit, OnApplicationShutdown, OnApplic
   }
 
   async getMsInfo(microservice: string, debugMap: Record<string, boolean>): Promise<BackendService> {
-    let serviceInfo: BackendService;
-    let microserviceInstance = new Microservice();
+    const microserviceInstance = new Microservice();
     await microserviceInstance.init(microservice);
-    serviceInfo = {
+    const pid = microserviceInstance.pid && microserviceInstance.pid !== 0 ? microserviceInstance.pid : null;
+
+    const workerInfos = await PM.describeServiceCall(microservice);
+    const workerInfo = workerInfos?.[0];
+
+    let cpuSeconds: number | null = null;
+    let memory: number | null = null;
+    if (pid && process.platform === 'linux') {
+      try {
+        const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8').split(' ');
+        cpuSeconds = (parseInt(stat[13], 10) + parseInt(stat[14], 10)) / 100;
+      } catch { /* process may have exited */ }
+      try {
+        const status = fs.readFileSync(`/proc/${pid}/status`, 'utf8');
+        const match = status.match(/^VmRSS:\s+(\d+)/m);
+        if (match) memory = parseInt(match[1], 10) * 1024;
+      } catch { /* process may have exited */ }
+    }
+
+    const startedAt = workerInfo?.startedAt ?? null;
+    const uptime = startedAt ? Math.floor((Date.now() - startedAt) / 1000) : null;
+
+    return {
       label: microserviceInstance.label,
       microservice: microserviceInstance.microservice,
       script: microserviceInstance.script,
       active: microserviceInstance.isActive(),
-      pid: microserviceInstance.pid && microserviceInstance.pid !== 0 ? microserviceInstance.pid : null,
-      version: microserviceInstance.version,
-      monitor: microserviceInstance.monitor,
-      debug: debugMap[microservice]
+      pid,
+      debug: debugMap[microservice],
+      cpuSeconds,
+      memory,
+      uptime,
     };
-    return serviceInfo;
   }
 
   async getInfo(): Promise<BackendDTO> {
     const developVersion = await App.getDevelopVersion();
+    const [timescaledbEdition, timescaleVersion, postgresVersion] = await Promise.all([
+      App.getTimescaledbEdition(),
+      App.getTimescaleVersion(),
+      App.getPostgresVersion()
+    ])
 
     const data: BackendDTO = {
       backend: {
@@ -528,8 +579,8 @@ export class AppService implements OnModuleInit, OnApplicationShutdown, OnApplic
         server: this.configService.get<string>('DB_HOST'),
         port: this.configService.get<number>('DB_PORT'),
         database: this.configService.get<string>('DB_DATABASE'),
-        version: await App.getTimescaleVersion(),
-        edition: await App.getTimescaledbEdition(),
+        version: `${timescaledbEdition} ${timescaleVersion}, pg ${postgresVersion}`,
+        // edition: await App.getTimescaledbEdition(),
       }
     };
 
@@ -578,10 +629,11 @@ export class AppService implements OnModuleInit, OnApplicationShutdown, OnApplic
         if (subType) {
           technology = `${technology}-${subType}`;
         }
+        const [subsystemLabel, licenseType] = this.getSubsystemLabel(_class, hwType, subType, false, true);
         return {
           technology: technology,
           label: this.getClassOrHwTypeLabel(hwType ? hwType : _class, hwTypes, classes, subType),
-          subsystem: this.getSubsystemLabel(_class, hwType, subType),
+          subsystem: subsystemLabel,
           publicAPI: false,
           limit: limit,
           expiration: null,
@@ -639,7 +691,9 @@ export class AppService implements OnModuleInit, OnApplicationShutdown, OnApplic
               actualLimit.actual = hostcfgLimit.actual;
               actualLimit.exceeded = hostcfgLimit.exceeded;
             } else {
-              limits.push(hostcfgLimit);
+              if (limits.find(limit => limit.technology === hostcfgLimit.technology) === undefined) {
+                limits.push(hostcfgLimit);
+              }
             }
           }
         }
@@ -667,7 +721,7 @@ export class AppService implements OnModuleInit, OnApplicationShutdown, OnApplic
     return classOrHwType;
   }
 
-  getSubsystemLabel(_class: string, hwType: string, subType: string): string {
+  getSubsystemLabel(_class: string, hwType: string, subType?: string, skipOverride?: boolean, noLicense?: boolean): [string, string?] {
     const labels = {
       'vmware': 'vCenter',
       'power-CMC': 'CMC',
@@ -681,15 +735,41 @@ export class AppService implements OnModuleInit, OnApplicationShutdown, OnApplic
       'oracledb-nonRAC': 'Database',
     };
 
-    return subType
+    const getDefLabel = (): [string, string?] => {
+      if (!License.licenseTypes[_class] || noLicense) {
+        return ['Device'];
+      }
+      if (License.licenseTypes[_class].hard) {
+        if (hwType && (
+          License.licenseTypes[_class].hard?.hwTypeKeysExclude && !License.licenseTypes[_class].hard?.hwTypeKeysExclude?.includes(hwType)
+          || License.licenseTypes[_class].hard?.hwtypeKeys && License.licenseTypes[_class].hard?.hwtypeKeys?.includes(hwType)
+          || !License.licenseTypes[_class].hard?.hwtypeKeys && !License.licenseTypes[_class].hard?.hwTypeKeysExclude
+        )) {
+          return [License.licenseTypes[_class].hard.subsystem, 'hard'];
+        }
+      }
+      if (License.licenseTypes[_class].soft) {
+        // if no hw_type is specified, soft is default
+        if (!hwType || hwType && (
+          License.licenseTypes[_class].soft?.hwTypeKeysExclude && !License.licenseTypes[_class].soft?.hwTypeKeysExclude?.includes(hwType)
+          || License.licenseTypes[_class].soft?.hwtypeKeys && License.licenseTypes[_class].soft?.hwtypeKeys?.includes(hwType)
+          || !License.licenseTypes[_class].soft?.hwtypeKeys && !License.licenseTypes[_class].soft?.hwTypeKeysExclude
+        )) {
+          return [License.licenseTypes[_class].soft.subsystem, 'soft'];
+        }
+      }
+      return ['Device'];
+    };
+
+    const result: string | [string, string?] = subType
       ? labels[`${hwType}-${subType}`]
         ? labels[`${hwType}-${subType}`]
         : labels[hwType] || 'Device'
-      : labels[hwType]
+      : !skipOverride && labels[hwType]
         ? labels[hwType]
-        : License.licenseTypes[_class] && License.licenseTypes[_class].subsystem
-          ? License.licenseTypes[_class].subsystem
-          : 'Device';
+        : getDefLabel();
+
+    return Array.isArray(result) ? result : [result];
   }
 
   async getLicenseLimits(): Promise<LicenseLimit[]> {
@@ -709,6 +789,7 @@ export class AppService implements OnModuleInit, OnApplicationShutdown, OnApplic
         const expiration = new Date(technology.expirationDate);
         const expired = expiration.getTime() < now;
         let _class: string;
+        let hwType: string;
         let label: string;
 
         if (technology.technology === '*') {
@@ -718,33 +799,37 @@ export class AppService implements OnModuleInit, OnApplicationShutdown, OnApplic
           const _classDef = classes.find(c => c.class === _class);
           label = _classDef ? _classDef.label : classDefinitionLabel[technology.technology as ClassKey];
         } else {
-          const hwType = hwTypes.find(hwType => hwType.hw_type === technology.technology);
-          if (hwType) {
-            _class = hwType.class;
-            label = hwType.label;
+          const hwTypeDef = hwTypes.find(hwType => hwType.hw_type === technology.technology);
+          if (hwTypeDef) {
+            _class = hwTypeDef.class;
+            label = hwTypeDef.label;
+            hwType = hwTypeDef.hw_type;
           } else if (License.isSubType(technology.technology)) {
             const split = technology.technology.split("-");
             const hwTypeDefSubType = hwTypes.find(hwType => hwType.hw_type === split[0]);
             if (hwTypeDefSubType) {
               _class = hwTypeDefSubType.class;
               label = hwTypeDefSubType.label + " " + split[1];
+              hwType = hwTypeDefSubType.hw_type;
             }
           }
         }
 
+        const [subsystemLabel, licenseType] = this.getSubsystemLabel(_class, hwType, undefined, true);
         let limit = {
           technology: technology.technology,
           label: label ? label : technology.technology,
-          subsystem: _class && licenseTypes[_class]
-            ? licenseTypes[_class].subsystem
-            : '',
+          //subsystem: _class && licenseTypes[_class]
+          //  ? licenseTypes[_class].subsystem
+          //  : '',
+          subsystem: subsystemLabel,
           publicAPI: technology.publicAPI,
           limit: technology.limit,
           expiration: technology.expirationDate,
           expired: expired
         };
 
-        limit['exceeded'] = this.exceeded(limit, devices, hwTypes);
+        limit['exceeded'] = this.exceeded(limit, devices, hwTypes, licenseType as 'soft' | 'hard');
         limits.push(limit);
       }
     }
@@ -779,74 +864,91 @@ export class AppService implements OnModuleInit, OnApplicationShutdown, OnApplic
     }
   }
 
-  async getTables() {
-    const entityManager = getDataSource();
-    let tables: Tables = {
-      total: 0,
-      hw_types: {},
-    };
-    const exclude_list = ['metrics', 'metrics_5m', 'metrics_1h', 'metrics_6h', 'metrics_1d'];
-    const hypertables = await entityManager.query(
-      "SELECT hypertable_name, hypertable_size(format('%I.%I', hypertable_schema, hypertable_name)::regclass) FROM timescaledb_information.hypertables;"
-    );
-    for (const hypertable of hypertables) {
-      if (exclude_list.includes(hypertable['hypertable_name'])) {
-        continue;
-      }
-      const splitted = hypertable['hypertable_name'].split('_', 2);
-      tables['total'] += +hypertable['hypertable_size'];
-      if (tables['hw_types'][splitted[1]]) {
-        if (!tables['hw_types'][splitted[1]]['subsystems'][hypertable['hypertable_name'].split(splitted[1] + '_')[1]]) {
-          tables['hw_types'][splitted[1]]['subsystems'][hypertable['hypertable_name'].split(splitted[1] + '_')[1]] = {
-            total: 0,
-            tables: {},
-          };
-        }
-        tables['hw_types'][splitted[1]]['subsystems'][hypertable['hypertable_name'].split(splitted[1] + '_')[1]]['total'] +=
-          +hypertable['hypertable_size'];
-        tables['hw_types'][splitted[1]]['subsystems'][hypertable['hypertable_name'].split(splitted[1] + '_')[1]]['tables'][
-          hypertable['hypertable_name']
-        ] = +hypertable['hypertable_size'];
-        tables['hw_types'][splitted[1]]['total'] += +hypertable['hypertable_size'];
-      } else {
-        tables['hw_types'][splitted[1]] = {
-          total: +hypertable['hypertable_size'],
-          subsystems: {},
-        };
-        tables['hw_types'][splitted[1]]['subsystems'][hypertable['hypertable_name'].split(splitted[1] + '_')[1]] = {
-          total: +hypertable['hypertable_size'],
-          tables: {},
-        };
-        tables['hw_types'][splitted[1]]['subsystems'][hypertable['hypertable_name'].split(splitted[1] + '_')[1]]['tables'][
-          hypertable['hypertable_name']
-        ] = +hypertable['hypertable_size'];
-        tables['hw_types'][splitted[1]]['total'] += +hypertable['hypertable_size'];
-      }
-    }
-    const views = await entityManager.query(
-      "SELECT view_name, hypertable_size(format('%I.%I', materialization_hypertable_schema , materialization_hypertable_name )::regclass) FROM timescaledb_information.continuous_aggregates;"
-    );
-    for (const view of views) {
-      const splitted = view['view_name'].split('_');
+  // @deprecated
+  // async getTables() {
+  //   const entityManager = getDataSource();
+  //   let tables: Tables = {
+  //     total: 0,
+  //     hw_types: {},
+  //   };
+  //   const exclude_list = ['metrics', 'metrics_5m', 'metrics_1h', 'metrics_6h', 'metrics_1d'];
+  //   const hypertables = await entityManager.query(
+  //     "SELECT hypertable_name, hypertable_size(format('%I.%I', hypertable_schema, hypertable_name)::regclass) FROM timescaledb_information.hypertables;"
+  //   );
+  //   for (const hypertable of hypertables) {
+  //     if (exclude_list.includes(hypertable['hypertable_name'])) {
+  //       continue;
+  //     }
+  //     const splitted = hypertable['hypertable_name'].split('_', 2);
+  //     tables['total'] += +hypertable['hypertable_size'];
+  //     if (tables['hw_types'][splitted[1]]) {
+  //       if (!tables['hw_types'][splitted[1]]['subsystems'][hypertable['hypertable_name'].split(splitted[1] + '_')[1]]) {
+  //         tables['hw_types'][splitted[1]]['subsystems'][hypertable['hypertable_name'].split(splitted[1] + '_')[1]] = {
+  //           total: 0,
+  //           tables: {},
+  //         };
+  //       }
+  //       tables['hw_types'][splitted[1]]['subsystems'][hypertable['hypertable_name'].split(splitted[1] + '_')[1]]['total'] +=
+  //         +hypertable['hypertable_size'];
+  //       tables['hw_types'][splitted[1]]['subsystems'][hypertable['hypertable_name'].split(splitted[1] + '_')[1]]['tables'][
+  //         hypertable['hypertable_name']
+  //       ] = +hypertable['hypertable_size'];
+  //       tables['hw_types'][splitted[1]]['total'] += +hypertable['hypertable_size'];
+  //     } else {
+  //       tables['hw_types'][splitted[1]] = {
+  //         total: +hypertable['hypertable_size'],
+  //         subsystems: {},
+  //       };
+  //       tables['hw_types'][splitted[1]]['subsystems'][hypertable['hypertable_name'].split(splitted[1] + '_')[1]] = {
+  //         total: +hypertable['hypertable_size'],
+  //         tables: {},
+  //       };
+  //       tables['hw_types'][splitted[1]]['subsystems'][hypertable['hypertable_name'].split(splitted[1] + '_')[1]]['tables'][
+  //         hypertable['hypertable_name']
+  //       ] = +hypertable['hypertable_size'];
+  //       tables['hw_types'][splitted[1]]['total'] += +hypertable['hypertable_size'];
+  //     }
+  //   }
+  //   const views = await entityManager.query(
+  //     "SELECT view_name, hypertable_size(format('%I.%I', materialization_hypertable_schema , materialization_hypertable_name )::regclass) FROM timescaledb_information.continuous_aggregates;"
+  //   );
+  //   for (const view of views) {
+  //     const splitted = view['view_name'].split('_');
 
-      tables['total'] += +view['hypertable_size'];
-      const subsystem = view['view_name'].split(splitted[1] + '_')[1].replace(/_5m|_1h|_6h|_1d/g, '');
-      if (tables['hw_types'][splitted[1]]) {
-        tables['hw_types'][splitted[1]]['subsystems'][subsystem]['tables'][view['view_name']] = +view['hypertable_size'];
-        tables['hw_types'][splitted[1]]['subsystems'][subsystem]['total'] += +view['hypertable_size'];
-        tables['hw_types'][splitted[1]]['total'] += +view['hypertable_size'];
-      }
-    }
+  //     tables['total'] += +view['hypertable_size'];
+  //     const subsystem = view['view_name'].split(splitted[1] + '_')[1].replace(/_5m|_1h|_6h|_1d/g, '');
+  //     if (tables['hw_types'][splitted[1]]) {
+  //       tables['hw_types'][splitted[1]]['subsystems'][subsystem]['tables'][view['view_name']] = +view['hypertable_size'];
+  //       tables['hw_types'][splitted[1]]['subsystems'][subsystem]['total'] += +view['hypertable_size'];
+  //       tables['hw_types'][splitted[1]]['total'] += +view['hypertable_size'];
+  //     }
+  //   }
 
-    return tables;
-  }
+  //   return tables;
+  // }
 
-  exceeded(limit: LicenseLimit, devices: Devices, hwTypes: HwType[]): boolean {
+  exceeded(limit: LicenseLimit, devices: Devices, hwTypes: HwType[], licenseType?: 'soft' | 'hard'): boolean {
     if (devices[limit.technology]) {
       // license per class
+
+      const licType = licenseType ? License.licenseTypes[limit.technology]?.[licenseType] : undefined;
+
       let c = 0;
       for (const hwType in devices[limit.technology]['hw_types']) {
         for (const subsystem in devices[limit.technology]['hw_types'][hwType].subsystems) {
+
+          if (licType && licType.subsystem.toLowerCase() === subsystem.toLowerCase()) {
+            if (licType.hwtypeKeys) {
+              if (!licType.hwtypeKeys.includes(hwType)) {
+                continue;
+              }
+            } else if (licType.hwTypeKeysExclude) {
+              if (licType.hwTypeKeysExclude.includes(hwType)) {
+                continue;
+              }
+            }
+          }
+
           if (subsystem.toLowerCase() === limit.subsystem.toLowerCase()) {
             c += devices[limit.technology]['hw_types'][hwType]['subsystems'][subsystem]['quantity'];
           }

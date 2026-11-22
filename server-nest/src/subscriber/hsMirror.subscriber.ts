@@ -1,7 +1,7 @@
-import { HealthStatusMirrorRel } from "@xormon/entity/healthStatusMirrorRel.entity";
+import { HealthStatusMirrorRel } from "@entity/healthStatusMirrorRel.entity";
 import { EntitySubscriberInterface, EventSubscriber, InsertEvent, UpdateEvent } from "typeorm";
-import { TaskTypes } from "@dto/constants/taskQueue.constants";
-import { PM2 } from "@xormon/service/configuration/PM2";
+import { TaskTypes } from "@const/taskQueue.constants";
+import { PM } from "@xormon/service/configuration/PM";
 
 @EventSubscriber()
 export class HealthStatusMirrorRelSubscriber implements EntitySubscriberInterface<HealthStatusMirrorRel> {
@@ -14,7 +14,7 @@ export class HealthStatusMirrorRelSubscriber implements EntitySubscriberInterfac
   async afterInsert(event: InsertEvent<HealthStatusMirrorRel>) {
     const entity: HealthStatusMirrorRel = event.entity as HealthStatusMirrorRel;
     if (entity.state_before !== entity.severity) {
-      PM2.sendMessage('tasks-server', {
+      PM.sendMessage('tasks-server', {
         action: "insert-task",
         taskType: TaskTypes.HEALT_STATUS_MIRROR,
         taskPayload: {
@@ -31,7 +31,7 @@ export class HealthStatusMirrorRelSubscriber implements EntitySubscriberInterfac
     const entity: HealthStatusMirrorRel = event.entity as HealthStatusMirrorRel;
     const databaseEntity: HealthStatusMirrorRel = event.databaseEntity;
     if (entity.severity !== databaseEntity.severity) {
-      PM2.sendMessage('tasks-server', {
+      PM.sendMessage('tasks-server', {
         action: "insert-task",
         taskType: TaskTypes.HEALT_STATUS_MIRROR,
         taskPayload: {

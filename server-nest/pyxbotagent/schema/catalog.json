@@ -1,0 +1,975 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:xormon:pyxbot:agent:schema:catalog",
+  "title": "The agent catalog - the small, versioned language layer",
+  "description": "What the agent owns: the meaning of words (aliases for measures and scopes), platform families, the direction of 'worse' per metric family, later state words and conventions. The catalog files are the source of truth: they are edited directly and signed by tools/build_catalog.py, which checks them against this schema first; the service refuses a catalog whose signature does not match its files. Technical definitions (platforms and kinds, metric and property definitions per grain, the metric families and usual measures) are NG's and are only cached in process memory under a key derived from NG's own answers (sha256 of classes + hw_types), expiring daily - never copied into a catalog file. Every entry names its source so a hand-made decision stays traceable.",
+  "$defs": {
+    "Source": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "sha256": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Sha256Hex"
+        },
+        "owner": {
+          "enum": [
+            "agent",
+            "ng"
+          ]
+        },
+        "kind": {
+          "enum": [
+            "curated",
+            "generated",
+            "ng-snapshot"
+          ]
+        },
+        "generated_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "path",
+        "sha256",
+        "owner",
+        "kind",
+        "generated_at"
+      ],
+      "additionalProperties": false
+    },
+    "Manifest": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": "agent.catalog/1"
+        },
+        "catalog_version": {
+          "type": "string",
+          "description": "The signature: YYYYMMDD-<short sha of the file set>, written only by tools/build_catalog.py; recorded on every measure ref and claim."
+        },
+        "generated_at": {
+          "type": "string"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Source"
+          },
+          "description": "Files the catalog was generated from; empty since the catalog files are their own source."
+        },
+        "files": {
+          "type": "object",
+          "properties": {
+            "aliases": {
+              "const": "aliases.json"
+            },
+            "scope_words": {
+              "const": "scope-words.json"
+            },
+            "family_directions": {
+              "const": "family-directions.json"
+            },
+            "platform_families": {
+              "const": "platform-families.json"
+            },
+            "grain_pairs": {
+              "const": "grain-pairs.json"
+            },
+            "state_words": {
+              "const": "state-words.json"
+            },
+            "conventions": {
+              "const": "conventions.json"
+            },
+            "concepts": {
+              "const": "concepts.json"
+            },
+            "bindings": {
+              "const": "bindings.json"
+            },
+            "gaps": {
+              "const": "gaps.json"
+            }
+          },
+          "required": [
+            "aliases",
+            "family_directions",
+            "platform_families"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schema_version",
+        "catalog_version",
+        "generated_at",
+        "sources",
+        "files"
+      ],
+      "additionalProperties": false
+    },
+    "AliasEntry": {
+      "type": "object",
+      "description": "A word or phrase of the user and what it means on which grains. Measure aliases point at NG keys or families; they never carry a unit or a definition of their own.",
+      "properties": {
+        "phrase": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "enum": [
+                "metric_key",
+                "metric_family",
+                "property",
+                "scope",
+                "state"
+              ]
+            },
+            "class": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "platform": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "subsystem": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "key": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "family": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "class",
+            "platform",
+            "subsystem",
+            "key",
+            "family"
+          ],
+          "additionalProperties": false
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Where the word and its decision came from."
+        },
+        "decision": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "phrase",
+        "target",
+        "source",
+        "decision"
+      ],
+      "additionalProperties": false
+    },
+    "ScopeWord": {
+      "type": "object",
+      "properties": {
+        "phrase": {
+          "type": "string",
+          "minLength": 1
+        },
+        "class": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "subsystem": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "platform": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "phrase",
+        "class",
+        "subsystem",
+        "platform",
+        "source"
+      ],
+      "additionalProperties": false,
+      "description": "A word that names a platform, a kind, or a kind on one platform.",
+      "anyOf": [
+        {
+          "properties": {
+            "platform": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "properties": {
+            "subsystem": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
+    },
+    "FamilyDirection": {
+      "type": "object",
+      "properties": {
+        "family": {
+          "type": "string",
+          "minLength": 1
+        },
+        "direction": {
+          "enum": [
+            "higher_is_worse",
+            "lower_is_worse",
+            "neutral",
+            "unknown"
+          ]
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "family",
+        "direction",
+        "aliases",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "PlatformFamily": {
+      "type": "object",
+      "properties": {
+        "family": {
+          "type": "string",
+          "minLength": 1
+        },
+        "members": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PlatformKey"
+          }
+        },
+        "names": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "family",
+        "members",
+        "names",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "GrainPair": {
+      "type": "object",
+      "description": "Two grains of one platform that are the same objects seen twice (a VM by its hypervisor and by its OS agent).",
+      "properties": {
+        "platform": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PlatformKey"
+        },
+        "kind_a": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/KindKey"
+        },
+        "kind_b": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/KindKey"
+        },
+        "relation": {
+          "enum": [
+            "same_objects_seen_twice",
+            "contains"
+          ]
+        },
+        "evidence": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "platform",
+        "kind_a",
+        "kind_b",
+        "relation",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "StateWord": {
+      "type": "object",
+      "properties": {
+        "phrase": {
+          "type": "string"
+        },
+        "grain": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Grain"
+        },
+        "property": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "phrase",
+        "grain",
+        "property",
+        "value",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "Convention": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "applies_to": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "applies_to"
+      ],
+      "additionalProperties": false
+    },
+    "Concept": {
+      "type": "object",
+      "description": "One thing an admin asks about (used space, CPU utilization, last backup result): its meaning, the admin's words, its roles, unit and how its values add up. Built by tools/import_catalog_concepts.py from the pilot catalogue.",
+      "properties": {
+        "concept": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "the concept as a person reads it"
+        },
+        "meaning": {
+          "type": "string",
+          "minLength": 1
+        },
+        "admin_words": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "meaning": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "role",
+              "meaning"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "unit": {
+          "type": "object",
+          "properties": {
+            "dimensions": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "note": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "dimensions",
+            "note"
+          ],
+          "additionalProperties": false
+        },
+        "aggregation": {
+          "type": "object",
+          "properties": {
+            "across_objects": {
+              "enum": [
+                "sum",
+                "avg",
+                "max",
+                "min",
+                "count",
+                "none"
+              ]
+            },
+            "over_time": {
+              "enum": [
+                "last",
+                "max",
+                "min",
+                "avg"
+              ]
+            },
+            "same_variant": {
+              "type": "boolean"
+            },
+            "never_sum_roles": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              }
+            },
+            "percent_from": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  "part": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  "whole": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  }
+                },
+                "required": [
+                  "role",
+                  "part",
+                  "whole"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "derived_from": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "concept": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "from_role": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "role",
+                  "concept",
+                  "from_role"
+                ],
+                "additionalProperties": false
+              },
+              "description": "a role worked out from a role of another concept (free percent = 100 - used percent)"
+            },
+            "weighted_by": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "concept": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "by_role": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "role",
+                  "concept",
+                  "by_role"
+                ],
+                "additionalProperties": false
+              },
+              "description": "a role averaged over objects weighted by a role of another concept (latency by IOPS)"
+            },
+            "note": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "across_objects",
+            "note"
+          ],
+          "additionalProperties": false
+        },
+        "not_this": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "what": {
+                "type": "string",
+                "minLength": 1
+              },
+              "why": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "what",
+              "why"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "concept",
+        "name",
+        "meaning",
+        "admin_words",
+        "roles",
+        "unit",
+        "aggregation",
+        "not_this",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "Binding": {
+      "type": "object",
+      "description": "Where a concept lies on one platform and kind: NG's key, the role it plays and how it is read right. evidence says whether a value was read on .40 or a collector line says it; a fix of an unverified binding is not applied.",
+      "properties": {
+        "platform": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "measure_kind": {
+          "enum": [
+            "metric",
+            "property"
+          ]
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "declared": {
+          "type": "boolean",
+          "description": "the pilot saw NG declare the key (otherwise only stored)"
+        },
+        "concept": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "evidence": {
+          "enum": [
+            "verified_40",
+            "collector",
+            "unverified"
+          ]
+        },
+        "ng_unit": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "NG's unit when the pilot read it; a fix is used only while NG still says it"
+        },
+        "variant": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "unit_fix": {
+          "type": "object",
+          "properties": {
+            "unit": {
+              "type": "string",
+              "minLength": 1
+            },
+            "scale": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "dimension": {
+              "type": "string",
+              "minLength": 1
+            },
+            "not": {
+              "type": "string",
+              "minLength": 1
+            },
+            "said": {
+              "type": "string",
+              "minLength": 1,
+              "description": "the word a person reads after the number (XIDs)"
+            },
+            "proven": {
+              "type": "string",
+              "minLength": 1,
+              "description": "the collector code that proves a scaled unit where NG states another one"
+            }
+          },
+          "required": [
+            "unit"
+          ],
+          "additionalProperties": false,
+          "description": "the unit the value is really in (NG's own unit is wrong or missing)"
+        },
+        "label_fix": {
+          "type": "string",
+          "minLength": 1
+        },
+        "check": {
+          "type": "object",
+          "properties": {
+            "at_most_role": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            "range": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "additionalProperties": false,
+          "description": "plausibility test of a value"
+        },
+        "do_not_use": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            },
+            "evidence": {
+              "type": "string"
+            },
+            "instead": {
+              "type": "object",
+              "properties": {
+                "measure_kind": {
+                  "enum": [
+                    "metric",
+                    "property"
+                  ]
+                },
+                "key": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "measure_kind",
+                "key"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        "not_offered": {
+          "type": "string",
+          "minLength": 1,
+          "description": "why a concept entry never offers it as the key of its role"
+        },
+        "invalid_values": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "description": "the pilot file the binding comes from"
+        }
+      },
+      "required": [
+        "platform",
+        "kind",
+        "measure_kind",
+        "key",
+        "declared",
+        "concept",
+        "role",
+        "evidence",
+        "source",
+        "ng_unit"
+      ],
+      "additionalProperties": false
+    },
+    "Gap": {
+      "type": "object",
+      "description": "A concept NG does not collect on a platform (or one kind of it), or one that does not apply there, with the reason.",
+      "properties": {
+        "platform": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "concept": {
+          "type": "string",
+          "minLength": 1
+        },
+        "verdict": {
+          "enum": [
+            "not_collected",
+            "not_applicable"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "description": "the pilot file the gap comes from"
+        }
+      },
+      "required": [
+        "platform",
+        "kind",
+        "concept",
+        "verdict",
+        "reason",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "NgMetadataCache": {
+      "type": "object",
+      "description": "In-process cache of technical definitions read from NG. cache_key = sha256 of the responses of GET architecture/classes and every class's hw_types; the cache expires after a day or when the key changes. Never written to a file, never edited.",
+      "properties": {
+        "cache_key": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Sha256Hex"
+        },
+        "fetched_at": {
+          "type": "string"
+        },
+        "expires_at": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+        },
+        "classes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "platforms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "kinds_by_platform": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "metrics_by_grain": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "metric": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "shortcut": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "unit": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "metric"
+              ],
+              "additionalProperties": true
+            }
+          }
+        },
+        "properties_by_grain": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
+        },
+        "families": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "charts_by_grain": {
+          "type": "object",
+          "description": "Chart, tab and table titles on NG's pages per grain, each with the metrics it draws; empty until one is read.",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
+        }
+      },
+      "required": [
+        "cache_key",
+        "fetched_at",
+        "expires_at",
+        "classes",
+        "platforms",
+        "kinds_by_platform",
+        "metrics_by_grain",
+        "properties_by_grain",
+        "families"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

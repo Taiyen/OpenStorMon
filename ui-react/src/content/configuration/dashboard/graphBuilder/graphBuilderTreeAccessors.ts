@@ -27,7 +27,7 @@ export const graphBuilderTreeAccessors: HierarchyAccessors<TreeNode> = {
     return {
       key: `${prefix}${created.id}`, value: `${prefix}${created.id}`,
       title: created.label, label: created.label, selectable: false, isLeaf: false, children: [],
-      ...(groupId != null ? { group_id: groupId } : {}),
+      ...(groupId == null ? {} : { group_id: groupId }),
     };
   },
   insertChild: (parent, child) => {

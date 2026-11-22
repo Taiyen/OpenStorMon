@@ -1,5 +1,5 @@
 import { Body, Controller, HttpCode, HttpStatus, ParseFilePipe, Post, Res, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
-import { ConfPorterDTO } from "@xormon/common/confporter.dto";
+import { ConfPorterDTO } from "@dto/confporter.dto";
 import { ConfPorter } from "./confporter";
 import { createReadStream, existsSync, mkdirSync, unlink } from "fs";
 import { XormonException } from "@xormon/exception/xormon.exception";

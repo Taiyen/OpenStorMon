@@ -2378,7 +2378,7 @@ sub request {
    my $response = $user_agent->request($request);
    Util::trace(3, "\nRESPONSE: " . Dumper($response->content) . "\n");
    
-   my $xml_parser = XML::LibXML->new;   
+   my $xml_parser = XML::LibXML->new( huge => 1 );   
    my $result;   
    eval { $result = $xml_parser->parse_string($response->content) };
    if ($@) {

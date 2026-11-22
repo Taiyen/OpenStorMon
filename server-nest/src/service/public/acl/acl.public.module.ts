@@ -5,8 +5,8 @@ import { AclPublicService } from './acl.public.service';
 import { ACLModule } from '@xormon/service/acl/acl.module';
 import { ACLService } from '@xormon/service/acl/acl.service';
 import { MenuService } from '@xormon/service/menu/menu.service';
-import { Group } from '@xormon/entity/group.entity';
-import { User } from '@xormon/entity/user.entity';
+import { Group } from '@entity/group.entity';
+import { User } from '@entity/user.entity';
 
 @Module({
   controllers: [

@@ -242,21 +242,21 @@ sub collect {
 }
 
 
-
-
 #-----------------------------------------------------------------------------------
 # API rate limit
 #-----------------------------------------------------------------------------------
 # As script collects v2 samples, it is important to take into account CMC API request limit.
 # NOTE: one user pointed out, that perf request took more than a minute.
+# API limit = 10 requests / second
+# Keep lower in case of parallel run with LPAR2RRD.
 sub check_limit_to_sleep {
-  $request_cycle_counter++;
-
   print_debug_message("LIMIT CHECK: $request_cycle_counter ");
+
+  $request_cycle_counter++;
 
   my $possible_waiting_interval = 1;
 
-  if ( $request_cycle_counter >= 10 ) {
+  if ( $request_cycle_counter >= 5 ) {
     print_debug_message( "WAITING: $possible_waiting_interval");
     sleep($possible_waiting_interval);
 

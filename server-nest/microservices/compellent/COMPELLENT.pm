@@ -138,6 +138,7 @@ sub collect {
 
       $logger->error("Cookie is not defined");
       $xormon->isConnected(0, "Connection failed!");
+      $xormon->hasData(-1);
       $logger->info("Task for ".$cfg->{hostalias}." is done. Status: error");
       return "error";
       #return 0;
@@ -149,6 +150,8 @@ sub collect {
     $logger->error("ERROR: Instance Storage \"$instance_name\" is not defined!");
     $logger->error("ERROR: Storage cannot be accessed, check if user \"$cfg->{apiUsername}\" has allowed storage \"$instance_name\"");
     logout_api();
+    $xormon->isConnected(0, "Connection failed!");
+    $xormon->hasData(-1);
     $logger->info("Task for ".$cfg->{hostalias}." is done. Status: error");
     return "error";
     #return 0;

@@ -1,5 +1,8 @@
 package Gpfs;
 use constant 'HW_TYPE' => "gpfs";
+## the cluster subsystem used to be called 'system' and its item_id is hashed from that name,
+## so the old name stays the hash seed to keep existing item_ids (and their history) stable
+use constant 'CLUSTER_UUID_SEED' => "system";
 use strict;
 use warnings;
 
@@ -45,6 +48,20 @@ my $DEBUG;
 my %sensors;
 my %metrics;
 my %list;
+
+## API metrics that carry an instantaneous value instead of an increment over the
+## bucket: CPU shares and load averages are already averaged by the API, waiter
+## counts are a snapshot and the rpcs *_av metrics are averages. Dividing any of
+## them by the bucket length is wrong - see gpfs-metrics.md, finding 6. The CPU
+## sensor mixes both kinds (cpu_contexts / cpu_interrupts are real counters), so
+## this has to be decided per metric rather than per sensor.
+my %instant_metrics = map { $_ => 1 } qw(
+  cpu_hiq cpu_idle cpu_iowait cpu_nice cpu_siq cpu_steal cpu_system cpu_user
+  jobs load1 load5
+  gpfs_rpcs_chn_av gpfs_rpcs_lat_tcp_av gpfs_rpcs_rcv_tcp_av gpfs_rpcs_snd_tcp_av
+  gpfs_wt_count_all gpfs_wt_count_delay gpfs_wt_count_local_io gpfs_wt_count_network_io
+  gpfs_wt_count_syscall gpfs_wt_count_thcond gpfs_wt_count_thmutex
+);
 my %raw_perf_data;
 my $xormon;
 my $service_data_in_ref;
@@ -127,6 +144,8 @@ sub collect {
     collect_cluster();
     $logger->info('Collecting data: Nodes');
     collect_nodes();
+    $logger->info('Collecting data: CES');
+    collect_ces();
     $logger->info('Collecting data: GUI');
     collect_gui();
     $logger->info('Collecting data: Filesystems');
@@ -137,8 +156,8 @@ sub collect {
     collect_thresholds();
     $logger->info('Collecting data: Ports');
     collect_port();
-    $logger->info('Collecting data: System');
-    collect_systemdata();
+    $logger->info('Collecting data: Cluster');
+    collect_cluster_item();
 
     #PERF DATA
     list();
@@ -178,12 +197,12 @@ sub collect {
 
 }
 
-sub collect_systemdata {
+sub collect_cluster_item {
   my %out;
-  $out{'uuid'}                            = get_UUID( 'system', $cfg->{'hostcfg_id'} );
-  $out{'id'}                              = $out{'uuid'};
-  $out{'name'}                            = $data{'CONF'}{'device'}{ $cfg->{'hostcfg_id'} }{'name'};
-  $data{'CONF'}{'system'}{ $out{'uuid'} } = \%out;
+  $out{'uuid'}                             = get_UUID( CLUSTER_UUID_SEED, $cfg->{'hostcfg_id'} );
+  $out{'id'}                               = $out{'uuid'};
+  $out{'name'}                             = $data{'CONF'}{'device'}{ $cfg->{'hostcfg_id'} }{'name'};
+  $data{'CONF'}{'cluster'}{ $out{'uuid'} } = \%out;
 
   my $health_status = 'ok';
   my @ip_list;
@@ -366,6 +385,40 @@ sub collect_thresholds {
   }
 }
 
+# CES (Cluster Export Services): protocol service state (NFS/SMB running) per
+# protocol node, the CES export IPs assigned to each node, and the cluster-wide
+# list of enabled protocols. Runs after collect_nodes so the node CONF exists.
+sub collect_ces {
+  my $svc_ref = $api_client->get( 'ces/services', 'conf-ces-services' );
+  if ( ref($svc_ref) eq 'HASH' && ref( $svc_ref->{'cesservices'} ) eq 'HASH' ) {
+    my $ces = $svc_ref->{'cesservices'};
+    for my $pn ( @{ $ces->{'protocolNodes'} || [] } ) {
+      my $node_uuid = get_UUID( 'node', $pn->{'nodeName'} );
+      next if !exists( $data{'CONF'}{'node'}{$node_uuid} );
+      for my $s ( @{ $pn->{'serviceStates'} || [] } ) {
+        my $state = ( ( $s->{'running'} || '' ) eq 'yes' ) ? 'Running' : 'Stopped';
+        if    ( $s->{'service'} eq 'NFS' ) { $data{'CONF'}{'node'}{$node_uuid}{'nfs_state'} = $state; }
+        elsif ( $s->{'service'} eq 'SMB' ) { $data{'CONF'}{'node'}{$node_uuid}{'smb_state'} = $state; }
+      }
+    }
+    my @enabled = map { $_->{'service'} } grep { ( $_->{'enabled'} || '' ) eq 'yes' } @{ $ces->{'protocolStates'} || [] };
+    $data{'CONF'}{'device'}{ $cfg->{'hostcfg_id'} }{'ces_protocols'} = join( ', ', @enabled ) if @enabled;
+  }
+
+  my $addr_ref = $api_client->get( 'ces/addresses', 'conf-ces-addresses' );
+  if ( ref($addr_ref) eq 'HASH' ) {
+    my %by_node;
+    for my $a ( @{ $addr_ref->{'cesaddresses'} || [] } ) {
+      push( @{ $by_node{ $a->{'nodeName'} } }, $a->{'cesAddress'} ) if $a->{'nodeName'};
+    }
+    for my $node_name ( keys %by_node ) {
+      my $node_uuid = get_UUID( 'node', $node_name );
+      next if !exists( $data{'CONF'}{'node'}{$node_uuid} );
+      $data{'CONF'}{'node'}{$node_uuid}{'ces_address'} = join( ', ', @{ $by_node{$node_name} } );
+    }
+  }
+}
+
 sub collect_port {
   my $query        = queryEncode("query=metrics netdev_bytes_r last 1 bucket_size 1");
   my $api_data_ref = $api_client->get( 'perfmon/data?' . $query );
@@ -440,6 +493,11 @@ sub collect_perf {
             $logger->info('GPFSDiskCap: N/A');
             if ( defined( $service_data_in_ref->{'GPFSDiskCap'} ) ) {
               $api_data_ref = $service_data_in_ref->{'GPFSDiskCap'};
+
+              ## service_data_out is rebuilt from scratch every cycle, so the cached
+              ## response has to be handed back or the next save drops it and every
+              ## further N/A cycle reports no capacity at all
+              $data{'service_data_out'}{'GPFSDiskCap'} = $api_data_ref;
             }
           }
           else {
@@ -454,12 +512,20 @@ sub collect_perf {
             $value += $snapshot->{values}[$_] if defined $snapshot->{values}[$_];
           }
 
-          $value /= 300 if $value && !grep( /$sensor/, @{ [qw(GPFSPool GPFSFileset Memory GPFSDiskCap)] } );
+          my $metric = \$api_data_ref->{performanceData}{legend}[$_]{caption};
+
+          ## per second rate - the divisor has to be the bucket length asked for above,
+          ## not a constant, or a sensor with a period over 300 s reads too high.
+          ## Instantaneous metrics are left alone, they are no increment to spread out.
+          $value /= $bucketSize
+            if $value
+            && !$instant_metrics{$$metric}
+            && !grep( /$sensor/, @{ [qw(GPFSPool GPFSFileset Memory GPFSDiskCap)] } );
+
           my @sensorItems = split( /\|/, $api_data_ref->{performanceData}{legend}[$_]{keys}[0] );
 
           splice( @sensorItems, 1, 1 );    ### no need sensor name
           pop @sensorItems;                ### no need metric name
-          my $metric = \$api_data_ref->{performanceData}{legend}[$_]{caption};
 
           if ( $sensor eq 'Network' ) {
             push( @sensorItems, "$sensorItems[1]-$sensorItems[0]" );    ### port name is made: portName-node_name
@@ -688,7 +754,7 @@ sub gen_architecture {
   ## my @subsystems = keys( %{ $data{'CONF'} } ); - the order of the subsystem is important, so you need to create a list, it can be read from $data{'CONF'}
   my @subsystems = (
     'device',
-    'system',
+    'cluster',
     'filesystemset',
     'filesystem',
     'pool',
@@ -874,6 +940,20 @@ sub aggregate_perf_data_node {
       $node->{resp_t_w} = "";
     }
 
+    ## disk_resp_t - total disk wait over total disk ops, not a sum of the two rates
+    if ( defined $node->{wait_read} && defined $node->{wait_write} && defined $node->{disk_read_io} && defined $node->{disk_write_io} ) {
+      my $io_sum = $node->{disk_read_io} + $node->{disk_write_io};
+      if ($io_sum) {
+        $node->{resp_t} = ( $node->{wait_read} + $node->{wait_write} ) / $io_sum;
+      }
+      else {
+        $node->{resp_t} = 0;
+      }
+    }
+    else {
+      $node->{resp_t} = "";
+    }
+
     ## nsd_data_rate
     $node->{nsd_data_rate} = ( defined $node->{nsd_write} && defined $node->{nsd_read} ) ? $node->{nsd_write} + $node->{nsd_read} : "";
 
@@ -990,20 +1070,20 @@ sub aggregate_perf_data_pool_drive {
         $item_perf_data->{metadata_capacity_used} = ( defined $item_perf_data->{metadata_capacity_free} && defined $item_perf_data->{metadata_capacity_total} ) ? $item_perf_data->{metadata_capacity_total} - $item_perf_data->{metadata_capacity_free} : "";
       }
 
-      ## resp_t
-      if ( defined $item_perf_data->{wait_write} && defined $item_perf_data->{write_io} && defined $item_perf_data->{resp_t_r} && defined $item_perf_data->{resp_t_w} ) {
-        my $resp_sum = $item_perf_data->{resp_t_r} + $item_perf_data->{resp_t_w};
-        my $io_sum   = $item_perf_data->{read_io} + $item_perf_data->{write_io};
+      ## resp_t - total wait over total ops; dividing the sum of the two per-op
+      ## latencies by the op count gives a number that falls as load rises
+      if ( defined $item_perf_data->{wait_read} && defined $item_perf_data->{wait_write} && defined $item_perf_data->{read_io} && defined $item_perf_data->{write_io} ) {
+        my $io_sum = $item_perf_data->{read_io} + $item_perf_data->{write_io};
 
         if ( $io_sum != 0 ) {
-          $item_perf_data->{resp_t} = $resp_sum / $io_sum;
+          $item_perf_data->{resp_t} = ( $item_perf_data->{wait_read} + $item_perf_data->{wait_write} ) / $io_sum;
         }
         else {
           $item_perf_data->{resp_t} = 0;
         }
       }
       else {
-        $item_perf_data->{resp_t_w} = "";
+        $item_perf_data->{resp_t} = "";
       }
 
       if ( $type eq 'drive' ) {    ### aggregate pool metrics
@@ -1013,16 +1093,12 @@ sub aggregate_perf_data_pool_drive {
         }
         my $pool_perf = $data{'PERF'}{'pool'}{$pool_uuid}{$act_time};
         foreach my $metric ( keys %{$item_perf_data} ) {
+          ## resp_* is skipped on purpose: wait_* and *_io are summed here, and the
+          ## pool pass of this same loop derives the pool latency from those sums,
+          ## which weights every drive by its own op count
+          next if $metric =~ m/capacity/ or $metric =~ m/resp/;
           if ( Xormon::isdigit( $item_perf_data->{$metric} ) ) {
-            if ( $metric !~ m/capacity/ ) {
-              if ( $metric !~ m/resp/ ) {
-                $pool_perf->{$metric} += $item_perf_data->{$metric};
-              }
-              else {
-                $pool_perf->{$metric} += $item_perf_data->{$metric};
-                $pool_perf->{$metric} /= 2;
-              }
-            }
+            $pool_perf->{$metric} += $item_perf_data->{$metric};
           }
         }
       }
@@ -1060,6 +1136,11 @@ sub aggregate_perf_data_fs {
     ## used
     $item_perf_data->{capacity_used} = ( defined $item_perf_data->{capacity_free} && defined $item_perf_data->{capacity_total} ) ? $item_perf_data->{capacity_total} - $item_perf_data->{capacity_free} : "";
 
+    ## used percent
+    if ( $item_perf_data->{'capacity_total'} ) {
+      $item_perf_data->{'capacity_used_percent'} = ( $item_perf_data->{'capacity_used'} / $item_perf_data->{'capacity_total'} ) * 100;
+    }
+
     ## data_rate
     $item_perf_data->{data_rate} = ( defined $item_perf_data->{write} && defined $item_perf_data->{read} ) ? $item_perf_data->{write} + $item_perf_data->{read} : "";
 
@@ -1093,21 +1174,34 @@ sub aggregate_perf_data_fs {
 }
 
 sub aggregate_perf_data_device {
+  my $cluster_uuid = get_UUID( CLUSTER_UUID_SEED, $cfg->{'hostcfg_id'} );
+  my $device_uuid = $cfg->{'hostcfg_id'};
+
+  ## Latency is not additive and averaging the per-node rates would weight an idle
+  ## node the same as a busy one, so the raw NSD wait totals are accumulated here
+  ## and divided by the summed op counts once every node has been seen.
+  my %nsd_wait = ( read => 0, write => 0 );
+
   for my $uuid_node ( keys( %{ $data{'PERF'}{'node'} } ) ) {
     my $node = $data{'PERF'}{'node'}{$uuid_node}{$act_time};
-    my $uuid = get_UUID( 'system', $cfg->{'hostcfg_id'} );
-    foreach my $metric ( @{ $list{'system'}{names} } ) {
+    foreach my $metric ( @{ $list{'cluster'}{names} } ) {
+      next if $metric =~ m/resp/;    ## derived below from the summed waits
       if ( defined( $node->{$metric} ) and Xormon::isdigit( $node->{$metric} ) ) {
-        if ( $metric !~ m/resp/ ) {
-          $data{'PERF'}{'system'}{$uuid}{$act_time}{$metric} += $node->{$metric};
-          $data{'PERF'}{'device'}{ $cfg->{'hostcfg_id'} }{$act_time}{$metric} += $node->{$metric};
-        }
-        else {
-          $data{'PERF'}{'system'}{$uuid}{$act_time}{$metric} = ( $data{'PERF'}{'system'}{$uuid}{$act_time}{$metric} // 0 + $node->{$metric} ) / 2;
-          $data{'PERF'}{'device'}{ $cfg->{'hostcfg_id'} }{$act_time}{$metric} = ( $data{'PERF'}{'device'}{ $cfg->{'hostcfg_id'} }{$act_time}{$metric} // 0 + $node->{$metric} ) / 2;
-        }
+        $data{'PERF'}{'cluster'}{$cluster_uuid}{$act_time}{$metric} += $node->{$metric};
+        $data{'PERF'}{'device'}{$device_uuid}{$act_time}{$metric} += $node->{$metric};
       }
     }
+    $nsd_wait{'read'}  += $node->{'nsd_wait_read'}  if defined( $node->{'nsd_wait_read'} )  and Xormon::isdigit( $node->{'nsd_wait_read'} );
+    $nsd_wait{'write'} += $node->{'nsd_wait_write'} if defined( $node->{'nsd_wait_write'} ) and Xormon::isdigit( $node->{'nsd_wait_write'} );
+  }
+
+  for my $target ( [ 'cluster', $cluster_uuid ], [ 'device', $device_uuid ] ) {
+    my ( $subsystem, $target_uuid ) = @{$target};
+    my $perf = $data{'PERF'}{$subsystem}{$target_uuid}{$act_time};
+    next if !defined($perf);
+
+    $perf->{'nsd_resp_t_r'} = $perf->{'nsd_read_io'}  ? $nsd_wait{'read'} / $perf->{'nsd_read_io'}   : 0;
+    $perf->{'nsd_resp_t_w'} = $perf->{'nsd_write_io'} ? $nsd_wait{'write'} / $perf->{'nsd_write_io'} : 0;
   }
 
   my $uuid = $cfg->{'hostcfg_id'};
@@ -1261,7 +1355,9 @@ sub list {
   );
 
   %list = (
-    system => {
+    cluster => {
+      ## the only names list that is read: aggregate_perf_data_device walks it to
+      ## roll the node metrics up into cluster and device
       names   => [qw( network_rx network_tx network_rate read_io write_io io_rate read write data_rate read_io write_io io_rate fs_read fs_write fs_data_rate fs_read_io fs_write_io fs_io_rate nsd_read nsd_write nsd_data_rate nsd_read_io nsd_write_io nsd_io_rate nsd_resp_t_r nsd_resp_t_w )],
       sensor  => [],
       metrics => {
@@ -1294,7 +1390,6 @@ sub list {
       }
     },
     node => {
-      names   => [qw( id name nsd mem_active mem_buffers mem_cached mem_available mem_free mem_used mem_total mem mem_swapfree mem_swapused mem_swaptotal cpu_contexts cpu_interrupts cpu_hiq cpu_idle cpu_iowait cpu_nice cpu_siq cpu_steal cpu_system cpu_user cpu_used port_write port_read port_data_rate write_drop read_drop write_error read_error write_packet read_packet packet_rate jobs load_1m load_5m disk_read disk_write disk_data_rate disk_read_io disk_write_io disk_io_rate wait_read wait_write resp_t_r resp_t_w waiter_all waiter_delay waiter_local_io waiter_net_io waiter_syscall waiter_thcond waiter_thmutex fs_read fs_write fs_data_rate fs_read_io fs_write_io fs_io_rate rpc_wait_t rpc_resp_tcp rpc_recive_tcp rpc_send_tcp read write data_rate inodes_write read_io write_io io_rate fs_disk_read fs_disk_write fs_disk_data_rate fs_disk_read_io fs_disk_write_io fs_disk_io_rate fs_disk_wait_read fs_disk_wait_write fs_disk_resp_t_r fs_disk_resp_t_w nsd_read nsd_write nsd_data_rate nsd_read_io nsd_write_io nsd_io_rate nsd_wait_read nsd_wait_write nsd_resp_t_r nsd_resp_t_w )],
       sensor  => [qw( Memory CPU Network Load GPFSNode GPFSNSDDisk GPFSWaiters GPFSFilesystemAPI GPFSRPCS GPFSNodeAPI GPFSFilesystem )],
       metrics => {
         mem_active     => { name => 'memory_active',       api  => 'mem_active',     unit  => 'kb', round => 2 },
@@ -1310,21 +1405,24 @@ sub list {
         mem_swaptotal  => { name => 'swap_total',          api  => 'mem_swaptotal',  unit  => 'kb',      round => 2 },
         cpu_contexts   => { name => 'cpu_contexts',        api  => 'cpu_contexts',   unit  => '',        round => 0 },
         cpu_interrupts => { name => 'cpu_interrupts',      api  => 'cpu_interrupts', unit  => '',        round => 0 },
-        cpu_hiq        => { name => 'cpu_hiq',             api  => 'cpu_hiq',        unit  => 'percent', round => 0 },
-        cpu_idle       => { name => 'cpu_idle',            api  => 'cpu_idle',       unit  => 'percent', round => 0 },
-        cpu_iowait     => { name => 'cpu_iowait',          api  => 'cpu_iowait',     unit  => 'percent', round => 0 },
-        cpu_nice       => { name => 'cpu_nice',            api  => 'cpu_nice',       unit  => 'percent', round => 0 },
-        cpu_siq        => { name => 'cpu_siq',             api  => 'cpu_siq',        unit  => 'percent', round => 0 },
-        cpu_steal      => { name => 'cpu_steal',           api  => 'cpu_steal',      unit  => 'percent', round => 0 },
-        cpu_system     => { name => 'cpu_system',          api  => 'cpu_system',     unit  => 'percent', round => 0 },
-        cpu_user       => { name => 'cpu_user',            api  => 'cpu_user',       unit  => 'percent', round => 0 },
-        cpu_used       => { name => 'cpu_used',            unit => 'percent',        round => 0 },
+        cpu_hiq        => { name => 'cpu_hiq',             api  => 'cpu_hiq',        unit  => ''       , round => 0 },
+        cpu_idle       => { name => 'cpu_idle',            api  => 'cpu_idle',       unit  => ''       , round => 0 },
+        cpu_iowait     => { name => 'cpu_iowait',          api  => 'cpu_iowait',     unit  => ''       , round => 0 },
+        cpu_nice       => { name => 'cpu_nice',            api  => 'cpu_nice',       unit  => ''       , round => 0 },
+        cpu_siq        => { name => 'cpu_siq',             api  => 'cpu_siq',        unit  => ''       , round => 0 },
+        cpu_steal      => { name => 'cpu_steal',           api  => 'cpu_steal',      unit  => ''       , round => 0 },
+        cpu_system     => { name => 'cpu_system',          api  => 'cpu_system',     unit  => ''       , round => 0 },
+        cpu_user       => { name => 'cpu_user',            api  => 'cpu_user',       unit  => ''       , round => 0 },
+        cpu_used       => { name => 'cpu_used',            unit => ''       ,        round => 0 },
         jobs           => { name => 'jobs',                api  => 'jobs',           unit  => '', round => 0 },
         load_1m        => { name => 'cpu_load_1m',         api  => 'load1',          unit  => '', round => 2 },
         load_5m        => { name => 'cpu_load_5m',         api  => 'load5',          unit  => '', round => 2 },
 
-        network_tx   => { name => 'network_tx',   api  => 'netdev_bytes_r', unit => '', round => 2 },
-        network_rx   => { name => 'network_rx',   api  => 'netdev_bytes_s', unit => '', round => 2 },
+        ## netdev_bytes_r is what the node received, _s what it sent - tx must be the
+        ## sent one. STOR2RRD called this pair port_write / port_read, the rename to
+        ## tx / rx inverted the meaning; see migration GpfsNetworkDirection.
+        network_tx   => { name => 'network_tx',   api  => 'netdev_bytes_s', unit => '', round => 2 },
+        network_rx   => { name => 'network_rx',   api  => 'netdev_bytes_r', unit => '', round => 2 },
         network_rate => { name => 'network_rate', unit => 'kB',               round => 2 },
         write_drop   => { name => 'write_drop',   api  => 'netdev_drops_r',   unit  => '', round => 0 },
         read_drop    => { name => 'read_drop',    api  => 'netdev_drops_s',   unit  => '', round => 0 },
@@ -1393,12 +1491,11 @@ sub list {
         nsd_io_rate    => { name => 'nsd_io_rate',    unit => '',                            round => 0 },
         nsd_wait_read  => { name => 'nsd_wait_read',  api  => 'gpfs_nsdds_tot_disk_wait_rd', unit  => '', round => 0 },
         nsd_wait_write => { name => 'nsd_wait_write', api  => 'gpfs_nsdds_tot_disk_wait_wr', unit  => '', round => 0 },
-        nsd_resp_t_r   => { name => 'resp_t_r',       unit => '',                            round => 2 },
-        nsd_resp_t_w   => { name => 'resp_t_w',       unit => '',                            round => 2 }
+        nsd_resp_t_r   => { name => 'nsd_resp_t_r',   unit => '',                            round => 2 },
+        nsd_resp_t_w   => { name => 'nsd_resp_t_w',   unit => '',                            round => 2 }
       }
     },
     port => {
-      names   => [qw( id name write read data_rate write_packet read_packet packet_rate write_drop read_drop write_error read_error error_rate drop_rate )],
       sensor  => [qw( Network )],
       metrics => {
         write        => { name => 'write',        api  => 'netdev_bytes_r', unit => '', round => 2 },
@@ -1416,7 +1513,6 @@ sub list {
       }
     },
     filesystem => {
-      names   => [qw( id name read write data_rate read_io write_io io_rate disk_read disk_write disk_data_rate disk_read_io disk_write_io disk_io_rate wait_read wait_write disk_resp_t_r disk_resp_t_w inodes_allocated inodes_free inodes_max free_meta used_meta total_meta free used total )],
       sensor  => [qw( GPFSFilesystemAPI GPFSFilesystem GPFSFileset GPFSPool )],
       metrics => {
         read                    => { name => 'read',                    api  => 'gpfs_fis_bytes_read',    unit => '', round => 2 },
@@ -1447,7 +1543,6 @@ sub list {
       }
     },
     filesystemset => {
-      names   => [qw( id name inodes_allocated inodes_free inodes_max )],
       sensor  => [qw( GPFSFileset )],
       metrics => {
         inodes_allocated => { name => 'inodes_allocated', api => 'gpfs_fset_allocInodes', unit => '', round => 0 },
@@ -1456,7 +1551,6 @@ sub list {
       }
     },
     pool => {
-      names   => [qw( id name read write data_rate read_io write_io io_rate wait_read wait_write resp_t_r resp_t_w resp_t free_meta used_meta total_meta free used total )],
       sensor  => [qw( GPFSPool )],
       metrics => {
         free       => { name => 'capacity_free',           api  => 'gpfs_pool_free_dataKB',  unit  => 'kb', round => 3 },
@@ -1479,7 +1573,6 @@ sub list {
       }
     },
     drive => {
-      names   => [qw( id name read write data_rate read_io write_io io_rate wait_read wait_write resp_t_r resp_t_w free used total )],
       sensor  => [qw( GPFSNSDDisk GPFSDiskCap )],
       metrics => {
         capacity_free  => { name => 'capacity_free',  api  => 'gpfs_disk_free_fullkb', unit => 'kb', round => 3 },
@@ -1499,7 +1592,6 @@ sub list {
       }
     },
     threshold => {
-      names   => [qw( id name waiter_all waiter_delay waiter_local_io waiter_net_io waiter_syscall waiter_thcond waiter_thmutex )],
       sensor  => [qw( GPFSWaiters )],
       metrics => {
         waiter_all      => { name => 'waiter_all',      api => 'gpfs_wt_count_all ',        unit => '', round => 0 },

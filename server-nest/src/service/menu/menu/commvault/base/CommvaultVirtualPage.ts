@@ -1,5 +1,5 @@
 import { CommvaultPage } from './CommvaultPage';
-import { Tab, Box } from '@xormon/common/pageResponse.dto';
+import { Tab, Box } from '@dto/pageResponse.dto';
 import { CommvaultConfigurationHelper } from '../helpers/CommvaultConfigurationHelper';
 import { DevicePageConfig } from '../config/menu.config.v2';
 import { Request } from 'express';

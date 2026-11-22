@@ -1,5 +1,4 @@
-import { BasicResponseDTO } from "@dto/basicResponse.dto";
-import { DashboardGroup, DashboardItem, UpdateDashboardItemDTO } from "@dto/dashboard.dto";
+import { DashboardGroup, DashboardItem, DashboardItemResponseDTO, UpdateDashboardItemDTO } from "@dto/dashboard.dto";
 import { API_URL } from "src/data/Api";
 import { RoutePath } from "src/data/Routes";
 import { MenuNode } from "src/model/MenuNode";
@@ -9,8 +8,9 @@ import { GLOB } from "src/util/Glob";
 import { MenuDataNode } from "./select/DashboardContextMenu";
 
 export function makeDashboardDefault(dashboard: MenuDataNode) {
-  return putApi(`${API_URL.DASHBOARD}${RoutePath.DASHBOARD}/${dashboard.itemId}/default`)
-    .catch((reason) => Log.error(`Failed to make ${dashboard.titleText} default dashboard!`, reason));
+  const p = putApi(`${API_URL.DASHBOARD}${RoutePath.DASHBOARD}/${dashboard.itemId}/default`);
+  p.catch((reason) => Log.error(`Failed to make ${dashboard.titleText} default dashboard!`, reason));
+  return p;
 }
 
 export function saveItem(item: DashboardItem, group: DashboardGroup) {
@@ -20,6 +20,7 @@ export function saveItem(item: DashboardItem, group: DashboardGroup) {
 
   const dto = new UpdateDashboardItemDTO(item);
   dto.dashboard_group_id = group.dashboard_group_id;
-  return putApi<BasicResponseDTO, UpdateDashboardItemDTO>(API_URL.DASHBOARD_ITEM + '/' + item.dashboard_item_id, dto)
-    .catch((reason) => Log.error('Failed to save item!', reason));
+  const p = putApi<DashboardItemResponseDTO, UpdateDashboardItemDTO>(API_URL.DASHBOARD_ITEM + '/' + item.dashboard_item_id, dto);
+  p.catch((reason) => Log.error('Failed to save item!', reason));
+  return p;
 }

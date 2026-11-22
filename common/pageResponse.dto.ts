@@ -9,8 +9,9 @@ import { DashboardGroup } from './dashboard.dto';
 import { EstimatorBaseRequest, EstimatorData } from './estimator.dto';
 import { HealthStatusMirrorDTO } from './healthStatusMirror.dto';
 import { SnapshotDTO } from './snapshot.dto';
+import { ProcessSample } from './processSnapshot.dto';
 import { Unit } from './subsystemMetricsResponse.dto';
-import { PredictionBase } from './timeseriesRequest.dto';
+import { PredictionBase, TimeseriesCustom } from './timeseriesRequest.dto';
 
 export type ChartType = typeof CHART_TYPE[keyof typeof CHART_TYPE];
 export type BoxType = typeof BOX_TYPE[keyof typeof BOX_TYPE];
@@ -58,7 +59,10 @@ export class Metric extends IMetricType {
   unitLabel?: string;
   shortcut: string;
   label?: string;
+  /** Standalone name for contexts without a graph title (e.g. dashboard legend) */
+  longLabel?: string;
   color?: string;
+  forceColor?: boolean;
   defaultPrefix?: UnitPrefix;
   defaultPrecision?: number;
   minY?: number[];
@@ -71,6 +75,10 @@ export class Metric extends IMetricType {
    * Visible in table legend, not plotted
    */
   legendOnly?: boolean;
+  /**
+   * Show thermometer bar in table (like CapacityTableBox)
+   */
+  thermometer?: boolean;
 }
 
 //export class TableColumn {
@@ -87,6 +95,7 @@ export class CapacityTableBase {
   summaryRow?: CapacityTableColumn[];
   export?: Export;
   id: string;
+  disableImport?: boolean;
 }
 
 export class TableHeaderBase {
@@ -241,6 +250,18 @@ export class GraphTableSort {
   order: 'avg' | 'max';
 }
 
+export interface GraphThreshold {
+  value: number;
+  label?: string;
+  color?: string;
+}
+
+export interface GraphTriggerPeriod {
+  start: number; // unix seconds
+  end: number; // unix seconds
+  color?: string;
+}
+
 export class GraphBase {
   aggregated?: boolean;
   label?: string;
@@ -266,6 +287,17 @@ export class GraphBase {
   overrideInterval?: number;
 
   withoutDeleted?: boolean;
+
+  // fixed horizontal reference lines (e.g. alert thresholds)
+  thresholds?: GraphThreshold[];
+
+  // shaded time ranges (e.g. periods an alert was triggered)
+  triggerPeriods?: GraphTriggerPeriod[];
+  // for summary purposes, disables automatic color synchronization across graphs
+  noSyncColors?: boolean;
+
+  // custom timeseries source, sent as TimeseriesRequestDTO.custom (uuids stay empty)
+  custom?: TimeseriesCustom;
 }
 
 export class EstimatorMultipliedMetric {
@@ -323,6 +355,10 @@ export class GraphTableProperty {
   search?: boolean;
   values: Record<string, GraphTablePropertyItem>;
   showInGraph?: boolean;
+  unit?: Unit;
+  shortcut?: string;
+  defaultPrefix?: UnitPrefix;
+  decimal?: number;
 }
 
 export class GraphTablePropertyItem {
@@ -385,6 +421,12 @@ export class SummaryBox implements Box {
   type = BOX_TYPE.SummaryBox;
   sections: SummaryBoxConfigurationSection[];
   content: Box[]; // graphs & tables
+  template?: boolean;
+  item_id: string;
+
+  static isSummaryBox(box: Box): box is SummaryBox {
+    return box.type === BOX_TYPE.SummaryBox;
+  }
 }
 
 export class PredictionMetadata {
@@ -423,9 +465,71 @@ export class DriveGanttLegend {
 
 export class FourGraphBox extends GraphBase implements Box {
   type: BoxType = BOX_TYPE.FourGraphBox;
-  // aggregated?: boolean;
-  // metrics: Metric[];
-  // uuids: string[];
+}
+
+export class PerformanceColumn {
+  // metric key — must match a key in the parent PerformanceBox metrics[]
+  metric: string;
+  label?: string;
+  // show thermometer bar (like CapacityTableBox)
+  thermometer?: boolean;
+  unit?: Unit;
+  shortcut?: string;
+  defaultPrefix?: UnitPrefix;
+  decimal?: number;
+  // default true
+  sortable?: boolean;
+}
+
+export class PerformanceBox extends GraphBase implements Box {
+  type: BoxType = BOX_TYPE.PerformanceBox;
+  // metric columns to display in the item table
+  columns?: PerformanceColumn[];
+  // which property labels (from properties[]) get sidebar filter panels
+  filterProperties?: string[];
+  // selectable time ranges; defaults to all four when omitted
+  timeRanges?: GraphInterval[];
+  // override the default 'Name' column header in the item table (e.g. 'PID')
+  nameColumnLabel?: string;
+  // item uuid -> URL for the Name column link
+  nameUrls?: Record<string, string>;
+  // plural noun of the listed items (e.g. 'VMs'); when set, a footer tells how many items are displayed under the top-items limit
+  itemLabel?: string;
+  // tab of the page this box belongs to; sent back with the filter request when the page holds several PerformanceBoxes
+  tab?: string;
+}
+
+export class PerformanceFilterRequestDTO {
+  hw_type: string;
+  type: string;
+  item_id?: string;
+  group_id?: string;
+  tab?: string;
+  selectedFilters: Record<string, string[]>;   // sidebar: {propertyLabel: [selected values]}
+  columnFilters?: Record<string, string[]>;     // table header filters: {columnLabel: [selected values]} — property OR metric columns
+  start: number;
+  end: number;
+  top?: number;
+}
+
+export class PerformanceFacetValue {
+  value: string;
+  count: number;
+}
+
+export class PerformanceFacet {
+  label: string;
+  values: PerformanceFacetValue[];
+}
+
+export class PerformanceFilterResponseDTO {
+  facets: PerformanceFacet[];   // one per filterProperties label (sidebar) AND per property/metric column (table header)
+  uuids: string[];              // final narrowed uuid list, capped at `top` if provided
+  totalMatched: number;         // count before the `top` cap, for "showing N of M" UI
+}
+
+export class PerformanceFilterResponseWrapperDTO extends BasicResponseDTO {
+  data: PerformanceFilterResponseDTO;
 }
 
 export class RegroupGraph extends GraphBase {
@@ -487,6 +591,12 @@ export class SnapshotBox implements Box {
   snapshots?: SnapshotDTO[];
 }
 
+export class ProcessSnapshotBox implements Box {
+  type = BOX_TYPE.ProcessSnapshotBox;
+  item_id: string;
+  latestTimestamp: number;
+}
+
 export class TableGroupBox implements Box {
   type = BOX_TYPE.TableGroupBox;
   tables: TableBox[] | TableHeaderGroupBox[];
@@ -525,12 +635,17 @@ export class TablePivotBox extends TableBase implements Box {
   type = BOX_TYPE.TablePivotBox;
 }
 
-export class Export {
+export interface ExportBody {
+  headers?: unknown[];
+  values?: unknown[];
+}
+
+export class Export<TBody = object> {
   fileName?: string;
   url: string;
   method: ExportMethod;
   type?: "static" | "update_time";
-  body?: object;
+  body?: TBody;
 }
 
 export class TopBoxTable extends TableBase {
@@ -558,6 +673,7 @@ export class PortHealthStatusPort {
 
 export class PortHealthStatusDevice {
   label: string;
+  url?: string;
   ports: PortHealthStatusPort[];
 }
 
@@ -671,11 +787,12 @@ export class LogRequestBox {
     parent: boolean;
     severity: boolean;
   };
-  source: 'aix' | 'linux' | 'custom';
+  source: 'aix' | 'linux' | 'solaris' | 'custom';
   text?: string;
   metadata?: Record<string, string>;
   interval?: 'day' | 'week' | 'month' | 'year';
   lastSeconds?: number; // alternative to interval, e.g. lastSeconds: 3600 for last hour
+  available?: boolean;
 }
 
 export class EventRequestBox {
@@ -729,9 +846,10 @@ export class TopologyConnectionWwn {
   destinationWwn: string;
   sourceType: string;
   destinationType: string;
-  percent: number;
+  percent?: number;
   text: string;
   isWwn: boolean;
+  hs?: Status;
 }
 
 export class TopologyConnection {
@@ -739,9 +857,10 @@ export class TopologyConnection {
   destinationId: string;
   sourceType: string;
   destinationType: string;
-  percent: number;
+  percent?: number;
   text: string;
   isWwn: boolean;
+  hs?: Status;
 }
 
 export class TopologyItem {
@@ -809,6 +928,7 @@ export class Tab<T extends Box = Box> {
   help?: Help;
   tabId?: string; // unique id for tab, optional
   subTabs?: SubTab[];
+  subsystem?: string;
 }
 
 export type SubTab = Omit<Tab, "subTabs">;
@@ -823,6 +943,11 @@ export class Page {
   title: string;
   tabs: Tab[];
   formPage?: MenuFormPage;
+  // Set when a page's content is sourced from another page type via a non-standard route
+  // (e.g. the Self Monitoring settings page reusing LinuxServerPage.getPage()), so
+  // PerformanceBox sidebar filtering can resolve the right menu context even though the
+  // page's own fetch URL doesn't follow the /page/{hw_type}/{type} pattern.
+  menuContext?: { hw_type: string; type: string; item_id?: string; group_id?: string; };
 
   constructor(title: string, tabs: Tab[], formPage?: MenuFormPage) {
     this.title = title;
@@ -843,6 +968,14 @@ export class EstimatorResponseDTO extends BasicResponseDTO {
   data: Tab;
 }
 
+export class TrendsResponseDTO extends BasicResponseDTO {
+  data: Page;
+}
+
+export class SummaryResponseDTO extends BasicResponseDTO {
+  data: Tab;
+}
+
 export class OverviewResponseDTO extends BasicResponseDTO {
   data: Tab;
 }
@@ -860,6 +993,11 @@ export class HeatmapContent {
 export class TableRowsResponseDTO extends BasicResponseDTO {
   data: TableCell[][];
 }
+
+export class TableBoxResponseDTO extends BasicResponseDTO {
+  data: TableBox;
+}
+
 export class HistoricalReportBox implements Box {
   type = BOX_TYPE.HistoricalReportBox;
   items: Item[];
@@ -898,7 +1036,7 @@ export type StateTimelineData<TState extends string | number> = Record<string, S
 export interface StateTimelineStateInfo {
   color: string;
   label: string;
-  text: string;
+  text?: string;
   tooltip?: string; // Use # as placeholder for tooltipValue (e.g., "Cartridge # is ready")
 }
 
@@ -909,6 +1047,9 @@ export interface StateTimelineStateConfig<TState extends string | number> {
     description: string;
   };
   info: Record<TState, StateTimelineStateInfo>;
+  // When set, the legend renders states grouped under these titled sections (with a divider
+  // between them) instead of a single flat list. Falls back to `states` when omitted.
+  legendSections?: { title: string; states: TState[]; }[];
 }
 
 export interface StateTimelineMetadata<TState extends string | number> {
@@ -916,6 +1057,7 @@ export interface StateTimelineMetadata<TState extends string | number> {
   itemLabels: Record<string, string>;
   itemUrls?: Record<string, string>; // URL for each item/row (e.g., device URL)
   deviceType?: string;
+  primaryRowIds?: string[]; // Rows to visually emphasize (bold label + divider), e.g. a group row above per-metric rows
 }
 
 export enum InitialZoom {
@@ -948,4 +1090,8 @@ export class StateTimelineBox<TState extends string | number = string | number> 
 
 export class StateTimelineResponseDTO<TState extends string | number = string> extends BasicResponseDTO {
   data: StateTimelineBox<TState>;
+}
+
+export class SingleTimeRangeGraphResponseDTO extends BasicResponseDTO {
+  data: SingleTimeRangeGraphBox;
 }

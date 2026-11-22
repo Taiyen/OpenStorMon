@@ -1,6 +1,6 @@
 import { DashboardGraph, DashboardGroup } from "@dto/dashboard.dto";
 import { saveItem } from "@parts/dashboard/dashboardService";
-import { addItemToGrid, DASHBOARD_CLS, getGridElUID, getStart, GraphRef, GridStackXM, GroupRef } from "@parts/dashboard/dashboardTypes";
+import { addItemToGrid, DASHBOARD_CLS, getEnd, getGridElUID, getStart, GraphRef, GridStackXM, GroupRef } from "@parts/dashboard/dashboardTypes";
 import { GridItemHTMLElement, GridStack } from "gridstack";
 import { createRef, FC, useLayoutEffect, useMemo, useState } from "react";
 import { GraphRangeState } from "src/component/graph/GraphPlotUtil";
@@ -125,8 +125,8 @@ export const DashboardMultiGraph: FC<{ multiGraph: GraphRef; parentGroup: Dashbo
             <div className="graph-header">
               {gr.graphLabel}
             </div>
-            <XmGraph box={gr} end={gr.interval === 'day' ? durations.endShort : durations.endLong} start={getStart(gr.interval, durations)}
-              type={GraphType.dashboard} interval={gr.interval} />
+            <XmGraph box={gr} end={getEnd(gr.interval, durations)} start={getStart(gr.interval, durations)}
+              type={GraphType.dashboard} showLegend={multiGraph.options?.legend} interval={gr.interval} />
           </div>
         </div>)}
       </div>

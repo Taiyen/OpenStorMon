@@ -1,22 +1,22 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IStatusDefinition, Item } from '@xormon/common/architecture.dto';
-import { ITEM_STATUS } from '@xormon/common/constants/aclResponse.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { StatusHostCfgBase, StatusHostCfgExtended } from '@xormon/common/healthStatus.dto';
-import { HealthStatus, Status, StatusPriority, StatusType } from '@xormon/entity/healthStatus.entity';
-import { HostCfg } from '@xormon/entity/hostcfg.entity';
-import { HostcfgRelation } from '@xormon/entity/hostcfgRelation.entity';
-import { HwType } from '@xormon/entity/hwType.entity';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { IStatusDefinition, Item } from '@dto/architecture.dto';
+import { ITEM_STATUS } from '@const/aclResponse.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { StatusHostCfgBase, StatusHostCfgExtended } from '@dto/healthStatus.dto';
+import { HealthStatus, Status, StatusPriority, StatusType } from '@entity/healthStatus.entity';
+import { HostCfg } from '@entity/hostcfg.entity';
+import { HostcfgRelation } from '@entity/hostcfgRelation.entity';
+import { HwType } from '@entity/hwType.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import { URL } from '@xormon/service/menu/menu/URL';
 import { In, Not, Repository } from 'typeorm';
 import { getStatusDefinitions } from '../metrics/Definitions';
 import { CustomGroupWrapper } from '../custom_group/CustomGroupWrapper';
 import { ItemGroupWrapper } from '../custom_group/ItemGroupWrapper';
-import { AlertingGroup } from '@xormon/entity/alertingGroup.entity';
+import { AlertingGroup } from '@entity/alertingGroup.entity';
 
 @Injectable()
 export class HealthStatusService {
@@ -153,7 +153,7 @@ export class HealthStatusService {
       if (hostcfg_entity.relations && hostcfg_entity.relations.length) {
         if (hostcfg_entity.hw_type !== 'nutanix') {
           const foundHS = hostcfg_entity.relations.find(relation => relation._item && statusDefinitions && statusDefinitions[relation._item.hw_type] && statusDefinitions[relation._item.hw_type]["explicit"] === relation._item.subsystem)
-          if (foundHS && foundHS._item && foundHS._item.health_status !== null && foundHS._item.health_status.length){
+          if (foundHS && foundHS._item && foundHS._item.health_status && foundHS._item.health_status.length){
             let hs = foundHS._item.health_status.find(hs => hs.type === "health");
             hostcfgStatus =  hs && hs.status ? hs.status : Status.UNKNOWN;
             timestamp = hs && hs.updatedAt !== null ? hs.updatedAt.valueOf() : null;
@@ -174,10 +174,11 @@ export class HealthStatusService {
           for (const cluster of clusters) {
               if ('health_status' in cluster._item && cluster._item.health_status && cluster._item.health_status.length) {
                   let currentHS = cluster._item.health_status.find(hs => hs.type === "health");
-                  if (currentHS.status === Status.ERROR || currentHS.status === Status.WARNING) {
+                  // A cluster item may carry rows of other types only; no health row is UNKNOWN, never a crash.
+                  if (currentHS && (currentHS.status === Status.ERROR || currentHS.status === Status.WARNING)) {
                       if (hostcfgStatus !== Status.ERROR) {
                         hostcfgStatus = currentHS.status;
-                        timestamp = currentHS.updatedAt.getTime();
+                        timestamp = currentHS.updatedAt ? currentHS.updatedAt.getTime() : null;
                       }
                       note += `${currentHS.data}\n`;
                   }
@@ -199,10 +200,12 @@ export class HealthStatusService {
       }
 
       let useId = ['nutanix', 'database', 'power', 'ibmtsm', 'postgres', 'sqlserver'].includes(hostcfg_entity.hw_type) ? undefined : hostcfg_entity.hostcfg_id;
+      // A hostcfg whose hw_type row did not join is still a device; it must not take the read down.
+      const hwTypeEntity = hostcfg_entity.hw_type_entity ? hostcfg_entity.hw_type_entity : undefined;
       healthStatusHostCfg.push({
-        class: hostcfg_entity.hw_type_entity.class,
-        hw_type: hostcfg_entity.hw_type_entity.hw_type,
-        hw_type_label: hostcfg_entity.hw_type_entity.label,
+        class: hwTypeEntity ? hwTypeEntity.class : undefined,
+        hw_type: hwTypeEntity ? hwTypeEntity.hw_type : hostcfg_entity.hw_type,
+        hw_type_label: hwTypeEntity ? hwTypeEntity.label : hostcfg_entity.hw_type,
         label: hostcfg_entity.label,
         item_id: hostcfg_entity.hostcfg_id,
         updatedAt: timestamp,
@@ -212,7 +215,7 @@ export class HealthStatusService {
         connection: connection,
         ignored: hostcfg_entity.ignore_health_status,
         ignore_reason: hostcfg_entity.ignore_health_status_reason,
-        url: URL.generate(hostcfg_entity.hw_type_entity.hw_type, "health-status", useId),
+        url: URL.generate(hwTypeEntity ? hwTypeEntity.hw_type : hostcfg_entity.hw_type, "health-status", useId),
       });
     }
 

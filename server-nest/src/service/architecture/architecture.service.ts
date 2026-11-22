@@ -1,27 +1,28 @@
 import { Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Class, IClass, IMetric, ITechnology, Item, RegexPreviewDTO, Subsystem } from '@xormon/common/architecture.dto';
-import { Class as ClassEntity } from '@xormon/entity/class.entity';
-import { HostCfg } from '@xormon/entity/hostcfg.entity';
-import { HwType } from '@xormon/entity/hwType.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { Subsystem as SubsystemEntity } from '@xormon/entity/subsystem.entity';
+import { Class, IClass, IMetric, ITechnology, Item, RegexPreviewDTO, Subsystem } from '@dto/architecture.dto';
+import { Class as ClassEntity } from '@entity/class.entity';
+import { HostCfg } from '@entity/hostcfg.entity';
+import { HwType } from '@entity/hwType.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { Subsystem as SubsystemEntity } from '@entity/subsystem.entity';
 import * as ClassesDef from '@xormon/service/metrics/Classes';
 import { San, Storage } from '@xormon/service/metrics/Classes';
 import { Any, FindOptionsRelations, FindOptionsWhere, ILike, In, IsNull, Not, Or, Repository } from 'typeorm';
 import { App } from '../configuration/App';
-import { PM2 } from '../configuration/PM2';
+import { PM } from '../configuration/PM';
 import { Architecture, IHwType } from './Architecture';
 import { MetricsWrapper } from '../metrics/MetricsWrapper';
 import { findRootSubsystem, getPingableDefinitions, rootSubsystems } from '../metrics/Definitions';
 import { User } from '../users/User';
-import { DeviceGroupObjectItems } from '@xormon/common/deviceGroupHwAlerting.dto';
+import { DeviceGroupObjectItems } from '@dto/deviceGroupHwAlerting.dto';
 import { ClassKey } from "@const/class.constants";;;
-import { AgentMapping } from '@xormon/entity/agentMapping.entity';
+import { AgentMapping } from '@entity/agentMapping.entity';
 import { createVendorMapFromObject, getVendorDevice, getVendorKeys } from '../public/hostcfg/publicApiMap';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey, OS_AGENT_HW_TYPES } from '@const/hwTypeKey.constants';
 import { exclude, excludedHwTypes } from '@xormon/service/configuration/Item';
 import { getDataSource } from "../../config/dataSource";
+import { ALERT_CONST } from "../../common/constants/alerting.constants";
 
 export interface IParent {
   [parent_id: string]: Item[];
@@ -41,6 +42,7 @@ export interface SearchAttributes {
   childSubsystem?: string;
   withDeleted?: boolean;
   withAgentData?: boolean;
+  withMappingData?: boolean;
 }
 
 @Injectable()
@@ -58,7 +60,7 @@ export class ArchitectureService implements OnModuleInit {
   ) { }
 
   async onModuleInit() {
-    if (!PM2.isRunning() || !PM2.isMasterBackend()) {
+    if (!PM.isRunning() || !PM.isMasterBackend()) {
       return;
     }
     this.logger.log("[Architecture] Synchronizing architecture data...");
@@ -128,6 +130,11 @@ export class ArchitectureService implements OnModuleInit {
     if (type === "alertingPing") {
       const definitions = getPingableDefinitions();
       classes = classes.filter(_class => definitions.classes.includes(_class.class));
+      classes.push({
+        label: "Custom IPs",
+        class: ALERT_CONST.CIP_CLASS,
+        active: true
+      });
     }
 
     return classes;
@@ -148,7 +155,15 @@ export class ArchitectureService implements OnModuleInit {
       if (type === 'top') {
         hwTypes = hwTypes.filter((hwType) => hwType.subsystems?.find((subsys) => subsys.properties?.top === true));
       } else if (type === 'alertingPing') {
-        hwTypes = hwTypes.filter((hwType) => hwType.subsystems?.find((subsys) => subsys.properties?.pingable === true));
+        hwTypes = hwTypes.filter((hwType) => {
+          if (hwType.hw_type === 'customip') {
+            return true;
+          }
+          if (hwType.subsystems?.find((subsys) => subsys.properties?.pingable === true)) {
+            return true;
+          }
+          return false;
+        });
       } else if (['health_status', 'healthStatus'].includes(type)) {
         hwTypes = hwTypes.filter((hwType) => hwType.subsystems?.find((subsys) => subsys.properties?.healthStatus === true));
       }
@@ -223,12 +238,17 @@ export class ArchitectureService implements OnModuleInit {
   }
 
   async checkSubsystem(hwType: string, subsystem: string): Promise<string> {
-    subsystem = subsystem.toLowerCase();
     const subsystems = await this.getSubsystems(false, undefined, hwType);
-    if (!subsystems.find((s: any) => s.subsystem === subsystem)) {
+    const exact = subsystems.find((s: any) => s.subsystem === subsystem);
+    if (exact) {
+      return exact.subsystem;
+    }
+    const matches = subsystems.filter((s: any) => s.subsystem.toLowerCase() === subsystem.toLowerCase());
+    const matched = matches.length === 1 ? matches[0] : undefined;
+    if (!matched) {
       throw new NotFoundException(`Subsystem '${subsystem}' not found for hw type '${hwType}'`);
     }
-    return subsystem;
+    return matched.subsystem;
   }
 
   async checkClassHwTypeSubsystem(_class: string, hwType: string, subsystem: string): Promise<[string, string, string]> {
@@ -410,6 +430,9 @@ export class ArchitectureService implements OnModuleInit {
               subsystems = subsystems.filter(subsystem => subsystem.properties?.reporter?.['healthStatus'] === true);
             }
           }
+          break;
+        case 'topology':
+          subsystems = subsystems.filter(subsystem => subsystem.properties?.['topology'] === true);
           break;
         default:
           break;
@@ -636,6 +659,9 @@ export class ArchitectureService implements OnModuleInit {
           properties: true
         }
       };
+    }
+    if (attributes.withMappingData) {
+      relations.mappings = true;
     }
 
     return this.objectItemsRepository.find({
@@ -893,10 +919,8 @@ export class ArchitectureService implements OnModuleInit {
     return servers;
   }
 
-  private static readonly osAgentHwTypes = [HwTypeKey.LINUX, HwTypeKey.WINDOWS, HwTypeKey.AS400, HwTypeKey.SOLARIS];
-
   private deviceGroupItemMapper(item: ObjectItem): DeviceGroupObjectItems {
-    const isOsAgent = ArchitectureService.osAgentHwTypes.includes(item.hw_type as HwTypeKey) && item.subsystem === 'server';
+    const isOsAgent = OS_AGENT_HW_TYPES.includes(item.hw_type as HwTypeKey) && item.subsystem === 'server';
     return {
       item_id: item.item_id,
       label: item.label,
@@ -986,14 +1010,17 @@ export class ArchitectureService implements OnModuleInit {
     const includeOsAgents = _class === 'all' || (_class === 'server' && hw_type === 'all');
     const includeServerSp = _class === 'all';
 
+    // devices may sit under a root group or a SAN fabric (e.g. sanbrcd switch -> fabric)
     const groups = await this.objectItemsRepository.find({
       select: ['item_id'],
-      where: {
+      where: [{
         subsystem: 'group',
         parents: {
           parent: IsNull()
         }
-      }
+      }, {
+        subsystem: 'fabric'
+      }]
     });
     const items = await this.objectItemsRepository.find({
       relations: {
@@ -1030,7 +1057,7 @@ export class ArchitectureService implements OnModuleInit {
           }
         },
         where: {
-          hw_type: In(ArchitectureService.osAgentHwTypes),
+          hw_type: In(OS_AGENT_HW_TYPES),
           subsystem: "server"
         }
       });

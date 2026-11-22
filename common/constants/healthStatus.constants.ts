@@ -1,3 +1,5 @@
+import { Color } from './color.constants';
+
 export const STATUS = {
   CRITICAL: 'error',
   WARNING: 'warning',
@@ -6,26 +8,29 @@ export const STATUS = {
   OK: "ok",
   UNDEFINED: "undefined",
   TEST: "test",
+  UNSUPPORTED: "unsupported",
 } as const;
 
 export const COLORS = {
-  [STATUS.OK]: '#8FD400',
-  [STATUS.CRITICAL]: '#e32636',
-  [STATUS.WARNING]: '#ffa500',
-  [STATUS.UNKNOWN]: '#94c5f9',
-  [STATUS.IGNORED]: '#d3d3d3',
-  [STATUS.UNDEFINED]: '#d3d3d3',
-  [STATUS.TEST]: '#d3d3d3', // Color for test status
+  [STATUS.OK]: Color.health.ok,
+  [STATUS.CRITICAL]: Color.health.critical,
+  [STATUS.WARNING]: Color.health.warning,
+  [STATUS.UNKNOWN]: Color.health.unknown,
+  [STATUS.IGNORED]: Color.health.ignored,
+  [STATUS.UNDEFINED]: Color.health.undefined,
+  [STATUS.TEST]: Color.health.test,
+  [STATUS.UNSUPPORTED]: Color.health.ignored,
 } as const;
 
 export const COLORS_DIM = {
-  [STATUS.OK]: '#8FC400',
-  [STATUS.CRITICAL]: '#e32636',
-  [STATUS.WARNING]: '#efa500',
-  [STATUS.UNKNOWN]: '#94c5e9',
-  [STATUS.IGNORED]: '#d3d3d3',
-  [STATUS.UNDEFINED]: '#d3d3d3',
-  [STATUS.TEST]: '#d3d3d3', // Color for test status
+  [STATUS.OK]: Color.health.dim.ok,
+  [STATUS.CRITICAL]: Color.health.dim.critical,
+  [STATUS.WARNING]: Color.health.dim.warning,
+  [STATUS.UNKNOWN]: Color.health.dim.unknown,
+  [STATUS.IGNORED]: Color.health.dim.ignored,
+  [STATUS.UNDEFINED]: Color.health.dim.undefined,
+  [STATUS.TEST]: Color.health.dim.test,
+  [STATUS.UNSUPPORTED]: Color.health.dim.ignored,
 }
 
 export const HEALTH_STATUS_ITEM_ID = 'health-status';

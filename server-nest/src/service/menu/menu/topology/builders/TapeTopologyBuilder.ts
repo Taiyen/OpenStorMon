@@ -5,8 +5,8 @@
  * with validation system and robust error handling
  */
 
-import { TopologyBox, TopologyConnection, TopologyGroup, TopologyItem } from '@xormon/common/pageResponse.dto';
-import { TOPOLOGY_ITEM_TYPE, BOX_TYPE } from '@xormon/common/constants/pageResponse.constants';
+import { TopologyBox, TopologyConnection, TopologyGroup, TopologyItem } from '@dto/pageResponse.dto';
+import { TOPOLOGY_ITEM_TYPE, BOX_TYPE } from '@const/pageResponse.constants';
 import {
   TapeDrive,
   TapePort,
@@ -24,8 +24,9 @@ import {
 } from '../types/TapeTopologyTypes';
 import { TapeValidationOrchestrator } from '../types/TapeValidation';
 import { URL } from '../../URL';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { createTopologyBuilder } from '../../TopologyBuilder';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { Mode } from '@const/topology.constants';
+import { TopologyBuilder, createTopologyBuilder } from '../../TopologyBuilder';
 
 /**
  * Main Tape Topology Builder class
@@ -219,6 +220,7 @@ export class TapeTopologyBuilder {
     }
 
     topologyBuilder.setOrder(order);
+    this.dropRedundantOverview(topologyBuilder);
 
     return await topologyBuilder.build();
   }
@@ -254,8 +256,17 @@ export class TapeTopologyBuilder {
     }
 
     topologyBuilder.setOrder(order);
+    this.dropRedundantOverview(topologyBuilder);
 
     return await topologyBuilder.build();
+  }
+
+  /**
+   * Drive, port and logical-library items have no nested children, so Overview
+   * and All connections render the same layers. Keep All connections.
+   */
+  private dropRedundantOverview(topologyBuilder: TopologyBuilder): void {
+    topologyBuilder.setExclude([Mode.PARENT]);
   }
 
   /**
@@ -559,7 +570,7 @@ export class TapeTopologyBuilder {
     destination: string;
     sourceType: string;
     destinationType: string;
-    percent: number;
+    percent?: number;
     text: string;
     isWwn: boolean;
   }> {
@@ -572,7 +583,6 @@ export class TapeTopologyBuilder {
         destination: useWwn ? conn.driveWwn! : conn.driveId,
         sourceType: TOPOLOGY_ITEM_TYPE['tape-library'],
         destinationType: TOPOLOGY_ITEM_TYPE['tape-drive'],
-        percent: 0,
         text: '',
         isWwn: useWwn
       };

@@ -1,0 +1,536 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:xormon:pyxbot:agent:schema:tool-envelope",
+  "title": "ToolAnswer envelope - what every agent tool returns, and what the model sees of it",
+  "description": "One shape for all tools, inherited from today's endpoint tools (page facts, empty with a stated meaning, narrowed, refusal codes, the 24 000 byte bound). The model receives the ModelView: refs, page facts, summary, window, meaning of an empty answer and a bounded page of rows. The full rows go to the stored result. A refusal is typed and bounded like an answer.",
+  "$defs": {
+    "Page": {
+      "type": "object",
+      "description": "What one page shows, in numbers and in one sentence, so a page is never taken for the whole selection.",
+      "properties": {
+        "from_row": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        },
+        "to_row": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        },
+        "rows_in_page": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        },
+        "rows_in_selection": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        },
+        "next_offset": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "whole_selection_in_this_answer": {
+          "type": "boolean"
+        },
+        "page_size": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "shows": {
+          "type": "string",
+          "description": "e.g. 'rows 1-20 of 288: one page, not the whole selection'."
+        },
+        "order": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "described_rows": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "count_only": {
+          "type": "boolean",
+          "description": "True when only the number was asked and no rows were read; such an answer never yields a listing claim."
+        }
+      },
+      "required": [
+        "from_row",
+        "to_row",
+        "rows_in_page",
+        "rows_in_selection",
+        "next_offset",
+        "whole_selection_in_this_answer",
+        "page_size",
+        "shows",
+        "order",
+        "described_rows",
+        "note",
+        "count_only"
+      ],
+      "additionalProperties": false
+    },
+    "EmptyMeaning": {
+      "type": "object",
+      "description": "An answer without data carries what came back, what it does NOT mean, and a reason only when the backend gave one.",
+      "properties": {
+        "statement": {
+          "type": "string",
+          "description": "The fact, e.g. 'No health status was returned for X; its health cannot be determined.'"
+        },
+        "does_not_mean": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Only a reason the backend said; otherwise null."
+        },
+        "source": {
+          "enum": [
+            "tool",
+            "backend"
+          ]
+        }
+      },
+      "required": [
+        "statement",
+        "does_not_mean",
+        "reason",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "Narrowed": {
+      "type": "object",
+      "description": "A ranking or a filter returned part of the asked set on purpose; the rest is neither unknown nor without data.",
+      "properties": {
+        "by": {
+          "type": "string"
+        },
+        "asked": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        },
+        "outside": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        }
+      },
+      "required": [
+        "by",
+        "asked",
+        "outside"
+      ],
+      "additionalProperties": false
+    },
+    "Coverage": {
+      "type": "object",
+      "description": "Which platforms of a scope the source covered and which it skipped, with the reason.",
+      "properties": {
+        "platforms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "platform": {
+                "type": "string"
+              },
+              "kind": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "enum": [
+                  "covered",
+                  "skipped",
+                  "ambiguous"
+                ]
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "key": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The measure key the family resolved to on this platform."
+              },
+              "reason_code": {
+                "enum": [
+                  "no_metric",
+                  "no_family",
+                  "ambiguous",
+                  "unit",
+                  "other_key",
+                  "other"
+                ],
+                "description": "Why the platform was skipped, as a code the composer says in a person's words (no_metric: it does not record the measure; no_family: it has no metric of the kind; ambiguous: several of its metrics fit; unit: its metric of the kind is in another unit and was not read, or, on a covered platform, was read in its own unit; other_key: it does not record the key read but records other metrics of its family, which were not read). Left out by an older tool; the person then reads only that the platform was not measured."
+              }
+            },
+            "required": [
+              "platform",
+              "kind",
+              "status",
+              "reason",
+              "key"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "items_dropped": {
+          "type": "object",
+          "description": "What the door dropped from the asked set, copied from its items_dropped: no_data (no value in the window - these ids are also listed in Result.missing_ids), acl (not visible to the caller), other.",
+          "properties": {
+            "no_data": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+            },
+            "acl": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+            },
+            "other": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+            }
+          },
+          "required": [
+            "no_data",
+            "acl",
+            "other"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "platforms",
+        "items_dropped"
+      ],
+      "additionalProperties": false
+    },
+    "AlsoPlatform": {
+      "type": "object",
+      "properties": {
+        "platform": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "platform",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "RefusalCode": {
+      "enum": [
+        "malformed_request",
+        "unknown_tool",
+        "unknown_ref",
+        "wrong_ref_kind",
+        "ref_not_in_context",
+        "unknown_scope_value",
+        "unknown_item",
+        "unknown_selection",
+        "unknown_family",
+        "unknown_measure",
+        "ng_error",
+        "ng_not_configured",
+        "no_access",
+        "timeout",
+        "internal_error",
+        "budget_exceeded",
+        "result_expired",
+        "selection_expired",
+        "context_invalid",
+        "context_expired",
+        "cancelled",
+        "unsupported",
+        "ambiguous_subject",
+        "period_required",
+        "period_mismatch"
+      ],
+      "description": "Closed list. A client branches on the code; the message is for a person. unknown_ref: the ref does not exist in this thread/context; wrong_ref_kind: an s_ where an o_ was needed; ref_not_in_context: exists, but belongs to another thread or user; period_mismatch: the user's sentence carries a calendar word (today, yesterday, this week, ...) but the call sent a rolling period - refused with the calendar words offered."
+    },
+    "Refusal": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/RefusalCode"
+        },
+        "message": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/LimitedText"
+        },
+        "detail": {
+          "description": "Bounded like an answer: a long list shows its first items and how many it has."
+        },
+        "contract": {
+          "const": "agent.tools/1"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "detail",
+        "contract"
+      ],
+      "additionalProperties": false
+    },
+    "RefsOut": {
+      "type": "object",
+      "description": "Every ref this call created or confirmed.",
+      "properties": {
+        "object_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:xormon:pyxbot:agent:schema:object-ref#/$defs/ObjectRefSummary"
+          }
+        },
+        "selection_ref": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/SelectionRefId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "result_ref": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ResultRefId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "measure_refs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "ref": {
+                "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/MeasureRefId"
+              },
+              "label": {
+                "type": "string"
+              },
+              "unit": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "NG's unit key (\"percent\"), as NG's metadata gives it."
+              },
+              "key": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "measure_kind": {
+                "enum": [
+                  "metric",
+                  "property"
+                ]
+              },
+              "unit_shortcut": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The unit a person reads (\"%\"): NG's own short form of it; null when NG prints none."
+              }
+            },
+            "required": [
+              "ref",
+              "label",
+              "unit",
+              "key",
+              "measure_kind",
+              "unit_shortcut"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "object_refs",
+        "selection_ref",
+        "result_ref",
+        "measure_refs"
+      ],
+      "additionalProperties": false
+    },
+    "ToolAnswer": {
+      "type": "object",
+      "properties": {
+        "contract": {
+          "const": "agent.tools/1"
+        },
+        "tool": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ToolName"
+        },
+        "refs_out": {
+          "$ref": "#/$defs/RefsOut"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Page"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "summary": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Over the whole selection or result, computed by code."
+        },
+        "window": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:period#/$defs/Window"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "empty": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EmptyMeaning"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "narrowed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Narrowed"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "coverage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Coverage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "also_platforms": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AlsoPlatform"
+          },
+          "description": "Sibling platforms of the same family (veeam -> veeambr) the caller may have meant."
+        },
+        "missing_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ItemId"
+          }
+        },
+        "rows": {
+          "type": "array",
+          "description": "One bounded page of rows for the model; the whole selection is behind refs_out.result_ref."
+        },
+        "extras": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Tool-specific fields (candidates, measures, hits, chart summary) as tools.json defines them."
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Facts the model must repeat: a default that stood in, a family expansion, a count-only read."
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 24000
+        }
+      },
+      "required": [
+        "contract",
+        "tool",
+        "refs_out",
+        "page",
+        "summary",
+        "window",
+        "empty",
+        "narrowed",
+        "coverage",
+        "also_platforms",
+        "missing_ids",
+        "rows",
+        "extras",
+        "notes",
+        "bytes"
+      ],
+      "additionalProperties": false
+    },
+    "ToolResult": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ToolAnswer"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "contract": {
+              "const": "agent.tools/1"
+            },
+            "tool": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ToolName"
+            },
+            "error": {
+              "$ref": "#/$defs/Refusal"
+            }
+          },
+          "required": [
+            "contract",
+            "tool",
+            "error"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

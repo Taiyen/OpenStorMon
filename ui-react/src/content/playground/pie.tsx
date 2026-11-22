@@ -1,8 +1,14 @@
 import { Button } from "antd";
 import axios from "axios";
-import Plotly, { Data } from "plotly.js";
+import Plotly from "plotly.js/lib/core";
+import pie from "plotly.js/lib/pie";
+import type { Data, Layout } from "plotly.js";
 import { FC, useEffect, useState } from "react";
 import { Log } from "../../service/log.service";
+
+// Reuse the partial plotly core (same as the app graphs) instead of the full
+// plotly.js bundle — the imperative playground demo only needs the pie trace.
+Plotly.register([pie]);
 
 let count = 0;
 const Pie: FC = () => {
@@ -10,9 +16,10 @@ const Pie: FC = () => {
   const [flag, setFlag] = useState(false);
 
   useEffect(() => {
+    const labels = ['Merit_OL', 'CoolHousing_PRG', 'Hamsters_NewZeland', 'Drunks_CCCP', 'Friends_India', 'Available'];
     const data: Data[] = [{
       values: [16, 15, 12, 6, 4, 42],
-      labels: ['Merit_OL', 'CoolHousing_PRG', 'Hamsters_NewZeland', 'Drunks_CCCP', 'Friends_India', 'Available'],
+      labels,
       domain: { column: 0 },
       name: 'Utilization',
       hoverinfo: 'label+percent+name',
@@ -20,8 +27,8 @@ const Pie: FC = () => {
       type: 'pie'
     }, {
       values: [27, 11, 25, 8, 3, 25],
-      labels: ['Merit_OL', 'CoolHousing_PRG', 'Hamsters_NewZeland', 'Drunks_CCCP', 'Friends_India', 'Available'],
-      text: 'CO2',
+      labels,
+      text: labels.map(() => 'CO2'),
       textposition: 'inside',
       domain: { column: 1 },
       name: 'GB used',
@@ -30,7 +37,7 @@ const Pie: FC = () => {
       type: 'pie'
     }];
 
-    const layout: Partial<Plotly.Layout> = {
+    const layout: Partial<Layout> = {
       title: {
         text: 'Global VMware'
       },

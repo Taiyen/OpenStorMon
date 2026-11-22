@@ -8,6 +8,7 @@ export const gpfsDrive = createSchema({
     capacity_free: {},
     capacity_total: {},
     capacity_used: {},
+    capacity_used_percent: {},
     data_rate: {},
     io_rate: {},
     read: {},
@@ -20,5 +21,5 @@ export const gpfsDrive = createSchema({
     write: {},
     write_io: {},
   },
-  tmpColumns: { avg: [0, 15] },
+  tmpColumns: { avg: [1, 15] },
 });

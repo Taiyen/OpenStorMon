@@ -193,6 +193,10 @@
         "sp_owner"            : {
           "type"    : "string",
           "callback": "lowerCase"
+        },
+        "wwn"                 : {
+          "rename"  : "wwn",
+          "callback": "formatWWNFull"
         }
       },
       "addItems"   : [
@@ -222,7 +226,12 @@
     {
       "description": "Loading configuration data for Vmware",
       "cmd"        : "/stor/prov/vmware/vmfs show -detail -output nvp",
-      "items"      : {},
+      "items"      : {
+        "wwn": {
+          "rename"  : "wwn",
+          "callback": "formatWWNFull"
+        }
+      },
       "addItems"   : [
         {
           "name"    : "capacity_free",
@@ -346,23 +355,31 @@
       "description": "Loading filesystem performance data",
       "cmd"        : ".storage.filesystem.",
       "items"      : {
-        "internal_read_kb_s"       : {
+        "internal_read_kb_s"            : {
           "rename"     : "read",
           "returnBytes": "KB",
           "type"       : "float"
         },
-        "internal_write_kb_s"      : {
+        "internal_write_kb_s"           : {
           "rename"     : "write",
           "returnBytes": "KB",
           "type"       : "float"
         },
-        "internal_read_requests_s" : {
+        "internal_read_requests_s"      : {
           "rename": "read_io",
           "type"  : "float"
         },
-        "internal_write_requests_s": {
+        "internal_write_requests_s"     : {
           "rename": "write_io",
           "type"  : "float"
+        },
+        "avg_client_read_time_usecs_op" : {
+          "rename"  : "resp_t_r",
+          "callback": "conver_usec2msec"
+        },
+        "avg_client_write_time_usecs_op": {
+          "rename"  : "resp_t_w",
+          "callback": "conver_usec2msec"
         }
       },
       "addItems"   : [
@@ -380,6 +397,16 @@
           "params"  : [
             "@read_io",
             "@write_io"
+          ]
+        },
+        {
+          "name"    : "resp_t",
+          "callback": "weighted_avg_values_weights",
+          "params"  : [
+            "@resp_t_r",
+            "@resp_t_w",
+            "@client_read_requests_s",
+            "@client_write_requests_s"
           ]
         }
       ],
@@ -531,6 +558,11 @@
       "description": "Loading node (blockCache) performance data",
       "cmd"        : ".blockCache.global.summary.",
       "items"      : {
+        "block_cache_dirty_data_mb"        : {
+          "rename"     : "cache_dirty",
+          "returnBytes": "MB",
+          "type"       : "int8"
+        },
         "block_cache_write_hits_hits_s"    : {
           "rename": "w_cache_hit_sec",
           "type"  : "int4"
@@ -563,7 +595,20 @@
     {
       "description": "Loading node (NFS) performance data",
       "cmd"        : ".nfs.",
-      "items"      : {},
+      "items"      : {
+        "nfs_avg_io_usec_op"   : {
+          "rename"  : "nfs_resp_t",
+          "callback": "conver_usec2msec"
+        },
+        "nfs_avg_read_usec_op" : {
+          "rename"  : "nfs_resp_t_r",
+          "callback": "conver_usec2msec"
+        },
+        "nfs_avg_write_usec_op": {
+          "rename"  : "nfs_resp_t_w",
+          "callback": "conver_usec2msec"
+        }
+      },
       "subsystem"  : "node",
       "id_field"   : "sp",
       "structure"  : "PERF,unity,node,@uid,@timestamp"
@@ -571,7 +616,20 @@
     {
       "description": "Loading node (CIFS) performance data",
       "cmd"        : ".cifs.global.basic.",
-      "items"      : {},
+      "items"      : {
+        "cifs_avg_io_usec_op"   : {
+          "rename"  : "cifs_resp_t",
+          "callback": "conver_usec2msec"
+        },
+        "cifs_avg_read_usec_op" : {
+          "rename"  : "cifs_resp_t_r",
+          "callback": "conver_usec2msec"
+        },
+        "cifs_avg_write_usec_op": {
+          "rename"  : "cifs_resp_t_w",
+          "callback": "conver_usec2msec"
+        }
+      },
       "subsystem"  : "node",
       "id_field"   : "sp",
       "structure"  : "PERF,unity,node,@uid,@timestamp"
@@ -1182,6 +1240,22 @@
             "@resp_t",
             "@io_rate"
           ]
+        },
+        {
+          "name"    : "resp_t_r",
+          "callback": "weighted_avg",
+          "params"  : [
+            "@resp_t_r",
+            "@read_io"
+          ]
+        },
+        {
+          "name"    : "resp_t_w",
+          "callback": "weighted_avg",
+          "params"  : [
+            "@resp_t_w",
+            "@write_io"
+          ]
         }
       ]
     },
@@ -1240,6 +1314,22 @@
           "params"  : [
             "@resp_t",
             "@io_rate"
+          ]
+        },
+        {
+          "name"    : "resp_t_r",
+          "callback": "weighted_avg",
+          "params"  : [
+            "@resp_t_r",
+            "@read_io"
+          ]
+        },
+        {
+          "name"    : "resp_t_w",
+          "callback": "weighted_avg",
+          "params"  : [
+            "@resp_t_w",
+            "@write_io"
           ]
         },
         {
@@ -1371,6 +1461,7 @@
         {
           "name"    : "resp_t",
           "callback": "weighted_avg",
+          "source"  : "pools",
           "params"  : [
             "@resp_t",
             "@io_rate"
@@ -1784,12 +1875,10 @@
         "avg_internal_write_size_kb",
         "client_write_requests_s",
         "avg_client_write_size_kb",
-        "avg_client_read_time_usecs_op",
         "avg_client_read_size_kb",
         "avg_internal_read_size_kb",
         "client_read_requests_s",
         "client_write_kb_s",
-        "avg_client_write_time_usecs_op",
         "client_read_kb_s"
       ]
     },
@@ -1827,7 +1916,6 @@
       "structure": "PERF,unity,node,@uid,@timestamp",
       "remove"   : [
         "sp",
-        "block_cache_dirty_data_mb",
         "nfs_active_threads",
         "total_nfs_ops_s",
         "cifs_avg_write_size_kb",
@@ -1838,15 +1926,9 @@
         "cifs_avg_read_size_kb",
         "cifs_total_i_o_usec_s",
         "nfs_read_io_usec_s",
-        "nfs_avg_io_usec_op",
-        "cifs_avg_write_usec_op",
         "nfs_write_io_usec_s",
         "cifs_total_i_o_ops_s",
-        "nfs_avg_read_usec_op",
-        "cifs_avg_io_usec_op",
         "cifs_read_io_usec_s",
-        "cifs_avg_read_usec_op",
-        "nfs_avg_write_usec_op",
         "cifs_write_io_usec_s",
         "nfs_total_i_o_usec_s",
         "nfs_total_i_o_ops_s"

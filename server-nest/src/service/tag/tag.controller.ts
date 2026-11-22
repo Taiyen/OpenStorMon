@@ -5,28 +5,31 @@ import { XormonException } from '@xormon/exception/xormon.exception';
 import { ApiBearerAuth, ApiParam, ApiQuery, ApiTags, ApiBody } from '@nestjs/swagger';
 import { User } from '../users/User';
 
-import { TagValue } from '@xormon/entity/tagValue.entity';
-import { TagValueItem } from '@xormon/entity/tagValueItem.entity';
-import { TagValueResponseDTO, TagValuesResponseDTO } from '@xormon/common/tagValue.dto';
-import { TagValueItemIds, TagValueItemResponseDTO, TagValueItemsResponseDTO } from '@xormon/common/tagValueItem.dto';
-import { TagIdItemIds, TagResponseDTO, TagsResponseDTO, TagsWithValueIndicatorResponseDTO } from '@xormon/common/tag.dto';
+import { TagValue } from '@entity/tagValue.entity';
+import { TagValueItem } from '@entity/tagValueItem.entity';
+import { TagValueResponseDTO, TagValuesResponseDTO } from '@dto/tagValue.dto';
+import { TagValueItemIds, TagValueItemResponseDTO, TagValueItemsResponseDTO } from '@dto/tagValueItem.dto';
+import { TagIdItemIds, TagResponseDTO, TagsResponseDTO, TagsWithValueIndicatorResponseDTO } from '@dto/tag.dto';
 import { TagInterceptor } from '@xormon/interceptor/tag.interceptor';
-import { AdminModifyGuard } from '@xormon/guard/adminModify.guard';
-import { ItemsResponseDTO } from '@xormon/common/architecture.dto';
-import { Api } from '@xormon/common/apisResponse.dto';
+import { DeviceManagerModifyGuard } from '@xormon/guard/deviceManagerModify.guard';
+import { ItemsResponseDTO } from '@dto/architecture.dto';
+import { Api } from '@dto/apisResponse.dto';
 import { Audit } from '@xormon/service/configuration/Audit';
-import { auditEventId } from '@xormon/entity/auditEvent.entity';
+import { auditEventId } from '@entity/auditEvent.entity';
 import { MetricsBodyDTO } from '@xormon/dto/metricsBody.dto';
+
+import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 
 @ApiTags('Tags')
 @ApiBearerAuth()
 @Controller('api/tag')
-@UseGuards(AdminModifyGuard)
+@UseGuards(DeviceManagerModifyGuard)
 export class TagController {
 
     constructor(private readonly tagService: TagService) { }
 
     @Get('/v1')
+    @UseInterceptors(TagInterceptor)
     async listAllTags(@Req() request: Request): Promise<TagsWithValueIndicatorResponseDTO> {
 
         const result = await this.tagService.listAllTags();
@@ -144,6 +147,7 @@ export class TagController {
     @Get('/v1/value/name/')
     @ApiQuery({ name: 'tag_label', required: true })
     @ApiQuery({ name: 'ci', required: false })
+    @UseInterceptors(TagInterceptor)
     async getTagValuesByName(@Req() request: Request, @Query('tag_label') tag_label: string, @Query('ci') ci?:boolean): Promise<TagValuesResponseDTO> {
         const user = await User.getUserByRequest(request);
         if (!tag_label) {
@@ -264,13 +268,17 @@ export class TagController {
     @Delete('/v1/label/')
     @ApiBody({ schema: { type: 'object', properties: { label: { type: 'string' } } }, required: true })
     async deleteTagByName(@Req() request: Request, @Body() body: any): Promise<TagResponseDTO> {
-        const user = await User.getUserByRequest(request);
+        const user = await User.getUserByRequest(request, true);
 
         if (!body.label) {
             throw new XormonException('Missing tag label.', HttpStatus.BAD_REQUEST);
         }
 
         const tagObject = await this.tagService.findTagByName(body.label);
+        if (!await this.tagService.canDelete(user, tagObject)) {
+            throw new XormonException("Tag points to non-managed items.", HttpStatus.FORBIDDEN);
+        }
+
         const result = await this.tagService.deleteTagByName(body.label);
 
         if (result) {
@@ -548,17 +556,36 @@ export class TagController {
         };
     }
 
+    async getNewTagValueItemIdsWithACL(user, tag_value_id, item_ids) {
+        const oldItemIds = await this.tagService.getItemIdsForTagValueId(tag_value_id);
+        const partitioned = await ACLCheck.partition(user.groups.map(group => group.group_id), oldItemIds);
+        const newItemIds = new Set(item_ids);
+
+        // only check visible (denied will never be in body.item_ids)
+        for (const itemId of partitioned.visible) {
+            if (!newItemIds.has(itemId)) {
+                throw new XormonException("Attempt to remove unmanaged items", HttpStatus.FORBIDDEN);
+            }
+        }
+
+        // include denied items that the user cannot see, so they don't get deleted
+        const newItemIdsToSave = [...new Set([...item_ids, ...partitioned.denied])];
+
+        return newItemIdsToSave;
+    }
+
     // delete already present items for a given tag value id, then add the new array of item_ids
     @Post('/v1/value/items/')
     @ApiBody({ type: TagValueItemIds })
     async saveTagValueItems(@Req() request: Request, @Body() body: any): Promise<TagValueItemsResponseDTO> {
-        const user = await User.getUserByRequest(request);
-        const oldItemsIds = ((await this.tagService.getItemsForTagValueId(body.tag_value_id)).map(item => item.item_id));
+        const user = await User.getUserByRequest(request, true);
         if (!body.item_ids || !body.tag_value_id) {
             throw new XormonException('Missing item_ids or tag_value_id.', HttpStatus.BAD_REQUEST);
         }
 
-        await this.tagService.saveTagValueItems(body.item_ids, body.tag_value_id);
+        const itemIdsToSave = await this.getNewTagValueItemIdsWithACL(user, body.tag_value_id, body.item_ids);
+
+        await this.tagService.saveTagValueItems(itemIdsToSave, body.tag_value_id);
 
         const result = await this.tagService.listTagValueItemsByValueId(body.tag_value_id);
 
@@ -629,7 +656,7 @@ export class TagController {
     @ApiBody({ type: TagIdItemIds })
     async saveTagValueItemsByTagId(@Req() request: Request, @Body() body: any): Promise<TagValueItemsResponseDTO> {
         // do the same thing as in @Post('/v1/value/items/') but first get the tag_value_id by tag_id and value 'self'
-        const user = await User.getUserByRequest(request);
+        const user = await User.getUserByRequest(request, true);
         if (!body.item_ids || !body.tag_id) {
             throw new XormonException('Missing item_ids or tag_id.', HttpStatus.BAD_REQUEST);
         }
@@ -639,7 +666,9 @@ export class TagController {
             throw new XormonException('This tag cannot be assigned to items (missing value self)', HttpStatus.BAD_REQUEST);
         }
 
-        await this.tagService.saveTagValueItems(body.item_ids, tagValue.tag_value_id);
+        const itemIdsToSave = await this.getNewTagValueItemIdsWithACL(user, tagValue.tag_value_id, body.item_ids);
+
+        await this.tagService.saveTagValueItems(itemIdsToSave, tagValue.tag_value_id);
 
         const result = await this.tagService.listTagValueItemsByValueId(tagValue.tag_value_id);
 
@@ -710,9 +739,14 @@ export class TagController {
     @Delete('/v1/value/id/')
     @ApiBody({ schema: { type: 'object', properties: { value: { type: 'string' }, tag_id: { type: 'string' } } }, required: true })
     async deleteTagValueById(@Req() request: Request, @Body() body?: any): Promise<TagValueResponseDTO> {
-        const user = await User.getUserByRequest(request);
+        const user = await User.getUserByRequest(request, true);
         if (!body.value || !body.tag_id) {
             throw new XormonException('Missing value or tag_id.', HttpStatus.BAD_REQUEST);
+        }
+
+        const tagValueObject = await this.tagService.findTagValueById(body.tag_id, body.value);
+        if (!await this.tagService.canDelete(user, tagValueObject)) {
+            throw new XormonException("Tag points to non-managed items.", HttpStatus.FORBIDDEN);
         }
 
         const result = await this.tagService.deleteTagValueById(body.value, body.tag_id);
@@ -723,6 +757,79 @@ export class TagController {
         return {
             statusCode: HttpStatus.OK,
             message: 'Deleted pairing: ' + body.value + ' with a tag',
+            data: result,
+        };
+    }
+
+    // DYNAMIC TAG RULES
+
+    // list dynamic rules of a tag_value
+    @Get('/v1/value/rules/:tag_value_id')
+    @ApiParam({ name: 'tag_value_id', required: true })
+    async listTagValueRules(@Req() request: Request, @Param('tag_value_id') tag_value_id: string) {
+        const result = await this.tagService.listTagValueRules(tag_value_id);
+        return {
+            statusCode: HttpStatus.OK,
+            message: 'Dynamic rules for tag_value_id: ' + tag_value_id,
+            data: result,
+        };
+    }
+
+    // list dynamic rules of a tag (by tag_id, uses the 'self' value)
+    @Get('/v1/value/rules/tag_id/:tag_id')
+    @ApiParam({ name: 'tag_id', required: true })
+    async listTagValueRulesByTagId(@Req() request: Request, @Param('tag_id') tag_id: string) {
+        const result = await this.tagService.listTagValueRulesByTagId(tag_id);
+        return {
+            statusCode: HttpStatus.OK,
+            message: 'Dynamic rules for tag_id: ' + tag_id,
+            data: result,
+        };
+    }
+
+    // create a dynamic rule for a tag_value (by tag_value_id)
+    @Post('/v1/value/rule')
+    @ApiBody({ schema: { type: 'object', properties: { tag_value_id: { type: 'string' }, class: { type: 'string' }, hw_type: { type: 'string' }, subsystem: { type: 'string' }, rule: { type: 'object' } } }, required: true })
+    async saveTagValueRule(@Req() request: Request, @Body() body: any) {
+        const user = await User.getUserByRequest(request);
+        if (!body.tag_value_id || !body.rule || !body.class) {
+            throw new XormonException('Missing tag_value_id, class or rule.', HttpStatus.BAD_REQUEST);
+        }
+
+        const result = await this.tagService.saveTagValueRule(body.tag_value_id, body.rule, body.class, body.hw_type, body.subsystem);
+        return {
+            statusCode: HttpStatus.OK,
+            message: 'Created a dynamic rule for tag_value_id: ' + body.tag_value_id + ' by user: ' + user.username,
+            data: result,
+        };
+    }
+
+    // create a dynamic rule for a tag (by tag_id, uses the 'self' value)
+    @Post('/v1/value/rule/tag_id')
+    @ApiBody({ schema: { type: 'object', properties: { tag_id: { type: 'string' }, class: { type: 'string' }, hw_type: { type: 'string' }, subsystem: { type: 'string' }, rule: { type: 'object' } } }, required: true })
+    async saveTagValueRuleByTagId(@Req() request: Request, @Body() body: any) {
+        const user = await User.getUserByRequest(request);
+        if (!body.tag_id || !body.rule || !body.class) {
+            throw new XormonException('Missing tag_id, class or rule.', HttpStatus.BAD_REQUEST);
+        }
+
+        const result = await this.tagService.saveTagValueRuleByTagId(body.tag_id, body.rule, body.class, body.hw_type, body.subsystem);
+        return {
+            statusCode: HttpStatus.OK,
+            message: 'Created a dynamic rule for tag_id: ' + body.tag_id + ' by user: ' + user.username,
+            data: result,
+        };
+    }
+
+    // delete a single dynamic rule
+    @Delete('/v1/value/rule/:tag_value_rule_id')
+    @ApiParam({ name: 'tag_value_rule_id', required: true })
+    async deleteTagValueRule(@Req() request: Request, @Param('tag_value_rule_id') tag_value_rule_id: string) {
+        const user = await User.getUserByRequest(request);
+        const result = await this.tagService.deleteTagValueRule(tag_value_rule_id);
+        return {
+            statusCode: HttpStatus.OK,
+            message: 'Deleted dynamic rule: ' + tag_value_rule_id + ' by user: ' + user.username,
             data: result,
         };
     }

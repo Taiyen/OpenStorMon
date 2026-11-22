@@ -33,19 +33,10 @@ export class StorageChangeId1763469894335 implements MigrationInterface {
 
     // stop tasks-server
     try {
-      const pm2 = require('pm2');
-      await new Promise((resolve, reject) => {
-        pm2.stop('tasks-server', (err) => {
-          if (err) {
-            reject(err);
-          } else {
-            resolve(true);
-          }
-        });
-      });
-
+      const { PM } = require('../../service/configuration/PM');
+      await PM.stopService('tasks-server');
     } catch (error) {
-      console.error('Failed to stop tasks-server via PM2:', error);
+      console.error('Failed to stop tasks-server via process manager:', error);
       console.error("This might fail if you are doing first app install or docker version upgrade.");
     }
 

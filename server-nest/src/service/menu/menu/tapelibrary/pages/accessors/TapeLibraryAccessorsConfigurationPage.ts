@@ -1,8 +1,8 @@
 import { TapeLibraryConfigurationBasePage } from '../../base/TapeLibraryConfigurationBasePage';
 import { TapeLibraryMenuType } from '../../constants/types';
 import { Request } from 'express';
-import { Tab, Box, TextBox } from '@xormon/common/pageResponse.dto';
-import { BOX_TYPE, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
+import { BOX_TYPE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
 
 /**
  * Abstract base class for tape library accessors configuration pages

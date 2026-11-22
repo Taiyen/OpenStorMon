@@ -1,6 +1,6 @@
-import { BOX_TYPE, CHART_TYPE, TABLE_STYLE_CLASS, TEXT_STYLE_CLASS, UNIT_PREFIX } from "@xormon/common/constants/pageResponse.constants";
-import { SHORTCUT, UNIT } from "@xormon/common/constants/subsystemMetricsResponse.constants";
-import { FourGraphBox, IMetricType, Page, Tab, TextBox } from "@xormon/common/pageResponse.dto";
+import { BOX_TYPE, CHART_TYPE, TABLE_STYLE_CLASS, TEXT_STYLE_CLASS, UNIT_PREFIX } from "@const/pageResponse.constants";
+import { SHORTCUT, UNIT } from "@const/subsystemMetricsResponse.constants";
+import { FourGraphBox, IMetricType, Page, Tab, TextBox } from "@dto/pageResponse.dto";
 import { metricTypes } from "@xormon/service/metrics/Definitions";
 import { Storage } from '@xormon/service/metrics/class/Storage';
 import { In } from "typeorm";
@@ -8,22 +8,22 @@ import { CapacityTable } from "./CapacityTable";
 import { ConfigurationTable } from "./ConfigurationTable";
 import { HealthStatus } from "./HealthStatus";
 import { StorCopydataPage, StorHealthstatusPage, StorItemPage } from "./Menu";
-import { StorCapacityPage, StorConfigurationPage } from "./Stor";
-import { getTableInfoFromJSON, Table } from "./Table";
+import { StorCapacityPage, StorConfigurationPage, buildLogicalCapacityTable } from "./Stor";
+import { buildCustomTableBox, getTableInfoFromJSON, Table } from "./Table";
 import { URL } from './URL';
 import { User } from '@xormon/service/users/User';
 import { PerformanceTable } from "./PerformanceTable";
-import { HwTypeKey } from "@xormon/common/constants/hwTypeKey.constants";
+import { HwTypeKey } from "@const/hwTypeKey.constants";
 import { CapacityTableBuilder } from "./CapacityTableBuilder";
 import { Status } from "@dto/healthStatus.dto";
 import { STATUS } from '@const/healthStatus.constants';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { databaseConfiguration, getDataSource } from "@xormon/config/dataSource";
-import { ItemProperty } from "@xormon/entity/itemProperty.entity";
-import { ClassKey } from "@xormon/common/constants/class.constants";
+import { ItemProperty } from "@entity/itemProperty.entity";
+import { ClassKey } from "@const/class.constants";
 import { TableHeaderGroup } from "./TableHeaderGroup";
-import { CustomTable } from '@xormon/entity/customTable.entity';
+import { CustomTable } from '@entity/customTable.entity';
 import { ConsoleLogger } from "@nestjs/common";
 
 
@@ -159,7 +159,7 @@ export class VspgHealthstatusPage extends StorHealthstatusPage {
         let tableLocalMirror = new Table();
         let jsonBodyLocalMirror = await itemsPropertiesRepository.findOneBy({ item_id: this.itemId, table_name: "localmirror" });
         if (jsonBodyLocalMirror && jsonBodyLocalMirror.table_contents) {
-            let bodyLocalMirror = getTableInfoFromJSON(JSON.parse(jsonBodyLocalMirror.table_contents), ['source_volume', 'target_volume', 'status', 'transition_status', 'consistency_group_id', 'copy_mode', 'replication_type'], confDefinitions);
+            let bodyLocalMirror = await getTableInfoFromJSON(JSON.parse(jsonBodyLocalMirror.table_contents), ['source_volume', 'target_volume', 'status', 'transition_status', 'consistency_group_id', 'copy_mode', 'replication_type'], confDefinitions);
             tableLocalMirror.fillTableAtOnce(bodyLocalMirror.header, bodyLocalMirror.rows);
             tabs.push({
                 title: 'Local Mirrors',
@@ -171,7 +171,7 @@ export class VspgHealthstatusPage extends StorHealthstatusPage {
         const journal = await itemsPropertiesRepository.findOneBy({ item_id: this.itemId, table_name: "journal" });
         if (journal && journal.table_contents) {
             let tableJournal = new Table();
-            let body = getTableInfoFromJSON(JSON.parse(journal.table_contents), ['journal_id', 'consistency_group_id', 'mirror_unit', 'status', 'capacity_used_percent', 'queue_depth', 'count_active_paths', 'capacity_total', 'volume_count', 'first_volume_id', 'queue_marker'], confDefinitions);
+            let body = await getTableInfoFromJSON(JSON.parse(journal.table_contents), ['journal_id', 'consistency_group_id', 'mirror_unit', 'status', 'capacity_used_percent', 'queue_depth', 'count_active_paths', 'capacity_total', 'volume_count', 'first_volume_id', 'queue_marker'], confDefinitions);
             tableJournal.fillTableAtOnce(body.header, body.rows);
             tabs.push({
                 title: 'Journals',
@@ -182,7 +182,7 @@ export class VspgHealthstatusPage extends StorHealthstatusPage {
         const quorumDisk = await itemsPropertiesRepository.findOneBy({ item_id: this.itemId, table_name: "quorum_disk" });
         if (quorumDisk && quorumDisk.table_contents) {
             let tableQuorumDisk = new Table();
-            let body = getTableInfoFromJSON(JSON.parse(quorumDisk.table_contents), ['quorum_disk_id', 'volume_id', 'remote_storage', 'remote_storage_serial_number', 'resp_t_r_sla', 'status'], confDefinitions);
+            let body = await getTableInfoFromJSON(JSON.parse(quorumDisk.table_contents), ['quorum_disk_id', 'volume_id', 'remote_storage', 'remote_storage_serial_number', 'resp_t_r_sla', 'status'], confDefinitions);
             tableQuorumDisk.fillTableAtOnce(body.header, body.rows);
             tabs.push({
                 title: 'Quorum Disks',
@@ -194,7 +194,7 @@ export class VspgHealthstatusPage extends StorHealthstatusPage {
         const remotePathGroup = await itemsPropertiesRepository.findOneBy({ item_id: this.itemId, table_name: "remote_path_group" });
         if (remotePathGroup && remotePathGroup.table_contents) {
             let tableRemotePathGroup = new Table();
-            let body = getTableInfoFromJSON(JSON.parse(remotePathGroup.table_contents), ['remote_storage', 'remote_storage_serial_number', 'path_group_id', 'port_type', 'status', 'num_of_paths', 'min_num_of_paths', 'round_trip_time_ms', 'remote_io_timeout_sec'], confDefinitions);
+            let body = await getTableInfoFromJSON(JSON.parse(remotePathGroup.table_contents), ['remote_storage', 'remote_storage_serial_number', 'path_group_id', 'port_type', 'status', 'num_of_paths', 'min_num_of_paths', 'round_trip_time_ms', 'remote_io_timeout_sec'], confDefinitions);
             tableRemotePathGroup.fillTableAtOnce(body.header, body.rows);
             tabs.push({
                 title: 'Remote Path Group',
@@ -495,6 +495,8 @@ export class IsilonConfigurationPage extends StorConfigurationPage {
             prefix: UNIT_PREFIX.tebi,
             decimal: 3
         });
+        table.addHeader({ value: "Reduction" });
+        table.addHeader({ value: "Efficiency" });
         table.addHeader({ value: "Physical", group: "Hard Limits" });
         table.addHeader({ value: "Logical", group: "Hard Limits" });
         table.addGroup({
@@ -522,43 +524,45 @@ export class IsilonConfigurationPage extends StorConfigurationPage {
             return (itemPropertiesObj[a]?.['type'] ?? '').localeCompare(itemPropertiesObj[b]?.['type'] ?? '');
         });
         for (const key of sortedKeys) {
-            const physUsage = Number(itemPropertiesObj[key]?.['physical_usage']);
-            const logicalUsage = Number(itemPropertiesObj[key]?.['logical_usage']);
-            const physUsageTib = physUsage ? (physUsage / (1024 ** 4)).toFixed(3) : "0.000";
-            const logicalUsageTib = logicalUsage ? (logicalUsage / (1024 ** 4)).toFixed(3) : "0.000";
+            const physUsage = Number(itemPropertiesObj[key]?.['physical_capacity_used']);
+            const logicalUsage = Number(itemPropertiesObj[key]?.['logical_capacity_used']);
+            const reductionRatio = itemPropertiesObj[key]?.['data_reduction_ratio'];
+            const efficiencyRatio = itemPropertiesObj[key]?.['efficiency_ratio'];
             table.addRow([
-                { order: 0, value: itemPropertiesObj[key]?.['path'] ?? ' ' },
+                { order: 0, value: itemPropertiesObj[key]?.['path'] ?? ' ', url: URL.generate('isilon', 'quota', key) },
                 { order: 1, value: itemPropertiesObj[key]?.['type'] ?? ' ' },
                 { order: 2, value: physUsage },
                 { order: 3, value: logicalUsage },
+                { order: 4, value: reductionRatio ? `${parseFloat(reductionRatio).toFixed(2)} : 1` : '' },
+                { order: 5, value: efficiencyRatio ? `${parseFloat(efficiencyRatio).toFixed(2)} : 1` : '' },
                 {
-                    order: 4, value: [this.formatBytes(Number(itemPropertiesObj[key]?.['hard_quota'])),
-                    `${itemPropertiesObj[key]?.['hard_physical_usage_percent'] ?? '-'}% used`
+                    order: 6, value: [this.formatBytes(Number(itemPropertiesObj[key]?.['hard_quota'])),
+                    `${itemPropertiesObj[key]?.['hard_physical_capacity_used_percent'] ?? '-'}% used`
                     ].join(' | ')
                 },
                 {
-                    order: 5, value: [this.formatBytes(Number(itemPropertiesObj[key]?.['hard_quota'])),
-                    `${itemPropertiesObj[key]?.['hard_logical_usage_percent'] ?? '-'}% used`
+                    order: 7, value: [this.formatBytes(Number(itemPropertiesObj[key]?.['hard_quota'])),
+                    `${itemPropertiesObj[key]?.['hard_logical_capacity_used_percent'] ?? '-'}% used`
                     ].join(' | ')
                 },
                 {
-                    order: 6, value: [this.formatBytes(Number(itemPropertiesObj[key]?.['soft_quota'])),
-                    `${itemPropertiesObj[key]?.['soft_physical_usage_percent'] ?? '-'}% used`
+                    order: 8, value: [this.formatBytes(Number(itemPropertiesObj[key]?.['soft_quota'])),
+                    `${itemPropertiesObj[key]?.['soft_physical_capacity_used_percent'] ?? '-'}% used`
                     ].join(' | ')
                 },
                 {
-                    order: 7, value: [this.formatBytes(Number(itemPropertiesObj[key]?.['soft_quota'])),
-                    `${itemPropertiesObj[key]?.['soft_logical_usage_percent'] ?? '-'}% used`
+                    order: 9, value: [this.formatBytes(Number(itemPropertiesObj[key]?.['soft_quota'])),
+                    `${itemPropertiesObj[key]?.['soft_logical_capacity_used_percent'] ?? '-'}% used`
                     ].join(' | ')
                 },
                 {
-                    order: 8, value: [this.formatBytes(Number(itemPropertiesObj[key]?.['advisory_quota'])),
-                    `${itemPropertiesObj[key]?.['advisory_physical_usage_percent'] ?? '-'}% used`
+                    order: 10, value: [this.formatBytes(Number(itemPropertiesObj[key]?.['advisory_quota'])),
+                    `${itemPropertiesObj[key]?.['advisory_physical_capacity_used_percent'] ?? '-'}% used`
                     ].join(' | ')
                 },
                 {
-                    order: 9, value: [this.formatBytes(Number(itemPropertiesObj[key]?.['advisory_quota'])),
-                    `${itemPropertiesObj[key]?.['advisory_logical_usage_percent'] ?? '-'}% used`
+                    order: 11, value: [this.formatBytes(Number(itemPropertiesObj[key]?.['advisory_quota'])),
+                    `${itemPropertiesObj[key]?.['advisory_logical_capacity_used_percent'] ?? '-'}% used`
                     ].join(' | ')
                 },
             ]);
@@ -594,7 +598,7 @@ export class IsilonCapacityPage extends StorCapacityPage {
         });
         const poolsIds = pools.map((pool) => pool.item_id);
         tabs.push({
-            title: 'Pool Capacity',
+            title: 'Capacity',
             content: await new CapacityTableBuilder(`isilon-pool`, "pool", this.request)
                 .setItemLabel("Pool")
                 .addItems(poolsIds)
@@ -1658,6 +1662,26 @@ export class VmaxHealthstatusPage extends StorHealthstatusPage {
     }
 }
 
+export class VmaxConfigurationPage extends StorConfigurationPage {
+
+    async getPage(): Promise<Page> {
+        const page = await super.getPage();
+
+        const customTables = await getDataSource().getRepository(CustomTable).find({ where: { item_id: this.itemId, table_name: In(["tdev", "volume"]) } });
+        const tdevs = customTables.find(t => t.table_name === "tdev");
+        const storageGroups = customTables.find(t => t.table_name === "volume");
+
+        if (tdevs?.table_contents) {
+            page.tabs.push({ title: 'TDEV', content: [await buildCustomTableBox('vmax', 'tdev', JSON.parse(tdevs.table_contents))] });
+        }
+        if (storageGroups?.table_contents) {
+            page.tabs.push({ title: 'Detail volume', content: [await buildCustomTableBox('vmax', 'volume', JSON.parse(storageGroups.table_contents))] });
+        }
+
+        return page;
+    }
+}
+
 export class XtremioHealthstatusPage extends StorHealthstatusPage {
 
     async getPage() {
@@ -1836,6 +1860,14 @@ export class EseriesHealthstatusPage extends StorHealthstatusPage {
                     }
                 }
             }
+        }
+
+        const snapshotBox = await new HealthStatus().setAcl(this.request).getSnapshotsById(this.itemId);
+        if (snapshotBox) {
+            tabs.push({
+                title: 'Snapshots',
+                content: [await snapshotBox],
+            });
         }
 
         tabs.push({
@@ -2402,97 +2434,16 @@ export class SwizCapacityPage extends StorCapacityPage {
         const filteredPools = await ACLCheck.filterObjectItemsWithRequest(this.request, pools);
         const filteredPoolsIds = filteredPools.map(pool => pool.item_id);
 
-        const poolConfigProps = filteredPoolsIds.length > 0
-            ? await this.itemPropertiesRepository.find({
-                where: {
-                    item_id: In(filteredPoolsIds),
-                    property_name: In(['sw_compression_active', 'hw_compression_active', 'data_deduplication_active'])
-                }
-            })
-            : [];
-
-        const swCompressionByPool: { [item_id: string]: string } = {};
-        const hwCompressionByPool: { [item_id: string]: string } = {};
-        const deduplicationByPool: { [item_id: string]: string } = {};
-        for (const prop of poolConfigProps) {
-            if (prop.property_name === 'sw_compression_active') swCompressionByPool[prop.item_id] = prop.property_value;
-            else if (prop.property_name === 'hw_compression_active') hwCompressionByPool[prop.item_id] = prop.property_value;
-            else if (prop.property_name === 'data_deduplication_active') deduplicationByPool[prop.item_id] = prop.property_value;
-        }
-
-        const poolMetrics = [
-            'capacity_total', 'capacity_free', 'capacity_used',
-            'logical_capacity_total', 'logical_capacity_free', 'child_pool_capacity_total',
-            'logical_capacity_used', 'logical_capacity_provisioned', 'logical_capacity_overprovisioned',
-            'thin_saving', 'hw_compression_saving', 'hw_compression_ratio', 'sw_compression_saving', 'sw_compression_ratio', 'dedupe_ratio', 'dedupe_saving_percent', 'total_saving',
-            'capacity_overallocation_percent'
-        ];
-
-        const [poolMetricDefs, poolLastValues] = filteredPoolsIds.length > 0
-            ? await Promise.all([
-                MetricsWrapper.getMetrics(HwTypeKey.SWIZ, 'pool'),
-                new MetricsWrapper(poolMetrics, filteredPoolsIds).getLastValuesFromTable()
-            ])
-            : [[], {} as Record<string, Record<string, number>>];
-
-        const mh = (metric: string, label: string, parentHeader?: string): Partial<import('@xormon/common/pageResponse.dto').CapacityTableHeader> => {
-            const def = poolMetricDefs.find(m => m.metric === metric) ?? Storage.metrics[metric];
-            return { value: label, shortcut: def?.shortcut, number: true, prefix: def?.unit === UNIT.percent ? undefined : (def ? def.defaultPrefix : UNIT_PREFIX.tebi), decimal: def?.defaultPrecision ?? 0, parentHeader };
-        };
-
-        const poolCapacityTable = new CapacityTable('swiz-pool-capacity');
-        poolCapacityTable
-            .addHeader({ value: 'Pool' })
-            .addHeader(mh('capacity_total', 'Total', 'Physical'))
-            .addHeader(mh('capacity_free', 'Free', 'Physical'))
-            .addHeader(mh('capacity_used', 'Used', 'Physical'))
-            .addHeader(mh('logical_capacity_total', 'Total', 'Logical'))
-            .addHeader(mh('logical_capacity_free', 'Free', 'Logical'))
-            .addHeader(mh('child_pool_capacity_total', 'Child Pool', 'Logical'))
-            .addHeader(mh('logical_capacity_used', 'Used', 'Logical'))
-            .addHeader(mh('logical_capacity_provisioned', 'Provisioned', 'Logical'))
-            .addHeader(mh('logical_capacity_overprovisioned', 'Overprovisioned', 'Logical'))
-            .addHeader({ value: 'Active', parentHeader: 'HW Compression' })
-            .addHeader(mh('hw_compression_ratio', 'Ratio', 'HW Compression'))
-            .addHeader(mh('hw_compression_saving', 'Savings', 'HW Compression'))
-            .addHeader({ value: 'Active', parentHeader: 'SW Compression' })
-            .addHeader(mh('sw_compression_ratio', 'Ratio', 'SW Compression'))
-            .addHeader(mh('sw_compression_saving', 'Savings', 'SW Compression'))
-            .addHeader({ value: 'Active', parentHeader: 'Data Deduplication' })
-            .addHeader(mh('dedupe_ratio', 'Ratio', 'Data Deduplication'))
-            .addHeader(mh('dedupe_saving_percent', 'Savings', 'Data Deduplication'))
-            .addHeader(mh('thin_saving', 'Thin savings'))
-            .addHeader(mh('total_saving', 'Total savings'))
-            .addHeader(mh('capacity_overallocation_percent', 'Overallocation'));
-
-        for (const pool of filteredPools) {
-            const v = poolLastValues[pool.item_id] ?? {};
-            poolCapacityTable.addRow([
-                { order: 0, value: pool.label, url: URL.generate(HwTypeKey.SWIZ, 'pool', pool.item_id) },
-                { order: 1, value: v['capacity_total'] ?? null },
-                { order: 2, value: v['capacity_free'] ?? null },
-                { order: 3, value: v['capacity_used'] ?? null },
-                { order: 4, value: v['logical_capacity_total'] ?? null },
-                { order: 5, value: v['logical_capacity_free'] ?? null },
-                { order: 6, value: v['child_pool_capacity_total'] ?? null },
-                { order: 7, value: v['logical_capacity_used'] ?? null },
-                { order: 8, value: v['logical_capacity_provisioned'] ?? null },
-                { order: 9, value: v['logical_capacity_overprovisioned'] ?? null },
-                { order: 10, value: hwCompressionByPool[pool.item_id] ?? null },
-                { order: 11, value: v['hw_compression_ratio'] ?? null },
-                { order: 12, value: v['hw_compression_saving'] ?? null },
-                { order: 13, value: swCompressionByPool[pool.item_id] ?? null },
-                { order: 14, value: v['sw_compression_ratio'] ?? null },
-                { order: 15, value: v['sw_compression_saving'] ?? null },
-                { order: 16, value: deduplicationByPool[pool.item_id] ?? null },
-                { order: 17, value: v['dedupe_ratio'] ?? null },
-                { order: 18, value: v['dedupe_saving_percent'] ?? null },
-                { order: 19, value: v['thin_saving'] ?? null },
-                { order: 20, value: v['total_saving'] ?? null },
-                { order: 21, value: v['capacity_overallocation_percent'] ?? null },
-            ]);
-        }
-        poolCapacityTable.sortByIndex(1, false, false);
+        const poolCapacityBox = await buildLogicalCapacityTable({
+            id: 'swiz-pool-capacity',
+            items: filteredPools,
+            metricHwTypes: [HwTypeKey.SWIZ],
+            metricSubsystem: 'pool',
+            leadingColumns: [
+                { header: { value: 'Pool' }, getCell: (pool) => ({ value: pool.label, url: URL.generate(HwTypeKey.SWIZ, 'pool', pool.item_id) }) }
+            ],
+            sort: { index: 1 }
+        });
 
         const swizDeviceItem = await this.objectItemsRepository.findOne({
             where: {
@@ -2504,106 +2455,25 @@ export class SwizCapacityPage extends StorCapacityPage {
         const filteredDevices = await ACLCheck.filterObjectItemsWithRequest(this.request, swizDeviceItem ? [swizDeviceItem] : []);
         const filteredDeviceIds = filteredDevices.map(d => d.item_id);
 
-        const deviceConfigProps = filteredDeviceIds.length > 0
-            ? await this.itemPropertiesRepository.find({
-                where: {
-                    item_id: In(filteredDeviceIds),
-                    property_name: In(['sw_compression_active', 'hw_compression_active', 'data_deduplication_active'])
-                }
-            })
-            : [];
-
-        const swCompressionByDevice: { [item_id: string]: string; } = {};
-        const hwCompressionByDevice: { [item_id: string]: string; } = {};
-        const deduplicationByDevice: { [item_id: string]: string; } = {};
-        for (const prop of deviceConfigProps) {
-            if (prop.property_name === 'sw_compression_active') swCompressionByDevice[prop.item_id] = prop.property_value;
-            else if (prop.property_name === 'hw_compression_active') hwCompressionByDevice[prop.item_id] = prop.property_value;
-            else if (prop.property_name === 'data_deduplication_active') deduplicationByDevice[prop.item_id] = prop.property_value;
-        }
-
-        const deviceMetrics = [
-            'capacity_total', 'capacity_free', 'capacity_used',
-            'logical_capacity_total', 'logical_capacity_free', 'child_pool_capacity_total',
-            'logical_capacity_used', 'logical_capacity_provisioned', 'logical_capacity_overprovisioned',
-            'thin_saving', 'hw_compression_saving', 'hw_compression_ratio', 'sw_compression_saving', 'sw_compression_ratio', 'dedupe_ratio', 'dedupe_saving_percent', 'total_saving',
-            'capacity_overallocation_percent'
-        ];
-
-        const [deviceMetricDefs, deviceLastValues] = filteredDeviceIds.length > 0
-            ? await Promise.all([
-                MetricsWrapper.getMetrics(HwTypeKey.SWIZ, 'device'),
-                new MetricsWrapper(deviceMetrics, filteredDeviceIds).getLastValuesFromTable()
-            ])
-            : [[], {} as Record<string, Record<string, number>>];
-
-        const mhd = (metric: string, label: string, parentHeader?: string): Partial<import('@xormon/common/pageResponse.dto').CapacityTableHeader> => {
-            const def = deviceMetricDefs.find(m => m.metric === metric) ?? Storage.metrics[metric];
-            return { value: label, shortcut: def?.shortcut, number: true, prefix: def?.unit === UNIT.percent ? undefined : (def ? def.defaultPrefix : UNIT_PREFIX.tebi), decimal: def?.defaultPrecision ?? 0, parentHeader };
-        };
-
-        const systemCapacityTable = new CapacityTable('swiz-system-capacity');
-        systemCapacityTable
-            .addHeader({ value: 'System' })
-            .addHeader(mhd('capacity_total', 'Total', 'Physical'))
-            .addHeader(mhd('capacity_free', 'Free', 'Physical'))
-            .addHeader(mhd('capacity_used', 'Used', 'Physical'))
-            .addHeader(mhd('logical_capacity_total', 'Total', 'Logical'))
-            .addHeader(mhd('logical_capacity_free', 'Free', 'Logical'))
-            .addHeader(mh('child_pool_capacity_total', 'Child Pool', 'Logical'))
-            .addHeader(mhd('logical_capacity_used', 'Used', 'Logical'))
-            .addHeader(mhd('logical_capacity_provisioned', 'Provisioned', 'Logical'))
-            .addHeader(mhd('logical_capacity_overprovisioned', 'Overprovisioned', 'Logical'))
-            .addHeader({ value: 'Active', parentHeader: 'HW Compression' })
-            .addHeader(mhd('hw_compression_ratio', 'Ratio', 'HW Compression'))
-            .addHeader(mhd('hw_compression_saving', 'Savings', 'HW Compression'))
-            .addHeader({ value: 'Active', parentHeader: 'SW Compression' })
-            .addHeader(mhd('sw_compression_ratio', 'Ratio', 'SW Compression'))
-            .addHeader(mhd('sw_compression_saving', 'Savings', 'SW Compression'))
-            .addHeader({ value: 'Active', parentHeader: 'Data Deduplication' })
-            .addHeader(mhd('dedupe_ratio', 'Ratio', 'Data Deduplication'))
-            .addHeader(mhd('dedupe_saving_percent', 'Savings', 'Data Deduplication'))
-            .addHeader(mhd('thin_saving', 'Thin savings'))
-            .addHeader(mhd('total_saving', 'Total savings'))
-            .addHeader(mhd('capacity_overallocation_percent', 'Overallocation'));
-
-        for (const device of filteredDevices) {
-            const v = deviceLastValues[device.item_id] ?? {};
-            systemCapacityTable.addRow([
-                { order: 0, value: device.label, url: URL.generate(HwTypeKey.SWIZ, 'device', device.item_id) },
-                { order: 1, value: v['capacity_total'] ?? null },
-                { order: 2, value: v['capacity_free'] ?? null },
-                { order: 3, value: v['capacity_used'] ?? null },
-                { order: 4, value: v['logical_capacity_total'] ?? null },
-                { order: 5, value: v['logical_capacity_free'] ?? null },
-                { order: 6, value: v['child_pool_capacity_total'] ?? null },
-                { order: 7, value: v['logical_capacity_used'] ?? null },
-                { order: 8, value: v['logical_capacity_provisioned'] ?? null },
-                { order: 9, value: v['logical_capacity_overprovisioned'] ?? null },
-                { order: 10, value: hwCompressionByDevice[device.item_id] ?? null },
-                { order: 11, value: v['hw_compression_ratio'] ?? null },
-                { order: 12, value: v['hw_compression_saving'] ?? null },
-                { order: 13, value: swCompressionByDevice[device.item_id] ?? null },
-                { order: 14, value: v['sw_compression_ratio'] ?? null },
-                { order: 15, value: v['sw_compression_saving'] ?? null },
-                { order: 16, value: deduplicationByDevice[device.item_id] ?? null },
-                { order: 17, value: v['dedupe_ratio'] ?? null },
-                { order: 18, value: v['dedupe_saving_percent'] ?? null },
-                { order: 19, value: v['thin_saving'] ?? null },
-                { order: 20, value: v['total_saving'] ?? null },
-                { order: 21, value: v['capacity_overallocation_percent'] ?? null },
-            ]);
-        }
-        systemCapacityTable.sortByIndex(1, false, false);
+        const systemCapacityBox = await buildLogicalCapacityTable({
+            id: 'swiz-system-capacity',
+            items: filteredDevices,
+            metricHwTypes: [HwTypeKey.SWIZ],
+            metricSubsystem: 'device',
+            leadingColumns: [
+                { header: { value: 'System' }, getCell: (device) => ({ value: device.label, url: URL.generate(HwTypeKey.SWIZ, 'device', device.item_id) }) }
+            ],
+            sort: { index: 1 }
+        });
 
         page.tabs.push({
             title: 'System',
-            content: [systemCapacityTable.generateBox()]
+            content: [systemCapacityBox]
         });
 
         page.tabs.push({
             title: 'Pool Detail',
-            content: [poolCapacityTable.generateBox()]
+            content: [poolCapacityBox]
         });
 
         const childPools = filteredPoolsIds.length > 0
@@ -2620,6 +2490,7 @@ export class SwizCapacityPage extends StorCapacityPage {
         const filteredChildPoolsIds = filteredChildPools.map(cp => cp.item_id);
 
         const poolLabelById = Object.fromEntries(filteredPools.map(p => [p.item_id, p.label]));
+        const childPoolLabelById = Object.fromEntries(filteredChildPools.map(cp => [cp.item_id, cp.label]));
         const parentPoolByChildId: { [itemId: string]: string; } = {};
         const parentPoolIdByChildId: { [itemId: string]: string; } = {};
         for (const cp of filteredChildPools) {
@@ -2659,7 +2530,7 @@ export class SwizCapacityPage extends StorCapacityPage {
             ])
             : [[], {} as Record<string, Record<string, number>>];
 
-        const mhcp = (metric: string, label: string, parentHeader?: string): Partial<import('@xormon/common/pageResponse.dto').CapacityTableHeader> => {
+        const mhcp = (metric: string, label: string, parentHeader?: string): Partial<import('@dto/pageResponse.dto').CapacityTableHeader> => {
             const def = childPoolMetricDefs.find(m => m.metric === metric) ?? Storage.metrics[metric];
             return { value: label, shortcut: def?.shortcut, number: true, prefix: def?.unit === UNIT.percent ? undefined : (def ? def.defaultPrefix : UNIT_PREFIX.tebi), decimal: def?.defaultPrecision ?? 0, parentHeader };
         };
@@ -2675,7 +2546,7 @@ export class SwizCapacityPage extends StorCapacityPage {
             .addHeader(mhcp('logical_capacity_overprovisioned', 'Overprovisioned', 'Logical'))
             .addHeader(mhcp('thin_saving', 'Thin savings'))
             .addHeader(mhcp('total_saving', 'Total savings'))
-            .addHeader(mh('capacity_overallocation_percent', 'Overallocation'));
+            .addHeader(mhcp('capacity_overallocation_percent', 'Overallocation'));
 
         for (const cp of filteredChildPools) {
             const v = childPoolLastValues[cp.item_id] ?? {};
@@ -2693,6 +2564,7 @@ export class SwizCapacityPage extends StorCapacityPage {
             ]);
         }
         childPoolCapacityTable.sortByIndex(2, false, false);
+        childPoolCapacityTable.noDashboard();
 
         page.tabs.push({
             title: 'Child Pool',
@@ -2719,7 +2591,7 @@ export class SwizCapacityPage extends StorCapacityPage {
             ])
             : [[], {} as Record<string, Record<string, number>>];
 
-        const mht = (metric: string, label: string, parentHeader?: string): Partial<import('@xormon/common/pageResponse.dto').CapacityTableHeader> => {
+        const mht = (metric: string, label: string, parentHeader?: string): Partial<import('@dto/pageResponse.dto').CapacityTableHeader> => {
             const def = tierMetricDefs.find(m => m.metric === metric) ?? Storage.metrics[metric];
             return { value: label, shortcut: def?.shortcut, number: true, prefix: def?.unit === UNIT.percent ? undefined : (def ? def.defaultPrefix : UNIT_PREFIX.tebi), decimal: def?.defaultPrecision ?? 0, parentHeader };
         };
@@ -2741,10 +2613,97 @@ export class SwizCapacityPage extends StorCapacityPage {
             ]);
         }
         tierCapacityTable.sortByIndex(1, false, false);
+        tierCapacityTable.noDashboard();
 
         page.tabs.push({
             title: 'Tier',
             content: [tierCapacityTable.generateBox()]
+        });
+
+        // Volume tab
+        const volumeItemIds = (await this.objectItemsRepository.find({
+            select: { item_id: true },
+            where: {
+                hw_type: HwTypeKey.SWIZ,
+                subsystem: 'volume',
+                parents: { parent: this.itemId },
+            }
+        })).map(v => v.item_id);
+        const volumes = volumeItemIds.length > 0
+            ? await this.objectItemsRepository.find({
+                where: { item_id: In(volumeItemIds) },
+                relations: { parents: true }
+            })
+            : [];
+        const filteredVolumes = await ACLCheck.filterObjectItemsWithRequest(this.request, volumes);
+        const filteredVolumeIds = filteredVolumes.map(v => v.item_id);
+
+        const volumeMetricNames = ['capacity_total', 'capacity_free', 'capacity_used', 'capacity_used_percent', 'logical_capacity_provisioned', 'logical_capacity_total', 'logical_capacity_real', 'logical_capacity_free', 'logical_capacity_used', 'logical_capacity_used_percent', 'thin_saving_bytes', 'logical_capacity_used_before_reduction'];
+
+        const [volumeMetricDefs, volumeLastValues, volumeCopyCountProps] = filteredVolumeIds.length > 0
+            ? await Promise.all([
+                MetricsWrapper.getMetrics(HwTypeKey.SWIZ, 'volume'),
+                new MetricsWrapper(volumeMetricNames, filteredVolumeIds).getLastValuesFromTable(),
+                this.itemPropertiesRepository.find({ where: { item_id: In(filteredVolumeIds), property_name: 'copy_count' } })
+            ])
+            : [[], {} as Record<string, Record<string, number>>, [] as ItemProperty[]];
+
+        const copyCountByVolumeId: { [itemId: string]: string; } = {};
+        for (const p of volumeCopyCountProps) copyCountByVolumeId[p.item_id] = p.property_value;
+
+        const mhvol = (metric: string, label: string, parentHeader?: string): Partial<import('@xormon/common/pageResponse.dto').CapacityTableHeader> => {
+            const def = volumeMetricDefs.find(m => m.metric === metric) ?? Storage.metrics[metric];
+            return { value: label, shortcut: def?.shortcut, number: true, prefix: def?.unit === UNIT.percent ? undefined : (def ? def.defaultPrefix : UNIT_PREFIX.tebi), decimal: def?.defaultPrecision ?? 0, parentHeader };
+        };
+
+        const volumeCapacityTable = new CapacityTable('swiz-volume-capacity');
+        volumeCapacityTable
+            .addHeader({ value: 'Volume' })
+            .addHeader({ value: 'Copy Count' })
+            .addHeader({ value: 'Pool' })
+            .addHeader({ value: 'Child Pool' })
+            .addHeader(mhvol('capacity_total', 'Total', 'Capacity'))
+            .addHeader(mhvol('capacity_free', 'Free', 'Capacity'))
+            .addHeader(mhvol('capacity_used', 'Used', 'Capacity'))
+            .addHeader(mhvol('capacity_used_percent', 'Used', 'Capacity'))
+            .addHeader(mhvol('logical_capacity_provisioned', 'Provisioned', 'Logical'))
+            .addHeader(mhvol('logical_capacity_total', 'Total', 'Logical'))
+            .addHeader(mhvol('logical_capacity_real', 'Real', 'Logical'))
+            .addHeader(mhvol('logical_capacity_free', 'Free', 'Logical'))
+            .addHeader(mhvol('logical_capacity_used', 'Used', 'Logical'))
+            .addHeader(mhvol('logical_capacity_used_percent', 'Used', 'Logical'))
+            .addHeader(mhvol('thin_saving_bytes', 'Thin Savings', 'Logical'))
+            .addHeader(mhvol('logical_capacity_used_before_reduction', 'Before Reduction', 'Logical'));
+
+        for (const vol of filteredVolumes) {
+            const v = volumeLastValues[vol.item_id] ?? {};
+            const parentPoolRel = vol.parents?.find(rel => poolLabelById[rel.parent]);
+            const parentChildPoolRel = vol.parents?.find(rel => childPoolLabelById[rel.parent]);
+            volumeCapacityTable.addRow([
+                { order: 0, value: vol.label, url: URL.generate(HwTypeKey.SWIZ, 'volume', vol.item_id) },
+                { order: 1, value: copyCountByVolumeId[vol.item_id] !== undefined ? Number(copyCountByVolumeId[vol.item_id]) : null },
+                { order: 2, value: parentPoolRel ? poolLabelById[parentPoolRel.parent] : null, url: parentPoolRel ? URL.generate(HwTypeKey.SWIZ, 'pool', parentPoolRel.parent) : undefined },
+                { order: 3, value: parentChildPoolRel ? childPoolLabelById[parentChildPoolRel.parent] : null, url: parentChildPoolRel ? URL.generate(HwTypeKey.SWIZ, 'child_pool', parentChildPoolRel.parent) : undefined },
+                { order: 4, value: v['capacity_total'] ?? null },
+                { order: 5, value: v['capacity_free'] ?? null },
+                { order: 6, value: v['capacity_used'] ?? null },
+                { order: 7, value: v['capacity_used_percent'] ?? null },
+                { order: 8, value: v['logical_capacity_provisioned'] ?? null },
+                { order: 9, value: v['logical_capacity_total'] ?? null },
+                { order: 10, value: v['logical_capacity_real'] ?? null },
+                { order: 11, value: v['logical_capacity_free'] ?? null },
+                { order: 12, value: v['logical_capacity_used'] ?? null },
+                { order: 13, value: v['logical_capacity_used_percent'] ?? null },
+                { order: 14, value: v['thin_saving_bytes'] ?? null },
+                { order: 15, value: v['logical_capacity_used_before_reduction'] ?? null },
+            ]);
+        }
+        volumeCapacityTable.sortByIndex(0, false, true);
+        volumeCapacityTable.noDashboard();
+
+        page.tabs.push({
+            title: 'Volume',
+            content: [volumeCapacityTable.generateBox()]
         });
 
         // volume_lsvdiskanalysis
@@ -2808,6 +2767,94 @@ export class SwizCapacityPage extends StorCapacityPage {
             ],
         });
 
+        // Volume Copy tab
+        const volumeCopyItemIds = (await this.objectItemsRepository.find({
+            select: { item_id: true },
+            where: {
+                hw_type: HwTypeKey.SWIZ,
+                subsystem: 'volume_copy',
+                parents: { parent: this.itemId },
+            }
+        })).map(vc => vc.item_id);
+        const volumeCopies = volumeCopyItemIds.length > 0
+            ? await this.objectItemsRepository.find({
+                where: { item_id: In(volumeCopyItemIds) },
+                relations: { parents: true }
+            })
+            : [];
+        const filteredVolumeCopies = await ACLCheck.filterObjectItemsWithRequest(this.request, volumeCopies);
+        const filteredVolumeCopyIds = filteredVolumeCopies.map(vc => vc.item_id);
+
+        const volumeCopyMetricNames = ['capacity_total', 'capacity_free', 'capacity_used', 'capacity_used_percent', 'logical_capacity_provisioned', 'logical_capacity_total', 'logical_capacity_real', 'logical_capacity_free', 'logical_capacity_used', 'logical_capacity_used_percent', 'thin_saving_bytes', 'logical_capacity_used_before_reduction'];
+
+        const [volumeCopyMetricDefs, volumeCopyLastValues] = filteredVolumeCopyIds.length > 0
+            ? await Promise.all([
+                MetricsWrapper.getMetrics(HwTypeKey.SWIZ, 'volume_copy'),
+                new MetricsWrapper(volumeCopyMetricNames, filteredVolumeCopyIds).getLastValuesFromTable(),
+            ])
+            : [[], {} as Record<string, Record<string, number>>];
+
+        const mhvc = (metric: string, label: string, parentHeader?: string): Partial<import('@xormon/common/pageResponse.dto').CapacityTableHeader> => {
+            const def = volumeCopyMetricDefs.find(m => m.metric === metric) ?? Storage.metrics[metric];
+            return { value: label, shortcut: def?.shortcut, number: true, prefix: def?.unit === UNIT.percent ? undefined : (def ? def.defaultPrefix : UNIT_PREFIX.tebi), decimal: def?.defaultPrecision ?? 0, parentHeader };
+        };
+
+        const volumeLabelById = Object.fromEntries(filteredVolumes.map(v => [v.item_id, v.label]));
+
+        const volumeCopyCapacityTable = new CapacityTable('swiz-volume-copy-capacity');
+        volumeCopyCapacityTable
+            .addHeader({ value: 'Volume Copy' })
+            .addHeader({ value: 'Volume' })
+            .addHeader({ value: 'Pool' })
+            .addHeader({ value: 'Child Pool' })
+            .addHeader(mhvc('capacity_total', 'Total', 'Capacity'))
+            .addHeader(mhvc('capacity_free', 'Free', 'Capacity'))
+            .addHeader(mhvc('capacity_used', 'Used', 'Capacity'))
+            .addHeader(mhvc('capacity_used_percent', 'Used', 'Capacity'))
+            .addHeader(mhvc('logical_capacity_provisioned', 'Provisioned', 'Logical'))
+            .addHeader(mhvc('logical_capacity_total', 'Total', 'Logical'))
+            .addHeader(mhvc('logical_capacity_real', 'Real', 'Logical'))
+            .addHeader(mhvc('logical_capacity_free', 'Free', 'Logical'))
+            .addHeader(mhvc('logical_capacity_used', 'Used', 'Logical'))
+            .addHeader(mhvc('logical_capacity_used_percent', 'Used', 'Logical'))
+            .addHeader(mhvc('thin_saving_bytes', 'Thin Savings', 'Logical'))
+            .addHeader(mhvc('logical_capacity_used_before_reduction', 'Before Reduction', 'Logical'));
+
+        for (const vc of filteredVolumeCopies) {
+            const v = volumeCopyLastValues[vc.item_id] ?? {};
+            const parentVolumeRel = vc.parents?.find(rel => volumeLabelById[rel.parent]);
+            const parentPoolRel = vc.parents?.find(rel => poolLabelById[rel.parent]);
+            const parentChildPoolRel = vc.parents?.find(rel => childPoolLabelById[rel.parent]);
+            volumeCopyCapacityTable.addRow([
+                { order: 0, value: vc.label, url: URL.generate(HwTypeKey.SWIZ, 'volume_copy', vc.item_id) },
+                { order: 1, value: parentVolumeRel ? volumeLabelById[parentVolumeRel.parent] : null, url: parentVolumeRel ? URL.generate(HwTypeKey.SWIZ, 'volume', parentVolumeRel.parent) : undefined },
+                { order: 2, value: parentPoolRel ? poolLabelById[parentPoolRel.parent] : null, url: parentPoolRel ? URL.generate(HwTypeKey.SWIZ, 'pool', parentPoolRel.parent) : undefined },
+                { order: 3, value: parentChildPoolRel ? childPoolLabelById[parentChildPoolRel.parent] : null, url: parentChildPoolRel ? URL.generate(HwTypeKey.SWIZ, 'child_pool', parentChildPoolRel.parent) : undefined },
+                { order: 4, value: v['capacity_total'] ?? null },
+                { order: 5, value: v['capacity_free'] ?? null },
+                { order: 6, value: v['capacity_used'] ?? null },
+                { order: 7, value: v['capacity_used_percent'] ?? null },
+                { order: 8, value: v['logical_capacity_provisioned'] ?? null },
+                { order: 9, value: v['logical_capacity_total'] ?? null },
+                { order: 10, value: v['logical_capacity_real'] ?? null },
+                { order: 11, value: v['logical_capacity_free'] ?? null },
+                { order: 12, value: v['logical_capacity_used'] ?? null },
+                { order: 13, value: v['logical_capacity_used_percent'] ?? null },
+                { order: 14, value: v['thin_saving_bytes'] ?? null },
+                { order: 15, value: v['logical_capacity_used_before_reduction'] ?? null },
+            ]);
+        }
+        volumeCopyCapacityTable.sortByIndex(0, false, true);
+        volumeCopyCapacityTable.noDashboard();
+
+        page.tabs.push({
+            title: 'Volume Copy',
+            content: [volumeCopyCapacityTable.generateBox()]
+        });
+
+        for (const tab of page.tabs) {
+            tab.help = { text: 'IBM FlashSystem Capacity', url: 'https://xormon.com/IBM-FlashSystem-Capacity.php' };
+        }
         return page;
     }
 }
@@ -3178,7 +3225,7 @@ export class DatadomainCapacityPage extends StorCapacityPage {
         let table = new Table();
         let jsonBody = await itemsPropertiesRepository.findOneBy({ item_id: this.itemId, table_name: "tapeusagehour" });
         if (jsonBody && jsonBody.table_contents) {
-            let body = getTableInfoFromJSON(JSON.parse(jsonBody.table_contents), ["tape", "location", "status", "pool", "capacity_total", "capacity_used", "capacity_free", "total_comp_factor", "modification_time"], confDefinitions);
+            let body = await getTableInfoFromJSON(JSON.parse(jsonBody.table_contents), ["tape", "location", "status", "pool", "capacity_total", "capacity_used", "capacity_free", "total_comp_factor", "modification_time"], confDefinitions);
             table.fillTableAtOnce(body.header, body.rows);
             page.tabs.push({
                 title: 'Tape',
@@ -4175,7 +4222,7 @@ export class PureCapacityPage extends StorCapacityPage {
         });
         const poolsIds = pools.map((pool) => pool.item_id);
         tabs.push({
-            title: 'Pool Capacity',
+            title: 'Capacity',
             content: await new CapacityTableBuilder(`pure-pool`, "pool", this.request)
                 .setItemLabel("Pool")
                 .addItems(poolsIds)
@@ -4460,7 +4507,7 @@ export class VspgCpucpuPage extends StorItemPage {
             });
         }
 
-        this.page = new Page("Total", tabs);
+        this.page = new Page("Totals", tabs);
         return this.page;
     }
 }
@@ -4574,7 +4621,7 @@ export class VspgCachetotalPage extends StorItemPage {
                 ],
             });
         }
-        this.page = new Page("Total", tabs);
+        this.page = new Page("Totals", tabs);
         return this.page;
     }
 }
@@ -4931,9 +4978,11 @@ export class VspgCapacityPage extends StorCapacityPage {
 
     async getPage() {
         let tabs: Tab[] = [];
-        let title = "Total";
+        let title = "Totals";
 
         let page = await (new StorCapacityPage(this.itemId, this.request)).getPage();
+        const poolCapacityTab = page.tabs.find(tab => tab.title === 'Pool Capacity');
+        if (poolCapacityTab) poolCapacityTab.title = 'Capacity';
 
 
         const pools_raw: { label: string; item_id: string; property_name: string; property_value: string; }[] = await this.objectItemsRepository.query(`SELECT oi.label, ip.* from object_items oi inner join item_relations ir on oi.item_id = ir.child inner join item_properties ip on ip.item_id = oi.item_id where oi.subsystem = 'pool' and ir.parent = '${this.itemId}'`);
@@ -5121,7 +5170,7 @@ export class VspgCapacityPage extends StorCapacityPage {
         //console.log(pool_ids_object);
 
         page.tabs.push({
-            title: 'Pool',
+            title: 'Pool Capacity',
             content: [
                 await new CapacityTableBuilder(`vspg-pool`, "pool", this.request)
                     .setItemLabel("Pool Name")
@@ -5247,7 +5296,7 @@ export class VspgConfigurationPage extends StorConfigurationPage {
         let table = new Table();
         let jsonBody = await itemsPropertiesRepository.findOneBy({ item_id: this.itemId, table_name: "localmirror" });
         if (jsonBody && jsonBody.table_contents) {
-            let body = getTableInfoFromJSON(JSON.parse(jsonBody.table_contents), ['source_volume', 'target_volume', 'status', 'transition_status', 'consistency_group_id', 'copy_mode', 'replication_type'], confDefinitions);
+            let body = await getTableInfoFromJSON(JSON.parse(jsonBody.table_contents), ['source_volume', 'target_volume', 'status', 'transition_status', 'consistency_group_id', 'copy_mode', 'replication_type'], confDefinitions);
             table.fillTableAtOnce(body.header, body.rows);
             page.tabs.push({
                 title: 'Local Mirrors',
@@ -5257,7 +5306,7 @@ export class VspgConfigurationPage extends StorConfigurationPage {
         const journal = await itemsPropertiesRepository.findOneBy({ item_id: this.itemId, table_name: "journal" });
         if (journal && journal.table_contents) {
             let tableJournal = new Table();
-            let body = getTableInfoFromJSON(JSON.parse(journal.table_contents), ['journal_id', 'consistency_group_id', 'mirror_unit', 'status', 'capacity_used_percent', 'queue_depth', 'count_active_paths', 'capacity_total', 'volume_count', 'first_volume_id', 'queue_marker'], confDefinitions);
+            let body = await getTableInfoFromJSON(JSON.parse(journal.table_contents), ['journal_id', 'consistency_group_id', 'mirror_unit', 'status', 'capacity_used_percent', 'queue_depth', 'count_active_paths', 'capacity_total', 'volume_count', 'first_volume_id', 'queue_marker'], confDefinitions);
             tableJournal.fillTableAtOnce(body.header, body.rows);
             page.tabs.push({
                 title: 'Journals',
@@ -5267,7 +5316,7 @@ export class VspgConfigurationPage extends StorConfigurationPage {
         const quorumDisk = await itemsPropertiesRepository.findOneBy({ item_id: this.itemId, table_name: "quorum_disk" });
         if (quorumDisk && quorumDisk.table_contents) {
             let tableQuorumDisk = new Table();
-            let body = getTableInfoFromJSON(JSON.parse(quorumDisk.table_contents), ['quorum_disk_id', 'volume_id', 'remote_storage', 'remote_storage_serial_number', 'resp_t_r_sla', 'status'], confDefinitions);
+            let body = await getTableInfoFromJSON(JSON.parse(quorumDisk.table_contents), ['quorum_disk_id', 'volume_id', 'remote_storage', 'remote_storage_serial_number', 'resp_t_r_sla', 'status'], confDefinitions);
             tableQuorumDisk.fillTableAtOnce(body.header, body.rows);
             page.tabs.push({
                 title: 'Quorum Disks',
@@ -5277,7 +5326,7 @@ export class VspgConfigurationPage extends StorConfigurationPage {
         const remotePathGroup = await itemsPropertiesRepository.findOneBy({ item_id: this.itemId, table_name: "remote_path_group" });
         if (remotePathGroup && remotePathGroup.table_contents) {
             let tableRemotePathGroup = new Table();
-            let body = getTableInfoFromJSON(JSON.parse(remotePathGroup.table_contents), ['remote_storage', 'remote_storage_serial_number', 'path_group_id', 'port_type', 'status', 'num_of_paths', 'min_num_of_paths', 'round_trip_time_ms', 'remote_io_timeout_sec'], confDefinitions);
+            let body = await getTableInfoFromJSON(JSON.parse(remotePathGroup.table_contents), ['remote_storage', 'remote_storage_serial_number', 'path_group_id', 'port_type', 'status', 'num_of_paths', 'min_num_of_paths', 'round_trip_time_ms', 'remote_io_timeout_sec'], confDefinitions);
             //const statusIndex = body.header.findIndex(
             //    h => (h as any).property === 'Number of Paths'
             //);
@@ -5585,7 +5634,7 @@ export class CompellentCapacityPage extends StorCapacityPage {
         });
         const poolsIds = pools.map((pool) => pool.item_id);
         tabs.push({
-            title: 'Pool Capacity',
+            title: 'Capacity',
             content: await new CapacityTableBuilder(`compellent-pool`, "pool", this.request)
                 .setItemLabel("Pool")
                 .addItems(poolsIds)
@@ -5675,6 +5724,91 @@ export class TruenasHealthstatusPage extends StorHealthstatusPage {
                 poolStatusBox,
                 // driveText,
                 // driveStatusBox,
+                alertsText,
+                hsTable.generateBox()
+            ],
+        });
+
+        this.page = new Page(title, tabs);
+        return this.page;
+    }
+}
+
+// TrueNAS SCALE collects the same per-pool + per-drive health and alert events as
+// Core. It reuses Core's page layout but additionally renders the Drive section
+// (Core leaves it disabled). The menu resolver picks the page class by name
+// (`<Hwtype>HealthstatusPage`); without this the truenascale device would fall
+// back to the device-only StorHealthstatusPage.
+export class TruenascaleHealthstatusPage extends TruenasHealthstatusPage {
+    async getPage() {
+        let title = 'Health Status';
+        let tabs: Tab[] = [];
+
+        const deviceText: TextBox = {
+            type: BOX_TYPE.TextBox,
+            styleClass: TEXT_STYLE_CLASS.h2,
+            text: "Device"
+        };
+        const hs = new HealthStatus().setAcl(this.request);
+        let healthStatusBox = await hs.getGlobalStatusHsBox('all', await hs.getGlobalStatus(undefined, undefined, undefined, [this.itemId])); // health status table with device status
+
+        const poolText: TextBox = {
+            type: BOX_TYPE.TextBox,
+            styleClass: TEXT_STYLE_CLASS.h2,
+            text: "Pool"
+        };
+        let poolStatusBox = await (new HealthStatus()).getDeviceSubsystems(this.itemId, ['pool']);
+
+        const driveText: TextBox = {
+            type: BOX_TYPE.TextBox,
+            styleClass: TEXT_STYLE_CLASS.h2,
+            text: "Drive"
+        };
+        let driveStatusBox = await (new HealthStatus()).getDeviceSubsystems(this.itemId, ['drive']);
+
+        const itemProperties = await this.itemPropertiesRepository.find({ where: { item_id: this.itemId, property_name: 'events' } });
+        const alertsText: TextBox = {
+            type: BOX_TYPE.TextBox,
+            styleClass: TEXT_STYLE_CLASS.h2,
+            text: "Events"
+        };
+
+        // custom table
+        let hsTable = new Table()
+            .addHeader({ value: 'Date' })
+            .addHeader({ value: 'Severity' })
+            .addHeader({ value: 'Description' });
+        if (itemProperties) {
+            for (const items of itemProperties) {
+                const data = (JSON.parse(items.property_value));
+                if (data) {
+                    data.sort((a, b) => b.datetime - a.datetime);
+                    for (const row of data) {
+                        hsTable.addRow([
+                            { order: 0, value: new Date(row.datetime) },
+                            { order: 1, value: row.level },
+                            { order: 2, value: row.formatted },
+                        ]);
+                    }
+                }
+            }
+        }
+        else {
+            hsTable.addRow([
+                { order: 0, value: '' },
+                { order: 1, value: '' },
+                { order: 2, value: '' },
+            ]);
+        }
+        tabs.push({
+            title: 'Health Status',
+            content: [
+                deviceText,
+                healthStatusBox,
+                poolText,
+                poolStatusBox,
+                driveText,
+                driveStatusBox,
                 alertsText,
                 hsTable.generateBox()
             ],
@@ -6205,7 +6339,7 @@ export class GpfsHealthstatusPage extends StorHealthstatusPage {
         let rows = [];
 
         for (let jsonBody of jsonBodyArray) {
-            let tableBody = getTableInfoFromJSON(JSON.parse(jsonBody.property_value), tableDefinitions, confDefinitions);
+            let tableBody = await getTableInfoFromJSON(JSON.parse(jsonBody.property_value), tableDefinitions, confDefinitions);
             header = tableBody.header;
             rows.push(...tableBody.rows);
         }
@@ -6745,5 +6879,135 @@ export class MetronodeHealthstatusPage extends StorHealthstatusPage {
 
         this.page = new Page(title, tabs);
         return this.page;
+    }
+}
+
+export class Ds8kCapacityPage extends StorCapacityPage {
+    title: string = 'Capacity';
+
+    async getPage() {
+        const page = await super.getPage();
+
+        const pools = await this.objectItemsRepository.find({
+            where: {
+                hw_type: HwTypeKey.DS8K,
+                subsystem: 'pool',
+                parents: { parent: this.itemId },
+            },
+            relations: { parents: true }
+        });
+        const filteredPools = await ACLCheck.filterObjectItemsWithRequest(this.request, pools);
+
+        const poolCapacityTemplate = [
+            {
+                label: 'Physical',
+                subheader: [
+                    { label: 'Total', metric: 'capacity_total' },
+                    { label: 'Used',  metric: 'capacity_used' },
+                    { label: 'Free',  metric: 'capacity_free' },
+                ]
+            },
+            {
+                label: 'Phys. Used',
+                metric: 'capacity_used_percent',
+                metricType: { ...metricTypes.percent },
+            },
+            {
+                label: 'Logical',
+                subheader: [
+                    { label: 'Total', metric: 'logical_capacity_total' },
+                    { label: 'Used',  metric: 'logical_capacity_used' },
+                    { label: 'Free',  metric: 'logical_capacity_free' },
+                ]
+            },
+            {
+                label: 'Log. Used',
+                metric: 'logical_capacity_used_percent',
+                metricType: { ...metricTypes.percent },
+            },
+        ];
+        const volumeCapacityTemplate = [
+            {
+                label: 'Physical',
+                metricType: { ...metricTypes.capacity_volume },
+                subheader: [
+                    { label: 'Total', metric: 'capacity_total' },
+                    { label: 'Used',  metric: 'capacity_used' },
+                    { label: 'Free',  metric: 'capacity_free' },
+                ]
+            },
+            {
+                label: 'Phys. Used',
+                metric: 'capacity_used_percent',
+                metricType: { ...metricTypes.percent },
+            },
+            {
+                label: 'Logical',
+                metricType: { ...metricTypes.capacity_volume },
+                subheader: [
+                    { label: 'Total', metric: 'logical_capacity_total' },
+                    { label: 'Used',  metric: 'logical_capacity_used' },
+                    { label: 'Free',  metric: 'logical_capacity_free' },
+                ]
+            },
+            {
+                label: 'Log. Used',
+                metric: 'logical_capacity_used_percent',
+                metricType: { ...metricTypes.percent },
+            },
+        ];
+
+        page.tabs.push({
+            title: 'Pool Detail',
+            content: [
+                await PerformanceTable.createPerformanceTableFromTemplate('Pool', [
+                    ...poolCapacityTemplate,
+                    { label: 'Provisioned',      metric: 'virtual_capacity_total' },
+                    { label: 'Oversubscr.',      metric: 'capacity_oversubscr' },
+                    { label: 'Oversubscr.',       metric: 'capacity_oversubscr_percent', metricType: { ...metricTypes.percent } },
+                    { label: 'Compression Ratio', metric: 'compression_ratio',          metricType: { ...metricTypes.ratio } },
+                ], filteredPools)
+            ]
+        });
+
+        const volumeGroups = await this.objectItemsRepository.find({
+            where: {
+                hw_type: HwTypeKey.DS8K,
+                subsystem: 'volume_group',
+                parents: { parent: this.itemId },
+            },
+            relations: { parents: true }
+        });
+        const filteredVolumeGroups = await ACLCheck.filterObjectItemsWithRequest(this.request, volumeGroups);
+
+        if (filteredVolumeGroups.length > 0) {
+            page.tabs.push({
+                title: 'Volume Group',
+                content: [
+                    await PerformanceTable.createPerformanceTableFromTemplate('Volume Group', poolCapacityTemplate, filteredVolumeGroups)
+                ]
+            });
+        }
+
+        const volumes = await this.objectItemsRepository.find({
+            where: {
+                hw_type: HwTypeKey.DS8K,
+                subsystem: 'volume',
+                parents: { parent: this.itemId },
+            },
+            relations: { parents: true }
+        });
+        const filteredVolumes = await ACLCheck.filterObjectItemsWithRequest(this.request, volumes);
+
+        if (filteredVolumes.length > 0) {
+            page.tabs.push({
+                title: 'Volume',
+                content: [
+                    await PerformanceTable.createPerformanceTableFromTemplate('Volume', volumeCapacityTemplate, filteredVolumes)
+                ]
+            });
+        }
+
+        return page;
     }
 }

@@ -3,6 +3,7 @@ import { ClientFactory } from '../ts-modules/MicroServiceCore/factories/ClientFa
 
 import { FetchTask } from './FetchTask';  // Import FetchTask
 import { TestTask } from './TestTask';  // Import TestTask
+import { RegionsTask } from './RegionsTask';  // Import RegionsTask
 //import { Microservice } from '../../src/service/microservices/Microservice';
 
 // Signál pro ukončení dítěte (ignorování ukončení child procesů)
@@ -18,7 +19,8 @@ service.setClientHandlerFactory((clientSocket: any) => {
     clientSocket,
     {
       test: TestTask,
-      fetch: FetchTask
+      fetch: FetchTask,
+      regions: RegionsTask
     }
   );
 });

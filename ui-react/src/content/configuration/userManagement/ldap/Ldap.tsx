@@ -1,11 +1,13 @@
 import { WarningOutlined } from "@ant-design/icons";
-import { LDAP_PROTOCOL } from "@const/ldap.constants";
+import { LDAP_GROUP_FILTER_TYPE, LDAP_PROTOCOL } from "@const/ldap.constants";
 import { Ldap, LdapResponseDTO, LdapSave, LdapsResponseDTO } from "@dto/ldap.dto";
 import { Button, Card, Form, Input, Modal, ModalFuncProps, Spin, Tabs } from "antd";
-import axios, { AxiosError, AxiosResponse } from "axios";
+import { WORKER_INDEX_HEADER } from "@const/workerPin.constants";
+import axios, { AxiosError, AxiosRequestConfig, AxiosResponse } from "axios";
 import { useState } from "react";
 import { XmHelp } from "src/component/help/XmHelp";
 import { XmModal } from "src/component/modal/XmModal";
+import { XmSelect } from "src/component/select/XmSelect";
 import useGetApiData from "src/hook/useGetApiData";
 import { Log } from "src/service/log.service";
 import { GLOB } from "src/util/Glob";
@@ -13,6 +15,14 @@ import { postApi, putApi } from "src/util/apiCalls";
 import { useManagementStore } from "../store/storeUserManagement";
 import "./Ldap.less";
 import LdapForm, { whiteSpace } from "./LdapForm";
+
+/** Default value sets offered when creating a new LDAP configuration. */
+const LDAP_PRESET = {
+  ad: 'ad',
+  technical: 'technical'
+} as const;
+
+type LdapPresetKey = typeof LDAP_PRESET[keyof typeof LDAP_PRESET];
 
 const LdapConfiguration = () => {
   const [apiData, , loading] = useGetApiData<Ldap[], LdapsResponseDTO>("/api/ldap/v1", "Failed to get LDAP config list", [], () => ([]));
@@ -63,7 +73,7 @@ const LdapConfiguration = () => {
     });
   };
 
-  const handleSave = (id: string, payload: LdapSave,) => {
+  const handleSave = (id: string, payload: LdapSave, testWorker?: string) => {
     function syncState({ data: { data } }: AxiosResponse<LdapResponseDTO, LdapSave>) {
       setActiveTab(data.ldap_id);
       setConfigChange(prev => ({ ...prev, [data.ldap_id]: false }));
@@ -77,14 +87,14 @@ const LdapConfiguration = () => {
     }
 
     if (id.startsWith('new_'))
-      return create(payload, syncState);
+      return create(payload, syncState, testWorker);
 
-    return edit(id, payload, syncState);
+    return edit(id, payload, syncState, testWorker);
   };
 
-  const handleAddConfiguration = ({ label }: FormLabel) => {
+  const handleAddConfiguration = ({ label, preset }: FormLabel) => {
     setActiveTab(`new_${label}`);
-    setConfigs(prev => ([...prev, { ldap_id: `new_${label}`, ...emptyConfig, label }]));
+    setConfigs(prev => ([...prev, { ldap_id: `new_${label}`, ...LDAP_PRESETS[preset].createConfig(), label }]));
     toggleAddModalVisible();
   };
 
@@ -112,30 +122,31 @@ const LdapConfiguration = () => {
                   tabLabel={item.label}
                   ldap={item}
                 />
-            }))}>
-          </Tabs>
+            }))} />
         </Form.Provider>
         : <span className="xm-no-ldap-cfg">No LDAP configuration yet.</span>
       }
       <XmModal
         title="Create new LDAP configuration"
         open={addModalVisible}
+        destroyOnHidden
         onOk={() => addForm.submit()}
         onCancel={toggleAddModalVisible}
         afterClose={() => addForm.resetFields()}
         footer={null}
         closable={false}
-        width={350}
+        width={400}
         centered
         mask={XmModal.MASK_NOT_CLOSABLE}
         className='xm-ldap-modal'
       >
-        <Form name='xm-ldap-new-configuration-label'
+        <Form labelCol={{ span: 4 }} name='xm-ldap-new-configuration-label'
           form={addForm}
           onFinish={handleAddConfiguration}
+          initialValues={{ preset: LDAP_PRESET.ad }}
         >
           <div className="xm-form-body">
-            <Form.Item name="label"
+            <Form.Item name="label" label="Name"
               rules={[
                 { required: true, message: 'Set name for new LDAP Configuration!' },
                 { validator: differentName(configs.map(({ label }) => label)) },
@@ -143,9 +154,16 @@ const LdapConfiguration = () => {
                 whiteSpace
               ]}
             >
-              <Input ref={r => setTimeout(() => {
-                r?.focus();
-              })} placeholder="Name" />
+              <Input autoFocus placeholder="Name" />
+            </Form.Item>
+            <Form.Item name="preset" label="Preset">
+              <XmSelect<LdapPresetKey>
+                ignoreReadonly
+                options={Object.entries(LDAP_PRESETS).map(([value, { label }]) => ({ value: value as LdapPresetKey, label }))}
+              />
+            </Form.Item>
+            <Form.Item noStyle shouldUpdate={(prev: FormLabel, cur: FormLabel) => prev.preset !== cur.preset}>
+              {({ getFieldValue }) => <div className="xm-ldap-preset-note">{LDAP_PRESETS[getFieldValue('preset') as LdapPresetKey].description}</div>}
             </Form.Item>
           </div>
           <ModalFormFooter onCancel={toggleAddModalVisible} />
@@ -156,8 +174,12 @@ const LdapConfiguration = () => {
   );
 };
 
-const create = (payload: LdapSave, onResolve: (value: AxiosResponse<LdapResponseDTO, LdapSave>) => void) => {
-  return postApi<LdapResponseDTO, LdapSave>(`/api/ldap/v1`, payload).then(
+/** Routes the save to the worker that ran the test, the groups it read are cached only there. */
+const pinToTestWorker = (testWorker?: string): AxiosRequestConfig<LdapSave> =>
+  testWorker ? { headers: { [WORKER_INDEX_HEADER]: testWorker } } : undefined;
+
+const create = (payload: LdapSave, onResolve: (value: AxiosResponse<LdapResponseDTO, LdapSave>) => void, testWorker?: string) => {
+  return postApi<LdapResponseDTO, LdapSave>(`/api/ldap/v1`, payload, pinToTestWorker(testWorker)).then(
     response => {
       onResolve(response);
       Log.success(`Successfully created configuration with name '${payload.label}'`);
@@ -166,8 +188,8 @@ const create = (payload: LdapSave, onResolve: (value: AxiosResponse<LdapResponse
   );
 };
 
-const edit = (id: string, payload: LdapSave, onResolve: (value: AxiosResponse<LdapResponseDTO, LdapSave>) => void) => {
-  return putApi<LdapResponseDTO, LdapSave>(`/api/ldap/v1/${id}`, payload).then(
+const edit = (id: string, payload: LdapSave, onResolve: (value: AxiosResponse<LdapResponseDTO, LdapSave>) => void, testWorker?: string) => {
+  return putApi<LdapResponseDTO, LdapSave>(`/api/ldap/v1/${id}`, payload, pinToTestWorker(testWorker)).then(
     response => {
       onResolve(response);
       Log.success(`LDAP configuration '${payload.label}' updated`);
@@ -176,26 +198,61 @@ const edit = (id: string, payload: LdapSave, onResolve: (value: AxiosResponse<Ld
   );
 };
 
-const emptyConfig: Omit<Ldap, 'ldap_id'> = {
+const commonConfig = () => ({
   label: "",
   url: [''],
   protocol: LDAP_PROTOCOL.ldap,
   base_dn: "",
   group_base: "",
-  group_object_class: "group",
-  group_filter_type: 'group',
-  group_filter_attribute: "member",
-  group_filter_match: "dn",
-  primary_group_group_attr: "objectSid",
-  primary_group_user_attr: "primaryGroupID",
+  group_filter_type: LDAP_GROUP_FILTER_TYPE.group,
   user_base: "",
-  user_object_class: "user",
-  user_filter_attribute: "userPrincipalName",
   required_user_group: "",
   user_prefix: "",
   user_postfix: "",
-  full_dn_auth: false,
   groups: []
+});
+
+interface LdapPreset {
+  label: string;
+  description: string;
+  /** A factory so that every new configuration gets its own arrays. */
+  createConfig: () => Omit<Ldap, 'ldap_id'>;
+}
+
+const LDAP_PRESETS: Record<LdapPresetKey, LdapPreset> = {
+  [LDAP_PRESET.ad]: {
+    label: "User access (Microsoft Active Directory)",
+    description: "Suitable for DS with lax ACL.\nEvery user searches the directory on their own behalf.",
+    createConfig: () => ({
+      ...commonConfig(),
+      group_object_class: "group",
+      group_filter_attribute: "member",
+      group_filter_match: "dn",
+      primary_group_group_attr: "objectSid",
+      primary_group_user_attr: "primaryGroupID",
+      user_object_class: "user",
+      user_filter_attribute: "userPrincipalName",
+      full_dn_auth: false
+    })
+  },
+  [LDAP_PRESET.technical]: {
+    label: "Technical account (Linux DS / OpenLDAP)",
+    description: "Suitable for DS with strict ACL.\nA service account looks users and groups up.",
+    createConfig: () => ({
+      ...commonConfig(),
+      group_object_class: "posixGroup",
+      group_filter_attribute: "memberUid",
+      group_filter_match: "uid",
+      primary_group_group_attr: "gidNumber",
+      primary_group_user_attr: "gidNumber",
+      user_object_class: "posixAccount",
+      user_filter_attribute: "uid",
+      user_email_attribute: "mail",
+      full_dn_auth: true,
+      technical_dn: "",
+      technical_password: ""
+    })
+  }
 };
 
 const Header = ({ onAdd }: { onAdd: () => void; }) => {
@@ -207,7 +264,7 @@ const Header = ({ onAdd }: { onAdd: () => void; }) => {
   );
 };
 
-interface FormLabel { label: string; };
+interface FormLabel { label: string; preset: LdapPresetKey; };
 const differentName = (existingLabels: string[]) => (_, value: string) => {
   if (existingLabels.includes(value))
     return Promise.reject(new Error("LDAP Configuration with this name already exists!"));
@@ -222,7 +279,7 @@ function useDeleteModal(modalProps?: ModalFuncProps): [(label: string, onOk: () 
     modal.confirm({
       ...modalProps,
       className: 'xm-ldap-modal',
-      bodyStyle: { padding: 0 },
+      styles: { body: { padding: 0 } },
       icon: false,
       centered: true,
       onOk: onOk,

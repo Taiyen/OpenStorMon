@@ -68,15 +68,19 @@ export class RedfishScraper {
 
       // user data selection
       if (schema.data) {
-        const d = (typeof schema.data === "function")
-            ? schema.data(data)
-            : utils.getByPath(data, schema.data);
-        if (!d) {
-          // TODO log failure?
-          console.error(`Couldn't get data for ${schema.subsystem} (${schema.data})`);
-          return []; // some failure => no items
+        try {
+          const d = (typeof schema.data === "function")
+              ? schema.data(data)
+              : utils.getByPath(data, schema.data);
+          if (!d) {
+            throw new Error("Unknown failure");
+          }
+          data = d;
+        } catch (err) {
+          const dataStr = (typeof schema.data === "function") ? "custom function" : schema.data;
+          this.client.logger.error(`Couldn't get data for ${schema.subsystem} (${dataStr}): ${err.message}`);
+          return [];
         }
-        data = d;
       }
 
       // iterate over members

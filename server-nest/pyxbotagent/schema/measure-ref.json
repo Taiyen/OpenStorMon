@@ -1,0 +1,200 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:xormon:pyxbot:agent:schema:measure-ref",
+  "title": "MeasureRef (m_n metric, p_n property) - one measure a tool may read on a grain",
+  "description": "Comes from NG metadata for the grain (metric definitions and properties per class/hw_type/subsystem) or from the NG family table, with the catalog's language on top (aliases, direction of 'worse'). The model chooses a ref from the offer of capabilities or search; it never types a metric key into a measurement tool.",
+  "$defs": {
+    "MeasureRef": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/MeasureRefId"
+        },
+        "measure_kind": {
+          "enum": [
+            "metric",
+            "property"
+          ]
+        },
+        "grain": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Grain"
+        },
+        "key": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "NG metric key or property name on that grain. Null only for a family-based measure."
+        },
+        "family": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "NG metric family (iops, latency, capacity, ...). With no key, the measure is asked as a family with a unit and the door resolves it to one key per platform; beside a key, it is the family NG's family table puts that key in, which neither names nor reads the measure (both go by the key)."
+        },
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "NG's own display label."
+        },
+        "long_label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "NG's fuller name of the measure, when its definition states one; left out otherwise."
+        },
+        "shortcut": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "precision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 12,
+          "description": "How many decimal places NG shows the metric with (the Default Precision of its definition); left out when NG gives none."
+        },
+        "direction": {
+          "enum": [
+            "higher_is_worse",
+            "lower_is_worse",
+            "neutral",
+            "unknown"
+          ],
+          "description": "From the catalog family table; decides what 'top' and 'worst' mean in a ranking."
+        },
+        "source": {
+          "enum": [
+            "ng-metadata",
+            "ng-family-table",
+            "catalog"
+          ]
+        },
+        "ng_metadata_version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Version stamp of the cached NG metadata this ref was read from."
+        },
+        "catalog_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "origin": {
+          "type": "object",
+          "properties": {
+            "turn_seq": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+            },
+            "phrase": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 200
+            },
+            "how": {
+              "enum": [
+                "capabilities",
+                "search",
+                "alias",
+                "default_of_grain",
+                "carried"
+              ]
+            },
+            "offered_under": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "The words the latest offer that listed this measure was narrowed by (the query of capabilities, as sent - the person's words or the assistant's); left out until such an offer lists it. phrase stays the person's own words at the ref's birth."
+            },
+            "page_chart": {
+              "type": "object",
+              "description": "The chart on NG's page whose title the latest worded offer matched to list this measure; left out when the offer found it by its own name.",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "description": "The title as NG's page shows it ('WAN Data [b]')."
+                },
+                "children": {
+                  "type": "boolean",
+                  "description": "True when NG draws the chart over the object's children, not the object itself."
+                },
+                "total": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "True when NG's chart is the children's total, false when it shows each one, null when NG's page decides."
+                },
+                "members_ref": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/SelectionRefId",
+                  "description": "The set of the children NG says this chart counts on the object it was offered for; left out when NG does not say."
+                }
+              },
+              "required": [
+                "title",
+                "children",
+                "total"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "turn_seq",
+            "phrase",
+            "how"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "ref",
+        "measure_kind",
+        "grain",
+        "key",
+        "family",
+        "unit",
+        "label",
+        "shortcut",
+        "direction",
+        "source",
+        "ng_metadata_version",
+        "catalog_version",
+        "origin"
+      ],
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "properties": {
+            "key": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "properties": {
+            "family": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "$ref": "#/$defs/MeasureRef"
+}

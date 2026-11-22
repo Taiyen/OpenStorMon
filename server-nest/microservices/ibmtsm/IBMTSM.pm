@@ -78,7 +78,7 @@ my %HEADER = (
     file   => "fullpath.csv",
   },
   filespaces => {
-    cmd    => "select filespace_name,node_name,filespace_id,filespace_type,capacity,pct_util as pct_utilized,backup_start,backup_end,filespace_hexname,last_backup_complete,last_archive_complete,null as last_snapshot_complete,macaddr from filespaces",
+    cmd    => "select filespace_name,node_name,filespace_id,filespace_type,capacity*1024*1024 as capacity,pct_util as pct_utilized,backup_start,backup_end,filespace_hexname,last_backup_complete,last_archive_complete,null as last_snapshot_complete,macaddr from filespaces",
     header => [ "filespace_name", "node_name", "filespace_id", "filespace_type", "capacity", "utilization_percent", "backup_start", "backup_end", "filespace_hexname", "last_backup_complete", "last_archive_complete", "last_snapshot_complete", "macaddr" ],
     file   => "filespaces.csv",
   },
@@ -128,7 +128,7 @@ my %HEADER = (
     file   => "sur_cap.csv",
   },
   winvirtual => {
-    cmd    => qq(SELECT AS_ENTITY as DOMAIN, SUB_ENTITY as node_name, TO_CHAR(START_TIME, 'YYYY-MM-DD HH24:MI:SS') AS START_TIME, TO_CHAR(END_TIME, 'YYYY-MM-DD HH24:MI:SS') AS END_TIME,SUCCESSFUL,FAILED,COMPLETION_CODE FROM SUMMARY_EXTENDED WHERE ACTIVITY_DETAILS in('VMware', 'Hyper-V'  ) and START_TIME \\> current_timestamp-16 hours AND ACTIVITY_TYPE NOT LIKE '%Data mover backup%' and  SUCCESSFUL != 'YES' order by AS_ENTITY , SUB_ENTITY),
+    cmd    => qq(SELECT AS_ENTITY as DOMAIN, SUB_ENTITY as node_name, TO_CHAR(START_TIME, 'YYYY-MM-DD HH24:MI:SS') AS START_TIME, TO_CHAR(END_TIME, 'YYYY-MM-DD HH24:MI:SS') AS END_TIME,SUCCESSFUL,FAILED,COMPLETION_CODE FROM SUMMARY_EXTENDED WHERE ACTIVITY_DETAILS in('VMware', 'Hyper-V'  ) and START_TIME \\> current_timestamp-24 hours AND ACTIVITY_TYPE NOT LIKE '%Data mover backup%' and  SUCCESSFUL != 'YES' order by AS_ENTITY , SUB_ENTITY),
     header => [ "domain", "node_name", "start_time", "end_time", "successful", "failed", "completion_code" ],
     file   => "winvirtual.csv",
   },
@@ -363,7 +363,7 @@ sub collect_conf {
 
         #next if ($name ne "path");
         my $cmd;
-        $cmd = qq(dsmadmc -errorlogname=/tmp/xormon-dsmerror.log -se=$stanza -id=$dsmadmcuser -pass=$dsmadmcpass -noconfirm -dataonly=yes -COMMAdelimited -OUTfile=$remote_folder/$host_alias-$CONF_HEADER{$name}{file} "$CONF_HEADER{$name}{cmd}");
+        $cmd = qq(dsmadmc -errorlogname=/tmp/xormon-dsmerror.log -se=$stanza -id=$dsmadmcuser -pass=$dsmadmcpass -noconfirm -dataonly=yes -COMMAdelimited -OUTfile="$remote_folder/$host_alias-$CONF_HEADER{$name}{file}" "$CONF_HEADER{$name}{cmd}");
         my %result = %{ run_ssh( $ssh_connect, $cmd ) };
         if ( defined $result{errors} and defined $result{errors}[0] ) {
           for my $error ( @{ $result{errors} } ) {
@@ -572,7 +572,7 @@ sub collect_data {
 
       #next if ($name ne "path");
       my $cmd;
-      $cmd = qq(dsmadmc -errorlogname=/tmp/xormon-dsmerror.log -se=$stanza -id=$dsmadmcuser -pass=$dsmadmcpass -noconfirm -dataonly=yes -COMMAdelimited -OUTfile=$remote_folder/$host_alias-$HEADER{$name}{file} "$HEADER{$name}{cmd}");
+      $cmd = qq(dsmadmc -errorlogname=/tmp/xormon-dsmerror.log -se=$stanza -id=$dsmadmcuser -pass=$dsmadmcpass -noconfirm -dataonly=yes -COMMAdelimited -OUTfile="$remote_folder/$host_alias-$HEADER{$name}{file}" "$HEADER{$name}{cmd}");
       my %result = %{ run_ssh( $ssh_connect, $cmd ) };
       if ( defined $result{errors} and defined $result{errors}[0] ) {
         for my $error ( @{ $result{errors} } ) {
@@ -1160,7 +1160,7 @@ sub calculate_perf_from_conf {
     },
     node_domains => {
       metrics => {
-        schedule_name => { method => "countValuesWhere", group_by => "domain", where => { property => "status", regex => "ailed|evered|issed" } },
+        node_name => { method => "countValuesWhere", group_by => "domain", where => { property => "node_name", regex => "." } },
       },
       array => $data{conf}{winvirtual}
     },
@@ -1249,29 +1249,44 @@ sub calculate_perf_from_conf {
 
   my $subsystem = "node";
   $new_perf_data{perf}{node} = $data{perf}{node};
-  next unless ( defined $data{conf}{node} );
-  for ( my $i = 0; $i < scalar @{ $data{conf}{node} }; $i++ ) {
-    my $row       = $data{conf}{$subsystem}[$i];
-    my $id_base   = get_id_base($subsystem);
-    my $node_name = $row->{$id_base};
+  if ( defined $data{conf}{node} ) {
+    for ( my $i = 0; $i < scalar @{ $data{conf}{node} }; $i++ ) {
+      my $row       = $data{conf}{$subsystem}[$i];
+      my $id_base   = get_id_base($subsystem);
+      my $node_name = $row->{$id_base};
 
-    next if ( !defined $node_name || $node_name eq "" );
+      next if ( !defined $node_name || $node_name eq "" );
 
-    my $id = Xormon::create_hash_key_long( $hostcfg_id . $node_name );
+      my $id = Xormon::create_hash_key_long( $hostcfg_id . $node_name );
 
-    next unless ( $sum{grouped}{filespaces}{ $row->{node_name} }{capacity_total}
-      and $sum{grouped}{filespaces}{ $row->{node_name} }{capacity_total} ne "0"
-      and $sum{grouped}{filespaces}{ $row->{node_name} }{capacity_total} != 0 );
+      next unless ( $sum{grouped}{filespaces}{ $row->{node_name} }{capacity_total}
+        and $sum{grouped}{filespaces}{ $row->{node_name} }{capacity_total} ne "0"
+        and $sum{grouped}{filespaces}{ $row->{node_name} }{capacity_total} != 0 );
 
-    $new_perf_data{perf}{node}{$id}{$start_time}{ translate_metrics("utilization_percent") } = $sum{grouped}{filespaces}{ $row->{node_name} }{capacity_used} / $sum{grouped}{filespaces}{ $row->{node_name} }{capacity_total} * 100;
-    $new_perf_data{perf}{node}{$id}{$start_time}{ translate_metrics("total") }               = $sum{grouped}{filespaces}{ $row->{node_name} }{capacity_total};
-    $new_perf_data{perf}{node}{$id}{$start_time}{ translate_metrics("used") }                = $sum{grouped}{filespaces}{ $row->{node_name} }{capacity_used};
-    $new_perf_data{perf}{node}{$id}{$start_time}{ translate_metrics("free") }                = $sum{grouped}{filespaces}{ $row->{node_name} }{capacity_free};
-    $new_perf_data{perf}{node}{$id}{$start_time}{ translate_metrics("files") }               = $sum{grouped}{occupancy}{ $row->{node_name} }{num_files};
-    $nodes{$node_name}                                                                       = $id;
+      $new_perf_data{perf}{node}{$id}{$start_time}{ translate_metrics("utilization_percent") } = $sum{grouped}{filespaces}{ $row->{node_name} }{capacity_used} / $sum{grouped}{filespaces}{ $row->{node_name} }{capacity_total} * 100;
+      $new_perf_data{perf}{node}{$id}{$start_time}{ translate_metrics("total") }               = $sum{grouped}{filespaces}{ $row->{node_name} }{capacity_total};
+      $new_perf_data{perf}{node}{$id}{$start_time}{ translate_metrics("used") }                = $sum{grouped}{filespaces}{ $row->{node_name} }{capacity_used};
+      $new_perf_data{perf}{node}{$id}{$start_time}{ translate_metrics("free") }                = $sum{grouped}{filespaces}{ $row->{node_name} }{capacity_free};
+      $new_perf_data{perf}{node}{$id}{$start_time}{ translate_metrics("files") }               = $sum{grouped}{occupancy}{ $row->{node_name} }{num_files};
+      $nodes{$node_name}                                                                       = $id;
+    }
   }
 
   # }
+
+  # failed VM backups (winvirtual) grouped by target/data center node (AS_ENTITY)
+  my $device_vms_errored = 0;
+  for my $domain ( keys %{ $sum{grouped}{node_domains} // {} } ) {
+    next if ( !defined $domain or $domain eq "" );
+    my $id  = Xormon::create_hash_key_long( $hostcfg_id . $domain );
+    my @vms = sort keys %{ $sum{grouped}{node_domains}{$domain} };
+
+    $new_perf_data{perf}{node}{$id}{$start_time}{vms_errored} = scalar @vms;
+    $new_perf_data{conf}{node}{$id}{node_domains}             = join( ', ', @vms );
+    $nodes{$domain}                                           = $id;
+    $device_vms_errored += scalar @vms;
+  }
+  $new_perf_data{perf}{device}{$hostcfg_id}{$start_time}{vms_errored} = $device_vms_errored;
 
   #print Dumper $sum{grouped}{nodeevent};
   #print Dumper $sum{grouped}{adminevent};

@@ -110,7 +110,7 @@ export class Schema {
 
   static getBaseSchema(hostcfg_id, hostalias) {
     const extractHealth = (data) => utils.tryExtract(
-      data.Status,
+      data?.Status ?? {},
       {
         status: [
           ["HealthRollUp"],
@@ -119,6 +119,11 @@ export class Schema {
         ]
       }
     ).status;
+    // unknown health (e.g. an Absent summary without Health) is not a fault
+    const isUnhealthy = (data) => {
+      const health = extractHealth(data);
+      return (typeof health === "string") && (health.toUpperCase() !== "OK");
+    };
     const fetchLogs = async (client, url) => {
       if (typeof url !== "string") {
         return {};
@@ -253,7 +258,6 @@ export class Schema {
               ],
             }
           ),
-          logs: { logs: data.logs }, // TODO TypeORM hack
         };
       },
     };
@@ -531,11 +535,13 @@ export class Schema {
         ),
         powersupplies: (data) => data.power.PowerSupplies && data.power.PowerSupplies.map(
           ps => ({
-            nghs: utils.mapHealthStatus(ps.Status.Health),
+            nghs: utils.mapHealthStatus(ps.Status?.Health),
             ...utils.pick(
               ps,
               [
                 "SerialNumber",
+                "Name",
+                "MemberId",
                 "Status",
               ]
             ),
@@ -683,7 +689,6 @@ export class Schema {
       },
       conf: (data) => {
         return {
-          logs: { logs: data.logs }, // TODO TypeORM hack
           totalsystemmemory: data.MemorySummary.TotalSystemMemoryGiB * 1024 * 1024 * 1024,
           processorcount: data.ProcessorSummary.Count,
           processorfamily: data.ProcessorSummary.Model ?? (data.processors?.Members ?? []).find(x => true)?.Model,
@@ -707,11 +712,11 @@ export class Schema {
           const subsystems = [
             {
               label: "Memory",
-              test: () => (extractHealth(data.MemorySummary).toUpperCase() !== "OK"),
+              test: () => isUnhealthy(data.MemorySummary),
             },
             {
               label: "Processor",
-              test: () => (extractHealth(data.ProcessorSummary).toUpperCase() !== "OK"),
+              test: () => isUnhealthy(data.ProcessorSummary),
             },
           ];
           return subsystems.filter(s => s.test()).map(s => s.label).join("; ");

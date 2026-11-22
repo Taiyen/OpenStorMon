@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:xormon:pyxbot:agent:schema:starters",
+  "title": "Starters - the questions the chat offers before the first one",
+  "description": "POST /v1/starters, called by Nest with the service bearer token when the chat window opens. The service answers what the chat can say about the page it was opened from and what to ask: the page's object only from its item id, confirmed by NG with the caller's key in one access call (never from the page's name or the browser's words), its name, class, platform and kind with NG's labels and the path of its page; example questions about that object from the kinds of questions whose fields NG gives for it (a metric NG records for its kind, configuration only where the kind has properties); and example questions of the whole installation from what the caller's key sees, as the about tool makes them. Nothing is written to any thread. An object NG does not show to the caller is said as note page_not_visible, and nothing is guessed in its place.",
+  "$ref": "#/$defs/StartersRequest",
+  "$defs": {
+    "StartersRequest": {
+      "type": "object",
+      "properties": {
+        "schema_version": { "const": "agent.starters/1" },
+        "context": { "$ref": "urn:xormon:pyxbot:agent:schema:call-context" },
+        "credentials": { "$ref": "urn:xormon:pyxbot:agent:schema:credentials" },
+        "page_context": { "anyOf": [ { "$ref": "urn:xormon:pyxbot:agent:schema:ask-request#/$defs/PageContext" }, { "type": "null" } ] },
+        "context_raw": { "type": [ "string", "null" ], "description": "Always null, as for an ask." }
+      },
+      "required": [ "schema_version", "context", "credentials", "page_context" ],
+      "additionalProperties": false
+    },
+    "About": {
+      "type": "object",
+      "description": "The object of the page as NG answered it for the caller: its keys, NG's labels beside them (null where NG gives none; the key is then shown) and the path of its page (null where NG has none).",
+      "properties": {
+        "item_id": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ItemId" },
+        "name": { "type": "string", "minLength": 1 },
+        "class": { "type": [ "string", "null" ] },
+        "class_label": { "type": [ "string", "null" ] },
+        "platform": { "type": "string", "minLength": 1 },
+        "platform_label": { "type": [ "string", "null" ] },
+        "kind": { "type": "string", "minLength": 1 },
+        "kind_label": { "type": [ "string", "null" ] },
+        "ui_path": { "type": [ "string", "null" ] }
+      },
+      "required": [ "item_id", "name", "class", "class_label", "platform", "platform_label", "kind", "kind_label", "ui_path" ],
+      "additionalProperties": false
+    },
+    "Example": {
+      "type": "object",
+      "description": "One example question: the kind of question it is (trend, value, alerts, configuration, relations, list, count, rank, spread, ...) and the question in the person's words.",
+      "properties": {
+        "key": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "label": { "type": "string", "minLength": 1, "maxLength": 300 }
+      },
+      "required": [ "key", "label" ],
+      "additionalProperties": false
+    },
+    "Starters": {
+      "type": "object",
+      "description": "The answer. about and page_examples are about the page's object (null and empty without one, or when NG does not show it); examples are of the whole installation.",
+      "properties": {
+        "schema_version": { "const": "agent.starters/1" },
+        "about": { "anyOf": [ { "$ref": "#/$defs/About" }, { "type": "null" } ] },
+        "page_examples": { "type": "array", "maxItems": 4, "items": { "$ref": "#/$defs/Example" } },
+        "examples": { "type": "array", "maxItems": 12, "items": { "$ref": "#/$defs/Example" } },
+        "note": { "enum": [ "page_not_visible", "page_not_read" ], "description": "Why a page's object is not said: NG does not show it to the caller (or does not know it), or NG did not answer for it just now." }
+      },
+      "required": [ "schema_version", "about", "page_examples", "examples" ],
+      "additionalProperties": false
+    },
+    "StartersError": {
+      "type": "object",
+      "description": "A request the route could not take at all (a wrong service token, a body that is not a starters request, a context that does not check out, no NG client, a failure inside the service), with its HTTP status.",
+      "properties": {
+        "schema_version": { "const": "agent.starters/1" },
+        "error": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ErrorBody" }
+      },
+      "required": [ "schema_version", "error" ],
+      "additionalProperties": false
+    }
+  }
+}

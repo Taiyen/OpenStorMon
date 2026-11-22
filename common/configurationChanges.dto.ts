@@ -1,10 +1,18 @@
 import { BasicResponseDTO } from "./basicResponse.dto";
 import { ItemGroup, ItemGroupWithLabels } from "./customGroup.dto";
 
+/** Property names under which the configuration change detection stores item creation and deletion. */
+export const ITEM_CREATED = 'Item Created';
+export const ITEM_DELETED = 'Item Deleted';
+
+
+
 export class ConfigurationChange {
     item_id: string;
     label: string;
+    url?: string;
     root_parent: string;
+    root_parent_url?: string;
     subsystem: string;
     hw_type: string;
     property: string;

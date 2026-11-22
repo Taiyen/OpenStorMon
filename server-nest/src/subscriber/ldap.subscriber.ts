@@ -1,4 +1,4 @@
-import { Ldap } from '@xormon/entity/ldap.entity';
+import { Ldap } from '@entity/ldap.entity';
 import { Crypto } from '@xormon/service/configuration/Crypto';
 import { EntitySubscriberInterface, EventSubscriber, InsertEvent, UpdateEvent } from 'typeorm';
 

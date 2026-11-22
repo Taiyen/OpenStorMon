@@ -2,9 +2,9 @@ import { TapeLibrarySectionPage } from '../../../tapelibrary/base/TapeLibrarySec
 import { TapeLibraryMenuType } from '../../../tapelibrary/constants/types';
 import { TapeLibraryRepository } from '../../../tapelibrary/repositories/TapeLibraryRepository';
 import { Request } from 'express';
-import { Tab, Box } from '@xormon/common/pageResponse.dto';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { Tab, Box } from '@dto/pageResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
 import { TabFactory, MPDefault } from '../../../TabFactory';
 import { Color } from '@const/color.constants';
 
@@ -57,12 +57,12 @@ export class QuantumScalarDevicecapacityPage extends TapeLibrarySectionPage {
 
       tabFactory.addTab("Capacity Total",
         { metric: "capacity_total", color: Color.metric.primary, default: MPDefault.LINE },
-        "Capacity Total", undefined, false
+        { label: "Capacity Total" }
       );
 
       tabFactory.addTab("Compressed Capacity Total",
         { metric: "capacity_compressed_total", color: Color.metric.primary, default: MPDefault.LINE },
-        "Compressed Capacity Total", undefined, false
+        { label: "Compressed Capacity Total" }
       );
 
       return tabFactory.getTabs();

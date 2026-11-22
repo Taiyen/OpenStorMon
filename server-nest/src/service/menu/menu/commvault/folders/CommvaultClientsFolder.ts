@@ -1,6 +1,6 @@
 import { CommvaultFolder } from '../base/CommvaultFolder';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { MenuFolder, MenuItem } from '@xormon/common/menuResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { MenuFolder, MenuItem } from '@dto/menuResponse.dto';
 import { CommvaultClientsItemsFolder } from './CommvaultClientsItemsFolder';
 
 const HWTYPE = HwTypeKey.COMMVAULT || 'commvault';

@@ -1,0 +1,29 @@
+@warning-hover: color-mix(in hsl, var(--xm-color-warning) 80%, white);
+
+.xm-modal {
+  .ant-modal-container {
+    .ant-modal-footer {
+      border-top: none;
+      padding-top: 0;
+      padding-bottom: 4px;
+    }
+  }
+
+  .xm-table {
+    width: 100%;
+  }
+
+  // antd has no warning-colored button (its `color` prop takes presets only), so a primary one is
+  // repainted with the theme warning color, hover shade included
+  .xm-btn-warning.ant-btn-primary {
+    background: var(--xm-color-warning);
+    border-color: var(--xm-color-warning);
+
+    &:hover,
+    &:focus,
+    &:active {
+      background: @warning-hover;
+      border-color: @warning-hover;
+    }
+  }
+}

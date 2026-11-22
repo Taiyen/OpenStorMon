@@ -56,7 +56,7 @@ while ($client = $server->accept()) {
 
         $client->recv($data, 2048);
 
-        my $decoded = from_json($data);
+        my $decoded = decode_json($data);
 
         Xormon::log("Received task: ".$decoded->{task});
 

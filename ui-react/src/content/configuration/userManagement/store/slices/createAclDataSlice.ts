@@ -17,6 +17,8 @@ interface CachedGroupData {
 
 const GROUP_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 
+const inflightGroupRequests = new Map<string, Promise<[IMenuResponseDTO, IMenuResponseDTO]>>();
+
 export interface AclFlatItem {
   readonly key: string;
   readonly title: string;
@@ -211,10 +213,12 @@ export const createAclDataSlice: StateCreator<
   }),
   invalidateGroupCache: (groupId?) => {
     if (groupId) {
+      inflightGroupRequests.delete(groupId);
       const nextCache = new Map(get().groupCache);
       nextCache.delete(groupId);
       set({ groupCache: nextCache });
     } else {
+      inflightGroupRequests.clear();
       set({ groupCache: new Map() });
     }
   },
@@ -238,11 +242,16 @@ export const createAclDataSlice: StateCreator<
     } else {
       set({ isLoadingACLtreeData: true });
 
+      let pending = inflightGroupRequests.get(groupIdStr);
       try {
-        [serversResponse, managementResponse] = await Promise.all([
-          getServersById(groupIdStr),
-          getManagementById(groupIdStr),
-        ]);
+        if (pending === undefined) {
+          pending = Promise.all([
+            getServersById(groupIdStr),
+            getManagementById(groupIdStr),
+          ]);
+          inflightGroupRequests.set(groupIdStr, pending);
+        }
+        [serversResponse, managementResponse] = await pending;
 
         // Store in cache
         const nextCache = new Map(get().groupCache);
@@ -257,6 +266,10 @@ export const createAclDataSlice: StateCreator<
         Log.error(axiosError.response?.data?.message || 'Error loading ACL tree', axiosError);
         set({ isLoadingACLtreeData: false });
         return;
+      } finally {
+        if (inflightGroupRequests.get(groupIdStr) === pending) {
+          inflightGroupRequests.delete(groupIdStr);
+        }
       }
     }
 

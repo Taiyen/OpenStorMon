@@ -1,11 +1,11 @@
-import { BOX_TYPE, CHART_TYPE, GRAPH_INTERVAL } from '@xormon/common/constants/pageResponse.constants';
-import { MenuFolder, MenuItem, MenuLink, Newable } from '@xormon/common/menuResponse.dto';
-import { ChartType, GraphBaseInterval, Metric, MultiGraphBox, Page, Tab } from '@xormon/common/pageResponse.dto';
+import { BOX_TYPE, CHART_TYPE, GRAPH_INTERVAL } from '@const/pageResponse.constants';
+import { MenuFolder, MenuItem, MenuLink, Newable } from '@dto/menuResponse.dto';
+import { ChartType, GraphBaseInterval, Metric, MultiGraphBox, Page, Tab } from '@dto/pageResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants'; import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants'; import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { HealthStatus } from './HealthStatus';
 import { Table } from './Table';
 import { Top } from './Top';
@@ -208,31 +208,31 @@ export class SqlserverTotalPage extends SqlserverSingleItemPage {
     const clusterTabs = new TabFactory(ClassKey.DATABASE, HwTypeKey.SQLSERVER, "sqlsfolder", clusters.map(i => i.item_id));
     clusterTabs.addTab("Sessions", [
       { metric: 'UserConnections', default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     clusterTabs.addTab("Deadlocks", [
       { metric: 'NumberofDeadlockssec', default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
 
     const instances = await this.objectItemsRepository.find({ where: { hw_type: HwTypeKey.SQLSERVER, subsystem: "db" } });
 
     const instanceTabs = new TabFactory(ClassKey.DATABASE, HwTypeKey.SQLSERVER, "db", instances.map(i => i.item_id));
     instanceTabs.addTab("IO", [
       { metric: 'io_total', default: MPDefault.LINE },
-    ], undefined, { label: "Alias", subsystem: "sqlsfolder" }, true);
+    ], { parent: { label: "Alias", subsystem: "sqlsfolder" }, setAggregated: true });
     instanceTabs.addTab("Data", [
       { metric: 'data_total', default: MPDefault.LINE },
-    ], undefined, { label: "Alias", subsystem: "sqlsfolder" }, true);
+    ], { parent: { label: "Alias", subsystem: "sqlsfolder" }, setAggregated: true });
     instanceTabs.addTab("Used", [
       { metric: 'used', default: MPDefault.LINE },
-    ], undefined, { label: "Alias", subsystem: "sqlsfolder" }, true);
+    ], { parent: { label: "Alias", subsystem: "sqlsfolder" }, setAggregated: true });
     instanceTabs.addTab("Transactions", [
       { metric: 'Transactionssec', default: MPDefault.LINE },
-    ], undefined, { label: "Alias", subsystem: "sqlsfolder" }, true);
+    ], { parent: { label: "Alias", subsystem: "sqlsfolder" }, setAggregated: true });
     instanceTabs.addTab("Ratio", [
       { metric: 'CacheHitRatio', default: MPDefault.LINE },
       { metric: 'Buffercachehitratio', default: MPDefault.LINE },
       { metric: 'LogCacheHitRatio', default: MPDefault.LINE },
-    ], undefined, { label: "Alias", subsystem: "sqlsfolder" }, true);
+    ], { parent: { label: "Alias", subsystem: "sqlsfolder" }, setAggregated: true });
 
 
     this.page = new Page(title, tabs.concat(...instanceTabs.getTabs(), ...clusterTabs.getTabs()));

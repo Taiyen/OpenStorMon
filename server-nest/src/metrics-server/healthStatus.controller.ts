@@ -1,12 +1,12 @@
 import { Controller, Post, Body, HttpStatus, HttpException, Logger } from '@nestjs/common';
-import { BasicResponseDTO } from '@xormon/common/basicResponse.dto';
+import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import { HealthStatusService, IHostcfgStatus } from './healthStatus.service';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { HealthStatus, Status, StatusType } from '@xormon/entity/healthStatus.entity';
+import { HealthStatus, Status, StatusType } from '@entity/healthStatus.entity';
 import { XormonException } from '@xormon/exception/xormon.exception';
 import { App } from '@xormon/service/configuration/App';
-import { PM2 } from '@xormon/service/configuration/PM2';
-import { TaskTypes } from '@xormon/common/constants/taskQueue.constants';
+import { PM } from '@xormon/service/configuration/PM';
+import { TaskTypes } from '@const/taskQueue.constants';
 
 @ApiTags('Health Status Metrics Server')
 @ApiBearerAuth()
@@ -29,7 +29,7 @@ export class HealthStatusController {
         type: hs.type ? hs.type : StatusType.HEALTH,
         data: hs.data ? hs.data : null,
         updatedAt: new Date()
-      }
+      };
     });
     let silenced = new Set<string>();
     try {
@@ -55,15 +55,16 @@ export class HealthStatusController {
       );
     }
 
+
     const taskPayload = healthStatus.map(hs => {
       return {
         ...hs,
         type: hs.type ? hs.type : StatusType.HEALTH,
         data: hs.data ? hs.data : null,
-      }
+      };
     }).filter(hs => !silenced.has(hs.item_id + hs.type));
 
-    PM2.sendMessage('tasks-server', {
+    PM.sendMessage('tasks-server', {
       action: "insert-task",
       taskType: TaskTypes.HEALT_STATUS,
       taskPayload,

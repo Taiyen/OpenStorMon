@@ -12,7 +12,7 @@ import ModalSelectItems from '../comp/ModalSelectItems';
 import TagsList from '../comp/TagsList';
 import { Option } from '../hook/useParentTypes';
 import useSelectModal from "../hook/useSelectModal";
-import { AdditionalApiPropsContext, makeItemOfList, RuleContext } from '../XmRule';
+import { AdditionalApiPropsContext, makeItemOfList, RuleContext, ruleHwType } from '../XmRule';
 import { RuleGroup } from "../XmRuleList";
 import AddButton from './AddButton';
 
@@ -80,9 +80,9 @@ function ModalSelectItemsParents({ parentTypes }: { parentTypes: Option[]; }) {
     `Failed to get parent options`,
     [activeSelectOption, cls, hw_type, subsystem],
     [],
-    !!activeParentType ? 'YES' : 'NO',
+    !!activeParentType,
     true,
-    isClassLPAR(cls) ? { ...apiParm, hw_type: hw_type !== cls ? hw_type : activeSelectOption } : { ...apiParm, childSubsystem: subsystem }
+    isClassLPAR(cls) ? { ...apiParm, hw_type: hw_type !== cls ? hw_type : activeSelectOption } : { ...apiParm, childSubsystem: subsystem, hw_type: ruleHwType(cls, hw_type) }
   );
 
   function makeItemOfList({ label, item_id, subsystem }: Item) {

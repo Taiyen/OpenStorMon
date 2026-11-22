@@ -1,42 +1,45 @@
 import { Body, Controller, Delete, FileTypeValidator, ForbiddenException, Get, Headers, HttpCode, HttpStatus, Param, ParseFilePipe, Post, Put, Query, Req, Response, SetMetadata, UploadedFile, UploadedFiles, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileFieldsInterceptor, FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiBody, ApiHeader, ApiTags } from '@nestjs/swagger';
-import { Architecture, ClassesResponseDTO, CustomTableDefinition, CustomTableResponseDTO, CustomTablesConfigurationRequest, HwTypesResponseDTO, ItemGroupConfigurationRequest, Property, PropsResponseDTO } from '@xormon/common/architecture.dto';
-import { ArrayResponseDTO, BasicResponseDTO } from '@xormon/common/basicResponse.dto';
-import { FindProperties, ItemProperties, ItemPropertiesDTO } from '@xormon/common/configuration.dto';
-import { ConfigurationChangeFilterDTO, ConfigurationChangeFiltersPreviewDTO, ConfigurationChangesDTO, SaveConfigurationChangeFilterRule } from '@xormon/common/configurationChanges.dto';
-import { ClassKey } from '@xormon/common/constants/class.constants';
-import { JOB_STATUS } from '@xormon/common/constants/microserviceJob.constants';
-import { BOX_TYPE } from '@xormon/common/constants/pageResponse.constants';
-import { TaskTypes } from '@xormon/common/constants/taskQueue.constants';
-import { Fabric, FabricResponseDTO, FabricsResponseDTO, SaveFabric } from '@xormon/common/fabric.dto';
-import { HostCfgDTO, HostCfgResponseDTO, HostCfgsResponseDTO } from '@xormon/common/hostCfgResponse.dto';
-import { PROTO } from '@xormon/common/hostcfgs/hostcfgData.types';
-import { LicenseResponseDTO } from '@xormon/common/license.dto';
-import { CreateMailGroupDTO, MailGroup, MailGroupResponseDTO, MailGroupsResponseDTO } from '@xormon/common/mailGroup.dto';
-import { MenuGroupDTO, MenuGroupResponseDTO, MenuGroupSubsystems } from '@xormon/common/menuGroup.dto';
-import { MicroserviceDataDTO } from '@xormon/common/microserviceData.dto';
-import { MicroserviceJobDTO, MicroserviceJobsResponseDTO } from '@xormon/common/microserviceJob.dto';
-import { MicroserviceVariableDTO, MicroserviceVariablesDTO, MicroserviceVariablesResponse } from '@xormon/common/microserviceVariables.dto';
-import { AgentStatusDTO } from '@xormon/common/osAgent.dto';
-import { PageResponseDTO, TextBox } from '@xormon/common/pageResponse.dto';
-import { ProxySyncResponse } from '@xormon/common/proxy.dto';
-import { MailTestDTO, SanPortAlertMode, SETTINGS_LABELS, SettingsItem, SettingsResponseDTO, WelcomeMessagePosition } from '@xormon/common/settings.dto';
-import { SaveTargetDestination, TargetDestinationResponseDTO, TargetDestinationsResponseDTO } from '@xormon/common/targetDestination.dto';
-import { TokenRequestDTO, TokenRequestWithURLDTO } from '@xormon/common/tokenRequest.dto';
-import { TokenResponseDTO } from '@xormon/common/tokenResponse.dto';
+import { Architecture, ClassesResponseDTO, CustomTableDefinition, CustomTableResponseDTO, CustomTablesConfigurationRequest, HwTypesResponseDTO, ItemGroupConfigurationRequest, Property, PropsResponseDTO } from '@dto/architecture.dto';
+import { ArrayResponseDTO, BasicResponseDTO } from '@dto/basicResponse.dto';
+import { FindProperties, ItemProperties, ItemPropertiesDTO } from '@dto/configuration.dto';
+import { ConfigurationChangeFilterDTO, ConfigurationChangeFiltersPreviewDTO, ConfigurationChangesDTO, SaveConfigurationChangeFilterRule } from '@dto/configurationChanges.dto';
+import { ClassKey } from '@const/class.constants';
+import { JOB_STATUS } from '@const/microserviceJob.constants';
+import { BOX_TYPE } from '@const/pageResponse.constants';
+import { TaskTypes } from '@const/taskQueue.constants';
+import { Fabric, FabricResponseDTO, FabricsResponseDTO, SaveFabric } from '@dto/fabric.dto';
+import { HostCfgDTO, HostCfgResponseDTO, HostCfgsResponseDTO } from '@dto/hostCfgResponse.dto';
+import { PROTO } from '@dto/hostcfgs/hostcfgData.types';
+import { LicenseResponseDTO } from '@dto/license.dto';
+import { CreateMailGroupDTO, MailGroup, MailGroupResponseDTO, MailGroupsResponseDTO } from '@dto/mailGroup.dto';
+import { MenuGroupDTO, MenuGroupResponseDTO, MenuGroupSubsystems } from '@dto/menuGroup.dto';
+import { MicroserviceDataDTO } from '@dto/microserviceData.dto';
+import { MicroserviceJobDTO, MicroserviceJobsResponseDTO } from '@dto/microserviceJob.dto';
+import { MicroserviceVariableDTO, MicroserviceVariablesDTO, MicroserviceVariablesResponse } from '@dto/microserviceVariables.dto';
+import { AgentStatusDTO } from '@dto/osAgent.dto';
+import { PageResponseDTO, TextBox } from '@dto/pageResponse.dto';
+import { ProxySyncResponse } from '@dto/proxy.dto';
+import { MailTestDTO, SanPortAlertMode, SETTINGS_LABELS, SettingsItem, SettingsResponseDTO, WelcomeMessagePosition } from '@dto/settings.dto';
+import { SaveTargetDestination, TargetDestinationResponseDTO, TargetDestinationsResponseDTO } from '@dto/targetDestination.dto';
+import { TokenRequestDTO, TokenRequestWithURLDTO } from '@dto/tokenRequest.dto';
+import { UpgradeHistoryResponseDTO } from '@dto/upgrade.dto';
+import { TokenResponseDTO } from '@dto/tokenResponse.dto';
 import { ILicenseData, License } from '@xormon/config/License';
 import { HttpResponse } from '@xormon/dto/HttpResponse';
-import { AgentMapping } from '@xormon/entity/agentMapping.entity';
-import { AuditEvent, auditEventId } from '@xormon/entity/auditEvent.entity';
-import { HostcfgRelation } from '@xormon/entity/hostcfgRelation.entity';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { ItemRelation, RelationOrigin } from '@xormon/entity/itemRelation.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { HealthStatus, Status, StatusType } from '@xormon/entity/healthStatus.entity';
-import { HealthStatusHistory } from '@xormon/entity/healthStatusHistory.entity';
-import { StorageMapping } from '@xormon/entity/storageMapping.entity';
-import { In, IsNull } from 'typeorm';
+import { AgentMapping } from '@entity/agentMapping.entity';
+import { AuditEvent, auditEventId } from '@entity/auditEvent.entity';
+import { HostcfgRelation } from '@entity/hostcfgRelation.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { ItemRelation, RelationOrigin } from '@entity/itemRelation.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { HealthStatus, Status, StatusType } from '@entity/healthStatus.entity';
+import { HealthStatusHistory } from '@entity/healthStatusHistory.entity';
+import { StorageMapping } from '@entity/storageMapping.entity';
+import { Between, In, IsNull } from 'typeorm';
+import { ProcessSnapshot } from '@entity/processSnapshot.entity';
+import { ProcessSnapshotsResponseDTO } from '@dto/processSnapshot.dto';
 import { deriveSanPortAlertStatus, buildSanPortOsrColorMapping } from '@xormon/service/menu/menu/San';
 import { XormonException } from '@xormon/exception/xormon.exception';
 import { AdminRolesGuard } from '@xormon/guard/adminRoles.guard';
@@ -60,9 +63,11 @@ import { TimescaledbSelfmonitoringPage } from '../menu/menu/Timescaledb';
 import { MetricsWrapper } from '../metrics/MetricsWrapper';
 import { App } from './App';
 import { Audit } from './Audit';
+import { Certificate } from './Certificate';
 import { Item } from './Item';
-import { PM2 } from './PM2';
+import { PM } from './PM';
 import { Settings } from './Settings';
+import { prepareLlmApiKeyForSave, prepareLlmWorkspaceIdForSave } from './llmSettings';
 import { Upgrade } from './Upgrade';
 import { VmWareSDK } from './VmWareSDK';
 import { ConfigurationService } from './configuration.service';
@@ -75,8 +80,8 @@ import { MicroserviceVariablesService } from './microserviceVariable.service';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import { getDataSource } from '@xormon/config/dataSource';
 import { MicroservicesService } from "../microservices/microservices.service";
-import { CreateCustomLinkColorDTO, CustomLinkColorResponseDTO, CustomLinkColorsResponseDTO, CustomLinkResponseDTO, CustomLinksByItemResponseDTO, CustomLinksFlatResponseDTO, CustomLinksResponseDTO, CreateCustomLinkDTO, UpdateCustomLinkColorDTO, UpdateCustomLinkDTO } from '@xormon/common/customLinks.dto';
-import { ObjectItemToArchItem, addRootParent } from '@xormon/service/metrics/Definitions'
+import { CreateCustomLinkColorDTO, CustomLinkColorResponseDTO, CustomLinkColorsResponseDTO, CustomLinkResponseDTO, CustomLinksByItemResponseDTO, CustomLinksFlatResponseDTO, CustomLinksResponseDTO, CreateCustomLinkDTO, UpdateCustomLinkColorDTO, UpdateCustomLinkDTO } from '@dto/customLinks.dto';
+import { ObjectItemToArchItem, addRootParent } from '@xormon/service/metrics/Definitions';
 
 @ApiTags('Configuration')
 @ApiBearerAuth()
@@ -230,6 +235,31 @@ export class ConfigurationController {
     } else {
       throw new XormonException("Bad request", HttpStatus.BAD_REQUEST);
     }
+  }
+
+  @Get('v1/process_snapshots')
+  async getProcessSnapshots(
+    @Query('item_id') itemId: string,
+    @Query('start') start: string,
+    @Query('end') end: string,
+  ): Promise<ProcessSnapshotsResponseDTO> {
+    if (!itemId || !start || !end) {
+      throw new XormonException('Bad request', HttpStatus.BAD_REQUEST);
+    }
+    const rows = await getDataSource().getRepository(ProcessSnapshot).find({
+      where: {
+        item_id: itemId,
+        timestamp: Between(new Date(Number(start)), new Date(Number(end))),
+      },
+      order: { timestamp: 'DESC' },
+    });
+    return {
+      data: rows.map(r => ({
+        timestamp: r.timestamp.getTime(),
+        reason: r.reason ?? undefined,
+        processes: r.processes,
+      })),
+    };
   }
 
   @ApiBody({
@@ -848,11 +878,11 @@ export class ConfigurationController {
         hostcfg.label + ' [' + hostcfg.hw_type + ']'
       );
 
-      PM2.sendMessage('backend', {
+      PM.sendMessage('backend', {
         action: "refresh-menu"
       });
 
-      PM2.sendMessage('backend', {
+      PM.sendMessage('backend', {
         action: "refresh-top-menu"
       });
 
@@ -1252,6 +1282,15 @@ export class ConfigurationController {
 
   }
 
+  // returns upgrade history, newest first
+  @Get('v1/upgrade/history')
+  async getUpgradeHistory(): Promise<UpgradeHistoryResponseDTO> {
+    return {
+      statusCode: HttpStatus.OK,
+      data: await Upgrade.getHistory(),
+    };
+  }
+
   /** upgrade */
   @Post('v1/upgrade')
   @UseInterceptors(FileInterceptor('file'))
@@ -1495,7 +1534,12 @@ export class ConfigurationController {
         HttpStatus.BAD_REQUEST
       );
     }
-    const prefix = Object.keys(settings)[0].split('_')[0];
+    settings = prepareLlmWorkspaceIdForSave(settings);
+    const firstKey = Object.keys(settings ?? {})[0];
+    if (!firstKey) {
+      throw new XormonException('No settings were sent, so nothing was saved.', HttpStatus.BAD_REQUEST);
+    }
+    const prefix = firstKey.split('_')[0];
     const settingsByPrefix = await Settings.get({ prefix: prefix });
 
     if (Object.keys(settings).includes("ALERTING_SAN_PORT_ALERT_MODE")) {
@@ -1509,6 +1553,9 @@ export class ConfigurationController {
         }
       }
     }
+
+    // null from the page means "keep the stored (encrypted) key", not "clear it"
+    settings = await prepareLlmApiKeyForSave(settings);
 
     const update = await Settings.save(settings);
 
@@ -1530,13 +1577,13 @@ export class ConfigurationController {
       };
 
       if (Object.keys(settings).includes("SMTP_HOST")) {
-        PM2.sendMessage('backend', {
+        PM.sendMessage('backend', {
           action: "refresh-transport"
         });
-        PM2.sendMessage('metrics-server', {
+        PM.sendMessage('metrics-server', {
           action: "refresh-transport"
         });
-        PM2.sendMessage('tasks-server', {
+        PM.sendMessage('tasks-server', {
           action: "refresh-transport"
         });
         if (settings['SMTP_HOST'] === "" || settings['SMTP_HOST'] === null) {
@@ -1545,14 +1592,14 @@ export class ConfigurationController {
           this.mailService.refreshTransport();
         }
       } else if (Object.keys(settings).includes("GRAFANA_HOST")) {
-        PM2.sendMessage('backend', {
+        PM.sendMessage('backend', {
           action: "grafana",
           data: {
             active: settings['SMTP_HOST'] !== "" && settings['SMTP_HOST'] !== null
           }
         });
       } else if (Object.keys(settings).includes("LLM_ENABLED")) {
-        PM2.sendMessage('backend', {
+        PM.sendMessage('backend', {
           action: "llm",
           data: {
             active: settings['LLM_ENABLED'] !== "" && settings['LLM_ENABLED'].toString() !== "false" && settings['LLM_ENABLED'] !== null
@@ -1577,7 +1624,7 @@ export class ConfigurationController {
 
       if (Object.keys(settings).includes("GLOB_TOKEN_EXPIRATION")) {
         process.env['SESSION_TIMEOUT'] = settings['GLOB_TOKEN_EXPIRATION'];
-        PM2.sendMessage('backend', {
+        PM.sendMessage('backend', {
           action: "session-timeout",
           data: {
             timeout: +settings['GLOB_TOKEN_EXPIRATION']
@@ -1737,6 +1784,10 @@ export class ConfigurationController {
         if (!value) {
           throw new XormonException("Certificate is not signed by the given public key", HttpStatus.BAD_REQUEST);
         }
+        const tlsError = Certificate.tlsError(files.key[0].buffer, files.crt[0].buffer);
+        if (tlsError) {
+          throw new XormonException(tlsError, HttpStatus.BAD_REQUEST);
+        }
 
         const fs = require('fs');
         if (!fs.existsSync(App.CERT_FILES_PATH)) {
@@ -1761,7 +1812,7 @@ export class ConfigurationController {
         // restart
         console.warn("[Certificate] Certificate changed, application restart");
         App.restart();
-        //PM2.restartService('backend');
+        //PM.restartService('backend');
       } catch (e) {
         if (e.response) {
           console.error(`[UploadCertificate] Error: ${e.response.error}`);
@@ -1892,11 +1943,11 @@ export class ConfigurationController {
   async deleteMailGroup(@Req() request: Request, @Param('mail_group_id') mail_group_id: number): Promise<BasicResponseDTO> {
     const user = await User.getUserByRequest(request, true);
     const mailGroupToDelete = await this.mailGroupService.getMailGroupById(mail_group_id);
-    if (!this.mailGroupService.checkMailGroupOwner(mail_group_id, user.user_id, user.groups.map(g => g.group_id))) {
+    if (!(await this.mailGroupService.checkMailGroupOwner(mail_group_id, user.user_id, user.groups.map(g => g.group_id)))) {
       throw new ForbiddenException();
     }
 
-    const deleted = this.mailGroupService.deleteMailGroup(mail_group_id);
+    const deleted = await this.mailGroupService.deleteMailGroup(mail_group_id);
     if (deleted) {
       Audit.log(request, auditEventId.MAIL_GROUP_DELETE, mailGroupToDelete.label, user.user_id);
       return {
@@ -1917,7 +1968,7 @@ export class ConfigurationController {
   async updateMailGroup(@Req() request: Request, @Param('mail_group_id') mail_group_id: number, @Body() mailGroup: MailGroup): Promise<BasicResponseDTO> {
     const user = await User.getUserByRequest(request, true);
 
-    if (!this.mailGroupService.checkMailGroupOwner(mail_group_id, user.user_id, user.groups.map(g => g.group_id))) {
+    if (!(await this.mailGroupService.checkMailGroupOwner(mail_group_id, user.user_id, user.groups.map(g => g.group_id)))) {
       throw new ForbiddenException();
     }
 
@@ -2227,6 +2278,7 @@ export class ConfigurationController {
       };
     }
     let data = await (new LinuxServerPage(item.item_id, request)).getPage();
+    data.menuContext = { hw_type: 'linux', type: 'server', item_id: item.item_id };
     let ndata = await (new TimescaledbSelfmonitoringPage('selfmonitdb')).getPage();
     data.tabs.push(...ndata.tabs);
     return {
@@ -2481,10 +2533,10 @@ export class ConfigurationController {
 
   @Get('v1/custom-links')
   async getCustomLinksTest(): Promise<CustomLinksResponseDTO> {
-    const allLinks = await this.configurationService.getAllLinksTest(null);
+    const allLinks = await this.configurationService.getAllLinks(null);
     return {
       statusCode: HttpStatus.OK,
-      data: allLinks,
+      data: allLinks ? allLinks : [],
     };
   }
 
@@ -2498,11 +2550,7 @@ export class ConfigurationController {
 
   @Get('v1/custom-links/:item_id')
   async getCustomLinksByItem(@Param('item_id') itemId: string): Promise<CustomLinksByItemResponseDTO> {
-    const itemLinks = await this.configurationService.getAllLinksTest(itemId);
-   /*  if (!itemLinks) {
-      throw new XormonException('Item not found', HttpStatus.NOT_FOUND);
-    } */
-
+    const itemLinks = await this.configurationService.getAllLinks(itemId);
     return {
       statusCode: HttpStatus.OK,
       data: itemLinks ? itemLinks : [],
@@ -2511,61 +2559,32 @@ export class ConfigurationController {
 
   @Post('v1/custom-links/colors')
   @UseGuards(UserModifyGuard)
-  async createCustomLinkColor(@Body() body: CreateCustomLinkColorDTO[]): Promise<CustomLinkColorsResponseDTO> {
-    if (Array.isArray(body)) {
-      return {
-        statusCode: HttpStatus.CREATED,
-        message: 'custom link colors created',
-        data: await this.configurationService.createCustomLinkColors(body),
-      };
-    } else {
-      throw new XormonException('Invalid request body, expected an array of colors', HttpStatus.BAD_REQUEST);
+  async createCustomLinkColor(@Body() body: CreateCustomLinkColorDTO | CreateCustomLinkColorDTO[]): Promise<CustomLinkColorsResponseDTO> {
+    const colors = Array.isArray(body) ? body : [body];
+    if (colors.some(color => !color || typeof color !== 'object')) {
+      throw new XormonException('Invalid request body, expected a color or an array of colors', HttpStatus.BAD_REQUEST);
     }
-
-   /*  return {
+    return {
       statusCode: HttpStatus.CREATED,
-      message: 'custom link color created',
-      data: await this.configurationService.createCustomLinkColor(body.color, body.description),
-    }; */
+      message: 'custom link colors created',
+      data: await this.configurationService.createCustomLinkColors(colors),
+    };
   }
 
   @Put('v1/custom-links/colors')
   @UseGuards(UserModifyGuard)
-  async updateCustomLinkColors(@Body() body:  UpdateCustomLinkColorDTO[]): Promise<CustomLinkColorsResponseDTO> {
-    /* const updateOne = async (color: UpdateCustomLinkColorDTO) => {
-      if (!color.id) {
-        throw new XormonException('Color id is required', HttpStatus.BAD_REQUEST);
-      }
-
-      return this.configurationService.updateCustomLinkColor(color.id, color.color, color.description);
-    }; */
-
-    if (Array.isArray(body)) {
-      return {
-        statusCode: HttpStatus.OK,
-        message: 'custom link colors updated',
-        data: await this.configurationService.updateCustomLinkColors(body),
-      };
-    } else {
-      throw new XormonException('Invalid request body, expected an array of colors', HttpStatus.BAD_REQUEST);
+  async updateCustomLinkColors(@Body() body: UpdateCustomLinkColorDTO | UpdateCustomLinkColorDTO[]): Promise<CustomLinkColorsResponseDTO> {
+    const colors = Array.isArray(body) ? body : [body];
+    if (colors.some(color => !color || typeof color !== 'object')) {
+      throw new XormonException('Invalid request body, expected a color or an array of colors', HttpStatus.BAD_REQUEST);
     }
-
-   /*  return {
-      statusCode: HttpStatus.OK,
-      message: 'custom link color updated',
-      data: await updateOne(body),
-    }; */
-  }
-
-  /* @Put('v1/custom-links/colors/:id')
-  @UseGuards(AdminModifyGuard)
-  async updateCustomLinkColor(@Param('id') id: string, @Body() body: UpdateCustomLinkColorDTO): Promise<CustomLinkColorResponseDTO> {
     return {
       statusCode: HttpStatus.OK,
-      message: 'custom link color updated',
-      data: await this.configurationService.updateCustomLinkColor(id, body.color, body.description),
+      message: 'custom link colors updated',
+      data: await this.configurationService.updateCustomLinkColors(colors),
     };
-  } */
+  }
+
 
   @Delete('v1/custom-links/colors/:id')
   @UseGuards(UserModifyGuard)
@@ -2580,7 +2599,6 @@ export class ConfigurationController {
   @Post('v1/custom-links')
   @UseGuards(UserModifyGuard)
   async createCustomLink(@Req() request: Request, @Body() body: CreateCustomLinkDTO | CreateCustomLinkDTO[]): Promise<CustomLinkResponseDTO | CustomLinksFlatResponseDTO> {
-
     if (Array.isArray(body)) {
       const data = await Promise.all(body.map(link => this.configurationService.createCustomLink(link)));
       Audit.log(request, auditEventId.CUSTOM_LINK_ADD, data.map(link => link.label).join(', '));
@@ -2592,19 +2610,6 @@ export class ConfigurationController {
     } else {
       throw new XormonException('Invalid request body, expected an array of custom links', HttpStatus.BAD_REQUEST);
     }
-    /* if (Array.isArray(body)) {
-      return {
-        statusCode: HttpStatus.CREATED,
-        message: 'custom links created',
-        data: await Promise.all(body.map(link => this.configurationService.createCustomLink(link))),
-      };
-    }
-
-    return {
-      statusCode: HttpStatus.CREATED,
-      message: 'custom link created',
-      data: await this.configurationService.createCustomLink(body),
-    }; */
   }
 
   @Post('v1/custom-links/:item_id')

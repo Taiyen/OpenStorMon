@@ -1,5 +1,5 @@
 import { Repository } from 'typeorm';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { getDataSource } from '@xormon/config/dataSource';
 import { ITapeLibraryRepository } from './ITapeLibraryRepository';
 import {
@@ -10,7 +10,7 @@ import {
   TapeLibraryDriveInfo,
   TapeLibraryCartridgeInfo
 } from '../constants/types';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
 import { In } from 'typeorm';
 
 export class TapeLibraryRepository implements ITapeLibraryRepository {

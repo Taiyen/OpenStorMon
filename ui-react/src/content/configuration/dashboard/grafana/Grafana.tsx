@@ -5,8 +5,9 @@ import { Button, Card, Form, Input, InputNumber, Space, Spin, Switch } from 'ant
 import axios, { AxiosError } from 'axios';
 import { useEffect, useState } from 'react';
 import { XmSelect } from 'src/component/select/XmSelect';
+import { useAbortController } from 'src/hook/useAbortController';
 import { Log } from 'src/service/log.service';
-import { putApi } from 'src/util/apiCalls';
+import { getApi, putApi } from 'src/util/apiCalls';
 import { XmInputPassword } from "../../../../component/inputPassword/XmInputPassword";
 
 type GrafanaSettingsApi = Pick<
@@ -30,6 +31,7 @@ const Grafana = () => {
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [isDisabled, setIsDisabled] = useState(true);
   const [userList, setUserList] = useState<BasicUser[]>([]);
+  const { signal } = useAbortController();
 
   const sync = Form.useWatch('GRAFANA_SYNC', formGrafana);
 
@@ -37,7 +39,7 @@ const Grafana = () => {
     const getGrafana = async () => {
       try {
         setIsLoadingData(true);
-        const response = await axios.get<SettingsResponseDTO>('/api/configuration/v1/settings');
+        const response = await getApi<SettingsResponseDTO>('/api/configuration/v1/settings', signal);
         const { data } = response.data;
         const { GRAFANA_HOST, GRAFANA_PORT, GRAFANA_SYNC, GRAFANA_FOLDER, GRAFANA_PROTOCOL } = data;
         GRAFANA_HOST?.length && GRAFANA_PORT?.length && setIsGrafanaToken(true);
@@ -51,6 +53,7 @@ const Grafana = () => {
         });
         await fetchUsers();
       } catch (error) {
+        if (axios.isCancel(error)) return;
         const axiosError = error as AxiosError<BasicResponseDTO>;
         console.error(axiosError);
         Log.error(axiosError.response.data.message, axiosError);
@@ -63,10 +66,11 @@ const Grafana = () => {
 
   const fetchUsers = async () => {
     try {
-      const response = await axios.get<UsersResponseDTO>('/api/users/v1/users');
+      const response = await getApi<UsersResponseDTO>('/api/users/v1/users', signal);
       const { data } = response.data;
       setUserList(data.map((user) => ({ username: user.username, user_id: user.user_id.toString() })).sort((a, b) => a.username.localeCompare(b.username)));
     } catch (error) {
+      if (axios.isCancel(error)) return;
       const axiosError = error as AxiosError<BasicResponseDTO>;
       console.error(axiosError);
       Log.error(axiosError.response.data.message, axiosError);
@@ -127,9 +131,10 @@ const Grafana = () => {
   const onTestConfig = async () => {
     try {
       setIsLoadingData(true);
-      const response = await axios.get<BasicResponseDTO>('/api/dashboard/v1/grafana/test');
+      const response = await getApi<BasicResponseDTO>('/api/dashboard/v1/grafana/test', signal);
       Log.success(response.data.message);
     } catch (error) {
+      if (axios.isCancel(error)) return;
       const axiosError = error as AxiosError<BasicResponseDTO>;
       console.error(axiosError);
       Log.error(axiosError.response.data.message, axiosError);
@@ -239,7 +244,7 @@ const Grafana = () => {
             <Form.Item
               name='GRAFANA_USER_ID'
               label='Sync User'
-              rules={[{ required: formGrafana.getFieldValue("GRAFANA_SYNC") === true, message: 'Please select user' }]}
+              rules={[{ required: sync === true, message: 'Please select user' }]}
             >
               <XmSelect
                 placeholder='Select sync user'

@@ -5,8 +5,8 @@
  * supporting IBM TS4300/TS4500 and Quantum Scalar systems with Builder Pattern
  */
 
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { TopologyBox, TopologyGroup, TopologyItem } from '@xormon/common/pageResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { TopologyBox, TopologyGroup, TopologyItem } from '@dto/pageResponse.dto';
 
 /**
  * Supported SAN port types for tape connections

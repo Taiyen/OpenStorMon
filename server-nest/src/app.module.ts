@@ -14,7 +14,6 @@ import { Backend } from './entity/backend.entity';
 import { ObjectItem } from './entity/objectItem.entity';
 import { RolesGuard } from './guard/roles.guard';
 import { DemoMiddleware } from './middleware/demo.middleware';
-import { HttpsMiddleware } from './middleware/https.middleware';
 import { RegenerateCookieMiddleware } from './middleware/regenerateCookie.middleware';
 import { TokenMiddleware } from './middleware/token.middleware';
 import { ACLModule } from './service/acl/acl.module';
@@ -23,6 +22,7 @@ import { ArchitectureModule } from './service/architecture/architecture.module';
 import { AuditModule } from './service/audit/audit.module';
 import { ConfigurationModule } from './service/configuration/configuration.module';
 import { CustomGroupModule } from './service/custom_group/custom_group.module';
+import { OtelModule } from './service/otel/otel.module';
 import { DashboardModule } from './service/dashboard/dashboard.module';
 import { ExporterModule } from './service/exporter/exporter.module';
 import { HealthStatusModule } from './service/health_status/healthStatus.module';
@@ -46,8 +46,9 @@ import { PublicApiMiddleware } from './middleware/publicApi.middleware';
 import { FreeVersionMiddleware } from './middleware/freeVersion.middleware';
 import { LockedUserMiddleware } from './middleware/locked.middleware';
 import { SessionMiddleware } from './middleware/session.middleware';
+import { OriginMiddleware } from './middleware/origin.middleware';
 import { SessionModule } from './service/session/session.module';
-import { PM2 } from './service/configuration/PM2';
+import { PM } from './service/configuration/PM';
 import { AlertingModule } from './service/alerting/alerting.module';
 import { CustomTaskModule } from './service/custom_task/custom_task.module';
 import { ImportModule } from './service/import/import.module';
@@ -59,9 +60,11 @@ import { createDataSourceNoInit } from './config/dataSource';
 import { MicroserviceVariables } from './entity/microserviceVariables.entity';
 import { HealthModule } from './health/health.module';
 import { LLMModule } from './service/llm/llm.module';
+import { PyxbotAgentBridgeModule } from './service/pyxbotagent-bridge/pyxbotagent-bridge.module';
 import { EventModule } from './service/event/event.module';
 import { FolderGroupModule } from "./service/folder_group/folder_group.module";
 import { VendorModule } from './service/vendor/vendor.module';
+import { SelftestModule } from './service/selftest/selftest.module';
 
 const imports = [
   TypeOrmModule.forRootAsync({
@@ -75,6 +78,7 @@ const imports = [
   SessionModule,
   TokenModule,
   LogModule,
+  SelftestModule,
   MetricsModule,
   ConfigurationModule,
   HealthStatusModule,
@@ -88,6 +92,7 @@ const imports = [
   }),
   MessagesModule,
   CustomGroupModule,
+  OtelModule,
   DashboardModule,
   SearchModule,
   ExporterModule,
@@ -106,19 +111,23 @@ const imports = [
   ServerGroupModule,
   ConfPorterModule,
   LLMModule,
+  PyxbotAgentBridgeModule,
   EventModule,
   VendorModule,
   TypeOrmModule.forFeature([Backend, ObjectItem, MicroserviceVariables]),
   HealthModule,
 ];
 
-if (!PM2.isRunning() || PM2.isMasterBackend()) {
+if (!PM.isRunning() || PM.isMasterBackend()) {
   imports.push(TasksModule);
 }
 
 if (!App.isProduction()) {
   imports.push(DebugModule);
 }
+
+/** `assets/<name>-<contenthash>.<ext>[.map]` as emitted by the UI build. */
+const HASHED_ASSET = /[/\\]assets[/\\][^/\\]+-[A-Za-z0-9_-]{8,}\.[a-z0-9]+(\.map)?(\.br|\.gz)?$/;
 
 // docasne, pak resit globalne
 const fs = require('fs');
@@ -131,6 +140,9 @@ if (fs.existsSync('./client/')) {
         setHeaders: (res, filePath) => {
           if (filePath.endsWith('index.html')) {
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          } else if (HASHED_ASSET.test(filePath)) {
+            // year cache
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
           }
         },
       },
@@ -161,8 +173,9 @@ if (fs.existsSync('./client/')) {
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
     consumer
-      .apply(HttpsMiddleware)
-      .forRoutes({ path: '*', method: RequestMethod.ALL });
+      .apply(OriginMiddleware)
+      .exclude({ path: 'api/public/{*splat}', method: RequestMethod.ALL })
+      .forRoutes({ path: 'api/{*splat}', method: RequestMethod.ALL });
 
     consumer
       .apply(SessionMiddleware)
@@ -228,6 +241,7 @@ export class AppModule implements NestModule {
           { path: 'api/token/v1/generate', method: RequestMethod.ALL },
           { path: 'api/token/v1/refresh', method: RequestMethod.ALL },
           { path: 'api/token/v1/remove', method: RequestMethod.ALL },
+          { path: 'api/reporter/v1/reports/:report_id/generate', method: RequestMethod.POST },
           { path: 'api/metrics/v{*version}/data/timeseries', method: RequestMethod.ALL },
           { path: 'api/architecture/v1/labels', method: RequestMethod.ALL },
           { path: 'api/dashboard/v1/graph/find', method: RequestMethod.ALL },

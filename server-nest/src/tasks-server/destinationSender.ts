@@ -1,11 +1,11 @@
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
-import { TargetDestination } from "@xormon/entity/targetDestination.entity";
-import { Top } from "@xormon/entity/top.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
+import { TargetDestination } from "@entity/targetDestination.entity";
+import { Top } from "@entity/top.entity";
 import { HeatmapItem } from "@xormon/service/metrics/Classes";
 import { In, Not, Repository } from "typeorm";
 import * as https from "https";
-import { BasicResponseDTO } from "@xormon/common/basicResponse.dto";
-import { TargetDestinationHostcfg } from "@xormon/entity/targetDestinationHostcfg.entity";
+import { BasicResponseDTO } from "@dto/basicResponse.dto";
+import { TargetDestinationHostcfg } from "@entity/targetDestinationHostcfg.entity";
 import { License } from "@xormon/config/License";
 import { OutgoingHttpHeaders } from "http";
 

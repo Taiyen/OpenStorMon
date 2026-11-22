@@ -1,5 +1,5 @@
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { Newable } from "@xormon/common/menuResponse.dto";
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { Newable } from "@dto/menuResponse.dto";
 import { AbstractFolder } from "../../AbstractMenu";
 import { TapeLibraryRootFolder } from '../folders/TapeLibraryRootFolder';
 
@@ -46,6 +46,10 @@ export class RootFolderResolver {
         case HwTypeKey.QUANTUMSCALAR:
           const { QuantumscalarRootFolder } = require('../../QuantumScalar');
           return QuantumscalarRootFolder;
+
+        case HwTypeKey.CYBERNETICSVTL:
+          const { CyberneticsvtlRootFolder } = require('../../CyberneticsVtl');
+          return CyberneticsvtlRootFolder;
 
         default:
           return fallbackFolder;

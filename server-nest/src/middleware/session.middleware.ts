@@ -1,4 +1,5 @@
 import { HttpStatus, Injectable, Logger, NestMiddleware } from '@nestjs/common';
+import { XORMON_TOKEN } from '@xormon/service/token/tokenCookie';
 import { Request, Response, NextFunction } from 'express';
 
 @Injectable()
@@ -9,7 +10,7 @@ export class SessionMiddleware implements NestMiddleware {
   async use(req: Request, res: Response, next: NextFunction) {
 
     // skip if jwt token authed
-    if (req.cookies['xormon-token'] || (req.header('authorization') && req.header('authorization').includes('Bearer'))) {
+    if (req.cookies[XORMON_TOKEN] || (req.header('authorization') && req.header('authorization').includes('Bearer'))) {
         next();
     } else {
         if (req.session['userId']) {

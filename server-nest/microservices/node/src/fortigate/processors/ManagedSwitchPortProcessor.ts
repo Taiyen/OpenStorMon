@@ -31,6 +31,7 @@ export class ManagedSwitchPortProcessor extends BaseProcessor {
         out[id] = {
           switch_serial: this.str(sw.serial),
           port_name: this.str(port.interface_name),
+          description: this.str(port.description),
           duplex: this.str(port.duplex),
           working_state: linkUp ? 'used' : 'unused',
           link_status: this.str(port.status),
@@ -65,7 +66,7 @@ export class ManagedSwitchPortProcessor extends BaseProcessor {
       for (const port of sw.ports || []) {
         const portName = port.interface_name || 'port';
         const id = ObjectHierarchyHelper.managedSwitchPortItemId(this.hostcfgId, sw.serial || 'unknown', portName);
-        const label = `${ManagedSwitchProcessor.switchLabel(sw)}.${portName}`;
+        const label = ManagedSwitchProcessor.portLabel(portName, port.description);
         const result = StatusMapper.mapPortStatus(port.status);
         out.statuses.push({ item_id: id, label, status: result.status, data: result.reason });
         out.data[id] = this.hsEntry(label, result.status, result.reason);

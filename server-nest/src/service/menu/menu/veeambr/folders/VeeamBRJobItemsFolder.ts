@@ -1,5 +1,5 @@
 import { VeeamBRFolder } from '../base/VeeamBRFolder';
-import { MenuLink, MenuItem } from '@xormon/common/menuResponse.dto';
+import { MenuLink, MenuItem } from '@dto/menuResponse.dto';
 import { jobCategories } from '../config/menu.config';
 
 const HWTYPE = 'veeambr';

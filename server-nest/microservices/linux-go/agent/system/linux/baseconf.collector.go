@@ -23,7 +23,6 @@ func (c *LinuxBaseconfCollector) TryInit() error {
 	return nil
 }
 
-
 func NewLinuxBaseconfCollector(UUID string) *LinuxBaseconfCollector {
 	collector := new(LinuxBaseconfCollector)
 	collector.UUID = UUID
@@ -45,7 +44,6 @@ func (c *LinuxBaseconfCollector) Collect() (model.ConfigurationMetricsCollection
 }
 
 func (c *LinuxBaseconfCollector) GetCpuInfo(configurations *model.ConfigurationMetricsCollection) {
-
 
 	out, err := utils.ExecuteCmdCommand("lscpu")
 	if err != nil {
@@ -92,6 +90,13 @@ func (c *LinuxBaseconfCollector) GetCpuInfo(configurations *model.ConfigurationM
 		case "Hypervisor vendor":
 			configurations.SetValue(c.UUID, "hypervisor_vendor", value)
 		}
+	}
+
+	out, err = utils.ExecuteCmdCommand("systemd-detect-virt")
+	if err == nil {
+		configurations.SetValue(c.UUID, "virtualization", strings.TrimSpace(string(out)))
+	} else {
+		configurations.SetValue(c.UUID, "virtualization", "n/a")
 	}
 
 	if runtime.GOARCH == "ppc64le" {

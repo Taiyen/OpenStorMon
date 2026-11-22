@@ -1,8 +1,8 @@
 import { Controller, Get, HttpStatus, Param } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { ItemResponseDTO } from '@xormon/common/mapping.dto';
+import { ItemResponseDTO } from '@dto/mapping.dto';
 import { MappingService } from './mapping.service';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 
 @ApiTags('Mapping')
 @ApiBearerAuth()
@@ -13,7 +13,7 @@ export class MappingController {
   @Get('v1/:hw_type/:id')
   async searchItem(@Param('hw_type') hw_type: string, @Param('id') id: string): Promise<ItemResponseDTO> {
     let vm: ObjectItem = null;
-    
+
     if(hw_type === "ibmcloud"){
       vm = await this.mappingService.findVmIbmcloud(id);
     } else {

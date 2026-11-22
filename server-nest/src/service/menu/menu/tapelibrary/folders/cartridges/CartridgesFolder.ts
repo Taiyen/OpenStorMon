@@ -1,4 +1,4 @@
-import { MenuFolder, MenuItem } from '@xormon/common/menuResponse.dto';
+import { MenuFolder, MenuItem } from '@dto/menuResponse.dto';
 import { AbstractCartridgesFolder, CartridgeTypeConfig } from './AbstractCartridgesFolder';
 
 /**

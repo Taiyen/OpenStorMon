@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:xormon:pyxbot:agent:schema:common",
+  "title": "Common definitions shared by every agent contract",
+  "description": "Identifier shapes and primitive types. Every other schema in this directory refers here instead of restating a pattern. Reference ids (o_, s_, r_, m_, p_) are numbered per thread (chat) or per tool context (MCP); the pair (thread_id | context_id, ref) is the global key, the short form is what a model reads and writes.",
+  "$defs": {
+    "SchemaVersion": {
+      "type": "string",
+      "pattern": "^agent\\.[a-z-]+/[1-9][0-9]*$",
+      "description": "Contract name and major version, e.g. agent.message/1. A change that a reader of the previous version cannot ignore bumps the number."
+    },
+    "Uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "EpochMs": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Epoch milliseconds (UTC)."
+    },
+    "IanaTimezone": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "IANA zone name, e.g. Europe/Prague; checked by code."
+    },
+    "NonEmptyString": {
+      "type": "string",
+      "minLength": 1
+    },
+    "LimitedText": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "ItemId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "An NG item id exactly as the public API returned it. The agent never composes, repairs or guesses one."
+    },
+    "ClassKey": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "NG class key (storage, san, ...)."
+    },
+    "PlatformKey": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "NG hw_type key (vmware, sanbrcd, ...)."
+    },
+    "KindKey": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "NG subsystem key (vm, esxi, volume, ...)."
+    },
+    "ObjectRefId": {
+      "type": "string",
+      "pattern": "^o_[1-9][0-9]*$"
+    },
+    "SelectionRefId": {
+      "type": "string",
+      "pattern": "^s_[1-9][0-9]*$"
+    },
+    "ResultRefId": {
+      "type": "string",
+      "pattern": "^r_[1-9][0-9]*$"
+    },
+    "MeasureRefId": {
+      "type": "string",
+      "pattern": "^(m|p)_[1-9][0-9]*$",
+      "description": "m_ for a metric, p_ for a configuration property."
+    },
+    "ClaimId": {
+      "type": "string",
+      "pattern": "^c_[1-9][0-9]*$"
+    },
+    "BlockId": {
+      "type": "string",
+      "pattern": "^b_[1-9][0-9]*$"
+    },
+    "QuestionId": {
+      "type": "string",
+      "pattern": "^q_[1-9][0-9]*$"
+    },
+    "AnyRefId": {
+      "type": "string",
+      "pattern": "^(o|s|r|m|p)_[1-9][0-9]*$"
+    },
+    "McpContextId": {
+      "type": "string",
+      "pattern": "^tc_[0-9a-f]{32}$"
+    },
+    "ToolName": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "Sha256Hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "Bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "PositiveInt": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "NonNegativeInt": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "Grain": {
+      "type": "object",
+      "description": "One NG grain: the pair platform x kind the catalog knows, optionally with its class.",
+      "properties": {
+        "class": { "anyOf": [ { "$ref": "#/$defs/ClassKey" }, { "type": "null" } ] },
+        "platform": { "$ref": "#/$defs/PlatformKey" },
+        "kind": { "$ref": "#/$defs/KindKey" }
+      },
+      "required": [ "platform", "kind" ],
+      "additionalProperties": false
+    },
+    "ValueText": {
+      "type": "object",
+      "description": "A number as the composer says it: the number, its unit and the spoken form (rounded, with unit). The number is never typed by a model; it is copied from a stored result.",
+      "properties": {
+        "number": { "type": [ "number", "null" ] },
+        "unit": { "type": [ "string", "null" ] },
+        "text": { "$ref": "#/$defs/NonEmptyString" }
+      },
+      "required": [ "number", "text" ],
+      "additionalProperties": false
+    },
+    "Delta": {
+      "type": "object",
+      "properties": {
+        "number": { "type": "number" },
+        "unit": { "type": [ "string", "null" ] },
+        "percent": { "type": [ "number", "null" ] },
+        "direction": { "enum": [ "up", "down", "flat" ] },
+        "text": { "$ref": "#/$defs/NonEmptyString" }
+      },
+      "required": [ "number", "direction", "text" ],
+      "additionalProperties": false
+    },
+    "ErrorBody": {
+      "type": "object",
+      "properties": {
+        "code": { "$ref": "#/$defs/NonEmptyString" },
+        "message": { "$ref": "#/$defs/LimitedText" },
+        "detail": {}
+      },
+      "required": [ "code", "message" ],
+      "additionalProperties": false
+    }
+  }
+}

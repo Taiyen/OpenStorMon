@@ -4,7 +4,7 @@ import axios, { AxiosError } from 'axios';
 import { useContext, useEffect, useState } from 'react';
 import { isClassLPAR } from 'src/data/Class';
 import { Log } from 'src/service/log.service';
-import { AdditionalApiPropsContext } from '../XmRule';
+import { AdditionalApiPropsContext, ruleHwType } from '../XmRule';
 
 export interface Option {
   hwType?: string;
@@ -23,7 +23,8 @@ const useParentTypes = (cls: string, subsystem: string, hwType?: string): [Optio
     if (!subsystem || isClassLPAR(cls) && !hwType)
       return;
 
-    if (!isClassLPAR(cls)) {
+    //from v2.4 hwType added for LAN
+    if (!ruleHwType(cls, hwType)) {
       setLoading(true);
       const controller = new AbortController();
       axios.get<SubsystemsResponseDTO>(`/api/architecture/v1/classes/${cls}/subsystems/${subsystem}/parents`, { signal: controller.signal }).then(

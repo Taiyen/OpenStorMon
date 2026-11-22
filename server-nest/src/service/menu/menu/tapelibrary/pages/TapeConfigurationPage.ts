@@ -1,14 +1,14 @@
 import { TapeLibrarySectionPage } from '../base/TapeLibrarySectionPage';
 import { TapeLibraryMenuType } from '../constants/types';
 import { TapeLibraryRepository } from '../repositories/TapeLibraryRepository';
-import { Tab, Box, Page, TextBox } from '@xormon/common/pageResponse.dto';
+import { Tab, Box, Page, TextBox } from '@dto/pageResponse.dto';
 import { Request } from 'express';
 import { In } from 'typeorm';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { Table, ITableColumn } from '@xormon/service/menu/menu/Table';
-import { BOX_TYPE, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { BOX_TYPE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { URL } from '@xormon/service/menu/menu/URL';
 import { Tape, TapeGlobalOverviewColumn } from '@xormon/service/metrics/class/Tape';
 import { TapeLibraryConfigurationHelper as Helper } from '../helpers/TapeLibraryConfigurationHelper';

@@ -1,6 +1,6 @@
 import { UnifiedDrivesConfigurationPage } from '../../../tapelibrary/base/UnifiedDrivesConfigurationPage';
 import { TS2900DriveDataLoader } from '../../data-loaders/TS2900DriveDataLoader';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { Request } from 'express';
 
 /**

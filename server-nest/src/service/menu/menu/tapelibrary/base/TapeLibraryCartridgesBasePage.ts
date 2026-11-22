@@ -1,7 +1,7 @@
 import { TapeLibraryPage } from './TapeLibraryPage';
 import { TapeLibraryRepository } from '../repositories/TapeLibraryRepository';
 import { Request } from 'express';
-import { Box, Tab } from '@xormon/common/pageResponse.dto';
+import { Box, Tab } from '@dto/pageResponse.dto';
 import { Table } from '@xormon/service/menu/menu/Table';
 import { validate as validateUUID } from 'uuid';
 import { TapeLibraryConfigurationHelper } from '../helpers/TapeLibraryConfigurationHelper';

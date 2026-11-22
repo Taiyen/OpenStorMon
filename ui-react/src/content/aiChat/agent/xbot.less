@@ -1,0 +1,1597 @@
+// The Xbot answer's look. Colours come from Ant Design tokens only (no fallback), so dark theme needs no rules of its own.
+
+// quiet secondary text that turns primary under the pointer
+.xm-xbot-quiet-to-primary() {
+  color: var(--ant-color-text-secondary);
+
+  &:hover {
+    color: var(--ant-color-primary);
+  }
+}
+
+.xm-xbot-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+
+  // Cards for a question and for an answer that is not one (tone.tsx, XbotAnswer.tsx), in one shape: the
+  // coloured edge, the icon, the head on a line of its own, what happened, what to try. The colour says how much it
+  // matters: grey for nothing found and a stop, amber for a refusal, blue for a question, red only on the edge of a
+  // failure.
+  .xm-xbot-callout {
+    --xm-xbot-callout-accent: var(--ant-color-info);
+    --xm-xbot-callout-icon: var(--ant-color-info);
+
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 8px;
+    min-width: 0;
+    // no frame of its own inside the bubble: the edge and the icon say what kind of card it is
+    padding: 2px 0 2px 10px;
+    border: none;
+    border-left: 3px solid var(--xm-xbot-callout-accent);
+    border-radius: 0;
+    background: transparent;
+
+    &-icon {
+      flex: 0 0 auto;
+      // Sits on the first line of the text beside it.
+      display: inline-flex;
+      align-items: center;
+      height: 1.5715em;
+      font-size: 1.05em;
+      color: var(--xm-xbot-callout-icon);
+    }
+
+    &-body {
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    &-head {
+      font-weight: 600;
+    }
+
+    &-nothing-found {
+      --xm-xbot-callout-accent: var(--ant-color-border);
+      --xm-xbot-callout-icon: var(--ant-color-text-tertiary);
+    }
+
+    &-cannot-answer {
+      --xm-xbot-callout-accent: var(--ant-color-warning);
+      --xm-xbot-callout-icon: var(--ant-color-warning);
+    }
+
+    &-question {
+      --xm-xbot-callout-accent: var(--ant-color-info);
+      --xm-xbot-callout-icon: var(--ant-color-info);
+    }
+
+    &-error {
+      --xm-xbot-callout-accent: var(--ant-color-error);
+      --xm-xbot-callout-icon: var(--ant-color-error);
+    }
+
+    // after the refusal's colours: a stop is cannot-answer by tone, but nothing went wrong in the data
+    &.xm-xbot-callout-stopped {
+      --xm-xbot-callout-accent: var(--ant-color-border);
+      --xm-xbot-callout-icon: var(--ant-color-text-secondary);
+    }
+  }
+
+  .xm-xbot-retry {
+    align-self: flex-start;
+    margin-top: 4px;
+  }
+
+  // Inside the failure card the sentence is read like the card's other text; the edge is what is red.
+  .xm-xbot-callout-error .xm-xbot-error [role="alert"] {
+    color: inherit;
+  }
+
+  // A card inside a text block, between ordinary sentences.
+  .xm-xbot-text > .xm-xbot-callout {
+    margin: 6px 0;
+
+    &:first-child {
+      margin-top: 0;
+    }
+
+    &:last-child {
+      margin-bottom: 0;
+    }
+  }
+}
+
+// Waiting for the answer (XbotProgressBar.tsx): the steps one under another, the done ones quiet with a tick,
+// the step now in the text's own colour with a turning circle and the time; a slow answer says who is slow.
+// Not under the answer's class: before the service accepts the turn the steps stand in the bubble on their own.
+
+.xm-xbot-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-style: normal;
+
+  &-step {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &-time {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+    color: var(--ant-color-text-tertiary);
+  }
+}
+
+.xm-xbot-steps-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  svg {
+    flex: none;
+  }
+
+  .is-done {
+    font-size: 0.9em;
+    color: var(--ant-color-text-tertiary);
+
+    svg {
+      color: var(--ant-color-success);
+    }
+  }
+
+  .is-now {
+    color: var(--ant-color-text);
+
+    .xm-xbot-progress-step {
+      flex: 1 1 auto;
+    }
+  }
+}
+
+.xm-xbot-steps-turn {
+  color: var(--ant-color-primary);
+  animation: xm-xbot-steps-turn 1s linear infinite;
+}
+
+.xm-xbot-steps-slow {
+  padding-inline-start: 20px;
+  font-size: 0.9em;
+  color: var(--ant-color-text-secondary);
+}
+
+@keyframes xm-xbot-steps-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+// The bubble is the answer's one frame: its parts are not cards of their own (a card in a card in a
+// card hid what the answer said).
+.xm-xbot-dist,
+.xm-xbot-dist-panel,
+.xm-xbot-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.xm-xbot-muted {
+  color: var(--ant-color-text-tertiary);
+  font-size: 0.9em;
+}
+
+.xm-xbot-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+
+  .ant-tag {
+    margin: 0;
+    white-space: normal;
+  }
+}
+
+// Notes and defaults read as quiet lines under the title, not as boxes (parts.tsx QUIET_BADGES).
+// The columns of a table said once, under it (tableLook.ts).
+.xm-xbot-table-shared {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.xm-xbot-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.85em;
+  color: var(--ant-color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.xm-xbot-note-mark {
+  font-weight: 600;
+}
+
+.xm-xbot-fallback {
+  overflow-wrap: anywhere;
+
+  &.is-loading {
+    color: var(--ant-color-text-secondary);
+  }
+}
+
+.xm-xbot-error,
+.xm-xbot-unfinished {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.xm-xbot-error [role="alert"] {
+  color: var(--ant-color-error);
+}
+
+.xm-xbot-unfinished > div:first-child,
+.xm-xbot-outcome {
+  color: var(--ant-color-warning);
+}
+
+.xm-xbot-pending {
+  margin: 2px 0;
+}
+
+// A notice about the whole answer inside its card reads like the card's other sentences.
+.xm-xbot-callout .xm-xbot-outcome {
+  color: inherit;
+}
+
+.xm-xbot-standing {
+  font-size: 0.82em;
+  color: var(--ant-color-text-tertiary);
+}
+
+.xm-xbot-subject {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+
+  &-name {
+    font-weight: 600;
+  }
+}
+
+.xm-xbot-window {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  color: var(--ant-color-text-secondary);
+}
+
+.xm-xbot-assumed {
+  padding: 0 4px;
+  border: 1px dashed var(--ant-color-border);
+  border-radius: 4px;
+  font-size: 0.8em;
+}
+
+.xm-xbot-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+
+  &-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: 0 0 auto;
+  }
+}
+
+.xm-xbot-delta {
+  display: inline-flex;
+  gap: 4px;
+  color: var(--ant-color-text-secondary);
+}
+
+.xm-xbot-measure {
+  color: var(--ant-color-text-secondary);
+}
+
+.xm-xbot-value-head,
+.xm-xbot-value-figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.xm-xbot-value-number {
+  font-size: 1.6em;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.xm-xbot-table-scroll {
+  overflow: auto;
+  border: 1px solid var(--ant-color-fill-secondary);
+  border-radius: var(--ant-border-radius);
+}
+
+.xm-xbot-table-grid {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9em;
+
+  th,
+  td {
+    height: 30px;
+    padding: 0 8px;
+    max-width: 280px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    text-align: left;
+    border-bottom: 1px solid var(--ant-color-fill-secondary);
+  }
+
+  // a heading may wrap ("Last / sample") rather than be cut in the narrow bubble; it sorts in the enlarged answer.
+  // It wraps between words only: the bubble's break-anywhere would set a wide table's headings a letter a line,
+  // where the table should rather scroll sideways.
+  th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    font-weight: 600;
+    white-space: normal;
+    overflow-wrap: normal;
+    word-break: normal;
+    vertical-align: bottom;
+    // the tint alone is see-through, so rows scrolled under the header would show through it
+    background: linear-gradient(var(--ant-color-fill-tertiary), var(--ant-color-fill-tertiary)), var(--ant-color-bg-container);
+
+    &.is-sortable {
+      cursor: pointer;
+      user-select: none;
+
+      &:hover {
+        color: var(--ant-color-primary);
+      }
+    }
+  }
+
+  .xm-xbot-cell-number {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .xm-xbot-cell-id,
+  .xm-xbot-cell-json {
+    font-family: var(--ant-font-family-code);
+  }
+
+  // The row's place in the whole result, for a table that shows a later page of it.
+  .xm-xbot-cell-rownum {
+    width: 1%;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: var(--ant-color-text-tertiary);
+  }
+}
+
+.xm-xbot-table-tail td {
+  color: var(--ant-color-text-secondary);
+  font-style: italic;
+}
+
+// Rows that wrap, the end of the line at its right: a table's foot, a folded table, the distribution's quiet line
+// with its histogram/heatmap switch, the value's object with its Copy.
+.xm-xbot-table-foot,
+.xm-xbot-table-folded,
+.xm-xbot-dist-quiet,
+.xm-xbot-value-object {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.xm-xbot-table-foot {
+  margin-top: 4px;
+}
+
+.xm-xbot-table-said {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.xm-xbot-export {
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+.xm-xbot-chart {
+  width: 100%;
+  min-width: 0;
+}
+
+.xm-xbot-tree,
+.xm-xbot-tree ul {
+  margin: 0;
+  padding-left: 14px;
+  list-style: none;
+}
+
+.xm-xbot-tree {
+  padding-left: 0;
+
+  li {
+    margin: 2px 0;
+  }
+}
+
+.xm-xbot-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  &.is-asked {
+    font-weight: 600;
+  }
+
+  &.is-muted {
+    opacity: 0.6;
+  }
+}
+
+.xm-xbot-loose {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.xm-xbot-markdown {
+  overflow-wrap: anywhere;
+
+  p,
+  ul,
+  ol {
+    margin: 0 0 6px;
+  }
+
+  > :last-child {
+    margin-bottom: 0;
+  }
+
+  ul,
+  ol {
+    padding-left: 20px;
+  }
+
+  code {
+    font-family: var(--ant-font-family-code);
+    font-size: 0.9em;
+  }
+
+  // a command or a file of the manual, as one block it may scroll sideways in
+  pre.xm-xbot-pre {
+    margin: 0 0 6px;
+    padding: 6px 8px;
+    overflow-x: auto;
+    white-space: pre;
+    border-radius: 4px;
+    background: var(--ant-color-fill-tertiary);
+  }
+}
+
+.xm-xbot-question {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  &-text {
+    font-weight: 600;
+  }
+
+  &-own {
+    display: flex;
+    gap: 6px;
+  }
+}
+
+// Under a finished answer: the larger view and the rating (XbotAnswerTools.tsx).
+.xm-xbot-answer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+
+  // The secondary colour, not the tertiary one: a paler mark under every answer went unnoticed.
+  .xm-xbot-expand {
+    .xm-xbot-quiet-to-primary();
+  }
+}
+
+// A block that is only a way to a page (pageLink.ts): the linked name alone.
+.xm-xbot-page-link {
+  overflow-wrap: anywhere;
+}
+
+// The answer's look, approved by Jan part by part. Its rules hang on .xm-xbot-look, which the answer and the enlarged
+// window carry, so they win over the plain rules above and over the chat's own sheet (aiChat.less).
+
+// In the bubble the answer keeps its small sizes (fractions of the 12 px base) - Jan wants it small there.
+// Enlarged, on a monitor, it is read at one scale a step bigger: labels 12 px, text 14, heads 15, numbers 28.
+.xm-xbot-expanded .xm-xbot-answer.xm-xbot-look {
+  --xm-chat-fs-small: 12px;
+  --xm-chat-fs-body: 14px;
+  --xm-chat-fs-heading: 15px;
+  --xm-chat-fs-number: 28px;
+
+  font-size: var(--xm-chat-fs-body);
+
+  .xm-xbot-block-title,
+  .xm-xbot-muted,
+  .xm-xbot-notes,
+  .xm-xbot-standing,
+  .xm-xbot-assumed,
+  .xm-xbot-sources,
+  .xm-xbot-thumbs figcaption,
+  .xm-xbot-dist-view,
+  .xm-xbot-dist-why,
+  .xm-xbot-dist-window,
+  .xm-xbot-dist-bars,
+  .xm-xbot-dist-legend,
+  .xm-xbot-dist-highest,
+  .xm-chat-block-export .ant-btn {
+    font-size: var(--xm-chat-fs-small);
+  }
+
+  .xm-xbot-table-grid {
+    font-size: var(--xm-chat-fs-body);
+  }
+
+  .xm-xbot-dist-title,
+  .xm-xbot-dist-panel-head {
+    font-size: var(--xm-chat-fs-heading);
+  }
+
+  .xm-xbot-value-number {
+    font-size: var(--xm-chat-fs-number);
+  }
+}
+
+.xm-xbot-answer.xm-xbot-look {
+  // A thin bar under each side of a comparison (ComparisonBlock.compareBars), under a percentage in a table, in a
+  // comparison's row, beside an object of a distribution's range.
+  .xm-xbot-compare-bar,
+  .xm-xbot-cell-bar,
+  .xm-xbot-compare-track,
+  .xm-xbot-dist-member-track {
+    display: block;
+    border-radius: 2px;
+    background: var(--ant-color-fill-secondary);
+    overflow: hidden;
+
+    span {
+      display: block;
+      height: 100%;
+      border-radius: 2px;
+      background: var(--ant-color-primary);
+    }
+  }
+
+  .xm-xbot-compare-bar { height: 4px; margin-top: 4px; }
+  .xm-xbot-cell-bar { height: 2px; margin-top: 1px; }
+  .xm-xbot-compare-track { height: 8px; }
+  .xm-xbot-dist-member-track { height: 6px; }
+
+  // An item's properties as the property card (markdownText.propertyPairs): the label quiet, the value read.
+  .xm-xbot-sheet {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 3px 12px;
+    margin: 2px 0;
+
+    .xm-xbot-sheet-row {
+      display: contents;
+    }
+
+    dt {
+      color: var(--ant-color-text-secondary);
+    }
+
+    dd {
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+
+    // a value listing several (addresses, disks) gives each its own line
+    .xm-xbot-sheet-item {
+      display: block;
+    }
+  }
+
+  // A long text is cut after a whole paragraph or step, the button says how much is left (TextBlock.tsx);
+  // the manual's pictures stand small in a row, the cited pages as one quiet line under them.
+  .xm-xbot-text-unfold,
+  .xm-xbot-question .xm-xbot-question-else {
+    align-self: flex-start;
+  }
+
+  // "Something else…" stays a link in the line of the options
+  .xm-xbot-question .xm-xbot-question-else {
+    padding-inline: 0;
+  }
+
+  // While folded, its last lines fade out above the button, so it reads as going on; a short cut fades its lower part.
+  // A mask reads only how opaque its colour is: any solid token does, the ground of a card is solid in every theme.
+  .xm-xbot-text.is-folded > :first-child {
+    // over about the last three lines (5em), already half gone in the middle one
+    mask-image: linear-gradient(
+      to bottom,
+      var(--ant-color-bg-container) max(20%, calc(100% - 5em)),
+      color-mix(in srgb, var(--ant-color-bg-container) 40%, transparent) max(60%, calc(100% - 2.5em)),
+      transparent
+    );
+  }
+
+  .xm-xbot-thumbs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 6px 0 0;
+
+    .ant-image img {
+      width: auto;
+      max-width: 160px;
+      object-fit: cover;
+      border: 1px solid var(--ant-color-border-secondary);
+      border-radius: var(--ant-border-radius-sm);
+      // the manual's screenshots are often see-through; they were taken on white, so they are shown on white
+      background: var(--ant-color-white);
+    }
+
+    figcaption {
+      flex-basis: 100%;
+      font-size: 0.9em;
+    }
+  }
+
+  .xm-xbot-sources {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    margin-top: 4px;
+    font-size: 0.9em;
+  }
+
+  .xm-xbot-source,
+  .xm-xbot-value-open {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  // The distribution's text (DistributionBlock.tsx): the conclusion, then one quiet line with the counts and the window.
+  .xm-xbot-dist-headline {
+    font-weight: 600;
+  }
+
+  // The value card (ValueBlock.tsx): the number and beside it quietly what and when,
+  // a bar for a percentage, the object to open with Copy at the end of its line.
+  .xm-xbot-value {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .xm-xbot-value-figure .xm-xbot-status {
+    font-size: 1.3em;
+    font-weight: 600;
+  }
+
+  .xm-xbot-value-what,
+  .xm-xbot-value-arrow {
+    color: var(--ant-color-text-secondary);
+  }
+
+  // The table (TableBlock.tsx, tableLook.ts): "ok" quiet where it is the rule.
+  td.is-quiet-ok .xm-xbot-status[data-state="ok"] {
+    color: var(--ant-color-text-tertiary);
+  }
+
+  // The comparison (ComparisonBlock.tsx): one row a side - the name, a bar, the value -
+  // the bars one under the other; the side ahead in bold.
+  .xm-xbot-compare-head {
+    margin-bottom: 6px;
+  }
+
+  .xm-xbot-compare-rows {
+    display: grid;
+    grid-template-columns: max-content minmax(60px, 1fr) max-content;
+    align-items: center;
+    gap: 6px 10px;
+  }
+
+  .xm-xbot-compare-row {
+    display: contents;
+
+    &.is-lead .xm-xbot-compare-value,
+    &.is-lead .xm-xbot-compare-name a {
+      font-weight: 600;
+    }
+  }
+
+  .xm-xbot-compare-name {
+    display: inline-flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .xm-xbot-compare-value {
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+    font-size: 1.15em;
+  }
+
+  // Above the data only what is to be dealt with and how to read it (parts.tsx BadgeLead); notes go under it.
+  .xm-xbot-caveats {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    color: var(--ant-color-text-secondary);
+    overflow-wrap: anywhere;
+  }
+
+  .xm-xbot-caveats-mark {
+    flex: 0 0 auto;
+    align-self: center;
+    color: var(--ant-color-warning);
+  }
+
+  // The chart's legend as XorMon's graphs draw it (charts/GraphLegend.tsx after component/graph/GraphTable.tsx and
+  // graph.less): a compact bordered table under the plot, tight rows, a 9 px square with a black edge.
+  .xm-xbot-graph-legend {
+    margin-top: 2px;
+
+    .ant-table-wrapper {
+      width: 100%;
+    }
+
+    .ant-table {
+      font-size: 0.9em;
+    }
+
+    .ant-table-thead > tr > th,
+    .ant-table-tbody > tr > td {
+      padding: 1px 6px;
+      line-height: 1.2;
+    }
+
+    .ant-table-thead > tr > th {
+      font-weight: 600;
+    }
+
+    td.square-td {
+      padding: 0;
+    }
+
+    .xm-xbot-legend-square {
+      width: 9px;
+      height: 9px;
+      margin: 0 auto;
+      border: 1px solid var(--ant-color-text);
+      cursor: pointer;
+    }
+  }
+
+  // The distribution's panel (DistributionBlock.tsx SinglePanel): the sentence with the
+  // histogram/heatmap switch at its end, bars that list their objects on a click, squares that open their pages.
+  .xm-xbot-dist-lead {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 4px 10px;
+
+    .xm-xbot-dist-views {
+      flex: 0 0 auto;
+    }
+  }
+
+  .xm-xbot-dist-bar.is-listable {
+    cursor: pointer;
+
+    &:hover .xm-xbot-dist-range,
+    &.is-open .xm-xbot-dist-range {
+      color: var(--ant-color-primary);
+    }
+  }
+
+  .xm-xbot-dist-bar.is-open .xm-xbot-dist-range {
+    font-weight: 600;
+  }
+
+  // The objects of a range, opened by a click on its bar: a small list, one row an object, highest first.
+  .xm-xbot-dist-members {
+    border: 1px solid var(--ant-color-border-secondary);
+    border-radius: var(--ant-border-radius);
+    overflow: hidden;
+  }
+
+  .xm-xbot-dist-members-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 4px 2px 8px;
+    background: var(--ant-color-fill-quaternary);
+    color: var(--ant-color-text-secondary);
+    font-weight: 600;
+  }
+
+  .xm-xbot-dist-members-close {
+    border: none;
+    background: transparent;
+    color: var(--ant-color-text-tertiary);
+    cursor: pointer;
+    font-size: 1.2em;
+    line-height: 1;
+
+    &:hover {
+      color: var(--ant-color-text);
+    }
+  }
+
+  .xm-xbot-dist-members-rows {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(40px, 1fr) max-content;
+    align-items: center;
+    gap: 3px 10px;
+    max-height: 200px;
+    padding: 4px 8px;
+    overflow-y: auto;
+  }
+
+  .xm-xbot-dist-member {
+    display: contents;
+  }
+
+  .xm-xbot-dist-member-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .xm-xbot-dist-member-value {
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+    white-space: nowrap;
+  }
+
+  .xm-xbot-dist-tile-link {
+    display: inline-flex;
+  }
+
+  // The objects without a value, the last row of the bars (DistributionBlock.tsx SinglePanel).
+  .xm-xbot-dist-bar.is-missing .xm-xbot-dist-range {
+    color: var(--ant-color-text-tertiary);
+    font-style: italic;
+  }
+
+  // Relations (RelationsBlock.tsx): a tree with its lines (├ └), an icon a kind of object,
+  // the relation in words before the name.
+  .xm-xbot-tree-lines ul > li {
+    position: relative;
+    padding-left: 14px;
+
+    // the line down from the node above, and the short line across to this one
+    &::before {
+      content: "";
+      position: absolute;
+      top: -4px;
+      left: 0;
+      width: 10px;
+      height: 14px;
+      border-left: 1px solid var(--ant-color-border);
+      border-bottom: 1px solid var(--ant-color-border);
+    }
+
+    &:not(:last-child)::after {
+      content: "";
+      position: absolute;
+      top: 10px;
+      bottom: -4px;
+      left: 0;
+      border-left: 1px solid var(--ant-color-border);
+    }
+  }
+
+  .xm-xbot-edge-word {
+    margin-right: 6px;
+    color: var(--ant-color-text-secondary);
+  }
+
+  .xm-xbot-node-icon {
+    flex: 0 0 auto;
+    color: var(--ant-color-text-secondary);
+  }
+
+  .xm-xbot-node-plain {
+    color: var(--ant-color-text);
+  }
+
+  // The options of a question back and a folded part are buttons drawn as cards, pressed anywhere.
+  .xm-xbot-question .xm-xbot-question-row,
+  .xm-xbot-fold-card {
+    display: flex;
+    width: 100%;
+    font: inherit;
+    color: var(--ant-color-text);
+    text-align: start;
+    cursor: pointer;
+    border: 1px solid var(--ant-color-border);
+    border-radius: var(--ant-border-radius);
+    transition: border-color 0.15s, background 0.15s;
+  }
+
+  // The question back (QuestionBlock.tsx): the options as rows one under another, the name first and what tells
+  // it apart beside it, a note at the row's end; once answered, one line with what was chosen.
+  .xm-xbot-question {
+    .xm-xbot-question-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .xm-xbot-question-row {
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 4px 10px;
+      padding: 5px 10px;
+      background: var(--ant-color-bg-container);
+
+      &:hover:not(:disabled),
+      &:focus-visible {
+        border-color: var(--ant-color-primary);
+        background: var(--ant-color-primary-bg);
+      }
+
+      // the keyboard's place is a ring, as on the chat's other buttons, not only a change of colour
+      &:focus-visible {
+        outline: 2px solid var(--ant-color-primary);
+        outline-offset: 1px;
+      }
+
+      &:disabled {
+        cursor: default;
+        color: var(--ant-color-text-secondary);
+        background: transparent;
+        border-style: dashed;
+      }
+    }
+
+    // the note goes under the name when both do not fit on one line
+    .xm-xbot-question-label {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .xm-xbot-question-hint {
+      flex: none;
+      font-size: 0.9em;
+      color: var(--ant-color-text-secondary);
+      white-space: nowrap;
+    }
+
+    .xm-xbot-question-chosen {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+
+      svg {
+        flex: none;
+        align-self: center;
+        color: var(--ant-color-success);
+      }
+    }
+  }
+
+  // A coming block in the shape it will have (XbotBlockView.tsx PendingShape), its pieces gently pulsing.
+  .xm-xbot-shape {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 2px 0;
+  }
+
+  .xm-xbot-shape-piece {
+    display: block;
+    height: 10px;
+    border-radius: 3px;
+    background: var(--ant-color-fill-secondary);
+    animation: xm-xbot-shape-pulse 1.6s ease-in-out infinite;
+  }
+
+  .xm-xbot-shape-value .is-number {
+    width: 72px;
+    height: 24px;
+  }
+
+  .xm-xbot-shape-value .xm-xbot-shape-piece:not(.is-number) {
+    width: 45%;
+  }
+
+  .xm-xbot-shape-table .xm-xbot-shape-piece {
+    height: 14px;
+
+    &:first-child {
+      height: 10px;
+      background: var(--ant-color-fill);
+    }
+  }
+
+  .xm-xbot-shape-timeseries .xm-xbot-shape-piece {
+    height: 120px;
+  }
+
+  .xm-xbot-shape-comparison .xm-xbot-shape-piece {
+    height: 12px;
+
+    &:nth-child(1) { width: 80%; }
+    &:nth-child(2) { width: 45%; }
+  }
+
+  .xm-xbot-shape-distribution {
+    flex-direction: row;
+    align-items: flex-end;
+    height: 64px;
+
+    .xm-xbot-shape-piece {
+      flex: 1;
+
+      &:nth-child(1) { height: 30%; }
+      &:nth-child(2) { height: 70%; }
+      &:nth-child(3) { height: 100%; }
+      &:nth-child(4) { height: 55%; }
+      &:nth-child(5) { height: 20%; }
+    }
+  }
+
+  .xm-xbot-shape-relations .xm-xbot-shape-piece {
+    width: 40%;
+
+    &:nth-child(2) { margin-inline-start: 18px; }
+    &:nth-child(3) { margin-inline-start: 36px; }
+  }
+
+  .xm-xbot-shape-text .xm-xbot-shape-piece:last-child {
+    width: 60%;
+  }
+
+  // The whole answer (XbotAnswer.tsx): the parts as sections with a real heading and room between them instead
+  // of thin lines; a window every part shares said once on top; a long answer's later parts folded to a sentence.
+  > .xm-xbot-block + .xm-xbot-block {
+    padding-top: 0;
+  }
+
+  .xm-xbot-block-title {
+    font-size: 1em;
+    font-weight: 600;
+    color: var(--ant-color-text);
+    overflow-wrap: anywhere;
+  }
+
+  .xm-xbot-answer-window {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin-bottom: -6px;
+    font-size: 0.9em;
+    color: var(--ant-color-text-secondary);
+  }
+
+  // a folded part: its title as a button with a chevron, its one sentence under it in two lines at most
+  .xm-xbot-fold-title {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    padding: 0;
+    font: inherit;
+    font-weight: 600;
+    text-align: start;
+    cursor: pointer;
+    background: none;
+    border: none;
+
+    svg {
+      flex: none;
+      color: var(--ant-color-text-tertiary);
+    }
+
+    &:hover,
+    &:focus-visible {
+      color: var(--ant-color-primary);
+
+      svg {
+        color: inherit;
+      }
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ant-color-primary);
+      outline-offset: 1px;
+    }
+  }
+
+  // a folded part is one card to press anywhere, so it reads as something that opens, not as a note
+  .xm-xbot-fold-card {
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 10px;
+    background: var(--ant-color-fill-quaternary);
+
+    // a light wash of the primary colour; the theme's own primary background is too strong for a whole card
+    &:hover,
+    &:focus-visible {
+      background: color-mix(in srgb, var(--ant-color-primary) 7%, var(--ant-color-bg-container));
+      border-color: var(--ant-color-primary);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ant-color-primary);
+      outline-offset: 1px;
+    }
+  }
+
+  .xm-xbot-fold-card-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .xm-xbot-fold-card-chevron {
+    flex: none;
+    font-size: 1.15em;
+    color: var(--ant-color-primary);
+  }
+
+  .xm-xbot-fold-card-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-weight: 600;
+  }
+
+  .xm-xbot-fold-card-show {
+    flex: none;
+    font-size: 0.9em;
+    color: var(--ant-color-link);
+  }
+
+  .xm-xbot-fold-card:hover .xm-xbot-fold-card-show {
+    text-decoration: underline;
+  }
+
+  .xm-xbot-fold-gist {
+    display: -webkit-box;
+    padding-inline-start: 20px;
+    overflow: hidden;
+    font-size: 0.9em;
+    color: var(--ant-color-text-secondary);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  // A part's Copy/CSV/JSON/PNG as small icons at the right of its title row, shown while the mouse is on the
+  // part (or a key is in it); the one value keeps its Copy in its own row, the text its Copy in the corner.
+  @media (hover: hover) {
+    > .xm-xbot-block {
+      position: relative;
+    }
+
+    > .xm-xbot-block:not(.xm-xbot-block-value):not(.xm-xbot-block-text) .xm-xbot-export {
+      position: absolute;
+      top: -3px;
+      inset-inline-end: 0;
+      z-index: 1;
+      gap: 0;
+      padding-inline-start: 12px;
+      background: linear-gradient(to right, transparent, var(--ant-color-bg-container) 12px);
+      opacity: 0;
+      transition: opacity 0.15s;
+
+      .ant-btn {
+        .xm-xbot-quiet-to-primary();
+        padding-inline: 4px;
+      }
+
+      // the icon says it, the tooltip names it
+      .ant-btn > span:not(.ant-btn-icon) {
+        display: none;
+      }
+    }
+
+    // as specific as the rule that hides them, or it would lose to it
+    > .xm-xbot-block:not(.xm-xbot-block-value):not(.xm-xbot-block-text):hover .xm-xbot-export,
+    > .xm-xbot-block:not(.xm-xbot-block-value):not(.xm-xbot-block-text):focus-within .xm-xbot-export {
+      opacity: 1;
+    }
+  }
+}
+
+@keyframes xm-xbot-shape-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xm-xbot-steps-turn,
+  .xm-xbot-answer.xm-xbot-look .xm-xbot-shape-piece {
+    animation: none;
+  }
+}
+
+// The enlarged window, as wide as the answer needs: a table its own width, a chart asks for the screen.
+// antd's centred modal holds a min-width of its own with three classes; body + the wrap win over it.
+body .ant-modal-wrap .xm-xbot-expanded.xm-xbot-look.ant-modal {
+  // never wider than the screen: on a phone the minimum would otherwise win and the page scroll sideways
+  min-width: min(480px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+
+  .ant-modal-container {
+    padding: 20px 28px 24px;
+  }
+
+  .ant-modal-close {
+    top: 16px;
+    inset-inline-end: 20px;
+  }
+
+  .ant-modal-header {
+    margin-bottom: 12px;
+  }
+
+  .xm-xbot-chart {
+    width: min(1300px, calc(96vw - 64px));
+  }
+
+  // A table is read on the whole monitor: the window takes most of its width and the table fills the window,
+  // instead of a narrow table in the middle of the screen.
+  &:has(.xm-xbot-table) {
+    min-width: min(1100px, calc(100vw - 32px));
+  }
+
+  // A comparison gets room for long bars too.
+  &:has(.xm-xbot-comparison) {
+    min-width: min(900px, calc(100vw - 32px));
+  }
+
+  // A heatmap stays a block of squares, as XorMon's own is: bigger squares, at most sixteen to a row.
+  .xm-xbot-dist-tiles {
+    max-width: calc(16 * 33px);
+  }
+
+  .xm-xbot-dist-tile {
+    flex-basis: 32px;
+    width: 32px;
+    height: 32px;
+  }
+}
+
+// The larger view as a mark in the answer's top right corner (XbotFramedAnswer), a text answer's Copy
+// beside it, shown on hover or on focus; the answer's first line leaves them room so they cover no word.
+.xm-xbot-answer-framed {
+  --xm-xbot-corner-room: 26px;
+
+  position: relative;
+
+  &.has-copy {
+    --xm-xbot-corner-room: 52px;
+  }
+
+  // only the first line - the first block's title, or its first paragraph - not the whole block below it
+  > .xm-xbot-answer > .xm-xbot-block:first-child > .xm-xbot-block-title,
+  > .xm-xbot-answer > .xm-xbot-block:first-child .xm-xbot-markdown:first-child > :first-child,
+  > .xm-xbot-answer > .xm-xbot-callout:first-child .xm-xbot-outcome {
+    padding-inline-end: var(--xm-xbot-corner-room);
+  }
+
+  .xm-xbot-corner-tools {
+    position: absolute;
+    top: -4px;
+    inset-inline-end: -6px;
+    z-index: 1;
+    display: flex;
+    opacity: 0;
+    transition: opacity 0.15s;
+
+    &:focus-within {
+      opacity: 1;
+    }
+  }
+
+  .xm-xbot-expand-corner,
+  .xm-xbot-copy-corner {
+    .xm-xbot-quiet-to-primary();
+  }
+}
+
+.ant-bubble:hover .xm-xbot-answer-framed .xm-xbot-corner-tools,
+.xm-xbot-answer-framed:focus-within .xm-xbot-corner-tools {
+  opacity: 1;
+}
+
+// The first part's icons leave room for the answer's own corner (XbotFramedAnswer).
+@media (hover: hover) {
+  .xm-xbot-answer-framed > .xm-xbot-answer.xm-xbot-look > .xm-xbot-block:first-child .xm-xbot-export {
+    inset-inline-end: 28px;
+  }
+}
+
+.xm-xbot-answer-framed > .xm-xbot-answer > .xm-xbot-answer-window:first-child {
+  padding-inline-end: 26px;
+}
+
+// The large view of a manual picture (TextBlock.tsx): opened in its own layer over the page, so outside the answer.
+// A see-through picture would show the page through it; it is shown on white, as it was taken.
+.xm-xbot-picture-preview .ant-image-preview-img {
+  background: var(--ant-color-white);
+}
+
+// The distribution (DistributionBlock.tsx): horizontal bars per range, or one square per object using the VM
+// heatmap's colours (grey = no data).
+.xm-xbot-dist {
+  &-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 10px;
+  }
+
+  &-title {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  &-views {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  &-view {
+    flex: 0 0 auto;
+    padding: 1px 8px;
+    border: 1px solid var(--ant-color-border-secondary);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--ant-color-text-secondary);
+    font: inherit;
+    font-size: 0.78em;
+    cursor: pointer;
+
+    &.is-on {
+      border-color: var(--ant-color-primary);
+      color: var(--ant-color-primary);
+      font-weight: 600;
+    }
+
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.5;
+    }
+  }
+
+  &-why {
+    font-size: 0.82em;
+  }
+
+  &-counts {
+    font-weight: 600;
+  }
+
+  &-window {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px;
+    font-size: 0.9em;
+    color: var(--ant-color-text-secondary);
+  }
+
+  &-summary {
+    overflow-wrap: anywhere;
+  }
+
+  &-panel-head {
+    font-weight: 600;
+  }
+
+  // one row per range: range | bar | count | share
+  &-bars {
+    display: grid;
+    grid-template-columns: max-content minmax(48px, 1fr) max-content max-content;
+    align-items: center;
+    gap: 4px 8px;
+    min-width: 0;
+    font-size: 0.9em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &-bar {
+    display: contents;
+  }
+
+  &-range {
+    white-space: nowrap;
+    color: var(--ant-color-text-secondary);
+  }
+
+  &-track {
+    display: block;
+    height: 12px;
+    min-width: 0;
+    border-radius: 2px;
+    background: var(--ant-color-fill-tertiary);
+    overflow: hidden;
+  }
+
+  &-fill {
+    display: block;
+    height: 100%;
+    background: var(--ant-color-primary);
+  }
+
+  &-count,
+  &-share {
+    text-align: right;
+  }
+
+  &-share {
+    color: var(--ant-color-text-tertiary);
+  }
+
+  &-heatmap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  &-tiles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1px;
+    max-width: 100%;
+  }
+
+  &-tile {
+    box-sizing: border-box;
+    flex: 0 0 25px;
+    width: 25px;
+    height: 25px;
+  }
+
+  &-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    font-size: 0.78em;
+    color: var(--ant-color-text-tertiary);
+  }
+
+  &-swatch,
+  &-ramp {
+    display: inline-block;
+    height: 12px;
+    border: 1px solid var(--ant-color-border-secondary);
+  }
+
+  &-swatch { width: 12px; }
+  &-ramp { width: 72px; }
+
+  &-highest {
+    font-size: 0.9em;
+  }
+
+  &-foot {
+    display: flex;
+    justify-content: flex-end;
+  }
+}
+
+// "Reset zoom" sits in the chart's top-right corner while zoomed (charts/plot.tsx).
+.xm-xbot-chart {
+  position: relative;
+}
+
+.xm-xbot-chart-reset {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 2;
+}
+
+// The large preview of the manual's pictures (TextBlock): the arrows stand at the picture's own edges, not at the
+// screen's, and antd's own at the screen's edges go. The preview is drawn outside the chat, so this is not nested.
+.xm-xbot-preview {
+  .ant-image-preview-switch {
+    display: none;
+  }
+
+  .xm-xbot-preview-frame {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .xm-xbot-preview-arrow {
+    position: absolute;
+    top: 50%;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    font-size: 22px;
+    color: var(--ant-color-text-light-solid);
+    background: var(--ant-color-bg-mask);
+    // a light ring keeps the arrow plain on a dark screenshot as on a light one
+    box-shadow: 0 0 0 2px var(--ant-color-text-light-solid);
+    cursor: pointer;
+    transform: translateY(-50%);
+
+    &.is-prev {
+      left: 8px;
+    }
+
+    &.is-next {
+      right: 8px;
+    }
+
+    &:hover:not(:disabled) {
+      background: var(--ant-color-text-secondary);
+    }
+
+    &:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+  }
+}

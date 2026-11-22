@@ -1,7 +1,7 @@
 import { Color } from "@const/color.constants";
-import { HtmlTextBox, LegendBox, Page, SavingsConfig, Tab, TextBox } from "@xormon/common/pageResponse.dto";
-import { BOX_TYPE, UNIT_PREFIX } from "@xormon/common/constants/pageResponse.constants";
-import { UNIT } from "@xormon/common/constants/subsystemMetricsResponse.constants";
+import { HtmlTextBox, LegendBox, Page, SavingsConfig, Tab, TextBox } from "@dto/pageResponse.dto";
+import { BOX_TYPE, UNIT_PREFIX } from "@const/pageResponse.constants";
+import { UNIT } from "@const/subsystemMetricsResponse.constants";
 import { ITableColumn } from "@xormon/service/menu/menu/Table";
 import { URL } from "@xormon/service/menu/menu/URL";
 import dayjs from "dayjs";
@@ -9,17 +9,17 @@ import { LastValueInterval, PerformanceBuilder } from "@xormon/service/metrics/P
 import { TableHeaderGroup } from "@xormon/service/menu/menu/TableHeaderGroup";
 import { createLazyContentURL } from "./MenuDefinitions";
 import { Top } from "@xormon/service/menu/menu/Top";
-import { TopInterval } from "@xormon/common/exporter.dto";
-import { NutanixAdvisorPerfData, ProxmoxAdvisorPerfData } from "@xormon/common/advisor.dto";
+import { TopInterval } from "@dto/exporter.dto";
+import { NutanixAdvisorPerfData, ProxmoxAdvisorPerfData } from "@dto/advisor.dto";
 import { In, Not, Repository } from "typeorm";
 import { ACLCheck } from "@xormon/service/acl/ACLCheck";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
-import { AgentMapping } from "@xormon/entity/agentMapping.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
+import { AgentMapping } from "@entity/agentMapping.entity";
 import { getDataSource } from "@xormon/config/dataSource";
 import { Request } from "express";
 import vrDump from "@xormon/util/VrDump";
 import { getLinuxExcludedIds, getSelfMonitoringAgent } from "@xormon/service/menu/menu/Linux";
-export class errorNoAvailablePerfData extends Error {}
+export class errorNoAvailablePerfData extends Error { }
 
 export class cpuAdviceReturn {
   entitlement: number | "ok" | "-";
@@ -63,12 +63,30 @@ export interface AdvisorSavingsData {
 export interface AdvisorTableResult {
   table: TableHeaderGroup;
   savings: AdvisorSavingsData;
+  machines: AdvisorMachineAdvice[];
 }
 
 interface AdvisorRow {
   row: ITableColumn[];
   score: number;
   label: string;
+  /** False when the item has no CPU usage at all - such rows are sorted to the bottom. */
+  hasData: boolean;
+  item_id?: string;
+  parent?: string;
+  cpuCurrent?: number;
+  memoryCurrent?: number | null;
+  cpuAdvice?: cpuAdviceReturn;
+  memoryAdvice?: memoryAdviceReturn;
+}
+
+export interface AdvisorMachineAdvice {
+  item_id: string;
+  label: string;
+  parent?: string;
+  score: number;
+  cpuCurrent?: number;
+  memoryCurrent?: number | null;
   cpuAdvice?: cpuAdviceReturn;
   memoryAdvice?: memoryAdviceReturn;
 }
@@ -120,6 +138,14 @@ export class Advisor {
         savingsTable: true,
       },
     },
+    fusioncompute: {
+      vm: {
+        parent: "cluster",
+        properties: ["cpu_quantity"],
+        excludeOsAgent: true,
+        savingsTable: true,
+      },
+    },
     power: {
       pool: {
         parent: "server",
@@ -152,7 +178,7 @@ export class Advisor {
   protected readonly colorStrongWarning = Color.advisor.strongWarning;
   protected readonly colorCritical = Color.advisor.critical;
 
-  private readonly tabsConfiguration: { start: number; end: number; interval: string; title: string; timeText: string }[] = [
+  private readonly tabsConfiguration: { start: number; end: number; interval: string; title: string; timeText: string; }[] = [
     { start: 1, end: 1, interval: "day", title: "Day", timeText: " (last day)" },
     { start: 1, end: 7, interval: "week", title: "Week", timeText: " (last week)" },
     { start: 30, end: 1, interval: "month", title: "Month", timeText: " (last month)" },
@@ -177,40 +203,82 @@ export class Advisor {
     }
   }
 
+  public supportedKinds(): string[] {
+    const settings = this.technologySettings[this.hwType];
+    return settings ? Object.keys(settings) : [];
+  }
+
+  public kindSupported(kind: string): boolean {
+    return Boolean(this.technologySettings[this.hwType]?.[kind]);
+  }
+
+  public async loadItemsForKind(subsystem: string, objectItemsRepository?: Repository<ObjectItem>): Promise<ObjectItem[]> {
+    const settings = this.technologySettings[this.hwType]?.[subsystem];
+    if (!settings) {
+      throw new Error("Unknown subsystem: " + subsystem);
+    }
+    const repo = objectItemsRepository || getDataSource().getRepository(ObjectItem);
+    let vms = await repo.find({
+      where: {
+        hw_type: this.hwType,
+        subsystem: subsystem,
+        item_id: this.hwType == 'linux' ? Not(In(await getLinuxExcludedIds())) : undefined,
+        properties: settings.properties?.length ? {
+          property_name: In(settings.properties),
+        } : undefined,
+        parents: settings.parent ? {
+          _parent: {
+            subsystem: settings.parent,
+          },
+        } : undefined,
+      },
+      relations: {
+        parents: {
+          _parent: true,
+        },
+        properties: true,
+      },
+    });
+    if (this.hwType === "linux") {
+      vms = vms.filter(vm => !vm.item_id.startsWith("nohmc_"));
+    }
+    if (this.hwType === "vmware") {
+      vms = vms.filter(vm => vm.properties.find(property => property.property_name === "powerState")?.property_value === "poweredOn");
+    }
+    return vms;
+  }
+
+  public async buildTable(subsystem: string, interval: TopInterval, vms: ObjectItem[]): Promise<AdvisorTableResult> {
+    switch (this.hwType) {
+      case "nutanix":
+        return this.getAdvisorTableNutanix(vms, interval);
+      case "vmware":
+        return this.getAdvisorTableVmwareVm(vms, interval);
+      case "proxmox":
+        return this.getAdvisorTableProxmoxVm(vms, interval);
+      case "kubernetes":
+        return this.getAdvisorTableKubernetesNode(vms, interval);
+      case "linux":
+        return this.getAdvisorTableLinux(vms, interval);
+      case "ovirt":
+        return this.getAdvisorTableOvirt(vms, interval);
+      case "power":
+        return subsystem === "pool" ? this.getAdvisorTablePowerPool(vms, interval) : this.getAdvisorTablePowerVM(vms, interval);
+      case "windows":
+        return this.getAdvisorTableWindows(vms, interval);
+      case "fusioncompute":
+        return this.getAdvisorTableFusioncompute(vms, interval);
+      default:
+        throw new Error(`Unsupported hardware type: ${this.hwType}`);
+    }
+  }
+
   public async getTab(tabName: string, request: Request, objectItemsRepository: Repository<ObjectItem>): Promise<Tab> {
     let [subsystem, intervalString] = tabName.split(":");
     let interval = intervalString as TopInterval;
     let tab: Tab;
     if (this.technologySettings[this.hwType][subsystem]) {
-      const settings = this.technologySettings[this.hwType][subsystem];
-      let query = {
-        where: {
-          hw_type: this.hwType,
-          subsystem: subsystem,
-          item_id: this.hwType == 'linux' ? Not(In(await getLinuxExcludedIds())) : undefined,
-          properties: settings.properties?.length ? {
-            property_name: In(settings.properties),
-          } : undefined,
-          parents: settings.parent ? {
-            _parent: {
-              subsystem: settings.parent,
-            },
-          } : undefined,
-        },
-        relations: {
-          parents: {
-            _parent: true,
-          },
-          properties: true,
-        },
-      };
-      let vms = await objectItemsRepository.find(query);
-      if (this.hwType === "linux") {
-        vms = vms.filter(vm => !vm.item_id.startsWith("nohmc_"));
-      }
-      if (this.hwType === "vmware") {
-        vms = vms.filter(vm => vm.properties.find(property => property.property_name === "powerState")?.property_value === "poweredOn");
-      }
+      let vms = await this.loadItemsForKind(subsystem, objectItemsRepository);
 
       //ACL filter
       if (request) {
@@ -226,28 +294,7 @@ export class Advisor {
 
       let vmTableResult: AdvisorTableResult | undefined;
       try {
-        vmTableResult = await (async () => {
-          switch (this.hwType) {
-            case "nutanix":
-              return this.getAdvisorTableNutanix(vms, interval);
-            case "vmware":
-              return this.getAdvisorTableVmwareVm(vms, interval);
-            case "proxmox":
-              return this.getAdvisorTableProxmoxVm(vms, interval);
-            case "kubernetes":
-              return this.getAdvisorTableKubernetesNode(vms, interval);
-            case "linux":
-              return this.getAdvisorTableLinux(vms, interval);
-            case "ovirt":
-              return this.getAdvisorTableOvirt(vms, interval);
-            case "power":
-              return subsystem === "pool" ? this.getAdvisorTablePowerPool(vms, interval) : this.getAdvisorTablePowerVM(vms, interval);
-            case "windows":
-              return this.getAdvisorTableWindows(vms, interval);
-            default:
-              throw new Error(`Unsupported hardware type: ${this.hwType}`);
-          }
-        })();
+        vmTableResult = await this.buildTable(subsystem, interval, vms);
       } catch (err) {
         if (err instanceof errorNoAvailablePerfData) {
           vmTableResult = undefined;
@@ -410,6 +457,52 @@ export class Advisor {
     };
   }
 
+  /**
+   * Rounds a number to the given number of decimals, keeping it a number.
+   *
+   * @param value The value to round.
+   * @param decimals Number of decimal places.
+   * @return The rounded value, or the original one when it isn't a finite number.
+   */
+  private roundTo(value: number, decimals: number): number {
+    return Number.isFinite(value) ? Number(value.toFixed(decimals)) : value;
+  }
+
+  /**
+   * Rounds the CPU numbers of one advisor row the way the table declares them, to be called right
+   * after the advice has been calculated. The calculation itself keeps running on the raw values;
+   * only its result is rounded, so the thresholds in getAdviseCpu() are not shifted.
+   *
+   * Rounding has to happen here and not only in the table cell: the cell text is formatted by the
+   * frontend, but the column filter, the CSV/XLSX export, the savings cards and the public API all
+   * read these numbers raw, so they would keep the float noise of the float4 metric columns
+   * (10.899999618530273).
+   *
+   * @param cpuAdvice The result of getAdviseCpu(); 'ok' / '-' advices pass through untouched.
+   * @param currentVp The already rounded number of CPUs/VPs the item has now.
+   */
+  private roundCpuAdvice(cpuAdvice: cpuAdviceReturn, currentVp: number): void {
+    if (typeof cpuAdvice.entitlement === "number") {
+      cpuAdvice.entitlement = this.roundTo(cpuAdvice.entitlement, 2);
+    }
+    if (typeof cpuAdvice.virtualProcessor === "number") {
+      cpuAdvice.virtualProcessor = this.roundTo(cpuAdvice.virtualProcessor, 0);
+      // Keep the difference consistent with the two rounded columns it is shown next to.
+      cpuAdvice.VPDiff = cpuAdvice.virtualProcessor - currentVp;
+    }
+  }
+
+  /**
+   * roundCpuAdvice() for the rows of createCommonVmTable(), which all use the same field names.
+   * roundTo() leaves a null alone, so an item without data still renders '-' and not 0.
+   */
+  private roundCpuValues(vm: { cpuAvg?: number; cpuMax?: number; virtualProcessor?: number; }, cpuAdvice: cpuAdviceReturn): void {
+    vm.cpuAvg = this.roundTo(vm.cpuAvg, 1);
+    vm.cpuMax = this.roundTo(vm.cpuMax, 1);
+    vm.virtualProcessor = this.roundTo(vm.virtualProcessor, 0);
+    this.roundCpuAdvice(cpuAdvice, vm.virtualProcessor);
+  }
+
   // Helper: create common VM table headers and groups to avoid duplication
   /**
    * Creates a common TableHeaderGroup for VM-like entities.
@@ -548,6 +641,10 @@ export class Advisor {
     memoryColumnIndex: number,
   ): AdvisorTableResult {
     rows.sort((a, b) => {
+      // Items without data last, then the worst score first, then alphabetically.
+      if (a.hasData !== b.hasData) {
+        return a.hasData ? -1 : 1;
+      }
       if (a.score === b.score) {
         return a.label.localeCompare(b.label);
       }
@@ -555,6 +652,17 @@ export class Advisor {
     });
 
     vmTable.addRows(rows.map(r => r.row));
+
+    const machines: AdvisorMachineAdvice[] = rows.map(r => ({
+      item_id: r.item_id ?? "",
+      label: r.label,
+      parent: r.parent,
+      score: r.score,
+      cpuCurrent: r.cpuCurrent,
+      memoryCurrent: r.memoryCurrent,
+      cpuAdvice: r.cpuAdvice,
+      memoryAdvice: r.memoryAdvice,
+    }));
 
     const savings: AdvisorSavingsData = {
       cpuColumnIndex, memoryColumnIndex,
@@ -587,7 +695,35 @@ export class Advisor {
       }
     }
 
-    return { table: vmTable, savings };
+    return { table: vmTable, savings, machines };
+  }
+
+  private pushMachine(
+    rows: AdvisorRow[],
+    vm: { item_id: string; label: string; cluster_name?: string; server_name?: string; virtualProcessor?: number; memoryTotal?: number; memory_total?: number; mem_total?: number; cpuAvg?: number; cpuMax?: number; cpu_physical_cores_avg?: number; cpu_physical_cores_max?: number; },
+    row: ITableColumn[],
+    score: number,
+    cpuAdvice: cpuAdviceReturn,
+    memoryAdvice?: memoryAdviceReturn,
+  ) {
+    const memoryCurrent = vm.memoryTotal ?? vm.memory_total ?? vm.mem_total;
+    // An item with no CPU usage has nothing to advise on - typically a powered off VM. Such a row
+    // is all '-' and scores 0, so without this flag it ends up alphabetically mixed in among the
+    // 'ok' items instead of at the bottom of the table.
+    const cpuAvg = vm.cpuAvg ?? vm.cpu_physical_cores_avg;
+    const cpuMax = vm.cpuMax ?? vm.cpu_physical_cores_max;
+    rows.push({
+      row,
+      score,
+      hasData: (cpuAvg ?? null) !== null || (cpuMax ?? null) !== null,
+      label: vm.label,
+      item_id: vm.item_id,
+      parent: vm.cluster_name ?? vm.server_name,
+      cpuCurrent: vm.virtualProcessor,
+      memoryCurrent: memoryCurrent === undefined ? null : memoryCurrent,
+      cpuAdvice,
+      memoryAdvice,
+    });
   }
 
   /**
@@ -679,19 +815,19 @@ export class Advisor {
         result.virtualProcessor = optimalVP;
         result.statusVp = "critical";
         result.tooltipVp =
-          `CPU peak (${cpuMax.toFixed(2)}) reached VP limit (${virtualProcessors}). Increase to ${optimalVP}.`;
+          `CPU peak (${cpuMax.toFixed(2)}) reached VP limit (${virtualProcessors.toFixed(0)}). Increase to ${optimalVP.toFixed(0)}.`;
       } else if (cpuMax > virtualProcessors * 0.85) {
         // Peak > 85% of VP → close to ceiling
         result.virtualProcessor = optimalVP;
         result.statusVp = "warning";
         result.tooltipVp =
-          `CPU peak (${cpuMax.toFixed(2)}) is above 85% of VP (${virtualProcessors}). Consider increasing to ${optimalVP}.`;
+          `CPU peak (${cpuMax.toFixed(2)}) is above 85% of VP (${virtualProcessors.toFixed(0)}). Consider increasing to ${optimalVP.toFixed(0)}.`;
       } else if (virtualProcessors > optimalVP * 1.5) {
         // VP significantly oversized → unnecessary overhead
         result.virtualProcessor = optimalVP;
         result.statusVp = "noted";
         result.tooltipVp =
-          `VP (${virtualProcessors}) is oversized. Consider reducing to ${optimalVP}.`;
+          `VP (${virtualProcessors.toFixed(0)}) is oversized. Consider reducing to ${optimalVP.toFixed(0)}.`;
       } else {
         result.virtualProcessor = "ok";
       }
@@ -937,7 +1073,7 @@ export class Advisor {
         memoryUsageMax: lastValue?.[vmId]?.memory_total ? (rawValues[vmId]?.memory_used?.max / lastValue[vmId].memory_total) * 100 : null,
         memoryUsageAvg: lastValue?.[vmId]?.memory_total ? (rawValues[vmId]?.memory_used?.avg / lastValue[vmId].memory_total) * 100 : null,
       };
-      hasData = this.checkAndRemoveEmptyVmData( perfData, vmId, hasData );
+      hasData = this.checkAndRemoveEmptyVmData(perfData, vmId, hasData);
     }
     if (!hasData) {
       throw new errorNoAvailablePerfData(
@@ -971,6 +1107,7 @@ export class Advisor {
         vm.pagingSpaceMax
       );
       const cpuAdvice = this.getAdviseCpu(vm.cpuAvg, vm.cpuMax, vm.virtualProcessor);
+      this.roundCpuValues(vm, cpuAdvice);
       let order = 0;
       let row: ITableColumn[];
 
@@ -1020,7 +1157,7 @@ export class Advisor {
         scoreRow = this.getScore(cpuAdvice);
       }
 
-      rows.push({ row, score: scoreRow, label: vm.label, cpuAdvice, memoryAdvice });
+      this.pushMachine(rows, vm, row, scoreRow, cpuAdvice, memoryAdvice);
     });
     return this.finalizeTableWithSavings(rows, vmTable, cpuColumnIndex, memoryColumnIndex);
   }
@@ -1061,7 +1198,7 @@ export class Advisor {
         memoryUsedMax: rawValues?.[vmId]?.used_mem?.max ?? null,
         memoryUsedAvg: rawValues?.[vmId]?.used_mem?.avg ?? null,
       };
-      hasData = this.checkAndRemoveEmptyVmData( perfData, vmId, hasData );
+      hasData = this.checkAndRemoveEmptyVmData(perfData, vmId, hasData);
     }
     if (!hasData) {
       throw new errorNoAvailablePerfData(
@@ -1095,6 +1232,7 @@ export class Advisor {
         vm.pagingSpaceMax
       );
       const cpuAdvice = this.getAdviseCpu(vm.cpuAvg, vm.cpuMax, vm.virtualProcessor);
+      this.roundCpuValues(vm, cpuAdvice);
       let order = 0;
       let row: ITableColumn[];
 
@@ -1144,7 +1282,7 @@ export class Advisor {
         scoreRow = this.getScore(cpuAdvice);
       }
 
-      rows.push({ row, score: scoreRow, label: vm.label, cpuAdvice, memoryAdvice });
+      this.pushMachine(rows, vm, row, scoreRow, cpuAdvice, memoryAdvice);
     });
     return this.finalizeTableWithSavings(rows, vmTable, cpuColumnIndex, memoryColumnIndex);
   }
@@ -1174,7 +1312,7 @@ export class Advisor {
         memoryUsageMax: lastValue?.[vmId]?.memory_total ? (rawValues[vmId]?.memory_used?.max / lastValue[vmId].memory_total) * 100 : null,
         memoryUsageAvg: lastValue?.[vmId]?.memory_total ? (rawValues[vmId]?.memory_used?.avg / lastValue[vmId].memory_total) * 100 : null,
       };
-      hasData = this.checkAndRemoveEmptyVmData( perfData, vmId, hasData );
+      hasData = this.checkAndRemoveEmptyVmData(perfData, vmId, hasData);
     }
     if (!hasData) {
       throw new errorNoAvailablePerfData(
@@ -1210,6 +1348,7 @@ export class Advisor {
         vm.pagingSpaceMax
       );
       const cpuAdvice = this.getAdviseCpu(vm.cpuAvg, vm.cpuMax, vm.virtualProcessor);
+      this.roundCpuValues(vm, cpuAdvice);
       let order = 0;
       let row: ITableColumn[];
 
@@ -1254,7 +1393,126 @@ export class Advisor {
         scoreRow = this.getScore(cpuAdvice);
       }
 
-      rows.push({ row, score: scoreRow, label: vm.label, cpuAdvice, memoryAdvice });
+      this.pushMachine(rows, vm, row, scoreRow, cpuAdvice, memoryAdvice);
+    });
+    return this.finalizeTableWithSavings(rows, vmTable, cpuColumnIndex, memoryColumnIndex);
+  }
+
+  /**
+   * Builds a FusionCompute VM advisor table using unified headers and per-VM recommendations.
+   * FusionCompute exposes only percent-based CPU utilization, so cpuAvg/cpuMax are derived
+   * from cpu_utilization_percent scaled by the allocated vCPU count (cpu_quantity).
+   * No OS-agent data (paging, IO wait) is available for this technology.
+   */
+  public async getAdvisorTableFusioncompute(vms: Array<any>, interval: TopInterval): Promise<AdvisorTableResult> {
+    let vmsids = vms.map(item => item.item_id);
+
+    let rawValues = await Top.exportTopDataByItemIdsMultipleMetrics(
+      vmsids,
+      ["cpu_utilization_percent", "memory_used_percent", "memory_used"],
+      interval
+    );
+
+    let performanceBuilder = new PerformanceBuilder(["cpu_quantity", "memory_total"], vmsids);
+    let lastValue = await performanceBuilder.getLastValues(LastValueInterval.LAST_HOUR);
+
+    let hasData = false;
+    let perfData: Record<string, NutanixAdvisorPerfData> = {};
+    for (let vmId of vmsids) {
+      const virtualProcessor = lastValue[vmId]?.cpu_quantity ?? null;
+      perfData[vmId] = {
+        cpuAvg: rawValues[vmId]?.cpu_utilization_percent?.avg != null && virtualProcessor != null
+          ? (rawValues[vmId].cpu_utilization_percent.avg / 100) * virtualProcessor
+          : null,
+        cpuMax: rawValues[vmId]?.cpu_utilization_percent?.max != null && virtualProcessor != null
+          ? (rawValues[vmId].cpu_utilization_percent.max / 100) * virtualProcessor
+          : null,
+        virtualProcessor: virtualProcessor,
+        memoryTotal: lastValue[vmId]?.memory_total ?? null,
+        memoryUsedAvg: rawValues[vmId]?.memory_used?.avg ?? null,
+        memoryUsedMax: rawValues[vmId]?.memory_used?.max ?? null,
+        memoryUsageAvg: rawValues[vmId]?.memory_used_percent?.avg ?? null,
+        memoryUsageMax: rawValues[vmId]?.memory_used_percent?.max ?? null,
+      };
+      hasData = this.checkAndRemoveEmptyVmData(perfData, vmId, hasData);
+    }
+    if (!hasData) {
+      throw new errorNoAvailablePerfData(
+        "The required data for the calculation has not yet been processed. It will be available the following day."
+      );
+    }
+
+    //Transform data to simple hash
+    const vmsData = vms.map(item => {
+      return {
+        item_id: item.item_id,
+        cluster_id: item.parents[0].parent,
+        cluster_name: item.parents[0]._parent.label,
+        label: item.label,
+        ...perfData[item.item_id],
+      };
+    });
+
+    let vmTable = this.createCommonVmTable({ includeCpuReady: false, excludeOsAgent: true });
+
+    let rows = [];
+    let cpuColumnIndex = -1; let memoryColumnIndex = -1;
+    vmsData.forEach(vm => {
+      const memoryAdvice = this.getAdviseMemory(
+        vm.memoryTotal,
+        undefined,
+        undefined,
+        vm.memoryUsageAvg,
+        vm.memoryUsageMax,
+        undefined
+      );
+      const cpuAdvice = this.getAdviseCpu(vm.cpuAvg, vm.cpuMax, vm.virtualProcessor);
+      this.roundCpuValues(vm, cpuAdvice);
+      let order = 0;
+      let row: ITableColumn[];
+
+      row = [
+        {
+          order: order++,
+          value: vm.label ?? null,
+          url: vm ? URL.generate(this.hwType, "vm", vm.item_id) : undefined,
+        },
+        {
+          order: order++,
+          value: vm["cluster_name"] ?? null,
+          url: vm["cluster_name"] ? URL.generate(this.hwType, "cluster", vm["cluster_id"]) : undefined,
+        },
+      ];
+
+      let scoreRow = 0;
+      row.push(this.getTableCell(order++, vm.cpuAvg));
+      row.push(this.getTableCell(order++, vm.cpuMax));
+      row.push(this.getTableCell(order++, vm.virtualProcessor));
+      row.push(this.getTableCell(order++, cpuAdvice.virtualProcessor, cpuAdvice.statusVp, cpuAdvice.tooltipVp));
+      if (cpuColumnIndex < 0) cpuColumnIndex = order;
+      row.push(this.getTableCell(order++, cpuAdvice.VPDiff));
+      row.push(this.getTableCell(order++, vm.memoryTotal));
+      if (memoryColumnIndex < 0) memoryColumnIndex = order + 3; // ramDiff is at memoryCells[3]
+      const memoryCells = [
+        [vm.memoryUsedAvg, memoryAdvice.statusMemAvrg],
+        [vm.memoryUsedMax, memoryAdvice.statusMemPeak],
+        [memoryAdvice.ram, memoryAdvice.status],
+        [memoryAdvice.ramDiff],
+      ];
+
+      if (vm.memoryTotal !== null && vm.memoryTotal !== undefined) {
+        memoryCells.forEach(([value, status]) => {
+          row.push(this.getTableCell(order++, value, status as string));
+        });
+        scoreRow = this.getScore(cpuAdvice, memoryAdvice);
+      } else {
+        memoryCells.forEach(() => {
+          row.push(this.getTableCell(order++, "-"));
+        });
+        scoreRow = this.getScore(cpuAdvice);
+      }
+
+      this.pushMachine(rows, vm, row, scoreRow, cpuAdvice, memoryAdvice);
     });
     return this.finalizeTableWithSavings(rows, vmTable, cpuColumnIndex, memoryColumnIndex);
   }
@@ -1293,7 +1551,7 @@ export class Advisor {
         memoryUsedMax: rawValues?.[vmId]?.mem_used?.max ?? null,
         memoryUsedAvg: rawValues?.[vmId]?.mem_used?.avg ?? null,
       };
-      hasData = this.checkAndRemoveEmptyVmData( perfData, vmId, hasData );
+      hasData = this.checkAndRemoveEmptyVmData(perfData, vmId, hasData);
     }
     if (!hasData) {
       throw new errorNoAvailablePerfData(
@@ -1327,6 +1585,7 @@ export class Advisor {
         vm.pagingSpaceMax
       );
       const cpuAdvice = this.getAdviseCpu(vm.cpuAvg, vm.cpuMax, vm.virtualProcessor);
+      this.roundCpuValues(vm, cpuAdvice);
       let order = 0;
       let row: ITableColumn[];
 
@@ -1375,7 +1634,7 @@ export class Advisor {
         scoreRow = this.getScore(cpuAdvice);
       }
 
-      rows.push({ row, score: scoreRow, label: vm.label, cpuAdvice, memoryAdvice });
+      this.pushMachine(rows, vm, row, scoreRow, cpuAdvice, memoryAdvice);
     });
 
     return this.finalizeTableWithSavings(rows, vmTable, cpuColumnIndex, memoryColumnIndex);
@@ -1417,7 +1676,7 @@ export class Advisor {
         memoryUsedMax: rawValues?.[vmId]?.memory?.max ?? null,
         memoryUsedAvg: rawValues?.[vmId]?.memory?.avg ?? null,
       };
-      hasData = this.checkAndRemoveEmptyVmData( perfData, vmId, hasData );
+      hasData = this.checkAndRemoveEmptyVmData(perfData, vmId, hasData);
     }
     if (!hasData) {
       throw new errorNoAvailablePerfData(
@@ -1451,6 +1710,7 @@ export class Advisor {
         vm.pagingSpaceMax
       );
       const cpuAdvice = this.getAdviseCpu(vm.cpuAvg, vm.cpuMax, vm.virtualProcessor);
+      this.roundCpuValues(vm, cpuAdvice);
       let order = 0;
       let row: ITableColumn[];
 
@@ -1500,7 +1760,7 @@ export class Advisor {
         scoreRow = this.getScore(cpuAdvice);
       }
 
-      rows.push({ row, score: scoreRow, label: vm.label, cpuAdvice, memoryAdvice });
+      this.pushMachine(rows, vm, row, scoreRow, cpuAdvice, memoryAdvice);
     });
 
     return this.finalizeTableWithSavings(rows, vmTable, cpuColumnIndex, memoryColumnIndex);
@@ -1574,7 +1834,7 @@ export class Advisor {
         memoryUsageMax: memUtilMaxFromTop ?? (memTotal && memUsedMax != null ? (memUsedMax / memTotal) * 100 : null),
         memoryUsageAvg: memUtilAvgFromTop ?? (memTotal && memUsedAvg != null ? (memUsedAvg / memTotal) * 100 : null),
       };
-      hasData = this.checkAndRemoveEmptyVmData( perfData, vmId, hasData );
+      hasData = this.checkAndRemoveEmptyVmData(perfData, vmId, hasData);
     }
     if (!hasData) {
       throw new errorNoAvailablePerfData(
@@ -1611,6 +1871,7 @@ export class Advisor {
         vm.pagingSpaceMax
       );
       const cpuAdvice = this.getAdviseCpu(vm.cpuAvg, vm.cpuMax, vm.virtualProcessor);
+      this.roundCpuValues(vm, cpuAdvice);
       let order = 0;
       let row: ITableColumn[];
 
@@ -1660,23 +1921,23 @@ export class Advisor {
         scoreRow = this.getScore(cpuAdvice);
       }
 
-      rows.push({ row, score: scoreRow, label: vm.label, cpuAdvice, memoryAdvice });
+      this.pushMachine(rows, vm, row, scoreRow, cpuAdvice, memoryAdvice);
     });
 
     return this.finalizeTableWithSavings(rows, vmTable, cpuColumnIndex, memoryColumnIndex);
   }
 
-  private checkAndRemoveEmptyVmData( perfData: Record<string, ProxmoxAdvisorPerfData>, vmId, hasData: boolean ) {
+  private checkAndRemoveEmptyVmData(perfData: Record<string, ProxmoxAdvisorPerfData>, vmId, hasData: boolean) {
     let anyValueDefined = false;
-    for ( let key in perfData[ vmId ] ) {
-      if ( perfData[ vmId ][ key ] !== undefined && perfData[ vmId ][ key ] !== null ) {
+    for (let key in perfData[vmId]) {
+      if (perfData[vmId][key] !== undefined && perfData[vmId][key] !== null) {
         anyValueDefined = true;
         hasData = true;
         break;
       }
     }
-    if ( !anyValueDefined ) {
-      delete perfData[ vmId ];
+    if (!anyValueDefined) {
+      delete perfData[vmId];
     }
     return hasData;
   }
@@ -1724,7 +1985,7 @@ export class Advisor {
       perfData[vmId].paging_rate_max = rawValues[vmId]?.pagingRate?.max;
       perfData[vmId].paging_space_avg = rawValues[vmId]?.pgs4?.avg;
       perfData[vmId].paging_space_max = rawValues[vmId]?.pgs4?.max;
-      hasData = this.checkAndRemoveEmptyVmData( perfData, vmId, hasData );
+      hasData = this.checkAndRemoveEmptyVmData(perfData, vmId, hasData);
     }
     if (!hasData) {
       throw new errorNoAvailablePerfData(
@@ -1758,6 +2019,7 @@ export class Advisor {
         vm.paging_space_max
       );
       const cpuAdvice = this.getAdviseCpu(vm.cpuAvg, vm.cpuMax, vm.virtualProcessor);
+      this.roundCpuValues(vm, cpuAdvice);
       let order = 0;
       let row: ITableColumn[];
 
@@ -1805,7 +2067,7 @@ export class Advisor {
         scoreRow = this.getScore(cpuAdvice);
       }
 
-      rows.push({ row, score: scoreRow, label: vm.label, cpuAdvice, memoryAdvice });
+      this.pushMachine(rows, vm, row, scoreRow, cpuAdvice, memoryAdvice);
     });
 
     return this.finalizeTableWithSavings(rows, vmTable, cpuColumnIndex, memoryColumnIndex);
@@ -1862,13 +2124,13 @@ export class Advisor {
       perfData[vmId].paging_rate_max = rawValues[vmId]?.pagingRate?.max;
       perfData[vmId].paging_space_avg = rawValues[vmId]?.pgs4?.avg;
       perfData[vmId].paging_space_max = rawValues[vmId]?.pgs4?.max;
-      hasData = this.checkAndRemoveEmptyVmData( perfData, vmId, hasData );
+      hasData = this.checkAndRemoveEmptyVmData(perfData, vmId, hasData);
     }
 
     if (!hasData) {
-       throw new errorNoAvailablePerfData(
-         "The required data for the calculation has not yet been processed. It will be available the following day."
-       );
+      throw new errorNoAvailablePerfData(
+        "The required data for the calculation has not yet been processed. It will be available the following day."
+      );
     }
 
     //Transform data to simple hash
@@ -2011,6 +2273,12 @@ export class Advisor {
         vm.AllocatedVirtualProcessors ?? vm.CurrentProcessors,
         vm.CurrentProcessingUnits
       );
+      vm.cpu_physical_cores_avg = this.roundTo(vm.cpu_physical_cores_avg, 1);
+      vm.cpu_physical_cores_max = this.roundTo(vm.cpu_physical_cores_max, 1);
+      vm.CurrentProcessingUnits = this.roundTo(vm.CurrentProcessingUnits, 2);
+      vm.AllocatedVirtualProcessors = this.roundTo(vm.AllocatedVirtualProcessors, 0);
+      vm.CurrentProcessors = this.roundTo(vm.CurrentProcessors, 0);
+      this.roundCpuAdvice(cpuAdvice, vm.AllocatedVirtualProcessors ?? vm.CurrentProcessors);
       let order = 0;
       let row = [];
 
@@ -2057,7 +2325,7 @@ export class Advisor {
         scoreRow = this.getScore(cpuAdvice);
       }
 
-      rows.push({ row, score: scoreRow, label: vm.label, cpuAdvice, memoryAdvice });
+      this.pushMachine(rows, vm, row, scoreRow, cpuAdvice, memoryAdvice);
     });
 
     return this.finalizeTableWithSavings(rows, vmTable, cpuColumnIndex, memoryColumnIndex);
@@ -2073,7 +2341,7 @@ export class Advisor {
       memoryBytesSaved: savings.memoryBytesSaved,
       memoryBytesRequired: savings.memoryBytesRequired,
       memoryNetChange: savings.memoryNetChange,
-    }
+    };
   }
 
   protected getScore(cpuAdvise?: cpuAdviceReturn, memoryAdvise?: memoryAdviceReturn, ioWaitAdvice?): number {
@@ -2126,7 +2394,7 @@ export class Advisor {
       perfData[vmId].cpuMax = rawValues?.[vmId]?.utilizedProcUnits_max?.max ?? null;
       perfData[vmId].virtualProcessor = lastValue?.[vmId]?.assignedProcUnits ?? null;
       perfData[vmId].entitlement = lastValue?.[vmId]?.configuredProcUnits ?? null;
-      hasData = this.checkAndRemoveEmptyVmData( perfData, vmId, hasData );
+      hasData = this.checkAndRemoveEmptyVmData(perfData, vmId, hasData);
     }
     if (!hasData) {
       throw new errorNoAvailablePerfData(
@@ -2184,6 +2452,8 @@ export class Advisor {
           vm.virtualProcessor,
           vm.entitlement
         );
+        vm.entitlement = this.roundTo(vm.entitlement, 2);
+        this.roundCpuValues(vm, cpuAdvice);
         let order = 0;
         let row = [];
 
@@ -2208,7 +2478,7 @@ export class Advisor {
         if (cpuColumnIndex < 0) cpuColumnIndex = order;
         row.push(this.getTableCell(order++, cpuAdvice.VPDiff));
         let scoreRow = this.getScore(cpuAdvice);
-        rows.push({ row, score: scoreRow, label: vm.label, cpuAdvice });
+        this.pushMachine(rows, vm, row, scoreRow, cpuAdvice);
       }
     });
 

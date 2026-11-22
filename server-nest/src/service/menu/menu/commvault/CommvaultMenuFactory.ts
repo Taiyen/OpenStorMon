@@ -6,7 +6,7 @@ import { CommvaultAggregatePage } from './base/CommvaultAggregatePage';
 import { CommvaultItemPage } from './base/CommvaultItemPage';
 import { storageCategories, simpleItemCategories, deviceConfig, healthConfig, jobsCategories, mediaAgentsConfig } from './config/menu.config.v2';
 import { Request } from 'express';
-import { Newable, MenuItem } from '@xormon/common/menuResponse.dto';
+import { Newable, MenuItem } from '@dto/menuResponse.dto';
 import { CommvaultDevicesummaryPage } from './pages/device/CommvaultDevicesummaryPage';
 import { CommvaultHealthstatusPage } from './pages/health/CommvaultHealthstatusPage';
 import { CommvaultDeviceFolder } from './folders/CommvaultDeviceFolder';

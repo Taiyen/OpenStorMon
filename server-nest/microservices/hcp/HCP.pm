@@ -1152,7 +1152,7 @@ sub request_get {
 
   my $res = $ua->request($req);
   if ($res->is_error) {
-    api_error("Unable to get data type $type from: $url", $line, $res->content, $print_err);
+    api_error("Unable to get data type $type from: $url (HTTP " . $res->status_line . ")", $line, $res->content, $print_err);
     return;
   }
 

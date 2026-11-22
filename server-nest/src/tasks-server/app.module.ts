@@ -2,36 +2,36 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { Class, Subsystem } from '@xormon/common/architecture.dto';
+import { Class, Subsystem } from '@dto/architecture.dto';
 import bucketConfiguration from '@xormon/config/bucket.config';
 import dbConfiguration from '@xormon/config/db.config';
-import { Alerting } from '@xormon/entity/alerting.entity';
-import { AlertingGroup } from '@xormon/entity/alertingGroup.entity';
-import { AlertingHwEmail } from '@xormon/entity/alertingHwEmail.entity';
-import { AlertingLaunch } from '@xormon/entity/alertingLaunch.entity';
-import { Backend } from '@xormon/entity/backend.entity';
-import { CustomGroup } from '@xormon/entity/customGroup.entity';
-import { CustomGroupFolder } from '@xormon/entity/customGroupFolder.entity';
-import { HealthStatus } from '@xormon/entity/healthStatus.entity';
-import { PingStatus } from '@xormon/entity/pingStatus.entity';
-import { HealthStatusHistory } from '@xormon/entity/healthStatusHistory.entity';
-import { HealthStatusMirror } from '@xormon/entity/healthStatusMirror.entity';
-import { Heatmap } from '@xormon/entity/heatmap.entity';
-import { HeatmapTier } from '@xormon/entity/heatmapTier.entity';
-import { HeatmapTierItem } from '@xormon/entity/heatmapTierItem.entity';
-import { HostCfg } from '@xormon/entity/hostcfg.entity';
-import { HwType } from '@xormon/entity/hwType.entity';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
-import { Microservice } from '@xormon/entity/microservice.entity';
-import { MicroserviceJob } from '@xormon/entity/microserviceJobs.entity';
-import { MicroserviceJobStatus } from '@xormon/entity/microserviceJobsStatus.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { Report } from '@xormon/entity/report.entity';
-import { ReportFile } from '@xormon/entity/reportFile.entity';
-import { TargetDestination } from '@xormon/entity/targetDestination.entity';
-import { TargetDestinationHostcfg } from '@xormon/entity/targetDestinationHostcfg.entity';
-import { Top } from '@xormon/entity/top.entity';
+import { Alerting } from '@entity/alerting.entity';
+import { AlertingGroup } from '@entity/alertingGroup.entity';
+import { AlertingHwEmail } from '@entity/alertingHwEmail.entity';
+import { AlertingLaunch } from '@entity/alertingLaunch.entity';
+import { Backend } from '@entity/backend.entity';
+import { CustomGroup } from '@entity/customGroup.entity';
+import { CustomGroupFolder } from '@entity/customGroupFolder.entity';
+import { HealthStatus } from '@entity/healthStatus.entity';
+import { PingStatus } from '@entity/pingStatus.entity';
+import { HealthStatusHistory } from '@entity/healthStatusHistory.entity';
+import { HealthStatusMirror } from '@entity/healthStatusMirror.entity';
+import { Heatmap } from '@entity/heatmap.entity';
+import { HeatmapTier } from '@entity/heatmapTier.entity';
+import { HeatmapTierItem } from '@entity/heatmapTierItem.entity';
+import { HostCfg } from '@entity/hostcfg.entity';
+import { HwType } from '@entity/hwType.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
+import { Microservice } from '@entity/microservice.entity';
+import { MicroserviceJob } from '@entity/microserviceJobs.entity';
+import { MicroserviceJobStatus } from '@entity/microserviceJobsStatus.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { Report } from '@entity/report.entity';
+import { ReportFile } from '@entity/reportFile.entity';
+import { TargetDestination } from '@entity/targetDestination.entity';
+import { TargetDestinationHostcfg } from '@entity/targetDestinationHostcfg.entity';
+import { Top } from '@entity/top.entity';
 import { MailModule } from '@xormon/mail/mail.module';
 import { ArchitectureModule } from '@xormon/service/architecture/architecture.module';
 import { CustomGroupModule } from '@xormon/service/custom_group/custom_group.module';
@@ -42,6 +42,8 @@ import { ExporterTask } from '@xormon/tasks-server/exporter.task';
 import { TopTask } from '@xormon/tasks-server/top.task';
 import { AggregationTask } from './aggregation.task';
 import { CustomTask } from './custom.task';
+import { CustomLink } from '@entity/customLink.entity';
+import { CustomLinkSyncTask } from './customLinkSync.task';
 import { HeatmapTask } from './heatmap.task';
 import { LogTask } from './log.task';
 import { MonitoringTask } from './monitoring.task';
@@ -52,31 +54,31 @@ import { PredictionTask } from './prediction.task';
 import { RemapChangedStandalonePowerAgentTask } from './remapChangedStandalonePowerAgent.task';
 import { App } from '@xormon/service/configuration/App';
 import { DemoTask } from './demo.task';
-import { Aggregation } from '@xormon/entity/aggregation.entity';
-import { StorageMapping } from '@xormon/entity/storageMapping.entity';
+import { Aggregation } from '@entity/aggregation.entity';
+import { StorageMapping } from '@entity/storageMapping.entity';
 import { OSAgentTask } from './os-agent.task';
-import { Export } from '@xormon/entity/export.entity';
-import { HostcfgStatus } from '@xormon/entity/hostcfgStatus.entity';
+import { Export } from '@entity/export.entity';
+import { HostcfgStatus } from '@entity/hostcfgStatus.entity';
 import { StuckJobTask } from './stuckJob.task';
-import { MailGroup } from '@xormon/entity/mailGroup.entity';
-import { TaskQueue } from '@xormon/entity/taskQueue.entity';
+import { MailGroup } from '@entity/mailGroup.entity';
+import { TaskQueue } from '@entity/taskQueue.entity';
 import { TaskQueueService } from './taskQueue.service';
 import { HealthStatusTask } from './healthStatus.task';
 import { MailService } from '@xormon/mail/mail.service';
-import { HealthStatusMirrorRel } from '@xormon/entity/healthStatusMirrorRel.entity';
-import { AlertingHistory } from '@xormon/entity/alertingHistory.entity';
-import { AlertingHistoryItem } from '@xormon/entity/alertingHistoryItem.entity';
-import { HwEventDeviceGroup } from '@xormon/entity/deviceGroupHwAlerting.entity';
+import { HealthStatusMirrorRel } from '@entity/healthStatusMirrorRel.entity';
+import { AlertingHistory } from '@entity/alertingHistory.entity';
+import { AlertingHistoryItem } from '@entity/alertingHistoryItem.entity';
+import { HwEventDeviceGroup } from '@entity/deviceGroupHwAlerting.entity';
 import { CustomIntegrationsHandler } from '../service/alerting/customIntegrations.handler';
-import { ItemPropertyChange } from '@xormon/entity/itemPropertyChange.entity';
-import { CustomTable } from '@xormon/entity/customTable.entity';
-import { ProxySync } from '@xormon/entity/proxySync.entity';
-import { DeleteLater } from '@xormon/entity/deleteLater.entity';
+import { ItemPropertyChange } from '@entity/itemPropertyChange.entity';
+import { CustomTable } from '@entity/customTable.entity';
+import { ProxySync } from '@entity/proxySync.entity';
+import { DeleteLater } from '@entity/deleteLater.entity';
 import { InternalMonitoringTask } from './internalMonitoring.task';
-import { LogAix } from '@xormon/entity/logAix.entity';
+import { LogAix } from '@entity/logAix.entity';
 import { AlertHandler } from '@xormon/service/alerting/alert.handler';
 import { ZabbixHandler } from '@xormon/service/alerting/zabbix.handler';
-import { ZabbixIntegration } from '@xormon/entity/zabbixIntegration.entity';
+import { ZabbixIntegration } from '@entity/zabbixIntegration.entity';
 import { SqlCommandsTask } from './sqlCommand.task';
 import { HostcfgRelation } from "../entity/hostcfgRelation.entity";
 import { PingService } from '../service/alerting/ping.service';
@@ -84,7 +86,7 @@ import { ItemIp } from "../entity/itemIp.entity";
 import { ItemInterface } from "../entity/itemInterface.entity";
 import { SnapshotEntity } from "../entity/snapshot.entity";
 
-let providers: any[] = [HeatmapTask, CleanupTask, AlertTask, ExporterTask, TopTask, ReporterTask, MonitoringTask, AggregationTask, LogTask, CustomTask, PredictionTask, OSAgentTask, StuckJobTask, TaskQueueService, HealthStatusTask, MailService, AlertHandler, PingService, SnmpHandler, ServiceNowHandler, CustomIntegrationsHandler, ZabbixHandler, RemapChangedStandalonePowerAgentTask, InternalMonitoringTask, SqlCommandsTask];
+let providers: any[] = [HeatmapTask, CleanupTask, AlertTask, ExporterTask, TopTask, ReporterTask, MonitoringTask, AggregationTask, LogTask, CustomTask, PredictionTask, OSAgentTask, StuckJobTask, TaskQueueService, HealthStatusTask, MailService, AlertHandler, PingService, SnmpHandler, ServiceNowHandler, CustomIntegrationsHandler, ZabbixHandler, RemapChangedStandalonePowerAgentTask, InternalMonitoringTask, SqlCommandsTask, CustomLinkSyncTask];
 if (App.isDemo()) {
   providers.push(DemoTask);
 }
@@ -124,7 +126,6 @@ if (App.isDemo()) {
       Top,
       Export,
       CustomGroup,
-      CleanupTask,
       CustomGroupFolder,
       ReportFile,
       HealthStatusHistory,
@@ -150,7 +151,8 @@ if (App.isDemo()) {
       HostcfgRelation,
       ItemIp,
       ItemInterface,
-      SnapshotEntity
+      SnapshotEntity,
+      CustomLink
     ]),
     MailModule,
     ArchitectureModule,

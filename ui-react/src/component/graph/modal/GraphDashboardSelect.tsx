@@ -6,13 +6,15 @@ import { MenuDataNode } from "@parts/dashboard/select/DashboardContextMenu";
 import { AxiosError } from "axios";
 import { postApi, putApi } from "src/util/apiCalls";
 import { API_URL } from "../../../data/Api";
-import { Log } from '../../../service/log.service';
+import { Log } from "../../../service/log.service";
 
 interface GraphDashboardSelectProps extends DashboardSelectProps {
   interval: GraphInterval;
 }
 
 export default class GraphDashboardSelect extends AbstractDashboardSelect<GraphDashboardSelectProps> {
+
+  protected override showLegendCheckbox = true;
 
   protected updateItem(ds: DashboardSelect, dash: MenuDataNode, group: MenuDataNode, dashboardItems: FindItem[], path: string) {
     const foundGraph = dashboardItems.find(fg => fg.dashboard_item_id === ds.id);
@@ -26,6 +28,7 @@ export default class GraphDashboardSelect extends AbstractDashboardSelect<GraphD
     foundGraph.dashboard_group = { dashboard_group_id: group.itemId, label: group.titleText };
     foundGraph.dashboard = { dashboard_id: dash.itemId, label: dash.titleText };
     foundGraph.path = path;
+    foundGraph.legend = ds.legend;
   }
 
   private getPath(fullPath: string, dash: MenuDataNode, group: MenuDataNode) {
@@ -34,19 +37,18 @@ export default class GraphDashboardSelect extends AbstractDashboardSelect<GraphD
 
   protected addItem(ds: DashboardSelect, dash: MenuDataNode, group: MenuDataNode, dashboardItems: FindItem[], path: string) {
     dashboardItems.push({
-      dashboard_item_id: ds.id || String(ds.key), interval: this.props.interval,
+      dashboard_item_id: ds.id || String(ds.selectId), interval: this.props.interval,
       dashboard_group: { dashboard_group_id: group.itemId, label: group.titleText },
       dashboard: { dashboard_id: dash.itemId, label: dash.titleText },
-      path
+      path,
+      legend: ds.legend
     });
   }
 
-  protected showItemInDashboardWarn(dash: MenuDataNode) {
-    if (this.state.dashboardItems.some(fg => fg.interval === this.props.interval
-      && fg.dashboard.dashboard_id === dash.itemId)) {
-      Log.warn('Graph is already present in this dashboard location.');
-      return true;
-    }
+  protected showItemInDashboardWarn(dash: MenuDataNode, ds: DashboardSelect): boolean {
+    const present = this.state.dashboardItems.some(fg => !this.isOwnItem(ds, fg) && fg.interval === this.props.interval && fg.dashboard.dashboard_id === dash.itemId);
+    if (present) Log.warn('Graph is already present in this dashboard location.');
+    return present;
   }
 
   protected postToGrafana(dashboard: MenuDataNode) {
@@ -59,9 +61,7 @@ export default class GraphDashboardSelect extends AbstractDashboardSelect<GraphD
         subtab: c.subTabName,
         tabId: c.tabId,
         url: c.dashUrl
-      }).then(response => {
-        //this.addGrafana(ds, dash);
-      }, (reason: AxiosError) => Log.error('Failed to add graph to Grafana dashboard ' + dashboard.titleText, reason));
+      }).catch((reason: AxiosError) => Log.error('Failed to add graph to Grafana dashboard ' + dashboard.titleText, reason));
   }
 
   protected postToDashboard(ds: DashboardSelect, dash: MenuDataNode, group: MenuDataNode) {
@@ -74,7 +74,8 @@ export default class GraphDashboardSelect extends AbstractDashboardSelect<GraphD
         subtab: c.subTabName,
         tabId: c.tabId,
         url: c.dashUrl,
-        type: 'graph'
+        type: 'graph',
+        options: { legend: ds.legend }
       }).then(response => {
         ds.id = response.data.data.id;
         this.addItem(ds, dash, group, this.props.common.dashboardItems, this.getPath(ds.value, dash, group));
@@ -83,9 +84,20 @@ export default class GraphDashboardSelect extends AbstractDashboardSelect<GraphD
 
   protected updateInDashboard(ds: DashboardSelect, dash: MenuDataNode, group: MenuDataNode) {
     return putApi<BasicResponseDTO, UpdateDashboardItemDTO>(API_URL.DASHBOARD_ITEM + '/' + ds.id,
-      { dashboard_group_id: group.itemId, x: DashboardGraph.DEFAULT_COORDINATE, y: DashboardGraph.DEFAULT_COORDINATE }).then(response => {
+      {
+        dashboard_group_id: group.itemId, x: DashboardGraph.DEFAULT_COORDINATE, y: DashboardGraph.DEFAULT_COORDINATE,
+        options: { legend: ds.legend }
+      }).then(() => {
         this.updateItem(ds, dash, group, this.props.common.dashboardItems, this.getPath(ds.value, dash, group));
       }, reason => Log.error('Failed to update graph in group ' + group.titleText, reason));
+  }
+
+  protected updateOptionsInDashboard(ds: DashboardSelect) {
+    return putApi<BasicResponseDTO, UpdateDashboardItemDTO>(API_URL.DASHBOARD_ITEM + '/' + ds.id,
+      { dashboard_group_id: ds.selected.itemId, options: { legend: ds.legend } }).then(() => {
+        const found = this.props.common.dashboardItems?.find(fg => fg.dashboard_item_id === ds.id);
+        if (found) found.legend = ds.legend;
+      }, reason => Log.error('Failed to update graph legend in dashboard', reason));
   }
 
   protected addGrafana(ds: DashboardSelect, dash: MenuDataNode) {

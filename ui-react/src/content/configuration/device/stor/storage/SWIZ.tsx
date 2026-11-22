@@ -1,7 +1,7 @@
 import { HwTypeKey } from "@const/hwTypeKey.constants";
 import { IIsKeyFile } from "@hostcfgs/deviceProps";
 import { SampleRate, SwizProps } from "@hostcfgs/swiz.data";
-import { Card, Form, Input, Select } from "antd";
+import { Card, Form, Input } from "antd";
 import { ReactNode } from "react";
 import { XmSelect } from "src/component/select/XmSelect";
 import { Label } from "../../../../../data/Label";
@@ -38,9 +38,10 @@ export class SWIZ extends AbstractSshDevice<SwizProps, { isTierVisible: boolean 
         </Form.Item>
         <Form.Item label="Sample rate (minutes)" name={this.path(t => t.data.sampleRate)}
           rules={[{ required: true }]}>
-          <XmSelect ignoreReadonly>
-            {Object.entries(SampleRate).filter(([key, val]) => typeof val === 'number').map(([key, val]) => <Select.Option key={key} value={val}>{val}</Select.Option>)}
-          </XmSelect>
+          <XmSelect
+            ignoreReadonly
+            options={Object.entries(SampleRate).filter(([, val]) => typeof val === 'number').map(([, val]) => ({ label: val, value: val }))}
+          />
         </Form.Item>
         {AbstractSshDevice.getPassKeySwitchSlice(this)}
       </Card>

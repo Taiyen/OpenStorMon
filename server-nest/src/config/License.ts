@@ -1,19 +1,20 @@
 import { Architecture } from "@xormon/service/architecture/Architecture";
 import { resolve } from "path";
 import { Container, Database } from '@xormon/service/metrics/Classes';
-import { HostcfgLimits } from "@xormon/common/backendResponse.dto";
-import { HostCfg } from "@xormon/entity/hostcfg.entity";
-import { HostCfgDTO } from "@xormon/common/hostCfgResponse.dto";
+import { HostcfgLimits } from "@dto/backendResponse.dto";
+import { HostCfg } from "@entity/hostcfg.entity";
+import { HostCfgDTO } from "@dto/hostCfgResponse.dto";
 import { Settings } from "@xormon/service/configuration/Settings";
 import { Crypto } from "@xormon/service/configuration/Crypto";
-import { ClassKey } from "@xormon/common/constants/class.constants";
-import { HwTypeKey } from "@xormon/common/constants/hwTypeKey.constants";
+import { ClassKey } from "@const/class.constants";
+import { HwTypeKey } from "@const/hwTypeKey.constants";
 import { getDataSource } from "./dataSource";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
 import { FindOptionsWhere, In } from "typeorm";
-import { Subsystem } from "@xormon/entity/subsystem.entity";
-import { AgentMapping } from "@xormon/entity/agentMapping.entity";
+import { Subsystem } from "@entity/subsystem.entity";
+import { AgentMapping } from "@entity/agentMapping.entity";
 import { OpenStorMonPolicy } from "./entitlement/OpenStorMonPolicy";
+import { inXbotTrial } from "@xormon/service/pyxbotagent-bridge/xbot-trial-request";
 
 interface ILicenseBody {
     subjectName: string;
@@ -97,64 +98,71 @@ export class License {
         [ClassKey.STORAGE]: 10,
     };
 
-    public static licenseTypes = {
+    public static licenseTypes: { [technology: string]: { hard?: { subsystem: string; subsystemKey?: string; hwTypeKeysExclude?: string[]; hwtypeKeys?: string[]; }; soft?: { subsystem: string; subsystemKey?: string; hwtypeKeys?: string[]; hwTypeKeysExclude?: string[]; agentHwTypesLimit?: { [hwType: string]: number; }; }; }; } = {
         [ClassKey.STORAGE]: {
-            hard: true,
-            subsystem: 'Device'
-        },
-        [ClassKey.SAN]: {
-            hard: false,
-            subsystem: 'Port',
-
-            // for soft limit compute
-            subsystemKey: 'sanport',
-        },
-        [ClassKey.LAN]: {
-            hard: false,
-            subsystem: 'Port',
-
-            // for soft limit compute
-            subsystemKey: 'physical'
-        },
-        [ClassKey.TAPE]: {
-            hard: true,
-            subsystem: 'Device'
-        },
-        [ClassKey.VIRTUALIZATION]: {
-            hard: false,
-            subsystem: 'VM',
-
-            // for soft limit compute
-            subsystemKey: 'vm',
-        },
-        [ClassKey.DATABASE]: {
-            hard: true,
-            subsystem: 'Database'
-        },
-        [ClassKey.CLOUD]: {
-            hard: false,
-            subsystem: 'Agent VM',
-            //for AIX agent solutions
-            agentHwTypesLimit: {
-                [HwTypeKey.SKYTAP]: 8,
-                [HwTypeKey.IBMCLOUD]: 8,
-                [HwTypeKey.AWS]: 8,
+            hard: {
+                subsystem: 'Device'
             }
         },
+        [ClassKey.SAN]: {
+            soft: {
+                subsystem: 'Port',
+                subsystemKey: 'sanport',
+            }
+        },
+        [ClassKey.LAN]: {
+            hard: {
+                subsystem: 'Device',
+                hwTypeKeysExclude: ['lancisco', 'lanothers']
+            },
+            soft: {
+                subsystem: 'Port',
+                subsystemKey: 'physical',
+                hwtypeKeys: ['lancisco', 'lanothers']
+            }
+        },
+        [ClassKey.TAPE]: {
+            hard: {
+                subsystem: 'Device'
+            },
+        },
+        [ClassKey.VIRTUALIZATION]: {
+            soft: {
+                subsystem: 'VM',
+                subsystemKey: 'vm',
+            },
+        },
+        [ClassKey.DATABASE]: {
+            hard: {
+                subsystem: 'Database'
+            }
+        },
+        [ClassKey.CLOUD]: {
+            soft: {
+                subsystem: 'Agent VM',
+                //for AIX agent solutions
+                agentHwTypesLimit: {
+                    [HwTypeKey.SKYTAP]: 8,
+                    [HwTypeKey.IBMCLOUD]: 8,
+                    [HwTypeKey.AWS]: 8,
+                }
+            },
+        },
         [ClassKey.CONTAINER]: {
-            hard: false,
-            subsystem: 'Node',
-
-            // for soft limit compute
-            subsystemKey: 'node'
+            soft: {
+                subsystem: 'Node',
+                subsystemKey: 'node',
+            }
         },
         [ClassKey.BACKUP]: {
-            hard: true,
-            subsystem: 'Device'
+            hard: {
+                subsystem: 'Device'
+            }
         },
         [ClassKey.SERVERSP]: {
-            hard: true,
-            subsystem: 'Device'
+            hard: {
+                subsystem: 'Device'
+            }
         },
     };
 
@@ -214,8 +222,8 @@ export class License {
         }
     }
 
-    public static async data(): Promise<ILicenseData> {
-        if (OpenStorMonPolicy.enabled()) {
+    public static async data(useIndependentPolicy = true): Promise<ILicenseData> {
+        if (useIndependentPolicy && OpenStorMonPolicy.enabled()) {
             return OpenStorMonPolicy.licenseData();
         }
 
@@ -376,11 +384,11 @@ export class License {
         return this.isClassLicense(technology) && ![ClassKey.SAN as string, ClassKey.LAN as string].includes(technology);
     }
 
-    public static async getTechnologies(apiCheck: boolean = false): Promise<string[]> {
+    public static async getTechnologies(apiCheck: boolean = false, useIndependentPolicy = true): Promise<string[]> {
         let technologies = [];
         const hwTypes = await Architecture.getHwTypes(false);
         const serverHwTypes = hwTypes.filter(hwType => hwType.class == ClassKey.VIRTUALIZATION);
-        const data = await this.data();
+        const data = await this.data(useIndependentPolicy);
         if (data.verified) {
             const now = new Date().getTime();
             for (const technology of data.technologies) {
@@ -423,12 +431,15 @@ export class License {
     static async getSoftItems(): Promise<Record<string, { count: number; subsystem: string; }>> {
         let where: FindOptionsWhere<ObjectItem>[] = [];
         for (const key in this.licenseTypes) {
-            if (this.licenseTypes[key].hard === false && this.licenseTypes[key].subsystemKey) {
+            if (this.licenseTypes[key].soft !== undefined && this.licenseTypes[key].soft.subsystemKey) {
                 where.push({
                     hw_type_entity: {
                         class: key
                     },
-                    subsystem: this.licenseTypes[key].subsystemKey
+                    subsystem: this.licenseTypes[key].soft.subsystemKey,
+                    hw_type: this.licenseTypes[key].soft.hwtypeKeys !== undefined
+                        ? In(this.licenseTypes[key].soft.hwtypeKeys)
+                        : undefined
                 });
             }
         }
@@ -498,7 +509,9 @@ export class License {
                             limits = this.addToLicenseObject(limits, _class, technology.limit, undefined, undefined, softItems[_class]);
                         }
                         for (const hwType of hwTypes) {
-                            if (!this.isClassLicense(hwType.class)) {
+                            if (!this.isClassLicense(hwType.class) ||
+                                (this.licenseTypes[hwType.class]?.hard && (this.licenseTypes[hwType.class].hard?.hwtypeKeys && this.licenseTypes[hwType.class].hard?.hwtypeKeys?.includes(hwType.hw_type) || this.licenseTypes[hwType.class].hard?.hwTypeKeysExclude && !this.licenseTypes[hwType.class].hard?.hwTypeKeysExclude?.includes(hwType.hw_type))
+                                )) {
                                 limits = this.addToLicenseObject(limits, hwType.class, technology.limit, hwType.hw_type, undefined, softItems[hwType.hw_type]);
                             }
                         }
@@ -568,23 +581,28 @@ export class License {
         let softLimitExceeded: boolean = undefined;
         let softLimit: number = undefined;
         let agentLimitExceeded: boolean = undefined;
-        if (this.licenseTypes[_class] && !this.licenseTypes[_class].hard) {
-            if (!subType && softObject !== undefined && limit !== -1) {
-                if (softObject.count > (limit + ((limit / 100) * this.SOFT_LIMIT_PERCENT_LIMIT))) {
-                    softLimitExceeded = true;
-                } else {
-                    softLimitExceeded = false;
+        if (this.licenseTypes[_class] && this.licenseTypes[_class].soft) {
+            if (!hwType || (hwType && (
+                this.licenseTypes[_class].soft.hwtypeKeys && this.licenseTypes[_class].soft.hwtypeKeys?.includes(hwType)
+                || this.licenseTypes[_class].soft.hwTypeKeysExclude && !this.licenseTypes[_class].soft.hwTypeKeysExclude?.includes(hwType)
+                || !this.licenseTypes[_class].soft.hwTypeKeysExclude && !this.licenseTypes[_class].soft.hwtypeKeys))) {
+                if (!subType && softObject !== undefined && limit !== -1) {
+                    if (softObject.count > (limit + ((limit / 100) * this.SOFT_LIMIT_PERCENT_LIMIT))) {
+                        softLimitExceeded = true;
+                    } else {
+                        softLimitExceeded = false;
+                    }
+                } else if (this.licenseTypes[_class]?.soft?.agentHwTypesLimit && this.licenseTypes[_class]?.soft?.agentHwTypesLimit[hwType]) {
+                    if (agentsCount !== undefined && agentsCount >= limit) {
+                        agentLimitExceeded = true;
+                    } else {
+                        agentLimitExceeded = false;
+                    }
                 }
-            } else if (this.licenseTypes[_class]?.agentHwTypesLimit && this.licenseTypes[_class]?.agentHwTypesLimit[hwType]) {
-                if (agentsCount !== undefined && agentsCount >= limit) {
-                    agentLimitExceeded = true;
-                } else {
-                    agentLimitExceeded = false;
-                }
-            }
 
-            softLimit = limit;
-            limit = -1;
+                softLimit = limit;
+                limit = -1;
+            }
         }
 
         if (limit !== -1 && (hwType && this.HARD_LIMIT_PERCENT_LIMIT[hwType] !== undefined || _class && this.HARD_LIMIT_PERCENT_LIMIT[_class] !== undefined)) {
@@ -618,7 +636,7 @@ export class License {
                                     [subType]: limit
                                 }
                                 : undefined,
-                            agentLimits: this.licenseTypes[_class]?.agentHwTypesLimit && this.licenseTypes[_class]?.agentHwTypesLimit[hwType]
+                            agentLimits: this.licenseTypes[_class]?.soft?.agentHwTypesLimit && this.licenseTypes[_class]?.soft?.agentHwTypesLimit[hwType]
                                 ? {
                                     limit: softLimit,
                                     exceeded: agentLimitExceeded
@@ -636,7 +654,7 @@ export class License {
                                     subsystem: softObject.subsystem,
                                     exceeded: softLimitExceeded
                                 } : undefined;
-                            licenseObject[_class]['hwTypes'][hwType]['agentLimits'] = this.licenseTypes[_class]?.agentHwTypesLimit && this.licenseTypes[_class]?.agentHwTypesLimit[hwType] ? {
+                            licenseObject[_class]['hwTypes'][hwType]['agentLimits'] = this.licenseTypes[_class]?.soft?.agentHwTypesLimit && this.licenseTypes[_class]?.soft?.agentHwTypesLimit[hwType] ? {
                                 limit: softLimit,
                                 exceeded: agentLimitExceeded
                             } : undefined;
@@ -666,7 +684,7 @@ export class License {
                                     [subType]: limit
                                 }
                                 : undefined,
-                            agentLimits: this.licenseTypes[_class]?.agentHwTypesLimit && this.licenseTypes[_class]?.agentHwTypesLimit[hwType]
+                            agentLimits: this.licenseTypes[_class]?.soft?.agentHwTypesLimit && this.licenseTypes[_class]?.soft?.agentHwTypesLimit[hwType]
                                 ? {
                                     limit: softLimit,
                                     exceeded: agentLimitExceeded
@@ -705,7 +723,7 @@ export class License {
                                     [subType]: limit
                                 }
                                 : undefined,
-                            agentLimits: this.licenseTypes[_class]?.agentHwTypesLimit && this.licenseTypes[_class]?.agentHwTypesLimit[hwType]
+                            agentLimits: this.licenseTypes[_class]?.soft?.agentHwTypesLimit && this.licenseTypes[_class]?.soft?.agentHwTypesLimit[hwType]
                                 ? {
                                     limit: softLimit,
                                     exceeded: agentLimitExceeded
@@ -726,6 +744,9 @@ export class License {
      * @returns {boolean}
      */
     static async checkTechnology(hwType: HwTypeKey | string, apiCheck: boolean = false): Promise<boolean> {
+        if (apiCheck && inXbotTrial()) {
+            return true;
+        }
         return (await this.getTechnologies(apiCheck)).find(technology => technology == hwType || technology.includes(hwType + "-")) !== undefined;
     }
 
@@ -747,8 +768,8 @@ export class License {
     * Returns true if it has a paid version for any technology
     * @returns {boolean}
     */
-    static async hasAnyValid() {
-        return (await this.getTechnologies()).length !== 0;
+    static async hasAnyValid(useIndependentPolicy = true) {
+        return (await this.getTechnologies(false, useIndependentPolicy)).length !== 0;
     }
 
     static getHostcfgLimits(): HostcfgLimits {
@@ -774,7 +795,7 @@ export class License {
         };
 
         // Nutanix, XenServer & Proxmox 4
-        const virtLimits = [HwTypeKey.NUTANIX, HwTypeKey.PROXMOX, HwTypeKey.XENSERVER];
+        const virtLimits = [HwTypeKey.NUTANIX, HwTypeKey.PROXMOX, HwTypeKey.XENSERVER, HwTypeKey.OVIRT, HwTypeKey.ORACLEVM];
         for (const virt of virtLimits) {
             virtHwTypes[virt] = {
                 limit: 4
@@ -784,11 +805,6 @@ export class License {
         virtHwTypes[HwTypeKey.NUTANIX].types = {
             'element': 4,
             'central': 1
-        };
-
-        // oVirt 4
-        virtHwTypes[HwTypeKey.OVIRT] = {
-            limit: 4
         };
 
         // Morpheus 1
@@ -827,7 +843,18 @@ export class License {
                 hwTypes: {
                     [HwTypeKey.FORTIGATE]: {
                         limit: 1,
-                        freeLimit: true
+                    },
+                    [HwTypeKey.PALOALTO]: {
+                        limit: 1,
+                    },
+                    [HwTypeKey.F5LOADBALANCER]: {
+                        limit: 1,
+                    },
+                    [HwTypeKey.FIREWALLCISCO]: {
+                        limit: 1,
+                    },
+                    [HwTypeKey.JUNIPER]: {
+                        limit: 1,
                     },
                 }
             },
@@ -839,7 +866,9 @@ export class License {
                 hwTypes: {
                     [HwTypeKey.HPEONEVIEW]: {
                         limit: 1,
-                        freeLimit: true
+                    },
+                    [HwTypeKey.DELLOME]: {
+                        limit: 1,
                     }
                 }
             },
@@ -950,6 +979,8 @@ export class License {
 
             }
             if (licencedLimits[_class].hwTypes) {
+                // a class licence may have removed every free hw type entry above
+                limits[_class].hwTypes ??= {};
                 for (const hwType in licencedLimits[_class].hwTypes) {
                     if (limits[_class].hwTypes[hwType]) {
                         if (licencedLimits[_class].hwTypes[hwType].limit === -1) {
@@ -1009,12 +1040,6 @@ export class License {
                     tmpData[hostcfg.hw_type]++;
                 }
 
-                if (!tmpData[hostcfg.hw_type_entity.class]) {
-                    tmpData[hostcfg.hw_type_entity.class] = 1;
-                } else {
-                    tmpData[hostcfg.hw_type_entity.class]++;
-                }
-
                 if (hostcfg.data['licType']) {
                     if (!tmpData[hostcfg.hw_type + "-" + hostcfg.data['licType']]) {
                         tmpData[hostcfg.hw_type + "-" + hostcfg.data['licType']] = 1;
@@ -1023,12 +1048,24 @@ export class License {
                     }
                 }
 
-                if (limits[hostcfg.hw_type_entity.class].limit && limits[hostcfg.hw_type_entity.class].limit !== -1 && tmpData[hostcfg.hw_type_entity.class] > limits[hostcfg.hw_type_entity.class].limit) {
-                    limited = true;
-                } else if (limits[hostcfg.hw_type_entity.class]['hwTypes']?.[hostcfg.hw_type]?.limit && limits[hostcfg.hw_type_entity.class]['hwTypes'][hostcfg.hw_type].limit !== -1 && tmpData[hostcfg.hw_type] > limits[hostcfg.hw_type_entity.class]['hwTypes'][hostcfg.hw_type].limit) {
-                    limited = true;
-                } else if (limits[hostcfg.hw_type_entity.class]['hwTypes']?.[hostcfg.hw_type]?.types && limits[hostcfg.hw_type_entity.class]['hwTypes'][hostcfg.hw_type]['types'][hostcfg.data['licType']] !== -1 && tmpData[hostcfg.hw_type + "-" + hostcfg.data['licType']] > limits[hostcfg.hw_type_entity.class]['hwTypes'][hostcfg.hw_type]['types'][hostcfg.data['licType']]) {
-                    limited = true;
+                // the most specific limit wins: subtype -> hw_type -> class
+                const classLimits = limits[hostcfg.hw_type_entity.class];
+                const hwTypeLimits = classLimits['hwTypes']?.[hostcfg.hw_type];
+                const licType = hostcfg.data['licType'];
+                const subTypeLimit = licType ? hwTypeLimits?.types?.[licType] : undefined;
+
+                if (subTypeLimit !== undefined) {
+                    limited = subTypeLimit !== -1 && tmpData[hostcfg.hw_type + "-" + licType] > subTypeLimit;
+                } else if (hwTypeLimits) {
+                    limited = hwTypeLimits.limit !== undefined && hwTypeLimits.limit !== -1 && tmpData[hostcfg.hw_type] > hwTypeLimits.limit;
+                } else {
+                    // hostcfgs with their own hw_type limit don't count towards the class limit
+                    if (!tmpData[hostcfg.hw_type_entity.class]) {
+                        tmpData[hostcfg.hw_type_entity.class] = 1;
+                    } else {
+                        tmpData[hostcfg.hw_type_entity.class]++;
+                    }
+                    limited = classLimits.limit !== undefined && classLimits.limit !== -1 && tmpData[hostcfg.hw_type_entity.class] > classLimits.limit;
                 }
             }
 

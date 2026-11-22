@@ -28,3 +28,13 @@ Compatibility identifiers inherited from the upstream runtime and data model,
 including `@xormon/*` import aliases, database name `xormon`, runtime account
 and paths, migration identifiers and stored setting keys, are intentionally
 unchanged to preserve upgrade compatibility.
+
+## 2026-11-23 — 2.4.30-osm.1 candidate
+
+- Merge the verified XorMon source onto the existing derivative history.
+- Retain OpenStorMon branding, independent core policy, and Nest asset rules.
+- Keep upstream feature entitlement for OTLP and the XBot licensed/trial decision.
+- Build on the fixed 2.4.30 runtime, retain its process manager, and validate
+  runtime ownership and database versions in disposable Compose projects.
+- Add consistent portable backups, fresh-directory restore and a read-only
+  candidate workflow. Preserve all existing release tags.

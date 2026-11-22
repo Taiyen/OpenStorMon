@@ -21,13 +21,14 @@ export class ItemGroup {
     regex?: string[];
     item_ids?: string[];
     tags?: string[];
-  }
+  };
   parents?: {
     intersection: boolean;
     tags?: ParentTag[];
     item_ids?: string[];
     regex?: ParentRegex[];
-  }
+  };
+  withDeleted?: boolean;
 }
 
 export class ItemGroupExcludeWithLabels {
@@ -44,7 +45,7 @@ export class ItemGroupTag {
   tag: string;
 }
 
-export class ItemGroupParentTag extends ItemGroupTag{
+export class ItemGroupParentTag extends ItemGroupTag {
   subsystem: string;
 }
 
@@ -52,7 +53,7 @@ export class ItemGroupParents {
   intersection: boolean;
   items?: Item[];
   regex?: ParentRegex[];
-  tags?: ItemGroupParentTag[]
+  tags?: ItemGroupParentTag[];
 }
 
 export class ItemGroupWithLabels {
@@ -61,6 +62,7 @@ export class ItemGroupWithLabels {
   tags?: ItemGroupTag[];
   parents?: ItemGroupParents;
   exclude?: ItemGroupExcludeWithLabels;
+  withDeleted?: boolean;
 }
 
 export class SavedItemGroup extends ItemGroup {
@@ -175,7 +177,7 @@ export class CustomGroupItemGroup {
       tag_id: string;
       tag: string;
       subsystem: string;
-    }[]
+    }[];
   };
   exclude?: ItemGroupExcludeWithLabels;
 }
@@ -183,7 +185,7 @@ export class CustomGroupItemGroup {
 export class GroupCustomGroupFolderTree {
   group_id: number;
   label: string;
-  children: CustomGroupFolderTree[]
+  children: CustomGroupFolderTree[];
 }
 
 export class CustomGroupFoldersResponseDTO extends BasicResponseDTO {

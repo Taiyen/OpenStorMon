@@ -14,6 +14,8 @@ export interface DashboardMenuNode extends MenuNode {
   table?: boolean;
   loading?: boolean;
   url?: string;
+  /** Why the node cannot be picked, shown as its tooltip. */
+  disabledReason?: string;
 }
 
 const ROOT = 'root';

@@ -7,9 +7,9 @@ export abstract class PasswordUtil {
    * Keys containing password to hide in text/logs
    */
   static readonly KEYS_TO_HIDE: readonly string[] = [
-    'password', 'Password', 'apiPassword', 'snmpPrivPassword', 'snmpAuthPassword', 'sshPassword', 'cliPassword', 'ftpPassword', 'proxyPassword', 'dsmadmcPassword', 'SMTP_PASS',
+    'password', 'Password', 'apiPassword', 'snmpPrivPassword', 'snmpAuthPassword', 'sshPassword', 'cliPassword', 'ftpPassword', 'proxyPassword', 'dsmadmcPassword', 'opsPassword', 'SMTP_PASS', 'technical_password',
     'token', 'Token', 'apiToken',
-    'secret', 'aws_secret_access_key', 'apiKey', 'CLIENT_SECRET',
+    'secret', 'aws_secret_access_key', 'apiKey', 'CLIENT_SECRET', 'LLM_API_KEY',
     'authorization'
   ];
 

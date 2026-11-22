@@ -1,14 +1,14 @@
 import { Repository } from 'typeorm';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { HealthStatus, StatusType, Status } from '@xormon/entity/healthStatus.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { HealthStatus, StatusType, Status } from '@entity/healthStatus.entity';
 import { In } from 'typeorm';
 
 const HW_TYPE = 'veeambr';
 
 // Re-export health status types for convenience
-export { Status, StatusType } from '@xormon/entity/healthStatus.entity';
+export { Status, StatusType } from '@entity/healthStatus.entity';
 
 /**
  * Extended health status with item details (name, label)

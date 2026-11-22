@@ -6,5 +6,5 @@ export class Item {
 }
 
 export class ItemResponseDTO extends BasicResponseDTO {
-  data: Item;
+  data: Partial<Item>;
 }

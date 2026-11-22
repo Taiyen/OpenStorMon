@@ -7,6 +7,8 @@ import CounterCircle from './CounterCircle';
 import StateTab from './StateTable';
 import useHealthCount from './hook/useHealthCount';
 
+import type { JSX } from "react";
+
 interface Tab {
   label: JSX.Element | string;
   key: Status;

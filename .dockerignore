@@ -1,0 +1,11 @@
+.git
+**/node_modules
+**/dist
+**/build
+!server-nest/microservices/linux-go/build
+!server-nest/microservices/linux-go/build/**
+**/.env*
+!ui-react/.env.production
+deployment
+work
+release

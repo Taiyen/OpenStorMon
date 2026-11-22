@@ -1,22 +1,22 @@
-import { BOX_TYPE, CHART_TYPE, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
-import { MenuFolder, MenuItem, MenuLink, Newable } from '@xormon/common/menuResponse.dto';
-import { ChartType, FourGraphBox, GraphTablePropertyItem, Metric, Page, Tab, TextBox } from '@xormon/common/pageResponse.dto';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants';import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
+import { BOX_TYPE, CHART_TYPE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
+import { MenuFolder, MenuItem, MenuLink, Newable } from '@dto/menuResponse.dto';
+import { GraphTablePropertyItem, Page, Tab, TextBox } from '@dto/pageResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
 import { Heatmap } from './Heatmap';
 import { Top } from './Top';
 import { ConfigurationTable } from './ConfigurationTable';
 import { Table } from './Table';
 import { URL } from './URL';
 import { Request } from 'express';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import { Color } from '@const/color.constants';
-import { AbstractFolder, AbstractPage } from "./AbstractMenu";
+import { getGroupFoldersMenu, UniversalGroupAbstractFolder, UniversalGroupAbstractPage } from "./AbstractMenu";
 import { Summary } from './Summary';
 import { Advisor } from '@xormon/service/menu/menu/Advisor';
-import { In } from "typeorm";
-import { GraphBuilder } from "./GraphBuilder";
+import { In, IsNull } from "typeorm";
+import { TabFactory, TabOptions } from "./TabFactory";
 import { ItemSingleProperty } from "../../configuration/ItemPropertiesWrapper";
 import { HealthStatus } from "./HealthStatus";
 import { EventWrapper } from "./EventWrapper";
@@ -35,8 +35,6 @@ export const genereteFolderType = (hwType: string, type: Newable<any>) => {
 }
 
 const generateTabs = (itemIds: string[], subsystem: { subsystem: string; label: string; }, workLoads?: { itemIds: string[]; labels: Record<string, { value: string; }>; }, isOpenshift: boolean = false) => {
-  let tabs: Tab[] = [];
-
   if (workLoads) {
     if (['deployment', 'statefulset', 'daemonset', 'pod'].includes(subsystem.subsystem)) {
       workLoads.itemIds.push(...itemIds);
@@ -48,111 +46,40 @@ const generateTabs = (itemIds: string[], subsystem: { subsystem: string; label: 
     }
   }
 
-  if (subsystem.subsystem === 'node') {
-    tabs.push({
-      title: 'CPU %',
-      tabId: `${subsystem.subsystem}-cpu-percent`,
-      content: [
-        new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.KUBERNETES, subsystem.subsystem)
-          .addItems(itemIds)
-          .addMetric('cpu_usage', CHART_TYPE.line, false)
-          .setAggregated()
-          .setLabel(subsystem.label)
-          .generateGraph()
-      ],
-    });
-  }
+  const isWorkload = subsystem.subsystem === 'workload';
+  const graphItemIds = isWorkload && workLoads ? workLoads.itemIds : itemIds;
+  const graphOptions: TabOptions = {
+    label: subsystem.label,
+    setAggregated: true,
+    ...(isWorkload && workLoads ? { properties: [{ label: 'Type', values: workLoads.labels }] } : {}),
+    ...(!['node', 'namespace'].includes(subsystem.subsystem) ? {
+      parent: {
+        label: isOpenshift ? 'Project' : 'Namespace',
+        subsystem: isOpenshift ? 'project' : 'namespace',
+      }
+    } : {}),
+  };
 
-  let graph = new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.KUBERNETES, subsystem.subsystem === 'workload' ? 'pod' : subsystem.subsystem)
-    .addMetric('cpu', CHART_TYPE.area, true)
-    .setAggregated()
-    .setLabel(subsystem.label);
+  const tabFactory = new TabFactory(ClassKey.CONTAINER, HwTypeKey.KUBERNETES, isWorkload ? 'pod' : subsystem.subsystem, graphItemIds);
+  const nodeTabFactory = new TabFactory(ClassKey.CONTAINER, HwTypeKey.KUBERNETES, subsystem.subsystem, itemIds);
+  const nodeOptions: Pick<TabOptions, "label" | "setAggregated" | "tabId"> = { label: subsystem.label, setAggregated: true };
 
-  if (subsystem.subsystem === 'workload' && workLoads) {
-    graph
-      .addItems(workLoads.itemIds)
-      .addProperty({
-        label: 'Type',
-        values: workLoads.labels
-      });
-  } else {
-    graph.addItems(itemIds);
-  }
-
-  if (!['node', 'namespace'].includes(subsystem.subsystem)) {
-    graph.setParent({
-      label: isOpenshift ? 'Project' : 'Namespace',
-      subsystem: isOpenshift ? 'project' : 'namespace',
-    });
-  }
-
-  tabs.push({
-    title: 'CPU',
-    tabId: `${subsystem.subsystem}-cpu`,
-    content: [
-      graph.generateGraph()
-    ],
-  });
+  let tabs: Tab[] = [];
 
   if (subsystem.subsystem === 'node') {
-    tabs.push({
-      title: 'Memory %',
-      tabId: `${subsystem.subsystem}-memory-percent`,
-      content: [
-        new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.KUBERNETES, subsystem.subsystem)
-          .addItems(itemIds)
-          .addMetric('memory_usage', CHART_TYPE.line, false)
-          .setAggregated()
-          .setLabel(subsystem.label)
-          .generateGraph()
-      ],
-    });
+    tabs.push(nodeTabFactory.createTab('CPU %', { metric: 'cpu_usage', type: CHART_TYPE.line, stacked: false }, { ...nodeOptions, tabId: `${subsystem.subsystem}-cpu-percent` }));
   }
 
-  graph = new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.KUBERNETES, subsystem.subsystem === 'workload' ? 'pod' : subsystem.subsystem)
-    .addMetric('memory', CHART_TYPE.area, true)
-    .setAggregated()
-    .setLabel(subsystem.label);
-
-  if (subsystem.subsystem === 'workload' && workLoads) {
-    graph
-      .addItems(workLoads.itemIds)
-      .addProperty({
-        label: 'Type',
-        values: workLoads.labels
-      });
-  } else {
-    graph.addItems(itemIds);
-  }
-
-  if (!['node', 'namespace'].includes(subsystem.subsystem)) {
-    graph.setParent({
-      label: isOpenshift ? 'Project' : 'Namespace',
-      subsystem: isOpenshift ? 'project' : 'namespace',
-    });
-  }
-
-  tabs.push({
-    title: 'Memory',
-    tabId: `${subsystem.subsystem}-memory`,
-    content: [
-      graph.generateGraph()
-    ],
-  });
+  tabs.push(tabFactory.createTab('CPU', { metric: 'cpu', type: CHART_TYPE.area, stacked: true }, { ...graphOptions, tabId: `${subsystem.subsystem}-cpu` }));
 
   if (subsystem.subsystem === 'node') {
-    tabs.push({
-      title: 'Containers Size',
-      tabId: `${subsystem.subsystem}-containers-size`,
-      content: [
-        new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.KUBERNETES, subsystem.subsystem)
-          .addItems(itemIds)
-          .addMetric('container_fs_usage_bytes', CHART_TYPE.area, true)
-          .setAggregated()
-          .setLabel(subsystem.label)
-          .generateGraph()
-      ],
-    });
+    tabs.push(nodeTabFactory.createTab('Memory %', { metric: 'memory_usage', type: CHART_TYPE.line, stacked: false }, { ...nodeOptions, tabId: `${subsystem.subsystem}-memory-percent` }));
+  }
+
+  tabs.push(tabFactory.createTab('Memory', { metric: 'memory', type: CHART_TYPE.area, stacked: true }, { ...graphOptions, tabId: `${subsystem.subsystem}-memory` }));
+
+  if (subsystem.subsystem === 'node') {
+    tabs.push(nodeTabFactory.createTab('Containers Size', { metric: 'container_fs_usage_bytes', type: CHART_TYPE.area, stacked: true }, { ...nodeOptions, tabId: `${subsystem.subsystem}-containers-size` }));
   }
 
   return tabs;
@@ -160,7 +87,7 @@ const generateTabs = (itemIds: string[], subsystem: { subsystem: string; label: 
 
 export namespace Kubernetes {
 
-export class Folder extends AbstractFolder {
+export class Folder extends UniversalGroupAbstractFolder {
   hwType: string = 'kubernetes';
 }
 
@@ -168,8 +95,8 @@ export class SubsystemFolder extends Folder {
   subsystem: string;
   itemId: string;
 
-  constructor(itemId?: string) {
-    super();
+  constructor(itemId?: string, request?: Request, group_id?: string) {
+    super(undefined, request, group_id);
     if (itemId !== null) {
       this.itemId = itemId;
     }
@@ -189,12 +116,15 @@ export class RootFolder extends Folder {
     menuItems.push(new MenuLink('Pods TOP', this.hwType + '/top', 'top'));
     menuItems.push(new MenuLink('Pods Overview', this.hwType + '/pod-overview', 'pod-overview'));
 
+    const { groupItems, filterIds } = await getGroupFoldersMenu(this.request, this.hwType + '/group', 'group', genereteFolderType(this.hwType, GroupFolder), undefined, this.hwType);
+    menuItems.push(...groupItems);
+
     let subsystem_cluster = 'cluster';
     let clusters = await this.objectItemsRepository.findBy({
       hw_type: this.hwType,
       subsystem: subsystem_cluster,
     });
-    for (let item of clusters) {
+    for (let item of clusters.filter(item => !filterIds.has(item.item_id))) {
       let path = this.hwType + '/' + subsystem_cluster + '?ids=' + item.item_id;
       menuItems.push(new MenuFolder(item.label, path, this.hwType, subsystem_cluster, item.item_id, genereteFolderType(this.hwType, ClusterFolder)));
     }
@@ -226,17 +156,19 @@ export class ClusterFolder extends SubsystemFolder {
   async getChildren() {
     let menuItems = [];
 
+    const groupedItemId = this.groupedItemId(this.itemId);
+
     menuItems.push(
       new MenuLink(
         'Totals',
-        this.hwType + '/cluster-totals' + '?item_id=' + this.itemId,
+        this.hwType + '/cluster-totals' + '?item_id=' + groupedItemId,
         'totals',
         undefined,
         true
       )
     );
 
-    menuItems.push(new MenuLink('Topology', this.hwType + '/topology?item_id=' + this.itemId, 'topology'));
+    menuItems.push(new MenuLink('Topology', this.hwType + '/topology?item_id=' + groupedItemId, 'topology'));
 
     const subsystems = [{
       subsystem: "Node",
@@ -252,8 +184,8 @@ export class ClusterFolder extends SubsystemFolder {
       });
       if (childSubsystemItem) {
         let childSubsystemPath = childSubsystem.subsystem !== 'Node' ? childSubsystem.subsystem.toLocaleLowerCase() + 's' : childSubsystem.subsystem;
-        let path = this.hwType + '/' + childSubsystemPath.toLowerCase() + (this.itemId !== null ? '?ids=' + this.itemId : '');
-        menuItems.push(new MenuFolder(childSubsystem.subsystem, path, this.hwType, childSubsystemPath.toLowerCase(), this.itemId, childSubsystem.folder));
+        let path = this.hwType + '/' + childSubsystemPath.toLowerCase() + (this.itemId !== null ? '?ids=' + groupedItemId : '');
+        menuItems.push(new MenuFolder(childSubsystem.subsystem, path, this.hwType, childSubsystemPath.toLowerCase(), groupedItemId, childSubsystem.folder));
       }
     }
     this.children = menuItems;
@@ -307,8 +239,9 @@ export class ClusterFolder extends SubsystemFolder {
       items.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));
 
       for (const item of items) {
-        let path = this.hwType + '/' + this.subsystem + '?item_id=' + item.item_id;
-        menuItems.push(new MenuLink(item.label, path, this.subsystem, item.item_id));
+        const groupedItemId = this.groupedItemId(item.item_id);
+        let path = this.hwType + '/' + this.subsystem + '?item_id=' + groupedItemId;
+        menuItems.push(new MenuLink(item.label, path, this.subsystem, groupedItemId));
       }
       this.children = menuItems;
 
@@ -345,8 +278,9 @@ export class ClusterFolder extends SubsystemFolder {
       items.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));
 
       for (const item of items) {
-        let path = this.hwType + '/' + this.subsystem + '?ids=' + item.item_id;
-        menuItems.push(new MenuFolder(item.label, path, this.hwType, this.subsystem, item.item_id, genereteFolderType(this.hwType, this.folderType)));
+        const groupedItemId = this.groupedItemId(item.item_id);
+        let path = this.hwType + '/' + this.subsystem + '?ids=' + groupedItemId;
+        menuItems.push(new MenuFolder(item.label, path, this.hwType, this.subsystem, groupedItemId, genereteFolderType(this.hwType, this.folderType)));
       }
       this.children = menuItems;
 
@@ -405,31 +339,33 @@ export class ClusterFolder extends SubsystemFolder {
     async getChildren() {
       let menuItems = [];
 
-      let path = this.hwType + '/' + this.subsystem + '?item_id=' + this.itemId.toString();
-      menuItems.push(new MenuLink("Totals", path, this.subsystem, this.itemId.toString(), true));
+      const groupedItemId = this.groupedItemId(this.itemId.toString());
+
+      let path = this.hwType + '/' + this.subsystem + '?item_id=' + groupedItemId;
+      menuItems.push(new MenuLink("Totals", path, this.subsystem, groupedItemId, true));
 
       if (await this.objectItemsRepository.findOneBy({ hw_type: this.hwType, subsystem: 'deployment', parents: { parent: this.itemId.toString() } })) {
-        menuItems.push(new MenuFolder("Deployments", this.hwType + '/deployments?ids=' + this.itemId.toString(), this.hwType, 'deployments', this.itemId.toString(), genereteFolderType(this.hwType, DeploymentsFolder)));
+        menuItems.push(new MenuFolder("Deployments", this.hwType + '/deployments?ids=' + groupedItemId, this.hwType, 'deployments', groupedItemId, genereteFolderType(this.hwType, DeploymentsFolder)));
       }
 
       if (await this.objectItemsRepository.findOneBy({ hw_type: this.hwType, subsystem: 'statefulset', parents: { parent: this.itemId.toString() } })) {
-        menuItems.push(new MenuFolder("Stateful Sets", this.hwType + '/statefulsets?ids=' + this.itemId.toString(), this.hwType, 'statefulsets', this.itemId.toString(), genereteFolderType(this.hwType, StatefulsetsFolder)));
+        menuItems.push(new MenuFolder("Stateful Sets", this.hwType + '/statefulsets?ids=' + groupedItemId, this.hwType, 'statefulsets', groupedItemId, genereteFolderType(this.hwType, StatefulsetsFolder)));
       }
 
       if (await this.objectItemsRepository.findOneBy({ hw_type: this.hwType, subsystem: 'daemonset', parents: { parent: this.itemId.toString() } })) {
-        menuItems.push(new MenuFolder("Daemon Sets", this.hwType + '/daemonsets?ids=' + this.itemId.toString(), this.hwType, 'daemonsets', this.itemId.toString(), genereteFolderType(this.hwType, DaemonsetsFolder)));
+        menuItems.push(new MenuFolder("Daemon Sets", this.hwType + '/daemonsets?ids=' + groupedItemId, this.hwType, 'daemonsets', groupedItemId, genereteFolderType(this.hwType, DaemonsetsFolder)));
       }
 
       if (await this.objectItemsRepository.findOneBy({ hw_type: this.hwType, subsystem: 'cronjob', parents: { parent: this.itemId.toString() } })) {
-        menuItems.push(new MenuFolder("Cron Jobs", this.hwType + '/cronjobs?ids=' + this.itemId.toString(), this.hwType, 'cronjobs', this.itemId.toString(), genereteFolderType(this.hwType, CronjobsFolder)));
+        menuItems.push(new MenuFolder("Cron Jobs", this.hwType + '/cronjobs?ids=' + groupedItemId, this.hwType, 'cronjobs', groupedItemId, genereteFolderType(this.hwType, CronjobsFolder)));
       }
 
       if (await this.objectItemsRepository.findOneBy({ hw_type: this.hwType, subsystem: 'job', parents: { parent: this.itemId.toString() } })) {
-        menuItems.push(new MenuFolder("Jobs", this.hwType + '/jobs?ids=' + this.itemId.toString(), this.hwType, 'jobs', this.itemId.toString(), genereteFolderType(this.hwType, JobsFolder)));
+        menuItems.push(new MenuFolder("Jobs", this.hwType + '/jobs?ids=' + groupedItemId, this.hwType, 'jobs', groupedItemId, genereteFolderType(this.hwType, JobsFolder)));
       }
 
       if (await this.objectItemsRepository.findOneBy({ hw_type: this.hwType, subsystem: 'pod', parents: { parent: this.itemId.toString() }, properties: { property_name: 'standalone', property_value: '1' } })) {
-        menuItems.push(new MenuFolder("Standalone Pods", this.hwType + '/pods?ids=' + this.itemId.toString(), this.hwType, 'pods', this.itemId.toString(), genereteFolderType(this.hwType, PodsFolder)));
+        menuItems.push(new MenuFolder("Standalone Pods", this.hwType + '/pods?ids=' + groupedItemId, this.hwType, 'pods', groupedItemId, genereteFolderType(this.hwType, PodsFolder)));
       }
 
       return menuItems;
@@ -442,10 +378,12 @@ export class ClusterFolder extends SubsystemFolder {
     async getChildren() {
       let menuItems = [];
 
-      let path = this.hwType + '/deployment?item_id=' + this.itemId.toString();
-      menuItems.push(new MenuLink('Totals', path, 'pod', this.itemId.toString(), true));
+      const groupedItemId = this.groupedItemId(this.itemId.toString());
 
-      menuItems.push(new MenuFolder("Replica Sets", this.hwType + '/replicasets?ids=' + this.itemId.toString(), this.hwType, 'replicasets', this.itemId.toString(), genereteFolderType(this.hwType, ReplicasetsFolder)));
+      let path = this.hwType + '/deployment?item_id=' + groupedItemId;
+      menuItems.push(new MenuLink('Totals', path, 'pod', groupedItemId, true));
+
+      menuItems.push(new MenuFolder("Replica Sets", this.hwType + '/replicasets?ids=' + groupedItemId, this.hwType, 'replicasets', groupedItemId, genereteFolderType(this.hwType, ReplicasetsFolder)));
 
       return menuItems;
     }
@@ -457,10 +395,12 @@ export class ClusterFolder extends SubsystemFolder {
     async getChildren() {
       let menuItems = [];
 
-      let path = this.hwType + '/cronjob?item_id=' + this.itemId.toString();
-      menuItems.push(new MenuLink('Totals', path, 'cronjob', this.itemId.toString(), true));
+      const groupedItemId = this.groupedItemId(this.itemId.toString());
 
-      menuItems.push(new MenuFolder("Jobs", this.hwType + '/cronjob-jobs?ids=' + this.itemId.toString(), this.hwType, 'jobs', this.itemId.toString(), genereteFolderType(this.hwType, CronjobjobsFolder)));
+      let path = this.hwType + '/cronjob?item_id=' + groupedItemId;
+      menuItems.push(new MenuLink('Totals', path, 'cronjob', groupedItemId, true));
+
+      menuItems.push(new MenuFolder("Jobs", this.hwType + '/cronjob-jobs?ids=' + groupedItemId, this.hwType, 'jobs', groupedItemId, genereteFolderType(this.hwType, CronjobjobsFolder)));
 
       return menuItems;
     }
@@ -472,10 +412,12 @@ export class ClusterFolder extends SubsystemFolder {
     async getChildren() {
       let menuItems = [];
 
-      let path = this.hwType + '/statefulset?item_id=' + this.itemId.toString();
-      menuItems.push(new MenuLink('Totals', path, 'statefulset', this.itemId.toString(), true));
+      const groupedItemId = this.groupedItemId(this.itemId.toString());
 
-      menuItems.push(new MenuFolder("Pods", this.hwType + '/statefulset-pods?ids=' + this.itemId.toString(), this.hwType, 'pods', this.itemId.toString(), genereteFolderType(this.hwType, StatefulsetpodsFolder)));
+      let path = this.hwType + '/statefulset?item_id=' + groupedItemId;
+      menuItems.push(new MenuLink('Totals', path, 'statefulset', groupedItemId, true));
+
+      menuItems.push(new MenuFolder("Pods", this.hwType + '/statefulset-pods?ids=' + groupedItemId, this.hwType, 'pods', groupedItemId, genereteFolderType(this.hwType, StatefulsetpodsFolder)));
 
       return menuItems;
     }
@@ -487,10 +429,12 @@ export class ClusterFolder extends SubsystemFolder {
     async getChildren() {
       let menuItems = [];
 
-      let path = this.hwType + '/daemonset?item_id=' + this.itemId.toString();
-      menuItems.push(new MenuLink('Totals', path, 'daemonset', this.itemId.toString(), true));
+      const groupedItemId = this.groupedItemId(this.itemId.toString());
 
-      menuItems.push(new MenuFolder("Pods", this.hwType + '/daemonset-pods?ids=' + this.itemId.toString(), this.hwType, 'pods', this.itemId.toString(), genereteFolderType(this.hwType, DaemonsetpodsFolder)));
+      let path = this.hwType + '/daemonset?item_id=' + groupedItemId;
+      menuItems.push(new MenuLink('Totals', path, 'daemonset', groupedItemId, true));
+
+      menuItems.push(new MenuFolder("Pods", this.hwType + '/daemonset-pods?ids=' + groupedItemId, this.hwType, 'pods', groupedItemId, genereteFolderType(this.hwType, DaemonsetpodsFolder)));
 
       return menuItems;
     }
@@ -502,10 +446,12 @@ export class ClusterFolder extends SubsystemFolder {
     async getChildren() {
       let menuItems = [];
 
-      let path = this.hwType + '/job?item_id=' + this.itemId.toString();
-      menuItems.push(new MenuLink('Totals', path, 'job', this.itemId.toString(), true));
+      const groupedItemId = this.groupedItemId(this.itemId.toString());
 
-      menuItems.push(new MenuFolder("Pods", this.hwType + '/job-pods?ids=' + this.itemId.toString(), this.hwType, 'pods', this.itemId.toString(), genereteFolderType(this.hwType, JobpodsFolder)));
+      let path = this.hwType + '/job?item_id=' + groupedItemId;
+      menuItems.push(new MenuLink('Totals', path, 'job', groupedItemId, true));
+
+      menuItems.push(new MenuFolder("Pods", this.hwType + '/job-pods?ids=' + groupedItemId, this.hwType, 'pods', groupedItemId, genereteFolderType(this.hwType, JobpodsFolder)));
 
       return menuItems;
     }
@@ -537,10 +483,12 @@ export class ClusterFolder extends SubsystemFolder {
     async getChildren() {
       let menuItems = [];
 
-      let path = this.hwType + '/replicaset?item_id=' + this.itemId.toString();
-      menuItems.push(new MenuLink('Totals', path, 'replicaset', this.itemId.toString(), true));
+      const groupedItemId = this.groupedItemId(this.itemId.toString());
 
-      menuItems.push(new MenuFolder("Pods", this.hwType + '/replicaset-pods?ids=' + this.itemId.toString(), this.hwType, 'pods', this.itemId.toString(), genereteFolderType(this.hwType, ReplicasetpodsFolder)));
+      let path = this.hwType + '/replicaset?item_id=' + groupedItemId;
+      menuItems.push(new MenuLink('Totals', path, 'replicaset', groupedItemId, true));
+
+      menuItems.push(new MenuFolder("Pods", this.hwType + '/replicaset-pods?ids=' + groupedItemId, this.hwType, 'pods', groupedItemId, genereteFolderType(this.hwType, ReplicasetpodsFolder)));
 
       return menuItems;
     }
@@ -572,12 +520,14 @@ export class PodFolder extends SubsystemFolder {
 
     containers.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));
 
-    let path = this.hwType + '/pod?item_id=' + this.itemId.toString();
-    menuItems.push(new MenuLink('Totals', path, 'pod', this.itemId.toString(), true));
+    const podItemId = this.groupedItemId(this.itemId.toString());
+    let path = this.hwType + '/pod?item_id=' + podItemId;
+    menuItems.push(new MenuLink('Totals', path, 'pod', podItemId, true));
 
     for (const container of containers) {
-      let path = this.hwType + '/' + this.subsystem + '?item_id=' + container.item_id;
-      menuItems.push(new MenuLink(container.label, path, this.subsystem, container.item_id));
+      const groupedItemId = this.groupedItemId(container.item_id);
+      let path = this.hwType + '/' + this.subsystem + '?item_id=' + groupedItemId;
+      menuItems.push(new MenuLink(container.label, path, this.subsystem, groupedItemId));
     }
     this.children = menuItems;
 
@@ -585,20 +535,76 @@ export class PodFolder extends SubsystemFolder {
   }
 }
 
-export class KPage extends AbstractPage {
+export class GroupFolder extends SubsystemFolder {
+  subsystem: string = 'group';
+
+  async getChildren() {
+    let menuItems = [];
+
+    const sGroup = await this.serverGroupRepository.findOne({
+      where: {
+        server_group_id: this.itemId,
+        server_group_items: {
+          isPrimary: true,
+          _item: {
+            deletedAt: IsNull(),
+            hw_type: this.hwType,
+            subsystem: 'cluster'
+          }
+        }
+      },
+      relations: {
+        server_group_items: {
+          _item: true
+        }
+      }
+    });
+
+    if (!sGroup) {
+      return menuItems;
+    }
+
+    const clusters = sGroup.server_group_items.map(sgi => sgi._item).filter(item => item !== null);
+
+    if (clusters.length) {
+      menuItems.push(new MenuLink('Totals', this.hwType + '/group-totals?item_id=' + this.itemId, 'group', this.itemId, true));
+    }
+
+    clusters.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));
+    for (const cluster of clusters) {
+      const groupedItemId = cluster.item_id + '&group_id=' + this.itemId;
+      const path = this.hwType + '/cluster?ids=' + groupedItemId;
+      menuItems.push(new MenuFolder(cluster.label, path, this.hwType, 'cluster', groupedItemId, genereteFolderType(this.hwType, ClusterFolder)));
+    }
+    this.children = menuItems;
+
+    return menuItems;
+  }
+}
+
+export class KPage extends UniversalGroupAbstractPage {
   hwType: string = 'kubernetes';
-  rootFolder: Newable<AbstractFolder> = RootFolder;
+  rootFolder: Newable<UniversalGroupAbstractFolder> = RootFolder;
+
+  async getGroupItemIds(subsystem: string): Promise<string[]> {
+    return (await this.groupItemsRepository.find({
+      where: {
+        server_group_id: this.itemId,
+        _item: {
+          deletedAt: IsNull(),
+          hw_type: this.hwType,
+          subsystem: subsystem
+        }
+      },
+      relations: {
+        _item: true
+      }
+    })).map(sgi => sgi.item_id);
+  }
 }
 
 export abstract class ItemPage extends KPage {
   subsystem: string;
-
-  constructor(
-    public itemId: string,
-    public request: Request
-  ) {
-    super(itemId, request);
-  }
 }
 
 export class ConfigurationPage extends KPage {
@@ -699,7 +705,11 @@ export class ConfigurationPage extends KPage {
   export class ClustertotalsPage extends ItemPage {
     withItemId = true;
 
-    async getPage() {
+    async getClusterIds(): Promise<string[]> {
+      return [this.itemId];
+    }
+
+    async getClusterTotalsTabs(clusterIds: string[]): Promise<Tab[]> {
       let tabs: Tab[] = [];
 
       const subsystems: { subsystem: string; label: string; }[] = [
@@ -710,12 +720,16 @@ export class ConfigurationPage extends KPage {
         { subsystem: 'daemonset', label: 'Daemon Set' },
       ];
 
+      if (!clusterIds.length) {
+        return tabs;
+      }
+
       let items = await this.objectItemsRepository.find({
         where: {
           hw_type: this.hwType,
           subsystem: In(subsystems.map(s => s.subsystem)),
           parents: {
-            parent: this.itemId,
+            parent: In(clusterIds),
           },
         },
         relations: {
@@ -746,7 +760,7 @@ export class ConfigurationPage extends KPage {
           hw_type: this.hwType,
           subsystem: 'pod',
           parents: {
-            parent: this.itemId,
+            parent: In(clusterIds),
           },
           properties: {
             property_name: 'standalone',
@@ -773,7 +787,17 @@ export class ConfigurationPage extends KPage {
         subTabs: generateTabs([], { subsystem: 'workload', label: 'Item' }, workLoads, this.hwType === 'openshift'),
       });
 
-      return new Page('Totals', tabs);
+      return tabs;
+    }
+
+    async getPage() {
+      return new Page('Totals', await this.getClusterTotalsTabs(await this.getClusterIds()));
+    }
+  }
+
+  export class GrouptotalsPage extends ClustertotalsPage {
+    async getClusterIds(): Promise<string[]> {
+      return this.getGroupItemIds('cluster');
     }
   }
 export class NodePage extends ItemPage {
@@ -794,157 +818,50 @@ export class NodePage extends ItemPage {
       tabs.push(summary);
     }
 
-    tabs.push({
-      title: 'CPU',
-      content: [],
-      subTabs: [{
-        title: 'CPU%',
-        tabId: 'cpu-percent',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new KubernetesMetrics.Metric('node', 'cpu_usage').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-            ],
-            uuids: [this.itemId]
-          } as FourGraphBox,
-        ],
-      },{
-        title: 'CPU',
-        tabId: 'cpu',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              //new KubernetesMetrics.Metric('node', 'cpu_allocatable').getGraph(CHART_TYPE.area, false, 0, Color.metric.free),
-              new KubernetesMetrics.Metric('node', 'cpu').getGraph(CHART_TYPE.line, false, 1, Color.metric.primary),
-              new KubernetesMetrics.Metric('node', 'cpu_capacity').getGraph(CHART_TYPE.line, false, 2, Color.metric.cpu.available),
-            ],
-            uuids: [this.itemId]
-          } as FourGraphBox,
-        ],
-      }]
-    })
+    const tabFactory = new TabFactory(ClassKey.CONTAINER, HwTypeKey.KUBERNETES, this.subsystem, [this.itemId]);
 
-    tabs.push({
-      title: "Memory",
-      content: [],
-      subTabs: [
-        {
-          title: "Memory %",
-          tabId: "memory-percent",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [new KubernetesMetrics.Metric("node", "memory_usage").getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-              uuids: [this.itemId],
-            } as FourGraphBox,
-          ],
-        },
-        {
-          title: "Memory",
-          tabId: "memory",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                //new KubernetesMetrics.Metric('node', 'memory_allocatable').getGraph(CHART_TYPE.area, false, 0, Color.metric.free),
-                new KubernetesMetrics.Metric("node", "memory").getGraph(CHART_TYPE.line, false, 1, Color.metric.primary),
-                new KubernetesMetrics.Metric("node", "memory_capacity").getGraph(CHART_TYPE.line, false, 2, Color.metric.memory.available),
-              ],
-              uuids: [this.itemId],
-            } as FourGraphBox,
-          ],
-        },
-      ],
-    });
+    tabFactory.addSubtab('CPU', 'cpu-percent', 'CPU%', { metric: 'cpu_usage', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
+    tabFactory.addSubtab('CPU', 'cpu', 'CPU', [
+      //new KubernetesMetrics.Metric('node', 'cpu_allocatable').getGraph(CHART_TYPE.area, false, 0, Color.metric.free),
+      { metric: 'cpu', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.primary },
+      { metric: 'cpu_capacity', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.cpu.available },
+    ]);
 
-    tabs.push({
-      title: 'Containers',
-      content: [],
-      subTabs: [{
-        title: 'Data',
-        tabId: 'containers-data',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new KubernetesMetrics.Metric('node', 'container_fs_reads_bytes').getGraph(CHART_TYPE.line, false, 1, Color.metric.data.throughput.read),
-              new KubernetesMetrics.Metric('node', 'container_fs_writes_bytes').getGraph(CHART_TYPE.line, false, -1, Color.metric.data.throughput.write),
-            ],
-            uuids: [this.itemId]
-          } as FourGraphBox,
-        ],
-      },{
-        title: 'IO',
-        tabId: 'containers-io',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new KubernetesMetrics.Metric('node', 'container_fs_reads').getGraph(CHART_TYPE.line, false, 1, Color.metric.iops.read),
-              new KubernetesMetrics.Metric('node', 'container_fs_writes').getGraph(CHART_TYPE.line, false, -1, Color.metric.iops.write),
-            ],
-            uuids: [this.itemId]
-          } as FourGraphBox,
-        ],
-      },{
-        title: 'Latency',
-        tabId: 'containers-latency',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new KubernetesMetrics.Metric('node', 'container_fs_read_latency').getGraph(CHART_TYPE.line, false, 1, Color.metric.data.latency.read),
-              new KubernetesMetrics.Metric('node', 'container_fs_write_latency').getGraph(CHART_TYPE.line, false, -1, Color.metric.data.latency.write),
-            ],
-            uuids: [this.itemId]
-          } as FourGraphBox,
-        ],
-      },{
-        title: 'LAN',
-        tabId: 'containers-lan',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new KubernetesMetrics.Metric('node', 'container_network_receive_bytes').getGraph(CHART_TYPE.line, false, -1, Color.metric.network.throughput.read),
-              new KubernetesMetrics.Metric('node', 'container_network_transmit_bytes').getGraph(CHART_TYPE.line, false, 1, Color.metric.network.throughput.write),
-            ],
-            uuids: [this.itemId]
-          } as FourGraphBox,
-        ],
-      },{
-        title: 'Size',
-        tabId: 'containers-size',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new KubernetesMetrics.Metric('node', 'container_fs_usage_bytes').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-              new KubernetesMetrics.Metric('node', 'ephemeral_storage_capacity').getGraph(CHART_TYPE.line, false, 1, Color.metric.data.capacity.available),
-            ],
-            uuids: [this.itemId]
-          } as FourGraphBox,
-        ],
-      }]
-    })
+    tabFactory.addSubtab('Memory', 'memory-percent', 'Memory %', { metric: 'memory_usage', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
+    tabFactory.addSubtab('Memory', 'memory', 'Memory', [
+      //new KubernetesMetrics.Metric('node', 'memory_allocatable').getGraph(CHART_TYPE.area, false, 0, Color.metric.free),
+      { metric: 'memory', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.primary },
+      { metric: 'memory_capacity', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.memory.available },
+    ]);
 
-    tabs.push({
-      title: 'Pods',
-      tabId: 'pods',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            //new KubernetesMetrics.Metric('node', 'pods_allocatable').getGraph(CHART_TYPE.area, false, 0, Color.metric.free),
-            new KubernetesMetrics.Metric('node', 'pods').getGraph(CHART_TYPE.line, false, 1, Color.metric.primary),
-            new KubernetesMetrics.Metric('node', 'pods_capacity').getGraph(CHART_TYPE.line, false, 2, Color.metric.data.capacity.available),
-          ],
-          uuids: [this.itemId]
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addSubtab('Containers', 'containers-data', 'Data', [
+      { metric: 'container_fs_reads_bytes', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.data.throughput.read },
+      { metric: 'container_fs_writes_bytes', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.data.throughput.write },
+    ]);
+    tabFactory.addSubtab('Containers', 'containers-io', 'IO', [
+      { metric: 'container_fs_reads', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.iops.read },
+      { metric: 'container_fs_writes', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.iops.write },
+    ]);
+    tabFactory.addSubtab('Containers', 'containers-latency', 'Latency', [
+      { metric: 'container_fs_read_latency', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.data.latency.read },
+      { metric: 'container_fs_write_latency', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.data.latency.write },
+    ]);
+    tabFactory.addSubtab('Containers', 'containers-lan', 'LAN', [
+      { metric: 'container_network_receive_bytes', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.network.throughput.read },
+      { metric: 'container_network_transmit_bytes', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.network.throughput.write },
+    ]);
+    tabFactory.addSubtab('Containers', 'containers-size', 'Size', [
+      { metric: 'container_fs_usage_bytes', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary },
+      { metric: 'ephemeral_storage_capacity', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.data.capacity.available },
+    ]);
+
+    tabFactory.addTab('Pods', [
+      //{ metric: 'pods_allocatable', type: CHART_TYPE.area, stacked: false, order: 0, color: Color.metric.free },
+      { metric: 'pods', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.primary },
+      { metric: 'pods_capacity', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.data.capacity.available },
+    ], { tabId: 'pods' });
+
+    tabs.push(...tabFactory.getTabs());
 
     this.page = new Page(title, tabs);
     return this.page;
@@ -968,26 +885,10 @@ export class NodePage extends ItemPage {
       let title = this.subsystemLabel + ' ' + (item !== null ? item.label : this.itemId);
 
       let tabs: Tab[] = [];
-      tabs.push({
-        title: 'CPU',
-        tabId: 'cpu',
-        content: [
-          new GraphBuilder(ClassKey.CONTAINER, this.hwType === 'openshift' ? HwTypeKey.OPENSHIFT : HwTypeKey.KUBERNETES, this.subsystem)
-            .addItems([this.itemId])
-            .addMetric("cpu", CHART_TYPE.line, false, 0, Color.metric.primary)
-            .generateGraph(),
-        ],
-      });
-      tabs.push({
-        title: 'Memory',
-        tabId: 'memory',
-        content: [
-          new GraphBuilder(ClassKey.CONTAINER, this.hwType === 'openshift' ? HwTypeKey.OPENSHIFT : HwTypeKey.KUBERNETES, this.subsystem)
-            .addItems([this.itemId])
-            .addMetric("memory", CHART_TYPE.area, false, 0, Color.metric.primary)
-            .generateGraph(),
-        ],
-      });
+      const tabFactory = new TabFactory(ClassKey.CONTAINER, this.hwType === 'openshift' ? HwTypeKey.OPENSHIFT : HwTypeKey.KUBERNETES, this.subsystem, [this.itemId]);
+      tabFactory.addTab('CPU', { metric: 'cpu', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary }, { tabId: 'cpu' });
+      tabFactory.addTab('Memory', { metric: 'memory', type: CHART_TYPE.area, stacked: false, order: 0, color: Color.metric.primary }, { tabId: 'memory' });
+      tabs.push(...tabFactory.getTabs());
 
       let workLoads: { itemIds: string[]; labels: Record<string, GraphTablePropertyItem>; } = {
         itemIds: [],
@@ -1059,19 +960,17 @@ export class NodePage extends ItemPage {
         });
       }
 
-      if (!['namespace', 'project'].includes(this.subsystem)) {
-        const claim = await this.objectItemsRepository.findOneBy({
-          hw_type: this.hwType,
-          subsystem: 'persistentvolumeclaim',
-          parents: {
-            parent: this.itemId,
-          },
-        });
-        if (claim) {
-          tabs.push(
-            await Topology.getTopologyRequestTab(this.hwType, this.subsystem, this.itemId)
-          );
-        }
+      const claim = await this.objectItemsRepository.findOneBy({
+        hw_type: this.hwType,
+        subsystem: 'persistentvolumeclaim',
+        parents: {
+          parent: this.itemId,
+        },
+      });
+      if (claim) {
+        tabs.push(
+          await Topology.getTopologyRequestTab(this.hwType, this.subsystem, this.itemId)
+        );
       }
 
       this.page = new Page(title, tabs);
@@ -1163,86 +1062,31 @@ export class PodPage extends ItemPage {
       tabs.push(summary);
     }
 
-    tabs.push({
-      title: 'CPU',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            //new KubernetesMetrics.Metric('pod', 'cpu_request').getGraph(CHART_TYPE.area, false, 0, Color.metric.free),
-            new KubernetesMetrics.Metric('pod', 'cpu').getGraph(CHART_TYPE.line, false, 1, Color.metric.cpu.used),
-            new KubernetesMetrics.Metric('pod', 'cpu_limit').getGraph(CHART_TYPE.line, false, 2, Color.metric.cpu.total),
-          ],
-          uuids: [this.itemId]
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Memory',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            //new KubernetesMetrics.Metric('pod', 'memory_request').getGraph(CHART_TYPE.area, false, 0, Color.metric.free),
-            new KubernetesMetrics.Metric('pod', 'memory').getGraph(CHART_TYPE.line, false, 1, Color.metric.primary),
-            new KubernetesMetrics.Metric('pod', 'memory_limit').getGraph(CHART_TYPE.line, false, 2, Color.metric.memory.available),
-          ],
-          uuids: [this.itemId]
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Processes',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new KubernetesMetrics.Metric('pod', 'container_processes').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: [this.itemId]
-        } as FourGraphBox,
-      ],
-    });
+    const tabFactory = new TabFactory(ClassKey.CONTAINER, HwTypeKey.KUBERNETES, this.subsystem, [this.itemId]);
 
-    tabs.push({
-      title: 'Containers Data',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new KubernetesMetrics.Metric('pod', 'container_fs_reads_bytes').getGraph(CHART_TYPE.line, false, 1, Color.metric.data.throughput.read),
-            new KubernetesMetrics.Metric('pod', 'container_fs_writes_bytes').getGraph(CHART_TYPE.line, false, -1, Color.metric.data.throughput.write),
-          ],
-          uuids: [this.itemId]
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Containers IO',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new KubernetesMetrics.Metric('pod', 'container_fs_reads').getGraph(CHART_TYPE.line, false, 1, Color.metric.data.throughput.read),
-            new KubernetesMetrics.Metric('pod', 'container_fs_writes').getGraph(CHART_TYPE.line, false, -1, Color.metric.data.throughput.write),
-          ],
-          uuids: [this.itemId]
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Containers LAN',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new KubernetesMetrics.Metric('pod', 'container_network_receive_bytes').getGraph(CHART_TYPE.line, false, -1, Color.metric.network.throughput.read),
-            new KubernetesMetrics.Metric('pod', 'container_network_transmit_bytes').getGraph(CHART_TYPE.line, false, 1, Color.metric.network.throughput.write),
-          ],
-          uuids: [this.itemId]
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('CPU', [
+      //{ metric: 'cpu_request', type: CHART_TYPE.area, stacked: false, order: 0, color: Color.metric.free },
+      { metric: 'cpu', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.cpu.used },
+      { metric: 'cpu_limit', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.cpu.total },
+    ]);
+    tabFactory.addTab('Memory', [
+      //{ metric: 'memory_request', type: CHART_TYPE.area, stacked: false, order: 0, color: Color.metric.free },
+      { metric: 'memory', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.primary },
+      { metric: 'memory_limit', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.memory.available },
+    ]);
+    tabFactory.addTab('Processes', { metric: 'container_processes', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
+    tabFactory.addTab('Containers Data', [
+      { metric: 'container_fs_reads_bytes', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.data.throughput.read },
+      { metric: 'container_fs_writes_bytes', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.data.throughput.write },
+    ]);
+    tabFactory.addTab('Containers IO', [
+      { metric: 'container_fs_reads', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.data.throughput.read },
+      { metric: 'container_fs_writes', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.data.throughput.write },
+    ]);
+    tabFactory.addTab('Containers LAN', [
+      { metric: 'container_network_receive_bytes', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.network.throughput.read },
+      { metric: 'container_network_transmit_bytes', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.network.throughput.write },
+    ]);
 
     const containers = await this.objectItemsRepository.find({
       where: {
@@ -1257,45 +1101,35 @@ export class PodPage extends ItemPage {
     });
 
     if (containers.length >= 1) {
-      tabs.push({
-        title: 'Containers IO Aggr.',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new KubernetesMetrics.Metric('container', 'container_fs_reads').getGraph(CHART_TYPE.area, true, -1),
-              new KubernetesMetrics.Metric('container', 'container_fs_writes').getGraph(CHART_TYPE.area, true, 0),
-            ],
-            uuids: containers.map(item => item.item_id),
-            aggregated: true,
-            parent: {
-              label: 'Pod',
-              subsystem: 'pod'
-            },
-            label: 'Container'
-          } as FourGraphBox,
-        ],
-      });
+      const containerTabFactory = new TabFactory(ClassKey.CONTAINER, HwTypeKey.KUBERNETES, 'container', containers.map(item => item.item_id));
+      const aggrOptions: TabOptions = { setAggregated: true, parent: { label: 'Pod', subsystem: 'pod' }, label: 'Container' };
 
-      tabs.push({
-        title: 'Containers Data Aggr.',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new KubernetesMetrics.Metric('container', 'container_fs_reads_bytes').getGraph(CHART_TYPE.area, true, -1),
-              new KubernetesMetrics.Metric('container', 'container_fs_writes_bytes').getGraph(CHART_TYPE.area, true, 0),
-            ],
-            uuids: containers.map(item => item.item_id),
-            aggregated: true,
-            parent: {
-              label: 'Pod',
-              subsystem: 'pod'
-            },
-            label: 'Container'
-          } as FourGraphBox,
-        ],
-      });
+      containerTabFactory.addTab('Containers IO Aggr.', [
+        { metric: 'container_fs_reads', type: CHART_TYPE.area, stacked: true, order: -1 },
+        { metric: 'container_fs_writes', type: CHART_TYPE.area, stacked: true, order: 0 },
+      ], aggrOptions);
+
+      containerTabFactory.addTab('Containers Data Aggr.', [
+        { metric: 'container_fs_reads_bytes', type: CHART_TYPE.area, stacked: true, order: -1 },
+        { metric: 'container_fs_writes_bytes', type: CHART_TYPE.area, stacked: true, order: 0 },
+      ], aggrOptions);
+
+      tabFactory.getTabs().push(...containerTabFactory.getTabs());
+    }
+
+    tabs.push(...tabFactory.getTabs());
+
+    const claim = await this.objectItemsRepository.findOneBy({
+      hw_type: this.hwType,
+      subsystem: 'persistentvolumeclaim',
+      parents: {
+        parent: this.itemId,
+      },
+    });
+    if (claim) {
+      tabs.push(
+        await Topology.getTopologyRequestTab(this.hwType, this.subsystem, this.itemId)
+      );
     }
 
     this.page = new Page(title, tabs);
@@ -1316,75 +1150,34 @@ export class ContainerPage extends ItemPage {
     let title = 'Container ' + (item !== null ? item.label : this.itemId);
 
     let tabs: Tab[] = [];
-    tabs.push({
-      title: 'CPU',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            //new KubernetesMetrics.Metric('pod', 'cpu_request').getGraph(CHART_TYPE.area, false, 0, Color.metric.free),
-            new KubernetesMetrics.Metric('pod', 'cpu').getGraph(CHART_TYPE.line, false, 1, Color.metric.primary),
-            new KubernetesMetrics.Metric('pod', 'cpu_limit').getGraph(CHART_TYPE.line, false, 2, Color.metric.cpu.available)
-          ],
-          uuids: [this.itemId]
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Memory',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            //new KubernetesMetrics.Metric('pod', 'memory_request').getGraph(CHART_TYPE.area, false, 0, Color.metric.free),
-            new KubernetesMetrics.Metric('pod', 'memory').getGraph(CHART_TYPE.line, false, 1, Color.metric.primary),
-            new KubernetesMetrics.Metric('pod', 'memory_limit').getGraph(CHART_TYPE.line, false, 2, Color.metric.memory.available)
-          ],
-          uuids: [this.itemId]
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Containers IO',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new KubernetesMetrics.Metric('container', 'container_fs_reads').getGraph(CHART_TYPE.line, false, 1, Color.metric.iops.read),
-            new KubernetesMetrics.Metric('container', 'container_fs_writes').getGraph(CHART_TYPE.line, false, -1, Color.metric.iops.write),
-          ],
-          uuids: [this.itemId]
-        } as FourGraphBox,
-      ],
-    });
 
-    tabs.push({
-      title: 'Containers Data',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new KubernetesMetrics.Metric('container', 'container_fs_reads_bytes').getGraph(CHART_TYPE.line, false, 1, Color.metric.data.throughput.read),
-            new KubernetesMetrics.Metric('container', 'container_fs_writes_bytes').getGraph(CHART_TYPE.line, false, -1, Color.metric.data.throughput.write),
-          ],
-          uuids: [this.itemId]
-        } as FourGraphBox,
-      ],
-    });
+    const podTabFactory = new TabFactory(ClassKey.CONTAINER, HwTypeKey.KUBERNETES, 'pod', [this.itemId]);
+    podTabFactory.addTab('CPU', [
+      //{ metric: 'cpu_request', type: CHART_TYPE.area, stacked: false, order: 0, color: Color.metric.free },
+      { metric: 'cpu', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.primary },
+      { metric: 'cpu_limit', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.cpu.available },
+    ]);
+    podTabFactory.addTab('Memory', [
+      //{ metric: 'memory_request', type: CHART_TYPE.area, stacked: false, order: 0, color: Color.metric.free },
+      { metric: 'memory', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.primary },
+      { metric: 'memory_limit', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.memory.available },
+    ]);
+    tabs.push(...podTabFactory.getTabs());
 
-    tabs.push({
-      title: 'Containers Latency',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new KubernetesMetrics.Metric('container', 'container_fs_read_latency').getGraph(CHART_TYPE.line, false, 1, Color.metric.data.latency.read),
-            new KubernetesMetrics.Metric('container', 'container_fs_write_latency').getGraph(CHART_TYPE.line, false, -1, Color.metric.data.latency.write),
-          ],
-          uuids: [this.itemId]
-        } as FourGraphBox,
-      ],
-    });
+    const containerTabFactory = new TabFactory(ClassKey.CONTAINER, HwTypeKey.KUBERNETES, 'container', [this.itemId]);
+    containerTabFactory.addTab('Containers IO', [
+      { metric: 'container_fs_reads', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.iops.read },
+      { metric: 'container_fs_writes', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.iops.write },
+    ]);
+    containerTabFactory.addTab('Containers Data', [
+      { metric: 'container_fs_reads_bytes', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.data.throughput.read },
+      { metric: 'container_fs_writes_bytes', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.data.throughput.write },
+    ]);
+    containerTabFactory.addTab('Containers Latency', [
+      { metric: 'container_fs_read_latency', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.data.latency.read },
+      { metric: 'container_fs_write_latency', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.data.latency.write },
+    ]);
+    tabs.push(...containerTabFactory.getTabs());
 
     this.page = new Page(title, tabs);
     return this.page;
@@ -1474,17 +1267,9 @@ export class HeatmapPage extends KPage {
       });
       const itemIds = clusters.map(cluster => cluster.item_id);
 
-      tabs.push({
-        title: 'Events',
-        content: [
-          new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.KUBERNETES, 'cluster')
-            .addItems(itemIds)
-            .addMetric('events', CHART_TYPE.line, false)
-            .setAggregated()
-            .setLabel("Cluster")
-            .generateGraph()
-        ]
-      });
+      const tabFactory = new TabFactory(ClassKey.CONTAINER, HwTypeKey.KUBERNETES, 'cluster', itemIds);
+      tabFactory.addTab('Events', { metric: 'events', type: CHART_TYPE.line, stacked: false }, { setAggregated: true, label: 'Cluster' });
+      tabs.push(...tabFactory.getTabs());
 
       tabs.push(
         await EventWrapper.generateTab(ClassKey.CONTAINER, this.hwType, 'cluster', 'kube_event', undefined, 'Events detail')
@@ -1669,26 +1454,6 @@ export class PodoverviewPage extends KPage {
     this.page = new Page(this.title, tabs);
     return this.page;
   }
-}
-
-export class KubernetesMetrics {
-  static Metric = class extends Metric {
-    constructor(subsystem: string, metric: string) {
-      super();
-      this.metric = metric;
-      const definition = MetricsWrapper.getMetric(ClassKey.CONTAINER, HwTypeKey.KUBERNETES, subsystem, metric);
-      if (definition) {
-        Object.assign(this, definition);
-      }
-    }
-    getGraph(type: ChartType, stacked?: boolean, order?: number, color?: string) {
-      this.type = type;
-      this.stacked = stacked ? stacked : false;
-      this.order = order ? order : 0;
-      this.color = color ? color : undefined;
-      return this;
-    }
-  };
 }
 
   export class AdvisorPage extends KPage {

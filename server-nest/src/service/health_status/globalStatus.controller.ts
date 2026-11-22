@@ -7,13 +7,13 @@ import {
   HostcfgStatus,
   HostcfgStatusDTO,
   StatusHostCfgBase,
-} from '@xormon/common/healthStatus.dto';
-import { HostCfg } from '@xormon/entity/hostcfg.entity';
+} from '@dto/healthStatus.dto';
+import { HostCfg } from '@entity/hostcfg.entity';
 import { Request } from 'express';
 import { HealthStatusService } from './healthStatus.service';
 import { HealthStatusInterceptor } from '@xormon/interceptor/healthStatus.interceptor';
 import { DeviceStatusBody, HealthStatus } from '../menu/menu/HealthStatus';
-import { Status } from '@xormon/entity/healthStatus.entity';
+import { Status } from '@entity/healthStatus.entity';
 
 @ApiTags('Global Status')
 @ApiBearerAuth()

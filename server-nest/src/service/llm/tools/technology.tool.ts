@@ -3,7 +3,7 @@ import { ToolDefinition } from './ToolDefinition';
 import { getClassDefinitions } from '@xormon/service/metrics/Definitions';
 import { Architecture } from '@xormon/service/architecture/Architecture';
 import { getDataSource } from '@xormon/config/dataSource';
-import { HwType } from '@xormon/entity/hwType.entity';
+import { HwType } from '@entity/hwType.entity';
 
 // export const TECHNOLOGIES = (): string[] => {
 //   let technologies: string[] = [];

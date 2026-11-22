@@ -1,7 +1,7 @@
 # OpenStorMon
 
 OpenStorMon is an independently maintained modified version of XorMon. This
-release is based on the official XorMon 2.3.21 source and runtime and is
+release is based on the official XorMon 2.4.30 source and runtime and is
 maintained by Taiyen H. It is not an official XorMon or Xorux release and does
 not include official Xorux support.
 
@@ -19,8 +19,8 @@ historical references.
 
 | Component | Version |
 | --- | --- |
-| OpenStorMon | `2.3.21-osm.1` |
-| XorMon upstream source/runtime | `2.3.21` |
+| OpenStorMon candidate | `2.4.30-osm.1` |
+| XorMon upstream source/runtime | `2.4.30` |
 | TimescaleDB companion image | `2.29.2-pg16` |
 | PostgreSQL family | `16` |
 
@@ -52,18 +52,18 @@ parsing and RSA verification path remains in use.
 
 ## Build
 
-Load the matching official runtime image as `xormon:2.3.21`, then run:
+On a networked Linux amd64 build host with Docker BuildKit, Node build stages
+use the same fixed upstream image and Node ABI as the runtime. Run from Git:
 
 ```bash
-docker build -f Dockerfile.openstormon \
-  --build-arg XORMON_BASE_IMAGE=xormon:2.3.21 \
-  --build-arg OPENSTORMON_BUILD_VERSION=2.3.21-osm.1 \
-  -t openstormon:2.3.21-osm.1 .
+python3 -m pip install -r scripts/requirements-release.txt
+bash scripts/build-image.sh
+bash scripts/package-deployment.sh release
 ```
 
-For a daemonless reproducible overlay build, use
-`scripts/assemble-offline-image.py`. The official runtime archive must first
-match the SHA-512 recorded in [UPSTREAM.yml](UPSTREAM.yml).
+See [the deployment guide](deployment/README-DEPLOYMENT.md) for image transfer,
+TLS, upgrade and recovery. The candidate workflow builds and validates in an
+isolated runner. The current private prerelease is still `v2.3.21-osm.1`.
 
 ## Deployment
 

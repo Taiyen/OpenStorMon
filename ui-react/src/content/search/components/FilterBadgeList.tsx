@@ -37,8 +37,8 @@ export const FilterBadgeList: FC<FilterBadgeListProps> = ({
 }) => {
   const [removingIndex, setRemovingIndex] = useState<number | null>(null);
   const [isClearingAll, setIsClearingAll] = useState(false);
-  const removingTimerRef = useRef<ReturnType<typeof setTimeout>>();
-  const clearAllTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  const removingTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const clearAllTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const clearAllRef = useRef<HTMLButtonElement>(null);
   const isClearAllFocused = focusedBadgeIndex === filters.length;
 

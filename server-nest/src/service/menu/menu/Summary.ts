@@ -1,35 +1,38 @@
-import { SingleGraphBox, SummaryBox, Tab, TableBox, SyncGraphBox, GraphBase, FourGraphBox, MultiGraphBox, Box, GraphBaseInterval, SummaryBoxConfigurationSectionData } from '@dto/pageResponse.dto';
-import { BOX_TYPE, CHART_TYPE, GRAPH_INTERVAL } from '@xormon/common/constants/pageResponse.constants';
+import { SingleGraphBox, SummaryBox, Tab, TableBox, SyncGraphBox, GraphBase, FourGraphBox, MultiGraphBox, Box, GraphBaseInterval, SummaryBoxConfigurationSectionData, Metric } from '@dto/pageResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { BOX_TYPE, CHART_TYPE, GRAPH_INTERVAL } from '@const/pageResponse.constants';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { Color } from '@const/color.constants';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
 import { In } from 'typeorm';
-import { AgentMapping } from '@xormon/entity/agentMapping.entity';
+import { AgentMapping } from '@entity/agentMapping.entity';
 import { Table } from './Table';
-import { getDatabaseAgent, LinuxMetrics, LinuxOldMetrics } from './Linux';
+import { buildLinuxMetrics, getDatabaseAgent, LinuxMetrics, LinuxStatusPage } from './Linux';
 import { ItemPropertiesWrapper } from '@xormon/service/configuration/ItemPropertiesWrapper';
-import { SHORTCUT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { SHORTCUT } from '@const/subsystemMetricsResponse.constants';
+import { ClassKey } from '@const/class.constants';
 import { HealthStatus } from './HealthStatus';
+import { HealthStatus as HealthStatusEntity, StatusType } from "@entity/healthStatus.entity";
+import { STATUS } from "@const/healthStatus.constants";
 import { metricTypes } from '@xormon/service/metrics/Definitions';
-import { Storage } from '@xormon/service/metrics/class/Storage';
 import { Request } from 'express';
-import { Subsystem } from '@xormon/entity/subsystem.entity';
-import { IOverviewDefinition, IOverviewPerformanceTable, San } from '@xormon/service/metrics/Classes';
+import { Subsystem } from '@entity/subsystem.entity';
+import { IOverviewDefinition, IOverviewPerformanceTable } from '@xormon/service/metrics/Classes';
+import { GraphBuilder } from './GraphBuilder';
 import { PTGroup, PerformanceTable } from './PerformanceTable';
 import { AnalyzerPredictCapacityResponse, Prediction } from '@xormon/service/metrics/Prediction';
-import { IMetric } from '@xormon/common/architecture.dto';
+import { IMetric } from '@dto/architecture.dto';
 import { ConfigurationTable } from './ConfigurationTable';
-import { User as UserEntity } from '@xormon/entity/user.entity';
+import { User as UserEntity } from '@entity/user.entity';
 import { User } from '@xormon/service/users/User';
 import { As400 } from './As400';
-import { HostCfg } from '@xormon/entity/hostcfg.entity';
-import { vendorsStorage } from '@xormon/common/constants/vendors.constants';
-import { DateUtil } from '@xormon/common/util/DateUtil';
-import { TagValue } from '@xormon/entity/tagValue.entity';
-import { ItemInterface } from '@xormon/entity/itemInterface.entity';
+import { HostCfg } from '@entity/hostcfg.entity';
+import { vendorsStorage } from '@const/vendors.constants';
+import { DateUtil } from '@common/util/DateUtil';
+import { TagValue } from '@entity/tagValue.entity';
+import { ItemInterface } from '@entity/itemInterface.entity';
 import { Overview } from "./Overview";
 
 export class Summary {
@@ -51,6 +54,7 @@ export class Summary {
       type: BOX_TYPE.SummaryBox,
       sections: [],
       content: [],
+      item_id: this.itemId,
     };
   }
 
@@ -60,6 +64,19 @@ export class Summary {
 
   table(): Table {
     return new Table().setGroup(this.group_id);
+  }
+
+  /**
+   * Like gen(), but never throws — for pages where Summary is just one tab
+   * (e.g. SAN/LAN Total), so a Summary failure doesn't take the whole page down.
+   */
+  async genSafe(): Promise<Tab | undefined> {
+    try {
+      return await this.gen();
+    } catch (e) {
+      console.error('[Summary] gen error (' + this.itemId + '): ' + e);
+      return undefined;
+    }
   }
 
   async gen(): Promise<Tab> {
@@ -134,7 +151,11 @@ export class Summary {
             await this.addConfigurationCategories();
             break;
           case 'healthStatus':
-            await this.addHealthStatus();
+            if (this.item.hw_type === 'linux') {
+              await this.addAgentHealthStatus();
+            } else {
+              await this.addHealthStatus();
+            }
             break;
           case 'capacity':
             await this.addCapacity();
@@ -147,6 +168,8 @@ export class Summary {
             break;
         }
       }
+
+      await this.addItemInterfaces(this.itemId);
     }
 
     const syncGraphBox: SyncGraphBox = {
@@ -156,35 +179,16 @@ export class Summary {
 
     if (this.definition.simpleGraphs) {
       for (const graph of this.definition.simpleGraphs) {
-        let metric: IMetric;
-        if (this.item.hw_type_entity.class === 'storage') {
-          metric = Storage.metrics[graph.metric];
-        } else if (this.item.hw_type_entity.class === 'san') {
-          metric = San.metrics[graph.metric];
-        } else {
-          metric = MetricsWrapper.getMetric(
-            this.item.hw_type_entity.class as ClassKey,
-            this.item.hw_type,
-            this.item.subsystem,
-            graph.metric
-          ) as IMetric;
-        }
-        syncGraphBox.graphs.push({
-          metrics: [
-            {
-              ...metric,
-              metric: graph.metric,
-              type: CHART_TYPE.line,
-              stacked: false,
-              order: 0,
-              label: graph.label,
-              color: Color.metric.primary,
-            },
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-          graphLabel: graph.label,
-        } as GraphBase);
+        const gb = new GraphBuilder(
+          this.item.hw_type_entity.class as ClassKey,
+          this.item.hw_type as HwTypeKey,
+          this.item.subsystem
+        )
+          .addItems([this.itemId])
+          .setGraphLabel(graph.label)
+          .addMetric(graph.metric, CHART_TYPE.line, false, 0);
+        gb.getMetrics()[0].label = graph.label;
+        syncGraphBox.graphs.push({ ...gb.generateGraph() } as GraphBase);
       }
     }
 
@@ -205,22 +209,12 @@ export class Summary {
 
           for (const subsystem of subsystems) {
             if (!children[subsystem]) {
-              children[subsystem] = (
-                await getDataSource()
-                  .getRepository(ObjectItem)
-                  .find({
-                    where: {
-                      subsystem: subsystem,
-                      parents: {
-                        parent: this.itemId,
-                      },
-                    },
-                    relations: {
-                      parents: true,
-                    },
-                    withDeleted: true
-                  })
-              ).map((i) => i.item_id);
+              children[subsystem] = await GraphBuilder.resolveItemIds({
+                parentId: this.itemId,
+                subsystem,
+                relations: { parents: true },
+                withDeleted: true
+              });
             }
             allIds = [...allIds, ...children[subsystem]];
           }
@@ -228,39 +222,35 @@ export class Summary {
           ids = allIds;
         }
 
-        let metrics = [];
+        const subsystemForMetric = subsystems.length > 0 ? subsystems[0] : this.item.subsystem;
+
+        const gb = new GraphBuilder(
+          this.item.hw_type_entity.class as ClassKey,
+          this.item.hw_type as HwTypeKey,
+          subsystemForMetric
+        ).addItems(ids);
+        if (subsystems.length > 0) gb.setAggregated();
+        if (graph.parent) gb.setParent(graph.parent);
+        gb.setGraphLabel(graph.label);
+        if (graph.overrideInterval) gb.setOverrideInterval(graph.overrideInterval);
+        if (graph.skipNull) gb.setSkipNull(graph.skipNull);
+
+        let metrics: Partial<Metric>[];
         if (graph.fullMetrics) {
           metrics = graph.fullMetrics;
         } else {
           for (const metric of graph.partialMetrics) {
-            const subsystemForMetric = subsystems.length > 0 ? subsystems[0] : this.item.subsystem;
-
-            const metricDefinition = MetricsWrapper.getMetric(
-              this.item.hw_type_entity.class as ClassKey,
-              this.item.hw_type,
-              subsystemForMetric,
-              metric.metric
-            );
-            metrics.push({
-              ...metricDefinition,
-              type: metric.type,
-              stacked: metric.stacked ?? undefined,
-              aggregate: metric.aggregate ?? undefined,
-              order: metric.order ?? undefined,
-              color: metric.color ?? undefined,
-            });
+            gb.addMetric(metric.metric, metric.type, metric.stacked, metric.order, metric.color, metric.aggregate);
+            if (metric.label) gb.getMetrics().at(-1).label = metric.label;
           }
+          metrics = gb.getMetrics();
         }
 
-        syncGraphBox.graphs.push({
-          metrics: metrics,
-          uuids: ids,
-          aggregated: subsystems.length > 0 ? true : false,
-          parent: graph.parent ? graph.parent : undefined,
-          graphLabel: graph.label,
-          overrideInterval: graph.overrideInterval,
-          skipNull: graph.skipNull
-        } as GraphBase);
+        const built = graph.fullMetrics
+          ? { ...gb.generateGraph(), metrics }
+          : gb.generateGraph();
+
+        syncGraphBox.graphs.push({ ...built } as GraphBase);
       }
     }
 
@@ -282,6 +272,16 @@ export class Summary {
     await this.addTriggeredAlerts();
 
     //await this.addCapacityPrediction();
+    this.checkTemplate();
+  }
+
+  checkTemplate(): void {
+    const templates = MetricsWrapper.getTemplate(
+      this.item.hw_type_entity.class as ClassKey,
+      this.item.hw_type,
+      this.item.subsystem
+    );
+    this.summary.template = templates !== null;
   }
 
   async addDatabaseAgentData(): Promise<void> {
@@ -293,11 +293,7 @@ export class Summary {
       const syncGraphBox = this.summary.content.find((c) => c.type === BOX_TYPE.SyncGraphBox) as SyncGraphBox;
 
       syncGraphBox.graphs.unshift({
-        metrics: [
-          new LinuxOldMetrics.MemoryFreeMetric().init(),
-          new LinuxOldMetrics.MemoryUsedMetric().init(),
-          new LinuxOldMetrics.MemoryFSCacheMetric().init(),
-        ],
+        metrics: buildLinuxMetrics('memoryFree', 'memoryUsed', 'memoryFSCache'),
         uuids: [agent.item_id],
         aggregated: false,
         graphLabel: 'Memory',
@@ -316,12 +312,7 @@ export class Summary {
       });
 
       syncGraphBox.graphs.unshift({
-        metrics: [
-          new LinuxOldMetrics.CpuSysMetric().init(),
-          new LinuxOldMetrics.CpuUsrMetric().init(),
-          new LinuxOldMetrics.CpuWaitMetric().init(),
-          new LinuxOldMetrics.CpuIdleMetric().init(),
-        ],
+        metrics: buildLinuxMetrics('cpuSys', 'cpuUsr', 'cpuWait', 'cpuIdle'),
         uuids: [agent.item_id],
         aggregated: false,
         graphLabel: 'CPU OS',
@@ -643,45 +634,56 @@ export class Summary {
         },
       ].filter(Boolean);
 
+      const sectionData: SummaryBoxConfigurationSectionData[] = [...data];
+      if (agent.hw_type === 'linux') {
+        sectionData.push(...await this.getAgentHealthData(agent.item_id));
+      }
+
       this.summary.sections.push({
         section: 'OS Agent',
-        data,
+        data: sectionData,
       });
     }
 
-    await this.addAgentInterfaces(agent.item_id);
+    await this.addItemInterfaces(agent.item_id);
 
     return returnProperties ? itemProperties : null;
   }
 
-  async addAgentInterfaces(agentId: string): Promise<void> {
-    const interfaces = await getDataSource().getRepository(ItemInterface).find({
+  // The architecture "interfaces" payload is the structured home for MAC/IP, so
+  // every item that emits one gets this section -- not just OS agents. Rows
+  // derived from a plain mac_address property have no interface_name and are
+  // skipped: they carry nothing more than the Network section already shows.
+  async addItemInterfaces(itemId: string): Promise<void> {
+    const interfaces = (await getDataSource().getRepository(ItemInterface).find({
       relations: {
         _ips: true
       },
       where: {
-        item_id: agentId
+        item_id: itemId
       }
-    });
+    })).filter(iface => iface.interface_name);
 
-    if (interfaces.length > 0) {
-      let data: SummaryBoxConfigurationSectionData[] = [];
-
-      for (const iface of interfaces) {
-        data.push({
-          label: `${iface.interface_name} [${iface.mac}]`,
-          value: iface._ips.map(ip => ip.ip),
-        });
-      }
-
-      // replace existing Network section if exists
-      this.summary.sections = this.summary.sections.filter(s => s.section !== 'Network');
-
-      this.summary.sections.push({
-        section: 'Interfaces',
-        data,
-      });
+    if (interfaces.length === 0) {
+      return;
     }
+
+    const data: SummaryBoxConfigurationSectionData[] = interfaces.map(iface => ({
+      label: `${iface.interface_name} [${iface.mac}]`,
+      value: iface._ips.map(ip => ip.ip),
+    }));
+
+    // The Network section holds the same ip/mac, so it is redundant now --
+    // unless no interface reports an IP (a hypervisor host uplink has a MAC
+    // only), where it stays as the only place the item's own IP is shown
+    if (data.some(entry => entry.value.length > 0)) {
+      this.summary.sections = this.summary.sections.filter(s => s.section !== 'Network');
+    }
+
+    this.summary.sections.push({
+      section: 'Interfaces',
+      data,
+    });
   }
 
   async addAgentData(): Promise<void> {
@@ -713,6 +715,7 @@ export class Summary {
                 aggregated: fourGraphBox.aggregated,
                 graphLabel: tabLabel,
                 properties: fourGraphBox.properties,
+                noSyncColors: true,
               });
             } else {
               const multiGraphBox = tab.content.find((c) => c.type == 'MultiGraphBox') as MultiGraphBox<GraphBaseInterval>;
@@ -723,6 +726,7 @@ export class Summary {
                   aggregated: multiGraphBox.graphs[0].aggregated,
                   graphLabel: tabLabel,
                   properties: multiGraphBox.graphs[0].properties,
+                  noSyncColors: true,
                 });
               }
             }
@@ -775,12 +779,7 @@ export class Summary {
 
         if (agent.agent_id.startsWith('Linux_') || agent.agent_id.startsWith('power_') || agent.agent_id.startsWith('cloud_power') || agent.agent_id.startsWith('skytap_')) {
           syncGraphBox.graphs.push({
-            metrics: [
-              new LinuxOldMetrics.CpuSysMetric().init(),
-              new LinuxOldMetrics.CpuUsrMetric().init(),
-              new LinuxOldMetrics.CpuWaitMetric().init(),
-              new LinuxOldMetrics.CpuIdleMetric().init(),
-            ],
+            metrics: buildLinuxMetrics('cpuSys', 'cpuUsr', 'cpuWait', 'cpuIdle'),
             uuids: [agent.agent_id],
             aggregated: false,
             graphLabel: 'CPU OS',
@@ -790,23 +789,14 @@ export class Summary {
 
         if (agent.agent_id.startsWith('power_') || agent.agent_id.startsWith('cloud_power') || agent.agent_id.startsWith('skytap_')) {
           syncGraphBox.graphs.push({
-            metrics: [
-              new LinuxOldMetrics.Memory2Metric().init(),
-              new LinuxOldMetrics.MemoryFreeMetric().init(),
-              new LinuxOldMetrics.MemoryUsedMetric().init(),
-              new LinuxOldMetrics.MemoryFSCacheMetric().init(),
-            ],
+            metrics: buildLinuxMetrics('memory2', 'memoryFree', 'memoryUsed', 'memoryFSCache'),
             uuids: [agent.agent_id],
             aggregated: false,
             graphLabel: 'Memory',
           });
         } else if (agent.agent_id.startsWith('Linux_')) {
           syncGraphBox.graphs.push({
-            metrics: [
-              new LinuxOldMetrics.MemoryFreeMetric().init(),
-              new LinuxOldMetrics.MemoryUsedMetric().init(),
-              new LinuxOldMetrics.MemoryFSCacheMetric().init(),
-            ],
+            metrics: buildLinuxMetrics('memoryFree', 'memoryUsed', 'memoryFSCache'),
             uuids: [agent.agent_id],
             aggregated: false,
             graphLabel: 'Memory',
@@ -1087,6 +1077,11 @@ export class Summary {
             isNumber = !isNaN(Number(prosMapping[key]));
           }
 
+          // gitlab issue #4186
+          if (configurations[key].metricType === 'memory' && configurations[key].decimal === 0) {
+            configurations[key].decimal = 1;
+          }
+
           section.data.push({
             label: configurations[key].label ?? key,
             value: isNumber ? [+prosMapping[key]] : [prosMapping[key]],
@@ -1124,7 +1119,6 @@ export class Summary {
           label: 'Last update',
           value: [this.item.updatedAt.toLocaleString(undefined, { timeZone: this.user.timezone })],
         });
-        await this.addAgentInterfaces(this.itemId);
       }
 
       this.summary.sections.push(section);
@@ -1149,6 +1143,33 @@ export class Summary {
       };
       this.summary.sections.push(hsSection);
     }
+  }
+
+  async addAgentHealthStatus(): Promise<void> {
+    this.summary.sections.push({
+      section: 'Health Status',
+      data: await this.getAgentHealthData(this.itemId),
+    });
+  }
+
+  async getAgentHealthData(agentId: string): Promise<SummaryBoxConfigurationSectionData[]> {
+    const hs = await getDataSource().getRepository(HealthStatusEntity).findOne({
+      where: { item_id: agentId, type: StatusType.HEALTH },
+    });
+    const health = LinuxStatusPage.getAgentHealthFromRow(hs);
+    const data: SummaryBoxConfigurationSectionData[] = [{
+      label: 'Health Status',
+      value: [health.status],
+      bgStatus: health.status,
+      inline: true,
+    }];
+    if (health.status !== STATUS.OK && health.tooltip) {
+      data.push({
+        label: 'Status reason',
+        value: [health.tooltip],
+      });
+    }
+    return data;
   }
 
   async addCapacity(): Promise<void> {
@@ -1486,5 +1507,50 @@ export class Summary {
 
       this.summary.content.push(await configurationTable.generate());
     }
+  }
+
+  static async genWithoutDefinition(itemId: string, request: Request): Promise<Tab> {
+    const item = await getDataSource().getRepository(ObjectItem).findOneBy({ item_id: itemId });
+    const metrics = await MetricsWrapper.getMetrics(item.hw_type, item.subsystem, 'customGroup');
+
+    const syncGraphBox: SyncGraphBox = {
+      type: BOX_TYPE.SyncGraphBox,
+      graphs: [],
+    };
+
+    for (const metric of metrics) {
+      syncGraphBox.graphs.push({
+        metrics: [
+          {
+            ...metric,
+            metric: metric.metric,
+            type: CHART_TYPE.line,
+            stacked: false,
+            order: 0,
+            label: metric.label,
+            color: Color.metric.primary,
+          },
+        ],
+        uuids: [itemId],
+        aggregated: false,
+        graphLabel: metric.label,
+      } as GraphBase);
+    }
+
+    const summaryBox: SummaryBox = {
+      sections: [],
+      content: [
+        syncGraphBox
+      ],
+      type: BOX_TYPE.SummaryBox,
+      item_id: itemId,
+    };
+
+    return {
+      title: 'Summary',
+      content: [
+        summaryBox
+      ],
+    };
   }
 }

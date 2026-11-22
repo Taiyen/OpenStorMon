@@ -4,38 +4,38 @@ import { HwTypeKey } from '@const/hwTypeKey.constants';
 import * as _ from 'lodash-es';
 import { FC, Suspense, lazy } from 'react';
 import { BsBookmarkStar } from 'react-icons/bs';
+import { Navigate } from 'react-router';
 import { XmSpinner } from 'src/component/spinner/XmSpinner';
 import { XmWarningBadge } from 'src/component/warningBadge/XmWarningBadge';
 import { BasePage } from 'src/content/basePage/BasePage';
 import Skytap from 'src/content/configuration/device/lpar/cloud/Skytap';
 import BellIcon from 'src/content/globalHealthStatus/BellIcon';
 import Search from 'src/content/search/components/SearchResultsPage';
-import cfgTracker, { CFGTrackerWithTabs } from 'src/content/tools/confChanges/CFGTracker';
+import { ALERTING_SECTION_DEFAULT } from 'src/content/tools/alerting/alertingMenu';
+import { CHANGE_TRACKER_SECTION_DEFAULT } from 'src/content/tools/confChanges/changeTrackerMenu';
+import { EXPORTER_SECTION_DEFAULT } from 'src/content/tools/exporter/exporterMenu';
+import { REPORTER_SECTION_DEFAULT } from 'src/content/tools/reporter/reporterMenu';
 import { GLOB } from "src/util/Glob";
 import { useAppGlobStore } from "../appGlobalStore";
-import { cmdbChildren, topMenuToMenuItemsRight, topologyChildren, transformTopologyMenu } from "../content/tools/cmdb/CMDB";
+import { topMenuToMenuItemsRight, topologyChildren, transformTopologyMenu, transformTrendsMenu, trendsChildren } from "../content/tools/cmdb/CMDB";
 import { MenuNode } from '../model/MenuNode';
 import { API_URL } from './Api';
 import { RoutePath } from './Routes';
-import CustomLinks from "../content/tools/cmdb/customLinks/CustomLinks";
-
-const CFGTracker = cfgTracker(CFGTrackerWithTabs);
 
 const About = lazy(() => import('src/content/help/about/About'));
-const Alerting = lazy(() => import('../content/tools/alerting/Alerting'));
 const Aliases = lazy(() => import('src/content/configuration/alias/Aliases'));
 const ApplicationCfg = lazy(() => import('../content/configuration/application/ApplicationCfg'));
 const CustomGroups = lazy(() => import('../content/configuration/cg/CustomGroups'));
+const CustomLinks = lazy(() => import("../content/tools/cmdb/customLinks/CustomLinks"));
 const Dashboard = lazy(() => import('src/content/configuration/dashboard/Dashboard'));
 const ExpImpCfg = lazy(() => import('src/content/configuration/exportImport/ExpImpCfg'));
-const Exporter = lazy(() => import('../content/tools/exporter/Exporter'));
+const Otel = lazy(() => import('../content/tools/otel/Otel'));
 const HeatmapTierHome = lazy(() => import('../content/configuration/heatmapTiers/HeatmapTierHome'));
 const License = lazy(() => import('src/content/help/license/License'));
 const Management = lazy(() => import('../content/configuration/userManagement/management'));
 const MissingTech = lazy(() => import('src/content/configuration/device/MissingTech'));
 const ProfileTabs = lazy(() => import('src/content/userProfile/ProfileTabs'));
 const ProxyAgent = lazy(() => import('src/content/configuration/proxy/ProxyAgent'));
-const Reporter = lazy(() => import('../content/tools/reporter/components/Reporter'));
 const Grouping = lazy(() => import('../content/configuration/grouping/Grouping'));
 const Support = lazy(() => import('src/content/help/support/Support'));
 const Tag = lazy(() => import('src/content/tools/tag/Tag'));
@@ -52,6 +52,7 @@ const Amazon = lazy(() => import('src/content/configuration/device/lpar/cloud/Am
 const Azure = lazy(() => import('../content/configuration/device/lpar/cloud/Azure'));
 const Db2 = lazy(() => import('src/content/configuration/device/lpar/db/Db2'));
 const Docker = lazy(() => import('../content/configuration/device/lpar/container/Docker'));
+const FusionCompute = lazy(() => import('src/content/configuration/device/lpar/server/FusionCompute'));
 const Gcloud = lazy(() => import('src/content/configuration/device/lpar/cloud/Gcloud'));
 const IBMCloud = lazy(() => import('src/content/configuration/device/lpar/cloud/IBMCloud'));
 const Kubernetes = lazy(() => import('../content/configuration/device/lpar/container/Kubernetes'));
@@ -75,6 +76,7 @@ const Tanzu = lazy(() => import('../content/configuration/device/lpar/container/
 const Pie = lazy(() => import.meta.env.VITE_LEGACY === 'true' ? Promise.resolve({ default: (() => null) as FC }) : import('../content/playground/pie'));
 const Sunburst = lazy(() => import.meta.env.VITE_LEGACY === 'true' ? Promise.resolve({ default: (() => null) as FC }) : import('../content/playground/sunburst'));
 const Plot = lazy(() => import.meta.env.VITE_LEGACY === 'true' ? Promise.resolve({ default: (() => null) as FC }) : import('src/content/playground/plot'));
+
 export function resetMenuItemsRight() {
   const cmdbChildren = topMenuToMenuItemsRight(useAppGlobStore.getState().topMenu.filter(item => item.key !== '/dashboard' && item.key !== '/custom'));
   menuItemsRight = [..._.cloneDeep(menuItemsRightTemplate)];
@@ -85,6 +87,9 @@ export function resetMenuItemsRight() {
   const topologyChildren = transformTopologyMenu(useAppGlobStore.getState().topologyMenu);
   const topologyIndex = menuItemsRight[settingsIdx].children[toolsIdx].children.findIndex(item => item.key === RoutePath.TOPOLOGY);
   menuItemsRight[settingsIdx].children[toolsIdx].children[topologyIndex].children = topologyChildren;
+  const trendsChildren = transformTrendsMenu(useAppGlobStore.getState().trendsMenu);
+  const trendsIndex = menuItemsRight[settingsIdx].children[toolsIdx].children.findIndex(item => item.key === RoutePath.TRENDS);
+  menuItemsRight[settingsIdx].children[toolsIdx].children[trendsIndex].children = trendsChildren;
 }
 export let menuItemsRight: MenuNode[];
 const menuItemsRightTemplate: readonly Readonly<MenuNode>[] = [
@@ -157,18 +162,18 @@ const menuItemsRightTemplate: readonly Readonly<MenuNode>[] = [
                     isLeaf: true,
                     hwType: HwTypeKey.MORPHEUS
                   },
-                  // {
-                  //   key: RoutePath.HUAWEI,
-                  //   title: 'Huawei FusionCompute',
-                  //   path: RoutePath.HUAWEI,
-                  //   component: (
-                  //     <Suspense fallback={<XmSpinner />}>
-                  //       <MissingTech technoName="Huawei FusionCompute" />
-                  //     </Suspense>
-                  //   ),
-                  //   isLeaf: true,
-                  //   hwType: HwTypeKey.HUAWEI,
-                  // },
+                  {
+                    key: RoutePath.HUAWEI,
+                    title: 'Huawei FusionCompute',
+                    path: RoutePath.HUAWEI,
+                    component: (
+                      <Suspense fallback={<XmSpinner />}>
+                        <FusionCompute />
+                      </Suspense>
+                    ),
+                    isLeaf: true,
+                    hwType: HwTypeKey.FUSIONCOMPUTE,
+                  },
                   {
                     key: RoutePath.POWER_CFG,
                     title: 'IBM Power Systems',
@@ -433,9 +438,9 @@ const menuItemsRightTemplate: readonly Readonly<MenuNode>[] = [
                     hwType: HwTypeKey.AWS
                   },
                   {
-                    key: RoutePath.CLOUDSTACK,
+                    key: RoutePath.CLOUDSTACK_CFG,
                     title: 'Apache CloudStack',
-                    path: RoutePath.CLOUDSTACK,
+                    path: RoutePath.CLOUDSTACK_CFG,
                     component: (
                       <Suspense fallback={<XmSpinner />}>
                         <MissingTech technoName="Apache CloudStack" />
@@ -457,9 +462,9 @@ const menuItemsRightTemplate: readonly Readonly<MenuNode>[] = [
                     hwType: HwTypeKey.GCLOUD
                   },
                   {
-                    key: RoutePath.IBMCLOUD,
+                    key: RoutePath.IBMCLOUD_CFG,
                     title: 'IBM Cloud',
-                    path: RoutePath.IBMCLOUD,
+                    path: RoutePath.IBMCLOUD_CFG,
                     component: (
                       <Suspense fallback={<XmSpinner />}>
                         <IBMCloud />
@@ -482,7 +487,7 @@ const menuItemsRightTemplate: readonly Readonly<MenuNode>[] = [
                   },
                   {
                     key: RoutePath.SKYTAP_CFG,
-                    title: 'Skytap',
+                    title: 'KCU (Skytap)',
                     path: RoutePath.SKYTAP_CFG,
                     component: (
                       <Suspense fallback={<XmSpinner />}>
@@ -618,7 +623,7 @@ const menuItemsRightTemplate: readonly Readonly<MenuNode>[] = [
             ),
             isLeaf: true,
             treeOnly: true,
-            adminOnly: true,
+            managerOnly: true,
           },
           {
             key: RoutePath.SET_CONF_IMP_EXP,
@@ -740,6 +745,13 @@ const menuItemsRightTemplate: readonly Readonly<MenuNode>[] = [
                 title: "Windows",
                 component: <BasePage url={API_URL.ADVISOR_WINDOWS} />,
                 isLeaf: true,
+              },
+              {
+                key: RoutePath.ADVISOR + "-fusioncompute",
+                path: RoutePath.ADVISOR + "-fusioncompute",
+                title: "FusionCompute",
+                component: <BasePage url={API_URL.ADVISOR_FUSIONCOMPUTE} />,
+                isLeaf: true,
               }
             ]
           },
@@ -747,22 +759,14 @@ const menuItemsRightTemplate: readonly Readonly<MenuNode>[] = [
             key: RoutePath.ALERTING,
             title: 'Alerting',
             path: RoutePath.ALERTING,
-            component: (
-              <Suspense fallback={<XmSpinner />}>
-                <Alerting />
-              </Suspense>
-            ),
+            component: <Navigate to={ALERTING_SECTION_DEFAULT} replace />,
             isLeaf: true,
           },
           {
             key: RoutePath.EVENTS,
             title: 'Change Tracker',
             path: RoutePath.EVENTS,
-            component: (
-              <Suspense fallback={<XmSpinner />}>
-                <CFGTracker />
-              </Suspense>
-            ),
+            component: <Navigate to={CHANGE_TRACKER_SECTION_DEFAULT} replace />,
             isLeaf: true,
           },
           {
@@ -788,12 +792,20 @@ const menuItemsRightTemplate: readonly Readonly<MenuNode>[] = [
             key: RoutePath.EXPORTER,
             title: 'Exporter',
             path: RoutePath.EXPORTER,
+            component: <Navigate to={EXPORTER_SECTION_DEFAULT} replace />,
+            isLeaf: true,
+          },
+          {
+            key: RoutePath.OTEL,
+            title: 'OpenTelemetry',
+            path: RoutePath.OTEL,
             component: (
               <Suspense fallback={<XmSpinner />}>
-                <Exporter />
+                <Otel />
               </Suspense>
             ),
             isLeaf: true,
+            managerOnly: true,
           },
           {
             key: RoutePath.PUBLIC_API,
@@ -828,11 +840,7 @@ const menuItemsRightTemplate: readonly Readonly<MenuNode>[] = [
             title: 'Reporter',
             path: RoutePath.REPORTER,
             notInProduction: false,
-            component: (
-              <Suspense fallback={<XmSpinner />}>
-                <Reporter />
-              </Suspense>
-            ),
+            component: <Navigate to={REPORTER_SECTION_DEFAULT} replace />,
             isLeaf: true,
           },
           {
@@ -852,6 +860,13 @@ const menuItemsRightTemplate: readonly Readonly<MenuNode>[] = [
             path: RoutePath.TOPOLOGY,
             isLeaf: false,
             children: topologyChildren,
+          },
+          {
+            key: RoutePath.TRENDS,
+            title: 'Trends',
+            path: RoutePath.TRENDS,
+            isLeaf: false,
+            children: trendsChildren,
           },
         ],
       },
@@ -975,7 +990,6 @@ const menuItemsRightTemplate: readonly Readonly<MenuNode>[] = [
             path: RoutePath.SET_SELF_MONITORING,
             component: <BasePage url={API_URL.SELF_MONITORING} />,
             isLeaf: true,
-            adminOnly: true
           },
         ]
       },

@@ -1,7 +1,7 @@
 import { Injectable, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Report as ReportEntity } from '@xormon/entity/report.entity';
-import { ReportFile } from '@xormon/entity/reportFile.entity';
+import { Report as ReportEntity } from '@entity/report.entity';
+import { ReportFile } from '@entity/reportFile.entity';
 import { MailService } from '@xormon/mail/mail.service';
 import { App } from '@xormon/service/configuration/App';
 import { LoggerFactory } from '@xormon/service/log/WinstonLogger';
@@ -161,7 +161,7 @@ export class ReporterTask implements OnModuleInit, OnApplicationShutdown {
 }
 
 
-// another possible solution 
+// another possible solution
 //// Function to calculate time zone offset
 //function getTZOffset(strTimeZone: string) {
 //  //get current datetime in UTC
@@ -180,7 +180,7 @@ export class ReporterTask implements OnModuleInit, OnApplicationShutdown {
 //      hour12: false
 //  };
 //  var arrTZDate = dateUTC.toLocaleDateString('en-CA', optionsLocal).split(",");
-//  
+//
 //  var arrDate = arrTZDate[0].split("-").map(x => Number(x));
 //  var arrTime = arrTZDate[1].split(":").map(x => Number(x));
 //  var dateTZ = new Date(arrDate[0], arrDate[0+1] - 1, arrDate[2], arrTime[0], arrTime[1], 0, 0);

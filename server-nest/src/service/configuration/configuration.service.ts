@@ -1,41 +1,44 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { CreateCustomLinkColorDTO, CreateCustomLinkDTO, CustomLinkUpsertDTO, ItemCustomLink, UpdateCustomLinkColorDTO, UpdateCustomLinkDTO } from '@xormon/common/customLinks.dto';
-import { MicroserviceJobDTO } from '@xormon/common/microserviceJob.dto';
-import { SaveTargetDestination } from '@xormon/common/targetDestination.dto';
-import { CustomLink } from '@xormon/entity/customLink.entity';
-import { Colors } from '@xormon/entity/colors.entity';
-import { HostCfg } from '@xormon/entity/hostcfg.entity';
-import { HostcfgRelation } from '@xormon/entity/hostcfgRelation.entity';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
-import { MailGroup } from '@xormon/entity/mailGroup.entity';
-import { MicroserviceJobStatus } from '@xormon/entity/microserviceJobsStatus.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { AgentMapping } from '@xormon/entity/agentMapping.entity';
-import { StorageMapping } from '@xormon/entity/storageMapping.entity';
-import { TargetDestination } from '@xormon/entity/targetDestination.entity';
-import { TargetDestinationHostcfg } from '@xormon/entity/targetDestinationHostcfg.entity';
+import { CreateCustomLinkColorDTO, CreateCustomLinkDTO, CustomLinkUpsertDTO, ItemCustomLink, UpdateCustomLinkColorDTO, UpdateCustomLinkDTO } from '@dto/customLinks.dto';
+import { MicroserviceJobDTO } from '@dto/microserviceJob.dto';
+import { SaveTargetDestination } from '@dto/targetDestination.dto';
+import { CustomLink } from '@entity/customLink.entity';
+import { Colors } from '@entity/colors.entity';
+import { HostCfg } from '@entity/hostcfg.entity';
+import { HostcfgRelation } from '@entity/hostcfgRelation.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
+import { MailGroup } from '@entity/mailGroup.entity';
+import { MicroserviceJobStatus } from '@entity/microserviceJobsStatus.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { AgentMapping } from '@entity/agentMapping.entity';
+import { StorageMapping } from '@entity/storageMapping.entity';
+import { TargetDestination } from '@entity/targetDestination.entity';
+import { TargetDestinationHostcfg } from '@entity/targetDestinationHostcfg.entity';
 import { Architecture, IHwType, ISubsystem } from '@xormon/service/architecture/Architecture';
 import { In, IsNull, Not, Repository } from 'typeorm';
-import { StorageGroupDevice } from '@xormon/entity/storageGroupDevice.entity';
-import { Heatmap } from '@xormon/entity/heatmap.entity';
-import { Top } from '@xormon/entity/top.entity';
+import { StorageGroupDevice } from '@entity/storageGroupDevice.entity';
+import { Heatmap } from '@entity/heatmap.entity';
+import { Top } from '@entity/top.entity';
 import { MetricsWrapper } from '../metrics/MetricsWrapper';
 import { getLinuxMappedIds, getLinuxMapping } from '../menu/menu/Linux';
 import { URL } from '../menu/menu/URL';
-import { AgentStatus } from '@xormon/common/osAgent.dto';
+import { AgentStatus } from '@dto/osAgent.dto';
 import { Request } from 'express';
 import { User } from '../users/User';
-import { TaskStatus, TaskTypes } from '@xormon/common/constants/taskQueue.constants';
-import { TaskQueue } from '@xormon/entity/taskQueue.entity';
+import { TaskStatus, TaskTypes } from '@const/taskQueue.constants';
+import { TaskQueue } from '@entity/taskQueue.entity';
 import { XormonException } from '@xormon/exception/xormon.exception';
-import { ProxySync } from '@xormon/entity/proxySync.entity';
-import { PROTO } from '@xormon/common/hostcfgs/hostcfgData.types';
+import { ProxySync } from '@entity/proxySync.entity';
+import { PROTO } from '@common/hostcfgs/hostcfgData.types';
 import { RequestBuilder, RequestMethod } from '@xormon/request/request.builder';
 import { ArchitectureService } from '../architecture/architecture.service';
-import { addRootParent, ObjectItemToArchItem } from '../metrics/Definitions';
-import { Item, Item as ItemInterface } from '@xormon/common/architecture.dto';
+import { addRootParent, isRootSubsystem, ObjectItemToArchItem } from '../metrics/Definitions';
+import { Subsystem } from '@xormon/entity/subsystem.entity';
+import { Item, Item as ItemInterface } from '@dto/architecture.dto';
+import { pushCustomLinksToDestinations } from './CustomLinkProxySync';
+import { PM } from "./PM";
 
 @Injectable()
 export class ConfigurationService {
@@ -55,6 +58,7 @@ export class ConfigurationService {
     @InjectRepository(Heatmap) private heatmapRepository: Repository<Heatmap>,
     @InjectRepository(MailGroup) private mailGroupsRepository: Repository<MailGroup>,
     @InjectRepository(CustomLink) private customLinksRepository: Repository<CustomLink>,
+    @InjectRepository(Subsystem) private subsystemsRepository: Repository<Subsystem>,
     @InjectRepository(Colors) private colorsRepository: Repository<Colors>,
     @InjectRepository(TaskQueue) private taskQueueRepository: Repository<TaskQueue>,
     @InjectRepository(ProxySync) private proxySyncRepository: Repository<ProxySync>,
@@ -107,9 +111,19 @@ export class ConfigurationService {
 
   async updateHostcgDataUpdatedAt(hostcfg_id: string): Promise<void> {
     try {
-      await this.hostCfgRepository.update({ hostcfg_id: hostcfg_id }, { data_updated_at: new Date() });
+      const hostcfg = await this.hostCfgRepository.findOneBy({ hostcfg_id: hostcfg_id });
+      if (!hostcfg?.data_updated_at) {
+        // first save
+        PM.sendMessage('backend', {
+          action: "refresh-top-menu"
+        });
+        PM.sendMessage('backend', {
+          action: "refresh-menu"
+        });
+      }
+      await this.hostCfgRepository.update({ hostcfg_id: hostcfg_id }, { data_updated_at: new Date(), updatedAt: () => '"updated_at"' });
     } catch (e) {
-      console.error(e);
+      console.error(`Failed to update hostcfg data updated at for ${hostcfg_id}: ${e}`);
     }
   }
 
@@ -364,7 +378,7 @@ export class ConfigurationService {
       'windows': ['Windows / Hyper-V'],
       'solaris': ['Solaris (LDOM)', 'Solaris (Zone)', 'Solaris (CDOM)'],
       'aix': ['IBM Power', 'IBM Cloud'],
-      'skytap': ['Skytap'],
+      'skytap': ['KCU (Skytap)'],
     }
 
     let servers = await this.objectItemsRepository.find({
@@ -385,18 +399,26 @@ export class ConfigurationService {
     servers.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));
 
     let ids = servers.map(item => item.item_id);
-    let lastTimestamps = await (new MetricsWrapper([], ids)).getLastTimestampFromTable();
-    let idsToDoublecheck: string[] = ids.filter(id => Object.keys(lastTimestamps).indexOf(id) === -1);
-    if (idsToDoublecheck.length > 0) {
-      lastTimestamps = { ...lastTimestamps, ...await (new MetricsWrapper([], idsToDoublecheck)).getLastTimestampFromTable('1d') };
-    }
+    const lastTimestamps = await (new MetricsWrapper([], ids)).getLastTimestamps();
 
     const mappedIds = await getLinuxMappedIds(true);
     const linuxMapping = await getLinuxMapping();
 
+    // Solaris has no 'osagent' page: agent "Solaris_<id>_osagent" belongs either to LDOM/CDOM "Solaris_<id>" or is a standalone server
+    const solarisDomainSubsystems: Record<string, string> = {};
+    (await this.objectItemsRepository.find({
+      select: { item_id: true, subsystem: true },
+      where: { hw_type: 'solaris', subsystem: In(['ldom', 'cdom']) }
+    })).forEach(item => solarisDomainSubsystems[item.item_id] = item.subsystem);
+
     for (const server of servers) {
       let url = "";
-      if (server.server_group_items && server.server_group_items[0]) {
+      if (server.hw_type === 'solaris' && server.subsystem === 'osagent') {
+        const domainId = server.item_id.replace(/_osagent$/, '');
+        url = solarisDomainSubsystems[domainId]
+          ? URL.generate(server.hw_type, solarisDomainSubsystems[domainId], domainId)
+          : URL.generate(server.hw_type, 'standalone', server.item_id);
+      } else if (server.server_group_items && server.server_group_items[0]) {
         url = new URL().generateFromObject(server, undefined, undefined, user);
       } else {
         url = URL.generate(server.hw_type, server.subsystem, server.item_id);
@@ -409,7 +431,7 @@ export class ConfigurationService {
       } else if (prefix.length > 0 && prefix[0].toLowerCase() === 'power') {
         agentType = "IBM Power"
       } else if (prefix.length > 0 && prefix[0].toLowerCase() === 'skytap') {
-        agentType = "Skytap"
+        agentType = "KCU (Skytap)"
       } else if (server.item_id.toLowerCase().startsWith("cloud_power_")) {
         agentType = "IBM Cloud"
       } else if (server.hw_type === 'windows') {
@@ -432,7 +454,9 @@ export class ConfigurationService {
         if (mapping) {
           const objectItem = await this.objectItemsRepository.findOne({ where: { item_id: mapping.item_id } });
           if (objectItem) {
-            const newURL = URL.generate(objectItem.hw_type, objectItem.subsystem, objectItem.item_id);
+            // Solaris zone_cdom has no own page, menu (ZonecdomFolder) links it to the zone page
+            const pageType = objectItem.hw_type === 'solaris' && objectItem.subsystem === 'zone_cdom' ? 'zone' : objectItem.subsystem;
+            const newURL = URL.generate(objectItem.hw_type, pageType, objectItem.item_id);
             id = objectItem.item_id;
             url = newURL;
           }
@@ -542,6 +566,19 @@ export class ConfigurationService {
     return [...globalDestinations, ...hostcfgDestinations.map(destination => destination._target_destination)];
   }
 
+  public syncCustomLinksForHostcfg(hostcfg_id: string | null | undefined): void {
+    if (!hostcfg_id) {
+      return;
+    }
+
+    Promise.all([
+      this.customLinksRepository.find({ where: { hostcfg_id } }),
+      this.getTargetDestinationsByHostcfg(hostcfg_id),
+    ])
+      .then(([links, destinations]) => pushCustomLinksToDestinations(hostcfg_id, links, destinations))
+      .catch(error => console.error(`[CustomLinkProxySync] Failed to sync custom links for hostcfg ${hostcfg_id}`, error));
+  }
+
   private resolveCustomLinkItem(link: CustomLink, expectedItemId?: string): ObjectItem | undefined {
     if (link._item) {
       return link._item;
@@ -562,7 +599,7 @@ export class ConfigurationService {
     return hostcfgItems.find(item => item.item_id === expectedItemId) ?? hostcfgItems[0];
   }
 
-  async getAllLinksTest(itemId): Promise<any> {
+  async getAllLinks(itemId: string | null): Promise<any> {
     const customLinks = await this.customLinksRepository.find({
       relations: {
         _item: {
@@ -571,10 +608,11 @@ export class ConfigurationService {
       }
     });
 
-    const hostcfgsWithoutItemId = customLinks
+    const subsystems = await this.subsystemsRepository.find();
+    const hostcfgsWithoutItemId = [...new Set(customLinks
       .filter(link => link.item_id === null)
       .map(hostcfgLink => hostcfgLink.hostcfg_id)
-      .filter((hostcfg_id): hostcfg_id is string => !!hostcfg_id);
+      .filter((hostcfg_id): hostcfg_id is string => !!hostcfg_id))];
 
     if (hostcfgsWithoutItemId.length > 0) {
       await Promise.all(
@@ -585,7 +623,7 @@ export class ConfigurationService {
           }
 
           return this.customLinksRepository.update(
-            { hostcfg_id },
+            { hostcfg_id, item_id: IsNull() },
             { item_id: rootParentForHostCfg.item_id },
           );
         }),
@@ -648,47 +686,85 @@ export class ConfigurationService {
 
     const objectItemsArchWithParents = addRootParent(objectItemsArch);
 
-    const itemsWithParents = objectItemsArchWithParents.map(item => {
-      let rootParentCustomLinks = item.root_parent?.item_id
-        ? (customLinksByItemId[item.root_parent.item_id] ?? undefined)
-        : [];
-
-      if (rootParentCustomLinks && rootParentCustomLinks?.length > 0) {
-        rootParentCustomLinks = rootParentCustomLinks.map(({ hostcfg_id, ...rest }) => rest);
-      }
+    const itemsWithRootParent = objectItemsArchWithParents.map(item => {
       if (item.custom_links.length > 0) {
-        item.custom_links = item.custom_links.map(({ hostcfg_id, ...rest }) => rest);
+        item.custom_links = item.custom_links.map(({ hostcfg_id, ...rest }: any) => rest);
       }
-
-      const responseObject = {
-        item_id: item.item_id,
-        label: item.label,
-        subsystem: item.subsystem,
-        hw_type: item.hw_type,
-        class: item.class,
-        url: URL.generate(item.hw_type, item.subsystem, item.item_id),
-        root_parent_url: item.root_parent ? URL.generate(item.hw_type, item.root_parent.subsystem, item.root_parent.item_id) : undefined,
-        root_parent: item.root_parent ? {
-          item_id: item.root_parent?.item_id,
-          label: item.root_parent?.label,
-          subsystem: item.root_parent?.subsystem,
-          hw_type: item.root_parent?.hw_type,
-          class: item.class,
-        } : undefined,
-        custom_links: item.custom_links
-      };
-      return responseObject;
+      return this.buildItemLinkEntry(item);
     });
 
     if (itemId) {
-      return itemsWithParents.find(item => item.item_id === itemId);
+      let itemWithRootParent = itemsWithRootParent.find(item => item.item_id === itemId);
+
+      if (!itemWithRootParent) {
+        const objectItem = await this.objectItemsRepository.findOne({
+          relations: {
+            parents: { _parent: true },
+            hw_type_entity: true,
+          },
+          where: { item_id: itemId },
+        });
+
+        if (!objectItem) {
+          return null;
+        }
+
+        const [archItem] = addRootParent([{
+          item_id: objectItem.item_id,
+          label: objectItem.label,
+          subsystem: objectItem.subsystem,
+          hw_type: objectItem.hw_type,
+          _hw_type: {
+            label: objectItem.hw_type_entity ? objectItem.hw_type_entity.label : undefined
+          },
+          class: objectItem.hw_type_entity ? objectItem.hw_type_entity.class : undefined,
+          parents: this.hasParents(objectItem.parents ?? [])
+            ? ObjectItemToArchItem((objectItem.parents ?? []).filter(parent => parent._parent !== null && parent._parent !== undefined).map(parent => parent._parent) as ObjectItem[])
+            : undefined,
+          custom_links: [],
+        }]);
+
+        itemWithRootParent = this.buildItemLinkEntry(archItem);
+      }
+
+      itemWithRootParent.show_custom_links_config = this.resolveShowCustomLinksConfig(subsystems, itemWithRootParent.hw_type, itemWithRootParent.subsystem);
+      return itemWithRootParent;
     }
-    return itemsWithParents;
+
+    return itemsWithRootParent.map(item => ({
+      ...item,
+      show_custom_links_config: this.resolveShowCustomLinksConfig(subsystems, item.hw_type, item.subsystem),
+    }));
   }
 
   hasParents = (relations: ItemRelation[]): boolean => {
     return relations && relations.length && relations[0]._parent !== null && relations[0]._parent !== undefined;
   };
+
+  private resolveShowCustomLinksConfig(subsystems: Subsystem[], hw_type?: string, subsystem?: string): boolean {
+    return subsystems.find(elem => elem.hw_type === hw_type && elem.subsystem === subsystem)?.properties?.customLinks ?? false;
+  }
+
+  private buildItemLinkEntry(item: any) {
+    return {
+      item_id: item.item_id,
+      label: item.label,
+      subsystem: item.subsystem,
+      hw_type: item.hw_type,
+      class: item.class,
+      url: URL.generate(item.hw_type, item.subsystem, item.item_id),
+      root_parent_url: item.root_parent ? URL.generate(item.hw_type, item.root_parent.subsystem, item.root_parent.item_id) : undefined,
+      root_parent: item.root_parent ? {
+        item_id: item.root_parent?.item_id,
+        label: item.root_parent?.label,
+        subsystem: item.root_parent?.subsystem,
+        hw_type: item.root_parent?.hw_type,
+        class: item.class,
+      } : undefined,
+      custom_links: item.custom_links,
+      show_custom_links_config: false,
+    };
+  }
 
   public async getRootParentsByHostcfgId(hostcfg_id: string): Promise<Item[]> {
     await this.assertHostcfgExists(hostcfg_id);
@@ -716,7 +792,7 @@ export class ConfigurationService {
     const rootedItems = addRootParent(ObjectItemToArchItem(items));
 
     return rootedItems
-      .map((item) => item.root_parent)
+      .map((item) => item.root_parent ?? (isRootSubsystem(item.hw_type, item.subsystem) ? item : undefined))
       .filter((parent): parent is Item => !!parent)
       .filter((parent, index, arr) => arr.findIndex((candidate) => candidate.item_id === parent.item_id) === index);
   }
@@ -861,7 +937,9 @@ export class ConfigurationService {
       },
     });
 
-    await this.customLinksRepository.update({ id: link.id }, {  hostcfg_id: saved?._item.hostcfg_relations[0]?.hostcfg_id ?? null });
+    const resolvedHostcfgId = saved?._item.hostcfg_relations[0]?.hostcfg_id ?? null;
+    await this.customLinksRepository.update({ id: link.id }, { hostcfg_id: resolvedHostcfgId });
+    this.syncCustomLinksForHostcfg(resolvedHostcfgId);
 
     const mapped = saved ? this.mapCustomLink(saved) : null;
     if (!mapped) {
@@ -883,6 +961,8 @@ export class ConfigurationService {
     if (!existing) {
       throw new XormonException('Custom link not found', HttpStatus.NOT_FOUND);
     }
+
+    const previousHostcfgId = existing.hostcfg_id;
 
     if (body.item_id && body.hostcfg_id) {
       throw new XormonException('Only one target is allowed for custom link update', HttpStatus.BAD_REQUEST);
@@ -918,6 +998,11 @@ export class ConfigurationService {
       throw new XormonException('Failed to update custom link', HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
+    this.syncCustomLinksForHostcfg(previousHostcfgId);
+    if (updated.hostcfg_id !== previousHostcfgId) {
+      this.syncCustomLinksForHostcfg(updated.hostcfg_id);
+    }
+
     return mapped;
   }
 
@@ -931,7 +1016,10 @@ export class ConfigurationService {
       }
     }
 
-    return this.customLinksRepository.manager.transaction(async (manager) => {
+    const itemHostcfgRelation = await this.hostCfgRelationsRepository.findOne({ where: { item_id } });
+    const resolvedHostcfgId = itemHostcfgRelation?.hostcfg_id ?? null;
+
+    const result = await this.customLinksRepository.manager.transaction(async (manager) => {
       const customLinksRepository = manager.getRepository(CustomLink);
 
       await customLinksRepository.delete({ item_id });
@@ -988,6 +1076,10 @@ export class ConfigurationService {
 
       return createdLinks;
     });
+
+    this.syncCustomLinksForHostcfg(resolvedHostcfgId);
+
+    return result;
   }
 
   async updateCustomLinksByHostcfg(hostcfg_id: string, body: CustomLinkUpsertDTO | CustomLinkUpsertDTO[]): Promise<ItemCustomLink[]> {
@@ -1000,7 +1092,7 @@ export class ConfigurationService {
       }
     }
 
-    return this.customLinksRepository.manager.transaction(async (manager) => {
+    const result = await this.customLinksRepository.manager.transaction(async (manager) => {
       const customLinksRepository = manager.getRepository(CustomLink);
 
       await customLinksRepository.delete({ hostcfg_id });
@@ -1050,6 +1142,10 @@ export class ConfigurationService {
 
       return createdLinks;
     });
+
+    this.syncCustomLinksForHostcfg(hostcfg_id);
+
+    return result;
   }
 
   async deleteCustomLink(id: string): Promise<ItemCustomLink> {
@@ -1071,6 +1167,8 @@ export class ConfigurationService {
     if (!mapped) {
       throw new XormonException('Failed to delete custom link', HttpStatus.INTERNAL_SERVER_ERROR);
     }
+
+    this.syncCustomLinksForHostcfg(existing.hostcfg_id);
 
     return mapped;
   }

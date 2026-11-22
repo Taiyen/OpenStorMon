@@ -1,9 +1,10 @@
 import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import { Tag, TagWithValueIndicator } from '@dto/tag.dto';
-import { Button, Form, Input, Space } from 'antd';
+import { Button, Form, Input, InputRef, Space } from 'antd';
 import { AxiosError } from 'axios';
-import { Dispatch, FC, SetStateAction, useContext, useEffect, useState } from 'react';
+import { Dispatch, FC, SetStateAction, useContext, useEffect, useRef, useState } from 'react';
 import { XmModal } from "src/component/modal/XmModal";
+import { SCOPE_LOCK_TAG_TEXT } from 'src/component/scopeLock/XmScopeLock';
 import { isValidateWhiteSpace } from 'src/content/configuration/userManagement/groups/helpers/functions';
 import { useSearchStore } from 'src/content/search';
 import { Log } from 'src/service/log.service';
@@ -17,20 +18,23 @@ interface Props {
 }
 
 const formLayout = {
-  labelCol: { offset: 0, span: 7 },
-  wrapperCol: { span: 18 },
+  labelCol: { span: 7 },
+  wrapperCol: { span: 17 },
 };
 
 const buttonsLayout = {
-  wrapperCol: { offset: 7 },
+  wrapperCol: { offset: 7, span: 17 },
 };
 
 const TagModalForm: FC<Props> = ({ isModalOpen, setIsModalOpen }) => {
   const { getDataTags, dataTags, modalStatus, labelTag, isUserAdminGroup } = useContext(TagContext);
-  const { includeSelf, name, isEdit, value } = modalStatus;
+  const { includeSelf, name, isEdit, value, tagId } = modalStatus;
   const refreshTagsData = useSearchStore(s => s.refreshTagsData);
 
+  const isScopeLocked = isEdit && !!tagId && dataTags?.find((tag) => tag.tag_id === tagId)?.nodelete === true;
+
   const [form] = Form.useForm<Tag>();
+  const labelInputRef = useRef<InputRef>(null);
 
   const [isLoading, setIsLoading] = useState(false);
 
@@ -89,6 +93,7 @@ const TagModalForm: FC<Props> = ({ isModalOpen, setIsModalOpen }) => {
       title={`${isEdit ? 'Edit' : 'New'} ${name === 'Property' ? 'Tag' : name}`}
       width={400}
       open={isModalOpen}
+      afterOpenChange={(open) => open && labelInputRef.current?.focus()}
       onOk={() => form.submit()}
       onCancel={closeModalTag}
       footer={false}
@@ -129,19 +134,21 @@ const TagModalForm: FC<Props> = ({ isModalOpen, setIsModalOpen }) => {
           ]}
         >
           <Input
+            ref={labelInputRef}
             placeholder={`Enter Label for ${name === 'Property' ? 'Tag' : name}`}
             allowClear
-            style={{ width: 240 }}
+            disabled={isScopeLocked}
+            title={isScopeLocked ? SCOPE_LOCK_TAG_TEXT : undefined}
           />
         </Form.Item>
-        <Form.Item {...buttonsLayout} style={{ textAlign: 'right', marginRight: 21 }}>
+        <Form.Item {...buttonsLayout} style={{ textAlign: 'right' }}>
           <Space size={8}>
             <Button onClick={closeModalTag}>Cancel</Button>
             <Button
               type='primary'
               htmlType='submit'
               loading={isLoading}
-              disabled={!isUserAdminGroup}
+              disabled={!isUserAdminGroup || isScopeLocked}
             >
               {isEdit ? 'Save' : `Create ${name === 'Property' ? 'Tag' : name}`}
             </Button>

@@ -2,9 +2,9 @@ import { TapeLibrarySectionPage } from '../../../tapelibrary/base/TapeLibrarySec
 import { TapeLibraryMenuType } from '../../../tapelibrary/constants/types';
 import { TapeLibraryRepository } from '../../../tapelibrary/repositories/TapeLibraryRepository';
 import { Request } from 'express';
-import { Tab, Box } from '@xormon/common/pageResponse.dto';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { Tab, Box } from '@dto/pageResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
 import { TabFactory, MPDefault } from '../../../TabFactory';
 import { Color } from '@const/color.constants';
 
@@ -64,28 +64,28 @@ export class QuantumScalarDrivestotalsPage extends TapeLibrarySectionPage {
       tabFactory.addTabWithInterval("Write",
         { metric: "write_max", color: Color.metric.primary, default: MPDefault.LINE },
         60,
-        "Write", undefined, true
+        { label: "Write", setAggregated: true }
       );
 
       // Read tab - throughput data with 1h interval
       tabFactory.addTabWithInterval("Read",
         { metric: "read_max", color: Color.metric.primary, default: MPDefault.LINE },
         60,
-        "Read", undefined, true
+        { label: "Read", setAggregated: true }
       );
 
       // Data Rate tab - combined read + write throughput with 1h interval
       tabFactory.addTabWithInterval("Data",
         { metric: "data_rate_max", color: Color.metric.primary, default: MPDefault.LINE },
         60,
-        "Data", undefined, true
+        { label: "Data", setAggregated: true }
       );
 
       // Mounts tab - count metric with 1h interval
       tabFactory.addTabWithInterval("Mounts",
         { metric: "mounts_max", color: Color.metric.primary, default: MPDefault.LINE },
         60,
-        "Mounts", undefined, true
+        { label: "Mounts", setAggregated: true }
       );
 
       //  // Create separate TabFactory for logicallibrary subsystem

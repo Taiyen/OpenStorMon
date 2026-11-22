@@ -1,12 +1,12 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { MicroserviceVariableDTO } from "@xormon/common/microserviceVariables.dto";
-import { MicroserviceVariables } from "@xormon/entity/microserviceVariables.entity";
+import { MicroserviceVariableDTO } from "@dto/microserviceVariables.dto";
+import { MicroserviceVariables } from "@entity/microserviceVariables.entity";
 import { XormonException } from "@xormon/exception/xormon.exception";
 import { FindOperator, In, IsNull, Not, Repository } from "typeorm";
 import { Architecture } from '@xormon/service/architecture/Architecture';
 import { Microservice } from "../microservices/Microservice";
-import { HostCfg } from "@xormon/entity/hostcfg.entity";
+import { HostCfg } from "@entity/hostcfg.entity";
 import { LinuxRouterHandler, ROUTER_VARIABLE_KEYS, LEGACY_PORT_VARIABLE_KEY } from "../microservices/LinuxRouterHandler";
 import { DEFAULT_RUNTIME_CONFIG, LinuxServiceConfigHandler } from "../microservices/LinuxServiceConfigHandler";
 

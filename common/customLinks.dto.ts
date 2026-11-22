@@ -47,6 +47,7 @@ export interface CustomLinksSearchResult {
 
 export interface ItemCustomLinksByItem extends CustomLinkItem {
   custom_links: Omit<ItemCustomLink, 'item'>[];
+  show_custom_links_config: boolean;
 }
 
 export interface CustomLinkColor {
@@ -89,3 +90,16 @@ export class CustomLinkColorsResponseDTO extends BasicResponseDTO {
 export class CustomLinkColorResponseDTO extends BasicResponseDTO {
   declare data: CustomLinkColor | CustomLinkColor[];
 }
+
+export type CustomLinkSyncItem = {
+  label: string;
+  url: string;
+  color: string;
+  newTab?: boolean;
+  item_id?: string;
+};
+
+export type CustomLinkSyncPayload = {
+  hostcfg_id: string;
+  links: CustomLinkSyncItem[];
+};

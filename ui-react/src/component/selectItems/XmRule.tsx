@@ -5,8 +5,8 @@ import { ItemGroup } from '@dto/customGroup.dto';
 import { Button, ButtonProps, Checkbox, Form, Radio, RadioChangeEvent, RadioGroupProps } from "antd";
 import { CheckboxChangeEvent, CheckboxOptionType } from "antd/es/checkbox";
 import { AxiosError } from 'axios';
-import { createContext, PropsWithChildren, useCallback, useContext, useMemo, useState } from "react";
-import { isClassLPAR } from 'src/data/Class';
+import { createContext, PropsWithChildren, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { isClassLPAR, isClassWithHwType } from 'src/data/Class';
 import { Log } from 'src/service/log.service';
 import { GLOB } from 'src/util/Glob';
 import { XmSpinner } from '../spinner/XmSpinner';
@@ -35,9 +35,12 @@ interface FormOperations {
   filterByParents: () => void;
 }
 
+export type FilterModeType = 'items' | 'regex' | 'tags';
+
 type RulePropsBase = Pick<ItemGroupPreview, 'linuxExclude'> & ({
   mountPoint?: (string | number)[];
   withoutParents?: boolean;
+  onModeChange?: (mode: FilterModeType) => void;
 });
 
 export type ApiPrams = Record<string, unknown>;
@@ -55,10 +58,11 @@ export type AdditionalApiParams = Partial<{
 
 // additionalPayload => adding/overwriting every preview/regex payload api call.
 //* Enabled only hw_type. If another prop is needed proceed with caution.
-export type AdditionalPayload = Partial<Pick<ItemGroupPreview, 'hw_type'>>;
+export type AdditionalPayload = Partial<Pick<ItemGroupPreview, 'hw_type' | 'withDeleted'>>;
 type Props = Pick<ItemGroupPreview, 'linuxExclude'> & Omit<RuleProps, 'additionalApiParams' | 'mountPoint'> & {
   additionalApiParams?: AdditionalApiParams;
   additionalPayload?: AdditionalPayload;
+  onModeChange?: (mode: FilterModeType) => void;
 };
 
 export type PropsRule<T> = T & ({ mountPoint?: string[]; dependenciesPoint?: (string | number)[]; } | { mountPoint: [number, ...string[]]; dependenciesPoint: (string | number)[]; });
@@ -82,7 +86,7 @@ export default function XmRule({
       return filterItems(items.map(({ item_id }) => item_id), {
         regex: ['.*'],
         class: cls,
-        hw_type: isClassLPAR(cls) ? hw_type : undefined,
+        hw_type: ruleHwType(cls, hw_type),
         subsystem,
         parents: parents && {
           intersection: parents.intersection,
@@ -186,7 +190,7 @@ export default function XmRule({
   return (
     <AdditionalApiPropsContext.Provider value={{ ...additionalApiParams, additionalPayload }}>
       <TagsWrapper noTagMode={rest.noTagMode}>
-        <AllItems {...rest} additionalPayload={additionalPayload} linuxExclude={linuxExclude}>
+        <AllItems {...rest} additionalApiParams={additionalApiParams?.items?.select} additionalPayload={additionalPayload} linuxExclude={linuxExclude}>
           <RuleContext.Provider value={{ ...rest, mountPoint: dependenciesPoint, getPath, getValue, makeChange, filterByParents, linuxExclude }}>
             <div className="xm-rule">
               {!withoutParents &&
@@ -289,7 +293,7 @@ function FilterModeParent({ value: parents, onChange }: CustomFormCompProps<Rule
         data: parents?.tags.map((r): ItemGroupPreview => ({
           class: cls,
           subsystem: r.subsystem,
-          hw_type: isClassLPAR(cls) ? hw_type : undefined,
+          hw_type: ruleHwType(cls, hw_type),
           tags: [r.tag_id],
           linuxExclude,
           ...additionalPayload
@@ -303,7 +307,7 @@ function FilterModeParent({ value: parents, onChange }: CustomFormCompProps<Rule
       ...baseData,
       data: parents?.regex.map((r): ItemGroupPreview => ({
         subsystem: r.subsystem,
-        hw_type: isClassLPAR(cls) ? hw_type : undefined,
+        hw_type: ruleHwType(cls, hw_type),
         class: cls,
         regex: [r.regex],
         linuxExclude,
@@ -341,7 +345,7 @@ function FilterModeParent({ value: parents, onChange }: CustomFormCompProps<Rule
             <ConjunctionRadioSelect disabled={isDisabled} onChange={filterByParents} />
           </Form.Item>
           <ModeRadioSelect disabled={isDisabled} regex={parents?.regex} items={parents?.items} onChange={handleModeChange} parent />
-          <span>
+          <span style={{ visibility: parents?.items ? 'hidden' : undefined }}>
             <ControlBtn
               icon={<EyeOutlined />}
               onClick={handlePreview}
@@ -379,16 +383,20 @@ function FilterModeParent({ value: parents, onChange }: CustomFormCompProps<Rule
 
 function FilterMode() {
   const { cls, subsystem, hw_type } = useContext(AllItemsContext);
-  const { makeChange, getPath, getValue, linuxExclude, mountPoint } = useContext(RuleContext);
+  const { makeChange, getPath, getValue, linuxExclude, mountPoint, onModeChange } = useContext(RuleContext);
   const rule = getValue<RuleGroup>();
   const { items: itemsParams, additionalPayload } = useContext(AdditionalApiPropsContext);
   const [showPreview, contextHolderRegex] = usePreviewModal();
   const invalidBaseProps = invalidHwProps({ cls, hw_type, subsystem });
   const [baseInfoPrev, setBaseInfoPrev] = useState({ cls, subsystem, hw_type });
 
-  const [mode, setMode] = useState<'items' | 'regex' | 'tags'>(() => {
+  const [mode, setMode] = useState<FilterModeType>(() => {
     return rule ? rule.items ? 'items' : rule.regex ? 'regex' : 'tags' : 'items';
   });
+
+  useEffect(() => {
+    onModeChange?.(mode);
+  }, [mode, onModeChange]);
 
   if (cls != baseInfoPrev.cls || subsystem != baseInfoPrev.subsystem || hw_type != baseInfoPrev.hw_type) {
     setBaseInfoPrev({ cls, subsystem, hw_type });
@@ -433,12 +441,12 @@ function FilterMode() {
         <span className='header-bold'>Select Items</span>
         <div className='xm-radio-select'>
           <ModeRadioSelect onChange={handleModeChange} regex={mode === 'regex' ? [] : undefined} items={mode === 'items' ? [] : undefined} disabled={readonly || invalidBaseProps} />
-          <span>
+          <span style={{ visibility: rule?.items ? 'hidden' : undefined }}>
             <ControlBtn
               icon={<EyeOutlined />}
               onClick={handlePreview}
               className='rule'
-              disabled={!!rule?.items || rule?.regex?.every(r => !r.length) || rule?.tags?.every(t => !t.tag_id) || invalidBaseProps || rule?.regex?.some(pattern => !isPatternValid(pattern))}
+              disabled={rule?.regex?.every(r => !r.length) || rule?.tags?.every(t => !t.tag_id) || invalidBaseProps || rule?.regex?.some(pattern => !isPatternValid(pattern))}
             />
           </span>
         </div>
@@ -524,7 +532,7 @@ function ExcludeSelect({ value: exclude, onChange }: CustomFormCompProps<RuleGro
         </Checkbox>
         <div className='xm-radio-select'>
           <ModeRadioSelect onChange={handleModeChange} regex={exclude?.regex} items={exclude?.items} disabled={invalidBaseProps || !exclude} />
-          <span>
+          <span style={{ visibility: exclude?.items ? 'hidden' : undefined }}>
             <ControlBtn
               icon={<EyeOutlined />}
               onClick={handlePreview}
@@ -663,6 +671,10 @@ export function filterItems(iids: string[], ...data: Parameters<typeof regexApi>
 
 export function invalidHwProps({ cls, hw_type, subsystem }: HwProps) {
   return isClassLPAR(cls) ? !hw_type || !subsystem : !subsystem;
+}
+
+export function ruleHwType(cls: string, hwType?: string) {
+  return isClassWithHwType(cls) ? hwType || undefined : undefined;
 }
 
 export const makeItemOfList = (cls: string) => ({ label, item_id, subsystem }: Item) => {

@@ -1,15 +1,16 @@
-import { DefaultValue, Required, Unrequired } from "@resolve/hostcfg.metadata";
+import { DefaultValue, Required } from "@resolve/hostcfg.metadata";
 import { BaseDeviceDescription, BaseDeviceProps, IHostcfgDataDescription, } from "./deviceProps";
 
 export class VeeamProps extends BaseDeviceProps {
   @Required
   host: string = undefined;
+  @Required
   @DefaultValue(1239)
   apiPort: number = 1239;
-  @Unrequired
-  apiUsername: string;
-  @Unrequired
-  apiPassword: string;
+  @Required
+  apiUsername: string = undefined;
+  @Required
+  apiPassword: string = undefined;
 }
 
 export const VeeamDataDescription: IHostcfgDataDescription = {
@@ -19,7 +20,7 @@ export const VeeamDataDescription: IHostcfgDataDescription = {
     type: "string",
   },
   apiPort: {
-    required: false,
+    required: true,
     type: "number",
     default: 1239
   },

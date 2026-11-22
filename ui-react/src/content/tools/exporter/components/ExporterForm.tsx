@@ -17,28 +17,30 @@ import { NamePath } from "antd/es/form/interface";
 import axios, { AxiosError } from 'axios';
 import dayjs, { Dayjs } from "dayjs";
 import { Dispatch, FC, SetStateAction, useEffect, useRef, useState } from 'react';
-import { RRule } from 'rrule';
+import { toFormValues } from 'src/component/recurrence/recurrenceValues';
+import { RecurrenceResultValues, RecurrenceValues } from 'src/component/recurrence/types';
+import useRecurrenceRule from 'src/component/recurrence/useRecurrenceRule';
+import XmRecurrenceModal from 'src/component/recurrence/XmRecurrenceModal';
 import XmRule, { defaultRule } from 'src/component/selectItems/XmRule';
 import { EnableItemId, RuleGroup } from 'src/component/selectItems/XmRuleList';
 import { API_URL } from 'src/data/Api';
-import { postApi } from 'src/util/apiCalls';
+import { useLatestRequest } from 'src/hook/useLatestRequest';
+import { getApi, postApi } from 'src/util/apiCalls';
 import { GLOB } from 'src/util/Glob';
+import { UnitHelper } from 'src/util/UnitHelper';
 import XmPreviewRuleForm from '../../../../component/previewRuleForm/XmPreviewRuleForm';
 import { usePrompt } from '../../../../hook/usePrompt';
 import { Log } from '../../../../service/log.service';
 import { showUnSaveModal } from '../../reporter/helpers/functions';
-import { ContextRecurrenceModalExporter } from '../context/ContextRecurrenceModalExporter';
 import { createPostAPI, editExporterAPI, getExportsAPI } from '../helpers/ExporterAPI';
 import {
   ClassesArray,
-  DataType,
   HwTypesArray,
   IExporterDetailResponseDTO,
   InterfaceDataExport,
   IntervalArray,
   IProperties,
   MyIMetric,
-  RRuleData,
   SubsystemsArray,
 } from '../interfaces/interfacesForm';
 import '../style/ExporterForm.less';
@@ -57,8 +59,6 @@ import ExporterNameForm from './ExporterNameForm';
 import ExporterOperatorForm from './ExporterOperatorForm';
 import ExporterPropertiesForm from './ExporterPropertiesForm';
 import ExporterRangeForm from './ExporterRangeForm';
-import ExporterRecurrence from './ExporterRecurrence';
-import ExporterRecurrenceBtnForm from './ExporterRecurrenceBtnForm';
 import ExporterRecurrenceForm from './ExporterRecurrenceForm';
 import ExporterSaveModuleForm from './ExporterSaveModuleForm';
 import ExporterSubsystemForm from './ExporterSubsystemForm';
@@ -128,53 +128,8 @@ const ExporterForm: FC<Props> = (props) => {
     isDuplicate,
   } = props;
 
-  const updDataRecurrence = (
-    setIsRecurrence: Dispatch<SetStateAction<boolean>>,
-    data: Export,
-    rrulesData: RRuleData,
-    setRrulesData: Dispatch<SetStateAction<RRuleData>>,
-    setDataRecurrence: Dispatch<SetStateAction<Recurrence>>
-  ) => {
-    setIsRecurrence(true);
-    const freqDay = RRule[data.recurrence.freq.toUpperCase()];
-    const newRrulesData = { ...rrulesData };
-    setRrulesData({
-      ...newRrulesData,
-      freq: freqDay,
-      dtstart: new Date(Date.now()),
-      tzid: data.recurrence.tzid,
-      byweekday: data.recurrence.weekday?.map((day) => RRule[day.toUpperCase()]),
-      bymonth: data.recurrence.month,
-      bymonthday: data.recurrence.month_day,
-      byyearday: data.recurrence.year_day,
-      byweekno: data.recurrence.week_number,
-      byhour: Array.isArray(data.recurrence.hour)
-        ? data.recurrence.hour
-        : data.recurrence.hour !== undefined && data.recurrence.hour !== null
-          ? [data.recurrence.hour]
-          : undefined,
-    });
-    setDataRecurrence((state) => ({
-      ...state,
-      freq: data.recurrence.freq,
-      ...data.recurrence,
-    }));
-
-    if ('weekday' in data.recurrence) {
-      setDataRecurrence((state) => ({
-        ...state,
-        weekday: data.recurrence.weekday,
-      }));
-    }
-    if ('month' in data.recurrence) {
-      setDataRecurrence((state) => ({
-        ...state,
-        month: data.recurrence.month,
-      }));
-    }
-  };
-
   const [form] = Form.useForm<Export & { rule: RuleGroup; }>();
+  const [formRecurrence] = Form.useForm<RecurrenceValues>();
   usePrompt({ message: 'All changes will be lost.' }, isFormEdited);
 
   const [hwTypeValueFromDevice, setHwTypeValueFromDevice] = useState<string>(null);
@@ -210,6 +165,7 @@ const ExporterForm: FC<Props> = (props) => {
   const [isLoadingProperties, setIsLoadingProperties] = useState(true);
 
   const first = useRef(false);
+  const [requestDetail] = useLatestRequest<void>();
 
   if (ruleItems !== ruleIt) {
     setRuleItems(ruleIt);
@@ -240,7 +196,6 @@ const ExporterForm: FC<Props> = (props) => {
   const [isLoadingHwType, setIsLoadingHwType] = useState(false);
   const [isLoadingSubsystem, setIsLoadingSubsystem] = useState(false);
   const [isLoadingMetric, setIsLoadingMetric] = useState(false);
-  const [isRecurrentDisabled, setIsRecurrentDisabled] = useState(false);
 
   const isHwTypeInvisible =
     classValue === 'storage' || classValue === 'san' || classValue === 'custom_groups';
@@ -267,19 +222,8 @@ const ExporterForm: FC<Props> = (props) => {
       !!ruleValues?.tags?.length);
   const isTimeseries = typeValue === EXPORT_TYPE.timeseries;
 
-  //RrulesState -> ExporterMail
-  const [rrulesData, setRrulesData] = useState<RRuleData>({
-    dtstart: new Date(Date.now() + 86400000),
-    count: 99,
-    interval: 1,
-  });
-
   const [isModalRecurrence, setIsModalRecurrence] = useState<boolean>(false);
-  const [isDisableSelect, setIsDisableSelect] = useState<boolean>(false);
-  const [dataTableRecurrence, setDataTableRecurrence] = useState<DataType[]>([]);
-  const [intervalText, setIntervalText] = useState<string>('');
 
-  //useContext state -> ExporterMail
   const [dataRecurrence, setDataRecurrence] = useState<Recurrence>({
     freq: null,
     weekday: [],
@@ -291,6 +235,10 @@ const ExporterForm: FC<Props> = (props) => {
     tzid: GLOB.userInfo.timezone,
   });
 
+  // from the confirmed values, not from the modal's form: its fields only mount once opened
+  const { ruleText } = useRecurrenceRule(toFormValues(dataRecurrence));
+  const intervalText = isRecurrence ? ruleText : '';
+
   useEffect(() => {
     setMetricFilterOptions(metric?.filter((obj: MyIMetric) => metricValue?.includes(obj.metric)));
   }, [metric, metricValue]);
@@ -298,7 +246,6 @@ const ExporterForm: FC<Props> = (props) => {
   useEffect(() => {
     if (!isRecurrence) {
       form.setFieldValue(['data', 'interval'], undefined);
-      setIntervalText('');
     }
   }, [isRecurrence]);
 
@@ -311,7 +258,7 @@ const ExporterForm: FC<Props> = (props) => {
       )
         .then((response) => {
           const metricsData = response.data.data;
-          setMetric(metricsData.map(metricToOptionExporter));
+          setMetric(metricsData.map(UnitHelper.metric2detailOption));
         })
         .catch((error) => {
           const axiosError = error as AxiosError<BasicResponseDTO>;
@@ -449,22 +396,6 @@ const ExporterForm: FC<Props> = (props) => {
   useEffect(() => {
     setRangeValues(RANGE_OPTIONS[dataRecurrence.freq]);
   }, [dataRecurrence.freq]);
-
-  const metricToOptionExporter = (item: MyIMetric) => ({
-    ...item,
-    label: (
-      <div>
-        {item.label}
-        {getParentsLabelExportMetric(
-          item?.defaultPrefix ? item?.defaultPrefix + item?.shortcut : item?.shortcut
-        )}
-      </div>
-    ),
-  });
-
-  const getParentsLabelExportMetric = (prefixLabel: string) => (
-    <span className='xm-item-option-detail'>{prefixLabel}</span>
-  );
 
   const handleSubmit = async (values: MyISaveExport) => {
     const tmpRules: IMyRuleGroup = {
@@ -611,10 +542,9 @@ const ExporterForm: FC<Props> = (props) => {
   };
 
   const getDuplicateExportFunction = async (id: string) => {
-    try {
-      setIsSkeleton(true);
-      const response = await axios.get<IExporterDetailResponseDTO>(
-        `${API_URL.EXPORTER}/${id}/detail`
+    await requestDetail(async signal => {
+      const response = await getApi<IExporterDetailResponseDTO>(
+        `${API_URL.EXPORTER}/${id}/detail`, signal
       );
       const { data } = response.data;
 
@@ -670,39 +600,34 @@ const ExporterForm: FC<Props> = (props) => {
         setSendToMail(true);
       }
       if (data?.recurrence?.freq?.length) {
-        setIsRecurrentDisabled(true);
-        updDataRecurrence(setIsRecurrence, data, rrulesData, setRrulesData, setDataRecurrence);
+        setIsRecurrence(true);
+        setDataRecurrence((state) => ({ ...state, ...data.recurrence }));
+        formRecurrence.setFieldsValue(toFormValues(data.recurrence));
       }
       setHwTypeValueFromDevice(data?.data.hw_type);
-      await getDataOptions(data).then(() => setIsSkeleton(false));
-    } catch (error) {
-      const axiosError = error as AxiosError<BasicResponseDTO>;
-      console.error(axiosError);
-      Log.error(axiosError.response.data.message, axiosError);
-    } finally {
-      setIsSkeleton(false);
-    }
+      await getDataOptions(data, signal);
+    }, { setLoading: setIsSkeleton });
   };
 
-  const getDataOptions = async (dataExport: Export) => {
+  const getDataOptions = async (dataExport: Export, signal: AbortSignal) => {
     const { class: classVal, hw_type, type, custom_group_id } = dataExport;
 
     const fetchHwTypes = async () => {
       const response = await getExportsAPI<HwTypesArray[]>(
-        `/api/architecture/v1/hw_types?active=true&type=${type}&class=${classVal}`
+        `/api/architecture/v1/hw_types?active=true&type=${type}&class=${classVal}`, { signal }
       );
       const hwTypesData = response.data;
       setHwTypes(hwTypesData);
     };
 
     const fetchClasses = async () => {
-      const response = await getExportsAPI<ClassesArray[]>(`/api/architecture/v1/classes?active=true`);
+      const response = await getExportsAPI<ClassesArray[]>(`/api/architecture/v1/classes?active=true`, { signal });
       const classesData = response.data;
       setClasses([{ label: 'Custom Group', class: 'custom_groups' }, ...classesData]);
     };
 
     const fetchCustomGroups = async () => {
-      const response = await getExportsAPI<CustomGroup[]>(API_URL.CUSTOM_GROUPS);
+      const response = await getExportsAPI<CustomGroup[]>(API_URL.CUSTOM_GROUPS, { signal });
       const customGroupData = response.data;
       setCustomGroups(customGroupData);
       form.setFieldValue('class', 'custom_groups');
@@ -710,10 +635,10 @@ const ExporterForm: FC<Props> = (props) => {
 
     const fetchCustomGroupMetrics = async () => {
       const response = await getExportsAPI<IMetric[]>(
-        `/api/custom_group/v1/custom_groups/${custom_group_id}/metrics`
+        `/api/custom_group/v1/custom_groups/${custom_group_id}/metrics`, { signal }
       );
       const metricsData = response.data;
-      setMetric(metricsData.map(metricToOptionExporter));
+      setMetric(metricsData.map(UnitHelper.metric2detailOption));
     };
 
     const fetchSubsystems = async () => {
@@ -728,34 +653,28 @@ const ExporterForm: FC<Props> = (props) => {
           ? `/api/architecture/v1/subsystems?class=${classVal}&active=true&type=${typeValue}&tool=exporter`
           : `/api/architecture/v1/hw_types/${hw_type}/subsystems?type=${type}&tool=exporter`;
 
-      const response = await getExportsAPI<SubsystemsArray[]>(url);
+      const response = await getExportsAPI<SubsystemsArray[]>(url, { signal });
       const subsystemsData = response.data;
       setSubsystems(subsystemsData);
     };
 
     const fetch5MinIntervals = async () => {
-      const hw_types = await axios.get<HwTypeKeysResponseDTO>(`${API_URL.ARCHITECTURE}/intervals/5min`);
+      const hw_types = await getApi<HwTypeKeysResponseDTO>(`${API_URL.ARCHITECTURE}/intervals/5min`, signal);
       setLimit5minIntervals(hw_types.data.data);
     };
 
-    try {
-      if (type?.length && classVal?.length) {
-        await fetchHwTypes();
-      }
-      await fetchClasses();
-
-      if (classVal === null) {
-        await fetchCustomGroups();
-        await fetchCustomGroupMetrics();
-      } else {
-        await fetchSubsystems();
-      }
-      await fetch5MinIntervals();
-    } catch (error) {
-      const axiosError = error as AxiosError<BasicResponseDTO>;
-      console.error(axiosError);
-      Log.error(axiosError.response.data.message, axiosError);
+    if (type?.length && classVal?.length) {
+      await fetchHwTypes();
     }
+    await fetchClasses();
+
+    if (classVal === null) {
+      await fetchCustomGroups();
+      await fetchCustomGroupMetrics();
+    } else {
+      await fetchSubsystems();
+    }
+    await fetch5MinIntervals();
   };
 
   const handleBtnBack = () => {
@@ -770,10 +689,10 @@ const ExporterForm: FC<Props> = (props) => {
 
   const onReset = () => {
     form.resetFields();
+    formRecurrence.resetFields();
     setIsFilter(false);
     setIsRecurrence(false);
     setSendToMail(false);
-    setIntervalText('');
     setIsFormEdited(false);
     form.setFieldValue('rule', defaultRule);
   };
@@ -784,6 +703,7 @@ const ExporterForm: FC<Props> = (props) => {
     setIsModalRecurrence(checked);
     setIsFormEdited(true);
     form.setFieldValue('recurrence', checked);
+    formRecurrence.resetFields();
     setDataRecurrence({
       freq: null,
       weekday: [],
@@ -797,12 +717,31 @@ const ExporterForm: FC<Props> = (props) => {
     setSendToMail(false);
   };
 
+  const handleRecurrenceSubmit = (values: RecurrenceResultValues) => {
+    setDataRecurrence((state) => ({ ...state, ...values }));
+    form.setFieldsValue({ recurrence: { ...form.getFieldValue('recurrence'), ...values } });
+    setIsModalRecurrence(false);
+    setIsRecurrence(true);
+  };
+
+  // cancelling means "no changes": restore the confirmed rule, or drop the checkbox if there is none
+  const handleRecurrenceCancel = () => {
+    setIsModalRecurrence(false);
+    if (dataRecurrence?.freq) {
+      formRecurrence.setFieldsValue(toFormValues(dataRecurrence));
+      return;
+    }
+    setIsRecurrence(false);
+    form.setFieldValue('recurrence', false);
+    formRecurrence.resetFields();
+  };
+
   // const containerRef = useRuleEvent(form, metricPath, propertiesPath)
 
   const { readonly } = GLOB.userInfo;
 
   return (
-    <Spin spinning={isSkeleton} style={{ width: 500 }}>
+    <Spin spinning={isSkeleton} style={{ width: 500, marginInline: 'auto' }}>
       <Form
         form={form}
         initialValues={{ rule: defaultRule }}
@@ -850,7 +789,6 @@ const ExporterForm: FC<Props> = (props) => {
               customGroups={customGroups}
               form={form}
               isLoadingDevices={isLoadingDevices}
-              metricToOptionExporter={metricToOptionExporter}
               setIsFormEdited={setIsFormEdited}
               setIsLoadingMetric={setIsLoadingMetric}
               setMetric={setMetric}
@@ -962,56 +900,35 @@ const ExporterForm: FC<Props> = (props) => {
                 />
               )}
             </Card>
-            <Card className='xm-exporter-card-range-notop'>
-              <Divider className='xm-exporter-divider' titlePlacement='left'>
-                <ExporterRecurrenceForm
-                  isRecurrence={isRecurrence}
-                  handleRecurrence={handleRecurrence}
-                />
-              </Divider>
-
-              <ExporterRecurrenceBtnForm
-                isRecurrence={isRecurrence}
-                intervalText={intervalText}
-                setIsFormEdited={setIsFormEdited}
-                setIsModalRecurrence={setIsModalRecurrence}
-              />
-              <ExporterIntervalForm
-                isRecurrence={isRecurrence}
-                rangeValues={rangeValues}
-                setIsFormEdited={setIsFormEdited}
-              />
-              <ContextRecurrenceModalExporter.Provider
-                value={{ dataRecurrence, setDataRecurrence }}
-              >
-                {isRecurrence && (
-                  <ExporterRecurrence
-                    setIsRecurrence={setIsRecurrence}
-                    rrulesData={rrulesData}
-                    setRrulesData={setRrulesData}
-                    isDisableSelect={isDisableSelect}
-                    setIsDisableSelect={setIsDisableSelect}
-                    dataTableRecurrence={dataTableRecurrence}
-                    isModalRecurrence={isModalRecurrence}
-                    setIsModalRecurrence={setIsModalRecurrence}
-                    intervalText={intervalText}
-                    setIntervalText={setIntervalText}
-                    setDataTableRecurrence={setDataTableRecurrence}
-                    isRecurrentDisabled={isRecurrentDisabled}
-                  />
-                )}
-              </ContextRecurrenceModalExporter.Provider>
-
-              <ExporterSaveModuleForm
-                form={form}
-                sendToMail={sendToMail}
-                setIsFormEdited={setIsFormEdited}
-                setSendToMail={setSendToMail}
-                isRecurrence={isRecurrence}
-              />
-            </Card>
           </>
         )}
+        <Card className='xm-exporter-card-range-notop'>
+          <Divider className='xm-exporter-divider' titlePlacement='left'>
+            <span className='xm-exporter-divider-title'>Recurrence</span>
+          </Divider>
+
+          <ExporterRecurrenceForm
+            isRecurrence={isRecurrence}
+            intervalText={intervalText}
+            handleRecurrence={handleRecurrence}
+            setIsFormEdited={setIsFormEdited}
+            setIsModalRecurrence={setIsModalRecurrence}
+          />
+          {!isMappingConfig && (
+            <ExporterIntervalForm
+              isRecurrence={isRecurrence}
+              rangeValues={rangeValues}
+              setIsFormEdited={setIsFormEdited}
+            />
+          )}
+          <ExporterSaveModuleForm
+            form={form}
+            sendToMail={sendToMail}
+            setIsFormEdited={setIsFormEdited}
+            setSendToMail={setSendToMail}
+            isRecurrence={isRecurrence}
+          />
+        </Card>
         {isProperties && (
           <Card className='xm-exporter-card-notop'>
             <ExporterPropertiesForm
@@ -1027,47 +944,13 @@ const ExporterForm: FC<Props> = (props) => {
             <ExporterRangeForm setIsFormEdited={setIsFormEdited} />
           </Card>
         )}
-        {isMappingConfig && (
-          <Card className='xm-exporter-card-range-notop'>
-            <Divider className='xm-exporter-divider' titlePlacement='left'>
-              <ExporterRecurrenceForm
-                isRecurrence={isRecurrence}
-                handleRecurrence={handleRecurrence}
-              />
-            </Divider>
-            <ExporterRecurrenceBtnForm
-              isRecurrence={isRecurrence}
-              intervalText={intervalText}
-              setIsFormEdited={setIsFormEdited}
-              setIsModalRecurrence={setIsModalRecurrence}
-            />
-            <ContextRecurrenceModalExporter.Provider value={{ dataRecurrence, setDataRecurrence }}>
-              {isRecurrence && (
-                <ExporterRecurrence
-                  setIsRecurrence={setIsRecurrence}
-                  rrulesData={rrulesData}
-                  setRrulesData={setRrulesData}
-                  isDisableSelect={isDisableSelect}
-                  setIsDisableSelect={setIsDisableSelect}
-                  dataTableRecurrence={dataTableRecurrence}
-                  isModalRecurrence={isModalRecurrence}
-                  setIsModalRecurrence={setIsModalRecurrence}
-                  intervalText={intervalText}
-                  setIntervalText={setIntervalText}
-                  setDataTableRecurrence={setDataTableRecurrence}
-                  isRecurrentDisabled={isRecurrentDisabled}
-                />
-              )}
-            </ContextRecurrenceModalExporter.Provider>
-
-            <ExporterSaveModuleForm
-              form={form}
-              sendToMail={sendToMail}
-              setIsFormEdited={setIsFormEdited}
-              setSendToMail={setSendToMail}
-              isRecurrence={isRecurrence}
-            />
-          </Card>
+        {isRecurrence && (
+          <XmRecurrenceModal
+            open={isModalRecurrence}
+            form={formRecurrence}
+            onSubmit={handleRecurrenceSubmit}
+            onCancel={handleRecurrenceCancel}
+          />
         )}
         <ExporterButtonsForm
           isEditForm={isEditForm}

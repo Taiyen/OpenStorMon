@@ -1,7 +1,7 @@
 #
 # SVC.pm
 #
-# $Revision: 2.5.1 $  2026-03-30
+# $Revision: 2.5.2 $  2026-10-11
 
 # Changes:
 # New release
@@ -1798,10 +1798,11 @@ sub VDiskPrint {
   my @disks = sort { $a <=> $b } ( keys( %{$vdisk_accum} ) );
   while ( @disks ) {
     my $dsk = shift( @disks );
-    my ( $c, $rtpo, $wtpo, $rlpo, $wlpo, $xlpo, $olpo, $rlwpo, $wlwpo );
+    my ( $c, $d, $rtpo, $wtpo, $rlpo, $wlpo, $xlpo, $olpo, $rlwpo, $wlwpo );
     my $p = $vdisk_accum->{$dsk};
     if ( defined $cfg_ref->{svc_vdsk}->{ sprintf( "%04d", $dsk ) } && defined $cfg_ref->{svc_vdsk}->{ sprintf( "%04d", $dsk ) }->{name} ) {
       $c = $cfg_ref->{svc_vdsk}->{ sprintf( "%04d", $dsk ) };
+      $d = $cfg_ref->{svc_vdskcopy}->{ sprintf( "%04d", $dsk ) };
     }
     else {
       $c = {
@@ -1816,17 +1817,17 @@ sub VDiskPrint {
     my @a;
     my @b;
     if ( not defined $c->{mdisk_grp_id} ) {
-      if ( defined $c->{"copy_0_mdisk_grp_id"} ) {
-        push( @a, $c->{"copy_0_mdisk_grp_id"} );
+      if ( defined $d->{0}->{"mdisk_grp_id"} ) {
+        push( @a, $d->{0}->{"mdisk_grp_id"} );
       }
-      if ( defined $c->{"copy_1_mdisk_grp_id"} ) {
-        push( @a, $c->{"copy_1_mdisk_grp_id"} );
+      if ( defined $d->{1}->{"mdisk_grp_id"} ) {
+        push( @a, $d->{1}->{"mdisk_grp_id"} );
       }
-      if ( defined $c->{"copy_0_mdisk_grp_name"} ) {
-        push( @b, $c->{"copy_0_mdisk_grp_name"} );
+      if ( defined $d->{0}->{"mdisk_grp_name"} ) {
+        push( @b, $d->{0}->{"mdisk_grp_name"} );
       }
-      if ( defined $c->{"copy_1_mdisk_grp_name"} ) {
-        push( @b, $c->{"copy_1_mdisk_grp_name"} );
+      if ( defined $d->{1}->{"mdisk_grp_name"} ) {
+        push( @b, $d->{1}->{"mdisk_grp_name"} );
       }
       if ( scalar(@a) ) {
         $c->{mdisk_grp_id}   = join( " ", @a );
@@ -1838,17 +1839,17 @@ sub VDiskPrint {
       }
     }
     elsif ( $c->{mdisk_grp_id} eq "many" ) {
-      if ( defined $c->{"copy_0_mdisk_grp_id"} ) {
-        push( @a, $c->{"copy_0_mdisk_grp_id"} );
+      if ( defined $d->{0}->{"mdisk_grp_id"} ) {
+        push( @a, $d->{0}->{"mdisk_grp_id"} );
       }
-      if ( defined $c->{"copy_1_mdisk_grp_id"} ) {
-        push( @a, $c->{"copy_1_mdisk_grp_id"} );
+      if ( defined $d->{1}->{"mdisk_grp_id"} ) {
+        push( @a, $d->{1}->{"mdisk_grp_id"} );
       }
-      if ( defined $c->{"copy_0_mdisk_grp_name"} ) {
-        push( @b, $c->{"copy_0_mdisk_grp_name"} );
+      if ( defined $d->{0}->{"mdisk_grp_name"} ) {
+        push( @b, $d->{0}->{"mdisk_grp_name"} );
       }
-      if ( defined $c->{"copy_1_mdisk_grp_name"} ) {
-        push( @b, $c->{"copy_1_mdisk_grp_name"} );
+      if ( defined $d->{1}->{"mdisk_grp_name"} ) {
+        push( @b, $d->{1}->{"mdisk_grp_name"} );
       }
       if ( scalar(@a) ) {
         $c->{mdisk_grp_id}   = join( " ", @a );
@@ -1870,49 +1871,33 @@ sub VDiskPrint {
     my $t2_realcap  = 0;
 
     if ( $c->{copy_count} == 1 ) {
-      $realcap     = $c->{copy_0_real_capacity}     if ( defined $c->{copy_0_real_capacity} );
-      $usedcap     = $c->{copy_0_used_capacity}     if ( defined $c->{copy_0_used_capacity} );
-      $t0_realcap  = $c->{copy_0_tier_0_capacity}   if ( defined $c->{copy_0_tier_0_capacity} );
-      $t0n_realcap = $c->{copy_0_tier_0n_capacity}  if ( defined $c->{copy_0_tier_0n_capacity} );
-      $scm_realcap = $c->{copy_0_tier_scm_capacity} if ( defined $c->{copy_0_tier_scm_capacity} );
-      $t1_realcap  = $c->{copy_0_tier_1_capacity}   if ( defined $c->{copy_0_tier_1_capacity} );
-      $t2_realcap  = $c->{copy_0_tier_2_capacity}   if ( defined $c->{copy_0_tier_2_capacity} );
+      $realcap     = $d->{0}->{real_capacity}     if ( defined $d->{0}->{real_capacity} );
+      $usedcap     = $d->{0}->{used_capacity}     if ( defined $d->{0}->{used_capacity} );
       #
-      $realcap     = $c->{copy_1_real_capacity}     if ( defined $c->{copy_1_real_capacity} );
-      $usedcap     = $c->{copy_1_used_capacity}     if ( defined $c->{copy_1_used_capacity} );
-      $t0_realcap  = $c->{copy_1_tier_0_capacity}   if ( defined $c->{copy_1_tier_0_capacity} );
-      $t0n_realcap = $c->{copy_1_tier_0n_capacity}  if ( defined $c->{copy_1_tier_0n_capacity} );
-      $scm_realcap = $c->{copy_1_tier_scm_capacity} if ( defined $c->{copy_1_tier_scm_capacity} );
-      $t1_realcap  = $c->{copy_1_tier_1_capacity}   if ( defined $c->{copy_1_tier_1_capacity} );
-      $t2_realcap  = $c->{copy_1_tier_2_capacity}   if ( defined $c->{copy_1_tier_2_capacity} );
+      $realcap     = $d->{1}->{real_capacity}     if ( defined $d->{1}->{real_capacity} );
+      $usedcap     = $d->{1}->{used_capacity}     if ( defined $d->{1}->{used_capacity} );
       #
-      $t0_realcap  = $c->{copy_0_tier0_flash_capacity}   if ( defined $c->{copy_0_tier0_flash_capacity} );
-      $t0n_realcap = $c->{copy_0_tier1_flash_capacity}  if ( defined $c->{copy_0_tier1_flash_capacity} );
-      $scm_realcap = $c->{copy_0_tier_scm_capacity} if ( defined $c->{copy_0_tier_scm_capacity} );
-      $t1_realcap  = $c->{copy_0_tier_enterprise_capacity}   if ( defined $c->{copy_0_tier_enterprise_capacity} );
-      $t2_realcap  = $c->{copy_0_tier_nearline_capacity}   if ( defined $c->{copy_0_tier_nearline_capacity} );
+      $t0_realcap  = $d->{0}->{tier0_flash_capacity}   if ( defined $d->{0}->{tier0_flash_capacity} );
+      $t0n_realcap = $d->{0}->{tier1_flash_capacity}  if ( defined $d->{0}->{tier1_flash_capacity} );
+      $scm_realcap = $d->{0}->{tier_scm_capacity} if ( defined $d->{0}->{tier_scm_capacity} );
+      $t1_realcap  = $d->{0}->{tier_enterprise_capacity}   if ( defined $d->{0}->{tier_enterprise_capacity} );
+      $t2_realcap  = $d->{0}->{tier_nearline_capacity}   if ( defined $d->{0}->{tier_nearline_capacity} );
       #
-      $t0_realcap  = $c->{copy_1_tier0_flash_capacity}  if ( defined $c->{copy_1_tier0_flash_capacity} );
-      $t0n_realcap = $c->{copy_1_tier1_flash_capacity}  if ( defined $c->{copy_1_tier1_flash_capacity} );
-      $scm_realcap = $c->{copy_1_tier_scm_capacity} if ( defined $c->{copy_1_tier_scm_capacity} );
-      $t1_realcap  = $c->{copy_1_tier_enterprise_capacity}   if ( defined $c->{copy_1_tier_enterprise_capacity} );
-      $t2_realcap  = $c->{copy_1_tier_nearline_capacity}   if ( defined $c->{copy_1_tier_nearline_capacity} );
+      $t0_realcap  = $d->{1}->{tier0_flash_capacity}  if ( defined $d->{1}->{tier0_flash_capacity} );
+      $t0n_realcap = $d->{1}->{tier1_flash_capacity}  if ( defined $d->{1}->{tier1_flash_capacity} );
+      $scm_realcap = $d->{1}->{tier_scm_capacity} if ( defined $d->{1}->{tier_scm_capacity} );
+      $t1_realcap  = $d->{1}->{tier_enterprise_capacity}   if ( defined $d->{1}->{tier_enterprise_capacity} );
+      $t2_realcap  = $d->{1}->{tier_nearline_capacity}   if ( defined $d->{1}->{tier_nearline_capacity} );
     }
     elsif ( $c->{copy_count} == 2 ) {
-      $realcap     = $c->{copy_0_real_capacity} + $c->{copy_1_real_capacity}         if ( defined $c->{copy_0_real_capacity}     && $c->{copy_0_real_capacity} ne "" );
-      $usedcap     = $c->{copy_0_used_capacity} + $c->{copy_1_used_capacity}         if ( defined $c->{copy_0_used_capacity}     && $c->{copy_0_used_capacity} ne "" );
+      $realcap     = $d->{0}->{real_capacity} + $d->{1}->{real_capacity}         if ( defined $d->{0}->{real_capacity}     && $d->{0}->{real_capacity} ne "" );
+      $usedcap     = $d->{0}->{used_capacity} + $d->{1}->{used_capacity}         if ( defined $d->{0}->{used_capacity}     && $d->{0}->{used_capacity} ne "" );
       #
-      $t0_realcap  = $c->{copy_0_tier_0_capacity} + $c->{copy_1_tier_0_capacity}     if ( defined $c->{copy_0_tier_0_capacity}   && $c->{copy_1_tier_0_capacity} );
-      $t0n_realcap = $c->{copy_0_tier_0n_capacity} + $c->{copy_1_tier_0n_capacity}   if ( defined $c->{copy_0_tier_0n_capacity}  && $c->{copy_1_tier_0n_capacity} ne "" );
-      $scm_realcap = $c->{copy_0_tier_scm_capacity} + $c->{copy_1_tier_scm_capacity} if ( defined $c->{copy_0_tier_scm_capacity} && $c->{copy_1_tier_scm_capacity} ne "" );
-      $t1_realcap  = $c->{copy_0_tier_1_capacity} + $c->{copy_1_tier_1_capacity}     if ( defined $c->{copy_0_tier_1_capacity}   && $c->{copy_1_tier_1_capacity} ne "" );
-      $t2_realcap  = $c->{copy_0_tier_2_capacity} + $c->{copy_1_tier_2_capacity}     if ( defined $c->{copy_0_tier_2_capacity}   && $c->{copy_1_tier_2_capacity} ne "" );
-      #
-      $t0_realcap  = $c->{copy_0_tier0_flash_capacity}     + $c->{copy_1_tier0_flash_capacity}     if ( defined $c->{copy_0_tier0_flash_capacity}     && $c->{copy_1_tier0_flash_capacity} );
-      $t0n_realcap = $c->{copy_0_tier1_flash_capacity}     + $c->{copy_1_tier1_flash_capacity}     if ( defined $c->{copy_0_tier1_flash_capacity}     && $c->{copy_1_tier1_flash_capacity} ne "" );
-      $scm_realcap = $c->{copy_0_tier_scm_capacity}        + $c->{copy_1_tier_scm_capacity}        if ( defined $c->{copy_0_tier_scm_capacity}        && $c->{copy_1_tier_scm_capacity} ne "" );
-      $t1_realcap  = $c->{copy_0_tier_enterprise_capacity} + $c->{copy_1_tier_enterprise_capacity} if ( defined $c->{copy_0_tier_enterprise_capacity} && $c->{copy_1_tier_enterprise_capacity} ne "" );
-      $t2_realcap  = $c->{copy_0_tier_nearline_capacity}   + $c->{copy_1_tier_nearline_capacity}   if ( defined $c->{copy_0_tier_nearline_capacity}   && $c->{copy_1_tier_nearline_capacity} ne "" );
+      $t0_realcap  = $d->{0}->{tier0_flash_capacity}     + $d->{1}->{tier0_flash_capacity}     if ( defined $d->{0}->{tier0_flash_capacity}     && $d->{1}->{tier0_flash_capacity} );
+      $t0n_realcap = $d->{0}->{tier1_flash_capacity}     + $d->{1}->{tier1_flash_capacity}     if ( defined $d->{0}->{tier1_flash_capacity}     && $d->{1}->{tier1_flash_capacity} ne "" );
+      $scm_realcap = $d->{0}->{tier_scm_capacity}        + $d->{1}->{tier_scm_capacity}        if ( defined $d->{0}->{tier_scm_capacity}        && $d->{1}->{tier_scm_capacity} ne "" );
+      $t1_realcap  = $d->{0}->{tier_enterprise_capacity} + $d->{1}->{tier_enterprise_capacity} if ( defined $d->{0}->{tier_enterprise_capacity} && $d->{1}->{tier_enterprise_capacity} ne "" );
+      $t2_realcap  = $d->{0}->{tier_nearline_capacity}   + $d->{1}->{tier_nearline_capacity}   if ( defined $d->{0}->{tier_nearline_capacity}   && $d->{1}->{tier_nearline_capacity} ne "" );
     }
 
     if   ( $p->{ro} > 0 ) { $rtpo = $p->{rb} / $p->{ro} / 1024; }
@@ -1932,12 +1917,20 @@ sub VDiskPrint {
     $olpo = ( $rlpo + $wlpo ) / 2;
 
     no warnings qw(numeric);
+    # Volume ID,Time,Interval (s),
+    # Read IO Rate (IO/s),Write IO Rate (IO/s),Total IO Rate (IO/s),
+    # Read Data Rate (KB/s),Write Data Rate (KB/s),Total Data Rate (KB/s),
     printf $fh (
       "%04d,%s,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,",
       $dsk,              $p->{time}, $p->{int},
       $p->{rops},        $p->{wops}, $p->{rops} + $p->{wops},
       $p->{rbps} / 1024, $p->{wbps} / 1024, ( $p->{rbps} + $p->{wbps} ) / 1024
     );
+    # Read Transfer Size (kB),Write Transfer Size (kB),Overall Transfer Size (kB),
+    # Read Response Time (ms),Write Response Time (ms),Overall Response Time (ms),
+    # Peak Read Response Time (ms),Peak Write Response Time (ms),
+    # Host Delay (assuming that all host delay is writes) (ms),Host Delay (assuming that host delay is evenly spread between read and writes) (ms),
+    # Read Hits,Write Hits,Data Read (KB),Data Written (KB),
     printf $fh (
       "%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,",
       $rtpo, $wtpo, ( $rtpo + $wtpo ) / 2,
@@ -1953,17 +1946,22 @@ sub VDiskPrint {
     my $fc_id        = "";
     my $fc_name      = "";
     my $fc_map_count = 0;
+
+    # Volume (Vdisk) Name,Managed Disk Group ID,Managed Disk Group Name,IO Group ID,IO Group Name,
     printf $fh ( "%s,",    $c->{name} );
     printf $fh ( "%s,%s,", $c->{mdisk_grp_id}, $c->{mdisk_grp_name} );
     printf $fh ( "%s,%s,", $c->{IO_group_id}, $c->{IO_group_name} );
-    $rc_id     = $c->{'RC_id}'}     if ( defined $c->{'RC_id}'} );
-    $rc_name   = $c->{'RC_name}'}   if ( defined $c->{'RC_name}'} );
-    $rc_change = $c->{'RC_change}'} if ( defined $c->{'RC_change}'} );
+    $rc_id     = $c->{RC_id}     if ( defined $c->{RC_id} );
+    $rc_name   = $c->{RC_name}   if ( defined $c->{RC_name} );
+    $rc_change = $c->{RC_change} if ( defined $c->{RC_change} );
+    # Remote Copy relationship ID,Remote Copy relationship name,Remote Copy Change Volume relationship,
     printf $fh ( "%s,%s,%s,", $rc_id, $rc_name, $rc_change );
-    $fc_id        = $c->{'FC_id}'}        if ( defined $c->{'FC_id}'} );
-    $fc_name      = $c->{'FC_name}'}      if ( defined $c->{'FC_name}'} );
-    $fc_map_count = $c->{'fc_map_count}'} if ( defined $c->{'fc_map_count}'} );
+    $fc_id        = $c->{FC_id}        if ( defined $c->{FC_id} );
+    $fc_name      = $c->{FC_name}      if ( defined $c->{FC_name} );
+    $fc_map_count = $c->{fc_map_count} if ( defined $c->{fc_map_count} );
+    # FlashCopy map ID,FlashCopy map name,FlashCopy map count,
     printf $fh ( "%s,%s,%d,", $fc_id, $fc_name, $fc_map_count );
+    # Copy Count,Space Efficient Copy Count,Cache state,Easy Tier On/Off,Easy Tier Status,
     printf $fh ( "%d,%d,%s,%s,%s,", $c->{copy_count}, $c->{se_copy_count}, $c->{fast_write_state}, "", "" );
     ####
 
@@ -1977,9 +1975,9 @@ sub VDiskPrint {
     printf $fh (
       "%s,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%s,%s,%s,%d,%s,%.3f,%.3f,\n",
       "", $c->{capacity}, $realcap, $usedcap,    # Preferred Node ID,Real Capacity (TB),Used Capacity (TB),
-      $t0_realcap, $t1_realcap, $t2_realcap,     # Tier 0 Real Capacity (B),Tier 1 Real Capacity (B),Tier 2 Real Capacity (B)
+      $t0_realcap, $t1_realcap, $t2_realcap,     # TIER-0-Flash used capacity (B),TIER-Enterprise used capacity (B),TIER-Nearline used capacity (B),
       "", "", "", 0, "",                         # Auto Expand,Grain Size,Throttle Unit,Throttle Rate,UDID (for HPUX)
-      $t0n_realcap, $scm_realcap                 # Tier 0-NL Real Capacity (B)
+      $t0n_realcap, $scm_realcap                 # TIER-1-Flash used capacity (B),TIER-SCM used capacity (B),
     );
   }
 

@@ -14,6 +14,10 @@ export const SwizMdisk = createSchema({
     resp_t: {},
     resp_t_r: {},
     resp_t_w: {},
+    capacity_total: {},
+    capacity_free: {},
+    capacity_used: {},
+    capacity_used_percent: {},
   },
-  tmpColumns: { avg: [0, 7] },
+  tmpColumns: { avg: [4, 7] },
 });

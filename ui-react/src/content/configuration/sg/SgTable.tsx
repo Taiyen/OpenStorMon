@@ -3,8 +3,8 @@ import { CopyOutlined, DeleteOutlined, EditOutlined, InfoCircleOutlined, Questio
 import { Button, Popconfirm } from "antd";
 // import { ColumnType } from "antd/es/table";
 import { useContext, useState } from "react";
-import { GridScope } from "src/component/grid/Grid";
-import { ColProps, IGridEntry } from "src/component/grid/gridTypes";
+import { XmTableScope } from "src/component/table/XmTable";
+import { ColProps, XmTableEntry } from "src/component/table/tableTypes";
 /// interfaces
 import { StorageGroup } from "@dto/storageGroups.dto";
 import ExpandPreview from './ExpandPreview';
@@ -22,7 +22,7 @@ interface Props {
 }
 
 const SgTable = ({ remove }: Props) => {
-  const [gs] = useState(() => new GridScope<StorageGroup>());
+  const [tscope] = useState(() => new XmTableScope<StorageGroup>());
   const { storageGroups, loading, dispatch, folders } = useContext(ContextSG);
   const [expandRowKeys, setExpandRowKeys] = useState<string[]>([]);
 
@@ -37,7 +37,7 @@ const SgTable = ({ remove }: Props) => {
 
   const { readonly } = GLOB.userInfo;
 
-  const columns: ColProps<IGridEntry & StorageGroup>[] = [
+  const columns: ColProps<XmTableEntry & StorageGroup>[] = [
     { /// Groupname
       title: "Name",
       dataIndex: "label",
@@ -122,16 +122,19 @@ const SgTable = ({ remove }: Props) => {
         right: 0,
         position: "absolute",
       }} />
-      <gs.Grid
+      <tscope.XmTable
         key="group-table"
         className="storage-group-table"
         loading={loading}
         columns={columns}
         dataSource={storageGroups.map(group => ({ ...group, key: group.storage_group_id }))}
-        expandedRowKeys={expandRowKeys}
-        expandedRowRender={expandRender}
-        expandIconColumnIndex={-1} /// hide expander icon
+        expandable={{
+          expandedRowKeys: expandRowKeys,
+          expandedRowRender: expandRender,
+          expandIconColumnIndex: -1, /// hide expander icon
+        }}
         pagination={false}
+        fillHeight
       />
     </div>
   );

@@ -58,7 +58,7 @@ while ($client = $server->accept()) {
     my $data = "";
     $client->recv($data, 2048);
 
-    my $decoded = from_json($data);
+    my $decoded = decode_json($data);
 
     Xormon::log("Received task: ".$decoded->{task});
     my $response = '';
@@ -89,10 +89,8 @@ while ($client = $server->accept()) {
       $xormon->endJob($decoded->{task}, $cfg->{hostalias}, $status, $$);
     }
     elsif ( $decoded->{task} eq "test" ) {
-      my $cfg      = $decoded->{data};
-      my $response = DOTHILL::connection_test($client, $cfg);
-
-      $client->send($response);
+      my $cfg = $decoded->{data};
+      DOTHILL::connection_test($client, $cfg);
       $client->shutdown(SHUT_WR);
     }
     else {

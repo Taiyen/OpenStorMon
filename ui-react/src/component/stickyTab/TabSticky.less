@@ -4,6 +4,10 @@ body .xm-tab-sticky {
 
   &-parent {
     height: 100%;
+
+    &.xm-tab-overflow>.xm-tab-sticky>.ant-tabs-nav .xm-tab-scroll {
+      display: inline-flex;
+    }
   }
 
   >.ant-tabs-nav {
@@ -14,27 +18,37 @@ body .xm-tab-sticky {
     margin-left: -1em;
     margin-bottom: 0.8px;
 
-    >.ant-tabs-nav-wrap {
+    .xm-tab-scroll {
+      display: none;
+    }
+  }
 
-      &.ant-tabs-nav-wrap-ping-left,
-      &.ant-tabs-nav-wrap-ping-right {
-        .ant-tabs-nav-list div.ant-tabs-tab:nth-last-child(2) {
-          padding-right: 1.5em;
-        }
+  &.ant-tabs-top,
+  &.ant-tabs-bottom {
+    >.ant-tabs-nav {
+      padding-left: 0;
+
+      >.ant-tabs-extra-content:first-child {
+        padding-left: 1em;
       }
     }
   }
 
-  >.ant-tabs-content-holder {
+  >.ant-tabs-body-holder {
     flex: 1 1 auto;
     display: flex;
     height: 100%;
     // overflow: auto;
 
+    >.ant-tabs-body {
+      flex: 1 1 auto;
+      min-height: 0;
+    }
+
     .xm-subtabs {
       height: 100%;
 
-      .ant-tabs-content-holder {
+      .ant-tabs-body-holder {
         overflow: auto;
       }
     }
@@ -57,7 +71,8 @@ body .xm-tab-sticky {
   //     }
   //   }
   // }
-  .ant-tabs-tabpane {
+  .ant-tabs-body,
+  .ant-tabs-content {
     height: 100%;
   }
 

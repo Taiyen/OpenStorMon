@@ -6,8 +6,9 @@ TODO: enhanced backup saving system: if times_to_fill includes non-existent requ
 TODO: size measurements
 
 """
-import datetime
-import time
+import queue
+import threading
+import traceback
 
 import prediction
 
@@ -104,48 +105,65 @@ def load_data(request: PredictionRequest):
     return prediction
 
 
+#--------------------------------------------------------------------
+# Background recompute
+#
+# Saving + computing a batch takes minutes, far beyond the caller's HTTP timeout, and
+# running it inside the request handler blocks the server: other requests stall and
+# SIGTERM is not handled until the batch ends, so the process manager SIGKILLs it.
+# Batches are therefore queued and processed one by one in a daemon thread
+# (does not delay process exit).
+
+_recompute_queue: "queue.Queue" = queue.Queue()
+_recompute_thread = None
+_recompute_thread_lock = threading.Lock()
+
+
+def _ensure_recompute_thread():
+    # started lazily - uvicorn forks workers after import, threads do not survive fork
+    global _recompute_thread
+    with _recompute_thread_lock:
+        if _recompute_thread is None or not _recompute_thread.is_alive():
+            _recompute_thread = threading.Thread(target=_recompute_loop, name="prediction-recompute", daemon=True)
+            _recompute_thread.start()
+
+
+def _recompute_loop():
+    while True:
+        requests = _recompute_queue.get()
+        try:
+            # inserts/updates each row with its computed result - no empty pre-save that would
+            # temporarily overwrite existing times to fill with the 365 default
+            process_more_requests(requests)
+        except Exception:
+            log("Problem occured during the process of adding values to prediction table or computation.")
+            traceback.print_exc()
+        finally:
+            _recompute_queue.task_done()
+
+
 def add_requests_and_calculate_all(requests):#: PredictionRequests | List[PredictionRequest]):
     """
     Purpose: compute time to reach value (% of max, max)
              save it to prediction table with prediction timeseries
 
-    1) add all requests to prediction table as insert/update
-    2) process all requests
+    1) add received requests to prediction table as insert/update
+    2) process received requests
     3) save calculated response data to prediction table
 
-    TODO: cleaner solution
+    Runs asynchronously, returns immediately after queueing.
 
     """
-    log("ADD REQUESTS")
-    try:
-        res = more_requests_to_database(requests)
-        recompute_saved_predictions()
-    except:
-        """
-        Table gets recreated on error in the previous part of code.
-        That kind of error indicates wrong table structure (requests get checked)
-        or outer violation of table.
-        For now is recreation the simplest solution on error.
+    if not isinstance(requests, (list, PredictionRequests)):
+        requests = [requests]
+    # materialize - PredictionRequests iterator state must not be shared with the request thread
+    requests = [request for request in requests]
 
-        """
-        log("Problem occured during the process of adding values to prediction table or computation.")
-        log("Received data:")
-        log(requests)
+    log(f"ADD REQUESTS: {len(requests)} queued (batches waiting: {_recompute_queue.qsize()})")
+    _ensure_recompute_thread()
+    _recompute_queue.put(requests)
 
-        # workaround for long midnight computation
-        if datetime.datetime.today().hour == 0:
-            log("MIDNIGHT RUN - waiting..")
-            # sleep time is arbitrary
-            time.sleep(64)
-
-        log("Dropping prediction table")
-        dbwork.delete_prediction_table()
-
-        res = more_requests_to_database(requests)
-
-        recompute_saved_predictions()
-
-    return res
+    return {"Message": "Queued"}
 
 
 def load_data_for_capacity_table(requests):#: PredictionRequests | List[PredictionRequest]):
@@ -159,16 +177,18 @@ def load_data_for_capacity_table(requests):#: PredictionRequests | List[Predicti
     log("load_data_for_capacity_table")
 
     id_metric = []
+    commands = set()
     for request in requests:
         if not isinstance(request, PredictionRequest):
             request = PredictionRequest(request)
 
         if request.is_valid():
             id_metric.append((request.item_id, request.metric))
+            commands.add(request.analyzer_command)
         else:
             log("PROBLEM: request keys are not ok")
 
-    res = dbwork.load_all_prediction_times_to_fill(id_metric)
+    res = dbwork.load_all_prediction_times_to_fill(id_metric, list(commands))
 
     return res
 
@@ -179,12 +199,7 @@ def recompute_saved_predictions():
     log("TASK: compute capacity predictions, get times to fill")
     requests: List[PredictionRequest] = dbwork.load_all_prediction_table_requests()
 
-    for request in requests:
-        log("processing ", request)
-        request.show()
-        if request.analyzer_command == "predict_capacity":
-            prediction = process_one_request(request)
-            dbwork.update_prediction_table(request, prediction)
+    process_more_requests(requests)
 
 
 def process_one_request(request: PredictionRequest, more_models=True):
@@ -267,8 +282,19 @@ def process_one_and_save(request: PredictionRequest):
 
 
 def process_more_requests(requests: List[PredictionRequest]):
+    # one failing item (missing column, too short/empty series...) must not abort the rest
     for request in requests:
-        process_one_and_save(request)
+        if not isinstance(request, PredictionRequest):
+            request = PredictionRequest(request)
+        if not request.is_valid():
+            continue
+        try:
+            response = process_one_request(request)
+            # execute_command returns None when there are no data
+            dbwork.update_prediction_table(request, response or {})
+        except Exception:
+            log(f"Prediction failed: {request.item_id} {request.table} {request.metric}")
+            traceback.print_exc()
 
 
 def drop_prediction_table():

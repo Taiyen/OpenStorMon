@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { Prediction } from '@xormon/service/metrics/Prediction';
 import { In, Repository } from 'typeorm';
 
@@ -53,6 +53,20 @@ export class PredictionTask {
             await Prediction.reloadNutanixStorageCapacityTable();
         } catch (e) {
             console.error("[PredictionNutanixStorageReload] error: " + e);
+        }
+
+        // Trends: CPU utilization (cluster / node-server / VM-LPAR / CMC totals)
+        try {
+            await Prediction.reloadCpuTrendsTable();
+        } catch (e) {
+            console.error("[PredictionCpuTrendsReload] error: " + e);
+        }
+
+        // Trends: memory utilization (cluster / node-server / VM-LPAR / CMC totals)
+        try {
+            await Prediction.reloadMemoryTrendsTable();
+        } catch (e) {
+            console.error("[PredictionMemoryTrendsReload] error: " + e);
         }
 
     }

@@ -1,9 +1,11 @@
-import { TimeseriesItem } from '@xormon/common/timeseriesResponse.dto';
+import { TimeseriesItem } from '@dto/timeseriesResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { In } from 'typeorm';
 import { MetricItems } from './metrics.controller';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { CUSTOM_GROUP_AGG_PREFIX } from '@const/customGroupAggregation.constants';
+import { CustomGroupWrapper } from '../custom_group/CustomGroupWrapper';
 
 export interface ItemMap {
   [item_id: string]: string;
@@ -19,6 +21,10 @@ export class MetricsTransform {
   private itemIdsTransformed: string[] = [];
 
   private mappedItems: { [hw_type: string]: { [subsystem: string]: string[] } } = {};
+
+  private customGroupMode: boolean = false;
+  private itemToGroups: { [item_id: string]: string[]; } = {}; // item_id -> prefixed group uuids
+  private groupLabels: { [groupUuid: string]: string; } = {};
 
   constructor(itemIdsToTransform: string[]) {
     this.itemIdsToTransform = itemIdsToTransform;
@@ -62,6 +68,9 @@ export class MetricsTransform {
   }
 
   static async checkId(itemId: string): Promise<boolean> {
+    if (itemId?.startsWith(CUSTOM_GROUP_AGG_PREFIX)) {
+      return true;
+    }
     const itemToCheck = await getDataSource().getRepository(ObjectItem).findOneBy({ item_id: itemId });
     if (
       itemToCheck &&
@@ -75,6 +84,11 @@ export class MetricsTransform {
   }
 
   async transformIds(): Promise<void> {
+    if (this.itemIdsToTransform[0]?.startsWith(CUSTOM_GROUP_AGG_PREFIX)) {
+      await this.transformCustomGroupIds();
+      return;
+    }
+
     const items = await getDataSource()
       .getRepository(ObjectItem)
       .findBy({ item_id: In(this.itemIdsToTransform) });
@@ -119,7 +133,86 @@ export class MetricsTransform {
     this.itemIdsTransformed = finalIds;
   }
 
+  private async transformCustomGroupIds(): Promise<void> {
+    this.customGroupMode = true;
+    const seen = new Set<string>();
+    const finalIds: string[] = [];
+
+    for (const rawId of this.itemIdsToTransform) {
+      if (!rawId.startsWith(CUSTOM_GROUP_AGG_PREFIX)) {
+        continue;
+      }
+      const groupUuid = rawId; // keep the prefixed id as the series uuid
+      const customGroupId = rawId.slice(CUSTOM_GROUP_AGG_PREFIX.length);
+
+      const customGroup = await CustomGroupWrapper.getCustomGroup(customGroupId);
+      this.groupLabels[groupUuid] = customGroup ? customGroup.label : customGroupId;
+
+      const items = await CustomGroupWrapper.getItems(customGroupId);
+      for (const item of items) {
+        (this.itemToGroups[item.item_id] ??= []).push(groupUuid);
+        if (!seen.has(item.item_id)) {
+          seen.add(item.item_id);
+          finalIds.push(item.item_id);
+        }
+      }
+    }
+
+    this.itemIdsTransformed = finalIds;
+  }
+
+  private transformCustomGroupData(items: MetricItems, metadata, interval: number): TimeseriesItem[] {
+    const groupItems: { [groupUuid: string]: TimeseriesItem; } = {};
+
+    for (const itemId in items) {
+      const groups = this.itemToGroups[itemId];
+      if (!groups) {
+        continue;
+      }
+      for (const groupUuid of groups) {
+        const groupItem = groupItems[groupUuid];
+        if (groupItem) {
+          for (const i in items[itemId].timeseries) {
+            groupItem.timeseries[i] += items[itemId].timeseries[i];
+          }
+        } else {
+          groupItems[groupUuid] = {
+            metadata: {
+              ...metadata[itemId],
+              uuid: groupUuid,
+              name: this.groupLabels[groupUuid],
+              interval: interval,
+              url: '/api/custom_group/v1/menu/item/' + groupUuid.slice(CUSTOM_GROUP_AGG_PREFIX.length),
+            },
+            timeseries: [...(items[itemId].timeseries as number[])],
+          };
+        }
+      }
+    }
+
+    const result: TimeseriesItem[] = [];
+    for (const groupUuid in groupItems) {
+      const groupItem = groupItems[groupUuid];
+      const filtered = (groupItem.timeseries as number[]).filter((e): e is number => e !== null);
+      const sum = (groupItem.timeseries as number[]).reduce((a, b) => a + b, 0);
+
+      groupItem.metadata['start'] = groupItem.metadata['start'] / 1000;
+      groupItem.metadata['end'] = groupItem.metadata['end'] / 1000;
+      groupItem.metadata['min'] = filtered.length ? Math.min(...filtered) : 0;
+      groupItem.metadata['max'] = filtered.length ? Math.max(...filtered) : 0;
+      groupItem.metadata['avg'] = +Number(sum / filtered.length).toPrecision(5) || 0;
+
+      result.push(groupItem);
+    }
+
+    return result;
+  }
+
   async transformData(items: MetricItems, metadata, interval: number) {
+    if (this.customGroupMode) {
+      return this.transformCustomGroupData(items, metadata, interval);
+    }
+
     let fabricItems: TimeseriesItem[] = [];
     for (const hwType in this.mappedItems) {
       for (const subsystem in this.mappedItems[hwType]) {

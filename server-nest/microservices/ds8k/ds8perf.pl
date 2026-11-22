@@ -1,6 +1,6 @@
 #
 # ds8perf.pl
-# $Revision: 2.2 $ 2026-06-19
+# $Revision: 2.3 $ 2026-09-14
 # March 23, 2013    ... expansion of logical disk statistics
 # March 28, 2013    ... repair statistics Logical Disk
 # April 25, 2013    ... diversification of the output array configuration (rank, volume, host)
@@ -27,13 +27,14 @@
 # November 5, 2022  ... Implement Thin Pool Capacity Data
 # April 12, 2026    ... Implemented multi-processor runtime for larger installations (v2.0)
 # May 18, 2026      ... DS8k Code Release 9.1 support
+# September 1, 2026 ... DS8k Code Release 10.1 support - Physical Capacity
 
 use strict;
 use Data::Dumper;
 use Date::Parse;
 use Storable;
 #
-my ($revision) = ( '$Revision: 2.2 $' =~ /([\d\.-]+)/ );
+my ($revision) = ( '$Revision: 2.3-1 $' =~ /([\d\.-]+)/ );
 my $xormonNG = ( $ENV{XormonNG} ) ? $ENV{XormonNG} : 0;
 my $logger;
 if ($xormonNG) {
@@ -162,7 +163,11 @@ if ( $ds8_debug ) { &log_process_state("Perf_Start"); }
 $run_stats{performance_starttime} = time();
 #
 
-if( not exists $config->{lslss} ) {
+if( exists $config->{lslss} || exists $config->{lslcu} ) {
+  message( sprintf( "[%s] %s", $$, "LSS or LCU informations found." ) );
+}
+else {
+  message( sprintf( "[%s] %s", $$, "Retrieve data from file " . $tmp_conf_file ) );
   eval { $config = retrieve($tmp_conf_file); };
   if ($@) {
     message( sprintf( "[%s] %s", $$, $@ . __FILE__ . ":" . __LINE__ . " file:" . $tmp_conf_file ) );
@@ -170,8 +175,12 @@ if( not exists $config->{lslss} ) {
     unlink( $tmp_conf_file );
     exit 1;
   }
-  if ( not exists $config->{lslss} ) {
-    error( sprintf( "[%s] %s", $$, "Retrieve data from file $tmp_conf_file failed." ) );
+  if ( exists $config->{lslss} || exists $config->{lslcu} ) {
+    message( sprintf( "[%s] %s", $$, "LSS or LCU informations found." ) );
+  }
+  else {
+    error( sprintf( "[%s] %s", $$, "Retrieve data from file $tmp_conf_file failed. LSS or LCU informations not found." ) );
+    unlink( $tmp_conf_file );
     exit 1;
   }
 }
@@ -703,9 +712,9 @@ sub ds8config {
   my %data;
   my $data_ref = \%data;
   $config = $data_ref;
-  my @storage_hdr   = qw(Name ID StorageUnit Model WWNN State ESSNet);
-  my @lsstgencl_hdr_12 = qw(ID Frame enclnum loc FC Interfaces interadd storslot stordev cap_GB RPM State); # 8-
-  my @lsstgencl_hdr_13 = qw(ID Frame enclnum loc FC Interfaces interadd storslot stordev cap_GB RPM State DA_Pair_Type); # 8.0+
+  my @storage_hdr        = qw(Name ID StorageUnit Model WWNN State ESSNet);
+  my @lsstgencl_hdr_12   = qw(ID Frame enclnum loc FC Interfaces interadd storslot stordev cap_GB RPM State); # 8-
+  my @lsstgencl_hdr_13   = qw(ID Frame enclnum loc FC Interfaces interadd storslot stordev cap_GB RPM State DA_Pair_Type); # 8.0+
   my @lsstgenclosure_hdr = qw(ID Frame State Drive_class Drive_capacity Installed Location SN); # 9.1 - 9.x only? Command lsstgencl -> lsstgenclosure
   my @lsda_hdr_7    = qw(ID State loc FC Server DA_Pair interfs);
   my @lsda_hdr_9    = qw(ID State loc FC Server DA_Pair interfs Type WWN); # 8.5+
@@ -723,16 +732,21 @@ sub ds8config {
   my @array_hdr     = qw(ID State Data RAIDtype arsite Rank DA_Pair dkcap_10_9B diskclass encrypt);
   my @rank_hdr_12   = qw(ID Group State datastate Array RAIDtype extpoolID extpoolnam stgtype exts usedexts encryptgrp);            # 8.0-
   my @rank_hdr_14   = qw(ID Group State datastate Array RAIDtype extpoolID extpoolnam stgtype exts usedexts keygrp marray extsize); # 8.1+
-  my @extpool_hdr   = qw(Name ID stgtype rankgrp status availstor_2_30B allocated available reserved numvols numranks encryptgrp numtiers etmanaged extsize);
+  my @rank_hdr_20     = qw(ID Group State datastate Array RAIDtype extpoolID extpoolnam stgtype exts usedexts keygrp marray extsize totalLogicalCap_MiB_cyl usedLogicalCap_MiB_cyl totalPhysicalCap_MiB_cyl usedPhysicalCap_MiB_cyl compressionRatio compressionType); # 10.0+
+  my @extpool_hdr_14  = qw(Name ID stgtype rankgrp status availstor_2_30B allocated available reserved numvols numranks encryptgrp numtiers etmanaged);  # 6.3
+  my @extpool_hdr_15  = qw(Name ID stgtype rankgrp status availstor_2_30B allocated available reserved numvols numranks encryptgrp numtiers etmanaged extsize);
+  my @extpool_hdr_24  = qw(Name ID stgtype rankgrp status availstor_2_30B allocated available reserved numvols numranks encryptgrp numtiers etmanaged extsize totalLogicalCap_MiB_cyl usedLogicalCap_MiB_cyl provisionedCap_MiB_cyl totalPhysicalCap_MiB_cyl usedPhysicalCap_MiB_cyl compressionRatio compressionThreshold compressionStatus compressionType); # 10.0+
   my @ioprt_hdr_7   = qw(ID WWPN State Type topo portgrp Speed);
   my @ioprt_hdr_10  = qw(ID WWPN State Type topo portgrp Speed Frame IO_enclosure HA_Card);
   my @ioprt_hdr_11  = qw(ID WWPN State Type topo portgrp Security Speed Frame IO_enclosure HA_Card); # 9.0+
   my @fbvol_hdr_19  = qw(Name ID accstate datastate configstate deviceMTM datatype extpool sam captype cap_2_30B cap_10_9B cap_blocks volgrp reqcap_blocks eam perfgrp resgrp GUID); # 8.2+
   my @fbvol_hdr_23  = qw(Name ID accstate datastate configstate deviceMTM datatype extpool sam captype cap_2_30B cap_10_9B cap_blocks volgrp reqcap_blocks eam perfgrp resgrp GUID safeguardedcap_2_30B safeguardedloc usedsafeguardedcap_2_30B safeguarded); # 8.5+
   my @fbvol_hdr_21  = qw(Name ID accstate datastate configstate deviceMTM datatype extpool sam captype cap_2_30B cap_10_9B cap_blocks volgrp reqcap_blocks eam perfgrp resgrp GUID safeguardedcap_2_30B safeguardedloc); # 9.1+
+  my @fbvol_hdr_25  = qw(Name ID accstate datastate configstate deviceMTM datatype extpool sam captype cap_2_30B cap_10_9B cap_blocks volgrp reqcap_blocks eam perfgrp resgrp GUID safeguardedcap_2_30B safeguardedloc totalLogicalCap_MiB usedLogicalCap_MiB usedPhysicalCap_MiB compressionType); # 10.0+
   my @ckdvol_hdr_19 = qw(Name ID accstate datastate configstate deviceMTM volser datatype voltype orgbvols extpool sam cap_cyl cap_2_30B cap_10_9B reqcap_cyl eam perfgrp resgrp);
   my @ckdvol_hdr_23 = qw(Name ID accstate datastate configstate deviceMTM volser datatype voltype orgbvols extpool sam cap_cyl cap_2_30B cap_10_9B reqcap_cyl eam perfgrp resgrp safeguardedcap_cyl safeguardedloc usedsafeguardedcap_cyl safeguarded); # 8.5+
-  my @ckdvol_hdr_21 = qw(Name ID accstate datastate configstate deviceMTM volser datatype voltype orgbvols extpool sam cap_cyl cap_2_30B cap_10_9B reqcap_cyl eam perfgrp resgrp safeguardedcap(cyl) safeguardedloc); # 9.1+
+  my @ckdvol_hdr_21 = qw(Name ID accstate datastate configstate deviceMTM volser datatype voltype orgbvols extpool sam cap_cyl cap_2_30B cap_10_9B reqcap_cyl eam perfgrp resgrp safeguardedcap_cyl safeguardedloc); # 9.1+
+  my @ckdvol_hdr_25 = qw(Name ID accstate datastate configstate deviceMTM volser datatype voltype orgbvols extpool sam cap_cyl cap_2_30B cap_10_9B reqcap_cyl eam perfgrp resgrp safeguardedcap_cyl safeguardedloc totalLogicalCap_cyl usedLogicalCap_cyl usedPhysicalCap_cyl compressionType); # 10.0+
   my @hsprt_hdr_13  = qw(Name ID WWPN HostType LBS addrDiscovery Profile portgrp volgrpID atchtopo ESSIOport speed desc); # lshostconnect
   my @hsprt_hdr_14  = qw(Name ID WWPN HostType LBS addrDiscovery Profile portgrp volgrpID atchtopo ESSIOport speed desc host); # lshostconnect - 9.1+
   my @host_hdr      = qw(Name ID Type);
@@ -987,6 +1001,9 @@ sub ds8config {
           elsif ( $length == 14 ) {
             @header = @rank_hdr_14;
           }
+          elsif ( $length == 20 ) {
+            @header = @rank_hdr_20;
+          }
           else {
             &warning( "Error parse config data: " . $line . " (" . scalar(@header) . ")" );
           }        
@@ -1005,13 +1022,29 @@ sub ds8config {
           $data_ref->{lsextpool}->{$poolid}->{exts}     += $record{exts};
           $data_ref->{lsextpool}->{$poolid}->{usedexts} += $record{usedexts};
           $ckd_flag = 1 if ( $record{stgtype} eq "ckd" );
+          if ( not defined $record{extsize} ) {
+            $record{extsize} = ( $record{stgtype} eq "fb" )? "1GiB" : "1113cyl";
+          }
           $data_ref->{lsrank}->{ $id } = \%record;
         }
       }
       elsif    ( $flag == 11 ) {                                    # lsextpool - Pool
         if ( $line =~ /^Name${delim}ID${delim}stgtype${delim}rankgrp${delim}status${delim}availstor.*$/ ) {
           debug_message( "lsextpool - Pool header: " . $line );
-          @header = @extpool_hdr;
+          @header = split( /${delim}/, $line );
+          my $length = scalar( @header );
+          if ( $length == 14 ) {
+            @header = @extpool_hdr_14;
+          }
+          elsif ( $length == 15 ) {
+            @header = @extpool_hdr_15;
+          }
+          elsif ( $length == 24 ) {
+            @header = @extpool_hdr_24;
+          }
+          else {
+            &warning( "Error parse config data: " . $line . " (" . scalar(@header) . ")" );
+          }        
         }
         else {
           my %record;
@@ -1105,6 +1138,9 @@ sub ds8config {
           elsif ( $length == 23 ) {
             @header = @fbvol_hdr_23;
           }
+          elsif ( $length == 25 ) {
+            @header = @fbvol_hdr_25;
+          }
           else {
             &warning( "Error parse config data: " . $line . " (" . scalar(@header) . ")" );
           }        
@@ -1132,6 +1168,9 @@ sub ds8config {
           }
           elsif ( $length == 23 ) {
             @header = @ckdvol_hdr_23;
+          }
+          elsif ( $length == 25 ) {
+            @header = @ckdvol_hdr_25;
           }
           else {
             &warning( "Error parse config data: " . $line . " (" . scalar(@header) . ")" );
@@ -1468,7 +1507,7 @@ sub correct_data {
       if ( $id =~ /^R(\d+)$/ ) {
         if ( $d_ref->{lsrank}->{$id}->{'extpoolID'} =~ /^IBM.\d{4}-\w{7}\/(P\d{1,2})$/ ) {
           my $pi = $1;
-          $d_ref->{lsrank}->{$id}->{'extpoolnam'} = $d_ref->{lsrank}->{$pi}->{'Name'};
+          $d_ref->{lsrank}->{$id}->{'extpoolnam'} = $d_ref->{lsextpool}->{$pi}->{'Name'};
         }
       }
     }
@@ -1728,11 +1767,12 @@ sub print_configuration_data {
   }
   print CONFOUT "\nRank Level Configuration\n";
   print CONFOUT "------------------------\n";
-  print CONFOUT "Rank ID,Pool ID,Extent Type,Capacity,RAID,Num Arrays,Disk RPM,Disk Size,Pool Name,Used Capacity,State,\n";
+  print CONFOUT "Rank ID,Pool ID,Extent Type,Capacity,RAID,Num Arrays,Disk RPM,Disk Size,Pool Name,Used Capacity,State,Total Logical Capacity MiB,Total Physical Capacity MiB,Used Logical Capacity MiB,Used Physical Capacity MiB,Compression Ratio,Compression Type\n";
   foreach my $id ( sort keys( %{$d_ref->{lsrank}} ) ) {
     $r_ref = $d_ref->{lsrank}->{$id};
     my $i;
     my $s;
+    my ( $totalLogicalCap_MiB, $totalPhysicalCap_MiB, $usedLogicalCap_MiB, $usedPhysicalCap_MiB, $compressionRatio, $compressionType );
     if ( $id =~ /^R(\d+)$/ ) {
       $i = $1;
       my $arrid;
@@ -1740,6 +1780,44 @@ sub print_configuration_data {
         $arrid = $1;
       }
 
+      my $extsize = $r_ref->{extsize};
+      if ( $extsize =~ m/1GiB/ ) {
+        $extsize =~ s/GiB//g;
+        $extsize = $extsize * 1024;    # Convert to MiB
+      }
+      elsif ( $extsize =~ m/16MiB/ ) {
+        $extsize =~ s/MiB//g;
+      }
+      elsif ( $extsize =~ m/cyl/ ) {
+        $extsize =~ s/cyl//g;
+        $extsize = $extsize * 849960 / 1048576;    # 1 cylinder =	849960 B + Convert to MiB
+      }
+      else {
+        &warning( "Unknown extent size " . $r_ref->{extsize} . " on rank " . $r_ref->{ID} . " type " . $r_ref->{stgtype} );
+        $extsize = 1024;
+      }
+      if ( $release >= 1000 && $r_ref->{stgtype} eq "ckd" ) {
+        $totalLogicalCap_MiB = $r_ref->{'totalLogicalCap_MiB_cyl'} * $extsize;
+        $totalPhysicalCap_MiB = $r_ref->{'totalPhysicalCap_MiB_cyl'} * $extsize;
+        $usedLogicalCap_MiB = $r_ref->{'usedLogicalCap_MiB_cyl'} * $extsize;
+        $usedPhysicalCap_MiB = $r_ref->{'usedPhysicalCap_MiB_cyl'} * $extsize;
+        $compressionRatio = $r_ref->{'compressionRatio'};
+        $compressionType = $r_ref->{'compressionType'};
+      }
+      elsif ( $release >= 1000 && $r_ref->{stgtype} eq "fb" ) {
+        $totalLogicalCap_MiB = $r_ref->{'totalLogicalCap_MiB_cyl'};
+        $totalPhysicalCap_MiB = $r_ref->{'totalPhysicalCap_MiB_cyl'};
+        $usedLogicalCap_MiB = $r_ref->{'usedLogicalCap_MiB_cyl'};
+        $usedPhysicalCap_MiB = $r_ref->{'usedPhysicalCap_MiB_cyl'};
+        $compressionRatio = $r_ref->{'compressionRatio'};
+        $compressionType = $r_ref->{'compressionType'};
+      }
+      else {
+        $totalPhysicalCap_MiB = $totalLogicalCap_MiB = $r_ref->{'exts'} * $extsize;
+        $usedPhysicalCap_MiB = $usedLogicalCap_MiB = $r_ref->{'usedexts'} * $extsize;
+        $compressionRatio = 1;
+        $compressionType = "no";
+      }
       #Rank ID,Pool ID,Extent Type,Capacity,RAID,Num Arrays,
       if ( $i <= 99 ) {
         printf CONFOUT ( "0x%02d,", $i );
@@ -1751,11 +1829,15 @@ sub print_configuration_data {
         "%s,%s,%d,%s,1,",
         $r_ref->{extpoolID}, $r_ref->{stgtype}, $r_ref->{exts}, $d_ref->{lsarray}->{$arrid}->{RAIDtype}
       );
-
       #Disk RPM,Disk Size,Pool Name,Used Capacity
       printf CONFOUT (
-        "%s,%s,%s,%d,%s\n",
+        "%s,%s,%s,%d,%s,",
         $d_ref->{lsarray}->{$arrid}->{diskrpm}, $d_ref->{lsarray}->{$arrid}->{dkcap_10_9B}, $r_ref->{extpoolnam}, $r_ref->{usedexts}, $r_ref->{State}
+      );
+      #Total Logical Capacity MiB,Total Physical Capacity MiB,Used Logical Capacity MiB,Used Physical Capacity MiB,Compression Ratio,Compression Type
+      printf CONFOUT (
+        "%.3f,%.3f,%.3f,%.3f,%.3f,%s,\n",
+        $totalLogicalCap_MiB, $totalPhysicalCap_MiB, $usedLogicalCap_MiB, $usedPhysicalCap_MiB, $compressionRatio, $compressionType
       );
     }
   }
@@ -1789,7 +1871,7 @@ sub print_configuration_data {
   }
   print CONFOUT "\nVolume Level Configuration\n";
   print CONFOUT "--------------------------\n";
-  print CONFOUT "Volume ID,Volume SN,Volume Nickname,LSS Number,Volume Number,Volume Size,Volume Type,Host Maps,Pool ID,Accstate,Datastate,Allocation Method,Volume UID,\n";
+  print CONFOUT "Volume ID,Volume SN,Volume Nickname,LSS Number,Volume Number,Volume Size,Volume Type,Host Maps,Pool ID,Accstate,Datastate,Allocation Method,Volume UID,Total Logical Capacity MiB,Used Logical Capacity MiB,Used Physical Capacity MiB,Compression Type,\n";
   # FB Volumes
   foreach my $id ( sort keys( %{$d_ref->{lsfbvol}} ) ) {
     $r_ref = $d_ref->{lsfbvol}->{$id};
@@ -1798,14 +1880,12 @@ sub print_configuration_data {
     my $num;
     if ( $id =~ /^([0-9a-fA-F]\w{3})$/ ) {
       $i = $1;
-      if ( $id =~ /^(\w{2})(\w{2})$/ ) { $lss = $1; $num = $2 }
+      if ( $id =~ /^(\w{2})(\w{2})$/ ) { $lss = $1; $num = $2; }
       my $volgrp;
         # Add Volume capacity to Pool virtual capacity
       if ( $r_ref->{extpool} =~ /^.*\/(P\d+)$/ ) {
         my $pool = $1;
-        #if ( defined $pool_virt_cap->{$pool} ) {
           $pool_virt_cap->{$pool} += $r_ref->{cap_2_30B};
-        #}
       }
       if ( not defined $r_ref->{'GUID'} ) {
         $r_ref->{'GUID'} = "";
@@ -1817,10 +1897,27 @@ sub print_configuration_data {
       else {
         $volgrp = "";
       }
+      my ( $totalLogicalCap_MiB, $usedLogicalCap_MiB, $usedPhysicalCap_MiB, $compressionType );
+      if ( $release >= 1000 ) {
+        $totalLogicalCap_MiB = sprintf( "%.3f", $r_ref->{'totalLogicalCap_MiB'} );
+        $usedLogicalCap_MiB  = sprintf( "%.3f", $r_ref->{'usedLogicalCap_MiB'} );
+        $usedPhysicalCap_MiB = sprintf( "%.3f", $r_ref->{'usedPhysicalCap_MiB'} );
+        $compressionType     = $r_ref->{'compressionType'};
+      }
+      else {
+        $totalLogicalCap_MiB = sprintf( "%.3f", $r_ref->{cap_blocks} / 2048 );      # 512 / POWER(2,20) = 512 / 1048576 = 1 / 2048
+        $usedPhysicalCap_MiB = $usedLogicalCap_MiB = "";
+        $compressionType = "no";
+      }
         printf CONFOUT (
-          "0x%04s,%s,%s,0x%s,0x%s,%f,%s,%s,%s,%s,%s,%s,%s,\n",
+        "0x%04s,%s,%s,0x%s,0x%s,%f,%s,%s,%s,%s,%s,%s,%s,",
         $i, $r_ref->{ID}, $r_ref->{Name}, $lss, $num, $r_ref->{cap_2_30B}, $r_ref->{datatype}, $volgrp, $r_ref->{extpool}, $r_ref->{accstate}, $r_ref->{datastate}, $r_ref->{sam}, $r_ref->{'GUID'}
         );
+      # Total Logical Capacity MiB,Used Logical Capacity MiB,Used Physical Capacity MiB,Compression Type
+      printf CONFOUT (
+        "%s,%s,%s,%s,\n",
+        $totalLogicalCap_MiB, $usedLogicalCap_MiB, $usedPhysicalCap_MiB, $compressionType
+      );
     }
   }
   # CKD Volumes
@@ -1831,14 +1928,12 @@ sub print_configuration_data {
     my $num;
     if ( $id =~ /^([0-9a-fA-F]{4})$/ ) {
       $i = $1;
-      if ( $id =~ /^(\w{2})(\w{2})$/ ) { $lss = $1; $num = $2 }
+      if ( $id =~ /^(\w{2})(\w{2})$/ ) { $lss = $1; $num = $2; }
       my $volgrp;
         # Add Volume capacity to Pool virtual capacity
       if ( $r_ref->{extpool} =~ /^.*\/(P\d+)$/ ) {
         my $pool = $1;
-        #if ( defined $pool_virt_cap->{$pool} ) {
           $pool_virt_cap->{$pool} += $r_ref->{cap_2_30B};
-        #}
       }
       if ( not defined $r_ref->{'GUID'} ) {
         $r_ref->{'GUID'} = "";
@@ -1850,17 +1945,35 @@ sub print_configuration_data {
       else {
         $volgrp = "";
       }
+      my ( $totalLogicalCap_MiB, $usedLogicalCap_MiB, $usedPhysicalCap_MiB, $compressionType );
+      if ( $release >= 1000 ) {
+        $totalLogicalCap_MiB = sprintf( "%.3f", $r_ref->{'totalLogicalCap_cyl'} );
+        $usedLogicalCap_MiB  = sprintf( "%.3f", $r_ref->{'usedLogicalCap_cyl'} );
+        $usedPhysicalCap_MiB = sprintf( "%.3f", $r_ref->{'usedPhysicalCap_cyl'} );
+        $compressionType = $r_ref->{'compressionType'};
+      }
+      else {
+        my $cyl = 849960;                          # 1 cylinder =	849960 B
+        $totalLogicalCap_MiB = sprintf( "%.3f", $r_ref->{cap_cyl} * $cyl / 1048576 );
+        $usedPhysicalCap_MiB = $usedLogicalCap_MiB = "";
+        $compressionType = "no";
+      }
         printf CONFOUT (
-          "0x%04s,%s,%s,0x%s,0x%s,%f,%s,%s,%s,%s,%s,%s,%s,\n",
+        "0x%04s,%s,%s,0x%s,0x%s,%f,%s,%s,%s,%s,%s,%s,%s,",
         $i, $r_ref->{ID}, $r_ref->{Name}, $lss, $num, $r_ref->{cap_2_30B}, $r_ref->{datatype}, $volgrp, $r_ref->{extpool}, $r_ref->{accstate}, $r_ref->{datastate}, $r_ref->{sam}, $r_ref->{'GUID'}
         );
+      # Total Logical Capacity MiB,Used Logical Capacity MiB,Used Physical Capacity MiB,Compression Type
+      printf CONFOUT (
+        "%s,%s,%s,%s,\n",
+        $totalLogicalCap_MiB, $usedLogicalCap_MiB, $usedPhysicalCap_MiB, $compressionType
+      );
     }
   }
 
   print CONFOUT "\nPool Level Configuration\n";
   print CONFOUT "------------------------\n";
 
-  print CONFOUT "Pool Name,Pool ID,stgtype,rankgrp,status,extsize,exts,usedexts,availstor_2_30B,available,reserved,numvols,numranks,encryptgrp,numtiers,etmanaged,extsize_mib,capacity_tib,used_capacity_tib,available_capacity_tib,virtual_capacity_tib,\n";
+  print CONFOUT "Pool Name,Pool ID,stgtype,rankgrp,status,extsize,exts,usedexts,availstor_2_30B,available,reserved,numvols,numranks,encryptgrp,numtiers,etmanaged,extsize_mib,capacity_tib,used_capacity_tib,available_capacity_tib,virtual_capacity_tib,Total Logical Capacity TiB,Total Physical Capacity TiB,Used Logical Capacity TiB,Used Physical Capacity TiB,Provisioned Capacity TiB,Compression Ratio,\n";
   foreach my $id ( sort keys( %{$d_ref->{lsextpool}} ) ) {
     $r_ref = $d_ref->{lsextpool}->{$id};
     my $i;
@@ -1894,6 +2007,35 @@ sub print_configuration_data {
       # Pool virtual capacity - convert to TiB
       my $virtcap = round( $pool_virt_cap->{$id} / 1024, 3);
 
+      # Logical and Physical Capacity - calculate capacity and convert to TiB
+    my ( $totalLogicalCap_TiB, $totalPhysicalCap_TiB, $usedLogicalCap_TiB, $usedPhysicalCap_TiB, $provisionedCap_TiB, $compressionRatio, $compressionType );
+      if ( $release >= 1000 && $r_ref->{stgtype} eq "ckd" ) {
+        $totalLogicalCap_TiB  = round( $r_ref->{'totalLogicalCap_MiB_cyl'}  * $extsize / 1048576,  3 );
+        $totalPhysicalCap_TiB = round( $r_ref->{'totalPhysicalCap_MiB_cyl'} * $extsize / 1048576,  3 );
+        $usedLogicalCap_TiB   = round( $r_ref->{'usedLogicalCap_MiB_cyl'}   * $extsize / 1048576,  3 );
+        $usedPhysicalCap_TiB  = round( $r_ref->{'usedPhysicalCap_MiB_cyl'}  * $extsize / 1048576,  3 );
+        $provisionedCap_TiB   = round( $r_ref->{'provisionedCap_MiB_cyl'}   * $extsize / 1048576,  3 );
+        $compressionRatio     = round( $r_ref->{'compressionRatio'}                              , 3 );
+        $compressionType      = $r_ref->{'compressionType'};
+      }
+      elsif ( $release >= 1000 && $r_ref->{stgtype} eq "fb" ) {
+        $totalLogicalCap_TiB  = round( $r_ref->{'totalLogicalCap_MiB_cyl'}  / 1048576,  3 );
+        $totalPhysicalCap_TiB = round( $r_ref->{'totalPhysicalCap_MiB_cyl'} / 1048576,  3 );
+        $usedLogicalCap_TiB   = round( $r_ref->{'usedLogicalCap_MiB_cyl'}   / 1048576,  3 );
+        $usedPhysicalCap_TiB  = round( $r_ref->{'usedPhysicalCap_MiB_cyl'}  / 1048576,  3 );
+        $provisionedCap_TiB   = round( $r_ref->{'provisionedCap_MiB_cyl'}   / 1048576,  3 );
+        $compressionRatio     = round( $r_ref->{'compressionRatio'}                  ,  3 );
+        $compressionType      = $r_ref->{'compressionType'};
+      }
+      else {
+        $totalPhysicalCap_TiB = $totalLogicalCap_TiB = $capacity;
+        $usedPhysicalCap_TiB  = $usedLogicalCap_TiB  = $usedcap;
+        $provisionedCap_TiB   = $virtcap;
+        $compressionRatio = 1;
+        $compressionType = "no";
+      }
+
+
       #Pool Name,Pool ID,stgtype,rankgrp,status,extsize,capacity,used,
       printf CONFOUT (
         "%s,%s,%s,%s,%s,%s,%s,%s,",
@@ -1908,9 +2050,16 @@ sub print_configuration_data {
 
       #extsize_mib,capacity_tib,used_capacity_tib,available_capacity_tib,virtual_capacity_tib,
       printf CONFOUT (
-        "%s,%s,%s,%s,%s,\n",
+        "%s,%s,%s,%s,%s,",
         $extsize, $capacity, $usedcap, $availcap, $virtcap
       );
+
+      #Total Logical Capacity MiB,Total Physical Capacity MiB,Used Logical Capacity MiB,Used Physical Capacity MiB,Provisioned Capacity TiB,Compression Ratio,
+      printf CONFOUT (
+        "%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,\n",
+        $totalLogicalCap_TiB, $totalPhysicalCap_TiB, $usedLogicalCap_TiB, $usedPhysicalCap_TiB, $provisionedCap_TiB, $compressionRatio
+      );
+
     }
   }
 

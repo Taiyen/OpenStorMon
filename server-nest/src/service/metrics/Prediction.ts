@@ -1,15 +1,18 @@
-import { HtmlTextBox, Metric, PredictionGraphBox, PredictionMetadata, TextBox } from "@xormon/common/pageResponse.dto";
-import { PM2 } from "../configuration/PM2";
-import { BOX_TYPE } from "@xormon/common/constants/pageResponse.constants";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
+import { HtmlTextBox, Metric, PredictionGraphBox, PredictionMetadata, TextBox } from "@dto/pageResponse.dto";
+import { escapeHtml } from "@common/util/util";
+import { PM } from "../configuration/PM";
+import { BOX_TYPE } from "@const/pageResponse.constants";
+import { ObjectItem } from "@entity/objectItem.entity";
 import { MetricsWrapper } from "./MetricsWrapper";
+import { Virtualization } from "./class/Virtualization";
 import { getDataSource } from "@xormon/config/dataSource";
 import { In } from "typeorm";
+import { AgentMapping } from "@entity/agentMapping.entity";
 import { RequestBuilder, RequestMethod } from "@xormon/request/request.builder";
-import { PROTO } from "@xormon/common/hostcfgs/hostcfgData.types";
+import { PROTO } from "@common/hostcfgs/hostcfgData.types";
 
 export type command = 'predict_cpu' | 'predict_capacity' | 'predict_vm' | 'predict_memory'; // add others
-export type frequency = '5m' | '1h' | '6h' | '1d';
+export type frequency = '5m' | '20m' | '1h' | '6h' | '1d';
 export type action = 'load_prediction' | 'load_times_to_fill' | 'add_requests_and_calculate_all' | 'calculate_now';
 /**
  * Represents the data structure for a prediction metric.
@@ -96,6 +99,7 @@ export class Prediction {
         }
 
         const interval = frequency ? frequency : this.getInterval(command);
+
         if (!action && command == 'predict_capacity') {
             action = 'load_prediction';
         }
@@ -141,17 +145,86 @@ export class Prediction {
         }
     }
 
-    static async getCapacityTableData(items: ObjectItem[], metric: string, maxMetric: string): Promise<AnalyzerPredictCapacityResponse> {
-        const data = await this.getCapacityTableRequest(items, metric, maxMetric);
+    static async getCapacityTableData(items: ObjectItem[], metric: string, maxMetric: string | undefined, command: command = 'predict_capacity', maxValue?: number): Promise<AnalyzerPredictCapacityResponse> {
+        const data = await this.getCapacityTableRequest(items, metric, maxMetric, false, command, maxValue);
         for (const itemId in data) {
             if (+data[itemId]['time_to_less'] === 365) {
-                data[itemId]['time_to_less'] = "365+";
+                data[itemId]['time_to_less'] = ">Year";
             }
             if (+data[itemId]['time_to_full'] === 365) {
-                data[itemId]['time_to_full'] = "365+";
+                data[itemId]['time_to_full'] = ">Year";
             }
         }
         return data;
+    }
+
+    static async reloadCpuTrendsTable() {
+        await this.reloadTrendsTableFromDefinitions(await this.getTrendItems(), 'predict_cpu');
+    }
+
+    static async reloadMemoryTrendsTable() {
+        await this.reloadTrendsTableFromDefinitions(await this.getTrendItems(), 'predict_memory');
+    }
+
+    // Swaps items for their mapped OS agent items (agent_mappings). Returns the agent items plus
+    // agent item_id -> mapped item_id(s), so agent-keyed results can be reported for the mapped items.
+    static async resolveMappedAgents(items: ObjectItem[]): Promise<{ agentItems: ObjectItem[]; itemIdsByAgentId: Map<string, string[]>; }> {
+        const itemIdsByAgentId = new Map<string, string[]>();
+        if (items.length === 0) {
+            return { agentItems: [], itemIdsByAgentId };
+        }
+        const mappings = await getDataSource().getRepository(AgentMapping).find({
+            where: { item_id: In(items.map(item => item.item_id)) },
+        });
+        for (const mapping of mappings) {
+            itemIdsByAgentId.set(mapping.agent_id, [...(itemIdsByAgentId.get(mapping.agent_id) ?? []), mapping.item_id]);
+        }
+        const agentItems = itemIdsByAgentId.size > 0
+            ? await getDataSource().getRepository(ObjectItem).find({ where: { item_id: In([...itemIdsByAgentId.keys()]) } })
+            : [];
+        return { agentItems, itemIdsByAgentId };
+    }
+
+    // Items with CPU/memory Trends data - scope comes from IVirtualizationSubsystem.prediction.trendLevel,
+    // the same source the Trends page uses, so the two cannot drift apart.
+    private static async getTrendItems(): Promise<ObjectItem[]> {
+        const where = Virtualization.getTrendSubsystems().map(({ subsystem, hwTypes }) => ({
+            subsystem,
+            hw_type: In(hwTypes),
+        }));
+        return getDataSource().getRepository(ObjectItem).find({ where });
+    }
+
+    // items are batched in chunks to avoid oversized single requests to the Analyzer
+    // for large-cardinality tiers (e.g. tens of thousands of VMs/LPARs).
+    private static async reloadTrendsTableFromDefinitions(items: ObjectItem[], command: 'predict_cpu' | 'predict_memory'): Promise<void> {
+        const BATCH_SIZE = 500;
+        const field = command === 'predict_cpu' ? 'cpu' : 'memory';
+
+        const groups: Map<string, { hwType: string; subsystem: string; items: ObjectItem[]; }> = new Map();
+        for (const item of items) {
+            const key = `${item.hw_type}::${item.subsystem}`;
+            if (!groups.has(key)) {
+                groups.set(key, { hwType: item.hw_type, subsystem: item.subsystem, items: [] });
+            }
+            groups.get(key)!.items.push(item);
+        }
+
+        for (const { hwType, subsystem, items: groupItems } of groups.values()) {
+            const classKey = await MetricsWrapper.findClassKey(hwType);
+            const definition = classKey
+                ? (MetricsWrapper.getSubsystemDefinition(classKey, hwType, subsystem) as any)?.prediction?.[field]
+                : undefined;
+            // no known metric mapping for this hw_type/subsystem - skip rather than guess a metric name
+            if (!definition?.metric || (!definition?.maxMetric && definition?.maxValue === undefined)) {
+                continue;
+            }
+
+            const requestItems = definition.viaAgent ? (await this.resolveMappedAgents(groupItems)).agentItems : groupItems;
+            for (let i = 0; i < requestItems.length; i += BATCH_SIZE) {
+                await this.getCapacityTableRequest(requestItems.slice(i, i + BATCH_SIZE), definition.metric, definition.maxMetric, true, command, definition.maxValue);
+            }
+        }
     }
 
     static async reloadStorageCapacityTable() {
@@ -230,7 +303,7 @@ export class Prediction {
         for (const { hwType, subsystem, items: groupItems } of groups.values()) {
             const classKey = await MetricsWrapper.findClassKey(hwType);
             const capacity = classKey
-                ? (MetricsWrapper.getSubsystemDefinition(classKey, hwType, subsystem) as any)?.capacity
+                ? (MetricsWrapper.getSubsystemDefinition(classKey, hwType, subsystem) as any)?.prediction?.capacity
                 : undefined;
             const used: string = capacity?.used ?? 'capacity_used';
             const total: string = capacity?.total ?? 'capacity_total';
@@ -242,12 +315,15 @@ export class Prediction {
         return await this.getCapacityTableRequest(items, metric, maxMetric, true);
     }
 
-    static async getCapacityTableRequest(items: ObjectItem[], metric: string, maxMetric: string, reload: boolean = false): Promise<AnalyzerPredictCapacityResponse> {
+    static async getCapacityTableRequest(items: ObjectItem[], metric: string, maxMetric: string | undefined, reload: boolean = false, command: command = 'predict_capacity', maxValue?: number): Promise<AnalyzerPredictCapacityResponse> {
         const structure: CapacityTableStructure = {};
         let request: AnalyzerRequest[] = [];
 
-        const metricsWrapper = await (new MetricsWrapper([maxMetric], items.map(item => item.item_id)))
-            .getLastValuesFromTable();
+        // maxValue is a fixed constant (e.g. a percent-based metric capped at 100) for platforms
+        // with no separate max-tracking metric - skip the last-value lookup entirely in that case.
+        const metricsWrapper: Record<string, Record<string, number>> = maxValue === undefined
+            ? await (new MetricsWrapper([maxMetric!], items.map(item => item.item_id))).getLastValuesFromTable()
+            : {};
 
         for (const item of items) {
             if (!structure[item.hw_type]) {
@@ -261,20 +337,26 @@ export class Prediction {
             }
         }
 
+        // predict_capacity only supports the '1d' frequency on the Analyzer side; predict_cpu/predict_memory/predict_vm
+        // only support '5m'/'20m'/'6h' - '6h' is the coarsest, best suited for a fleet-wide nightly batch.
+        const requestFrequency: frequency = command === 'predict_capacity' ? '1d' : '6h';
+
         for (const hwType in structure) {
             for (const subsystem in structure[hwType]) {
-                const table = `metrics_${hwType}_${subsystem}_1d`;
+                const table = `metrics_${hwType}_${subsystem}_${requestFrequency}`;
 
                 for (const item of structure[hwType][subsystem]) {
 
-                    const max = metricsWrapper[item.item_id] && metricsWrapper[item.item_id][maxMetric] !== undefined
-                        ? metricsWrapper[item.item_id][maxMetric]
-                        : undefined;
+                    const max = maxValue !== undefined
+                        ? maxValue
+                        : metricsWrapper[item.item_id] && metricsWrapper[item.item_id][maxMetric!] !== undefined
+                            ? metricsWrapper[item.item_id][maxMetric!]
+                            : undefined;
 
                     if (max != null) {
                         request.push({
-                            command: 'predict_capacity',
-                            frequency: '1d',
+                            command: command,
+                            frequency: requestFrequency,
                             schema: 'metrics',
                             table: table,
                             column: metric,
@@ -288,8 +370,8 @@ export class Prediction {
 
         if (request.length >= 1) {
             try {
-                const command = reload ? 'add_requests_and_calculate_all' : 'load_times_to_fill';
-                const data = await this.requestData<AnalyzerPredictCapacityResponse>(request, command);
+                const action = reload ? 'add_requests_and_calculate_all' : 'load_times_to_fill';
+                const data = await this.requestData<AnalyzerPredictCapacityResponse>(request, action);
 
                 return data;
             } catch (e) {
@@ -302,7 +384,7 @@ export class Prediction {
     }
 
     static async isAnalyzerActive(): Promise<boolean> {
-        const service = await PM2.describeService('analyzer');
+        const service = await PM.describeService('analyzer');
         if (service && service.active) {
             return true;
         } else {
@@ -366,6 +448,10 @@ export class Prediction {
                 intervalText = 'Yearly predictions';
                 minDays = 7;
                 break;
+            case '20m':
+                intervalText = 'Monthly predictions';
+                minDays = 1;
+                break;
             case '5m':
                 intervalText = 'Monthly predictions';
                 minDays = 1;
@@ -382,7 +468,7 @@ export class Prediction {
         if (!isAnalyzerActive && !await this.isAnalyzerActive()) {
             return {
                 type: BOX_TYPE.HtmlTextBox,
-                html: `${intervalText} for <b>${predictionInfo['name']}</b> cannot be displayed. Analyzer is not active. <a href="https://xormon.com/Enhanced-Predictions-troubleshooting.php">Troubleshooting</a>`
+                html: `${intervalText} for <b>${escapeHtml(predictionInfo['name'])}</b> cannot be displayed. Analyzer is not active. <a href="https://xormon.com/Enhanced-Predictions-troubleshooting.php">Troubleshooting</a>`
             } as HtmlTextBox;
         }
 
@@ -391,7 +477,7 @@ export class Prediction {
             || data.max === null) {
             return {
                 type: BOX_TYPE.HtmlTextBox,
-                html: `${intervalText} for <b>${predictionInfo['name']}</b> cannot be displayed. Not enough data to calculate. At least ${minDays} day${minDays !== 1 ? 's' : ''} of data is needed. Currently, only ${predictionInfo['data_age']} day${predictionInfo['data_age'] !== 1 ? 's' : ''} of data is available.`
+                html: `${intervalText} for <b>${escapeHtml(predictionInfo['name'])}</b> cannot be displayed. Not enough data to calculate. At least ${minDays} day${minDays !== 1 ? 's' : ''} of data is needed. Currently, only ${predictionInfo['data_age']} day${predictionInfo['data_age'] !== 1 ? 's' : ''} of data is available.`
             } as HtmlTextBox;
         }
 

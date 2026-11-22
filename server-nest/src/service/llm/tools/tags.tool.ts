@@ -1,6 +1,6 @@
 import { ToolDefinition } from './ToolDefinition';
 import { getDataSource } from '@xormon/config/dataSource';
-import { TagValue } from '@xormon/entity/tagValue.entity';
+import { TagValue } from '@entity/tagValue.entity';
 
 export const TagsTool: ToolDefinition = {
   NAME: 'tags',

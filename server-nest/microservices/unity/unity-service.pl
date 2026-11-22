@@ -66,11 +66,20 @@ while ( $client = $server->accept() ) {
     #   }
     # }
 
-    # read up to 2048 characters from the connected client
+    # Read the request. A single fixed recv(2048) silently truncated larger
+    # hostcfg payloads; from_json() then died before the task was even logged,
+    # the child exited without shutting the socket down, and because the parent
+    # keeps the accepted socket open the backend never saw a close and only
+    # reported a timeout. Use a large buffer and guard the parse.
     my $data = "";
-    $client->recv( $data, 2048 );
+    $client->recv( $data, 65536 );
 
-    my $decoded = from_json($data);
+    my $decoded = eval { decode_json($data) };
+    if ( !$decoded || ref($decoded) ne 'HASH' ) {
+      Xormon::log( "ERROR: cannot parse task payload (" . length($data) . " bytes): " . ( $@ || 'not a hash' ) );
+      eval { $client->send('{"error":"cannot parse request payload"}'); $client->shutdown(SHUT_WR); };
+      exit();
+    }
 
     Xormon::log( "Received task: " . $decoded->{'task'} );
     my $response = '';
@@ -192,6 +201,11 @@ while ( $client = $server->accept() ) {
         $test->stop();
       }
 
+      $rc = Unity::test_pty_module($test);
+      if ( $rc == 0 ) {
+        $test->stop();
+      }
+
       $rc = Unity::test_ip_connection( $test, $cfg );
       if ( $rc == 0 ) {
         $test->stop();
@@ -221,7 +235,11 @@ while ( $client = $server->accept() ) {
 
   }
   else {
-    $client->autoflush(1);
+    # Parent process - close the accepted socket, the forked child handles it.
+    # Without this the parent leaks a copy of every accepted FD; over time it
+    # runs out of descriptors and the accept loop stalls, so new connection
+    # tests are never accepted and the backend only sees a 30s timeout.
+    $client->close();
   }
 }
 

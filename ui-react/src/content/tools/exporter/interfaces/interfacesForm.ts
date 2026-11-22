@@ -1,7 +1,8 @@
 import { IMetric } from '@dto/architecture.dto';
 import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import { Export } from '@dto/exporter.dto';
-import { ByWeekday } from 'rrule/dist/esm/types';
+
+import type { JSX } from "react";
 
 export interface DataValues {
   label: string
@@ -49,27 +50,6 @@ export interface DevicesOptions {
 export interface SubsystemsArray {
   label: string
   subsystem: string
-}
-
-export interface DataType {
-  key: string
-  date: string
-}
-
-export interface RRuleData {
-  freq?: number
-  tzid?: string
-  hour?: number[]
-  dtstart: Date
-  count: number
-  interval: number
-  byweekday?: ByWeekday[]
-  bymonth?: number[]
-  bymonthday?: number
-  byyearday?: number
-  byweekno?: number
-  bysetpos?: number
-  byhour?: number[]
 }
 
 export interface IntervalArray {

@@ -1,0 +1,667 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:xormon:pyxbot:agent:schema:storage",
+  "title": "Storage - the tables the agent keeps in the installation database (schema pyxbotagent)",
+  "description": "Row shapes of the agent schema in the installation's Postgres. Ownership is by columns and joins, not by copies: threads and mcp_contexts carry installation_id and user_id, every other row carries owner_id, and a read joins the row to its owner before anything leaves the store. Identity rows (threads, refs, selections, results) live with the thread; result_data has its own expiry. Deleting a thread cascades to everything below it. Tests run against a temporary local PostgreSQL 16 (initdb into a temporary directory, the same migration the service runs at start); no test touches a shared database. The x-table, x-primary-key and x-indexes annotations are the intended DDL.",
+  "$defs": {
+    "threads": {
+      "x-table": "pyxbotagent.threads",
+      "x-primary-key": [
+        "thread_id"
+      ],
+      "x-indexes": [
+        "(installation_id, user_id, last_activity_at)",
+        "(state, last_activity_at)"
+      ],
+      "$ref": "urn:xormon:pyxbot:agent:schema:turn#/$defs/Thread"
+    },
+    "turns": {
+      "x-table": "pyxbotagent.turns",
+      "x-primary-key": [
+        "thread_id",
+        "seq"
+      ],
+      "x-foreign-keys": [
+        "thread_id -> pyxbotagent.threads ON DELETE CASCADE"
+      ],
+      "x-indexes": [
+        "(thread_id, turn_token)",
+        "(state, heartbeat_at)"
+      ],
+      "$ref": "urn:xormon:pyxbot:agent:schema:turn#/$defs/Turn"
+    },
+    "messages": {
+      "x-table": "pyxbotagent.messages",
+      "x-primary-key": [
+        "message_id"
+      ],
+      "x-foreign-keys": [
+        "thread_id -> pyxbotagent.threads ON DELETE CASCADE"
+      ],
+      "x-indexes": [
+        "(thread_id, seq)"
+      ],
+      "type": "object",
+      "properties": {
+        "message_id": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Uuid"
+        },
+        "thread_id": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Uuid"
+        },
+        "seq": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+        },
+        "role": {
+          "enum": [
+            "user",
+            "assistant"
+          ]
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The user's sentence (role user); null for assistant rows, whose content is the message JSON."
+        },
+        "message": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:message"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "JSONB. The assistant message as sent to the client (blocks, claims, trace)."
+        },
+        "page_context": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:ask-request#/$defs/PageContext"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "answer_to": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:ask-request#/$defs/AnswerToQuestion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "bindings": {
+          "anyOf": [
+            {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "$ref": "urn:xormon:pyxbot:agent:schema:ask-request#/$defs/Binding"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "JSONB, added by the second migration. The objects the person picked in the editor for the user's sentence (role user), as the request carried them; null for assistant rows, for a sentence without picks and for rows written before the column existed."
+        },
+        "condensed": {
+          "type": "boolean",
+          "description": "True once this message's spoken part is covered by the thread's condensed summary."
+        },
+        "created_at": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+        }
+      },
+      "required": [
+        "message_id",
+        "thread_id",
+        "seq",
+        "role",
+        "text",
+        "message",
+        "page_context",
+        "answer_to",
+        "condensed",
+        "created_at"
+      ],
+      "additionalProperties": false
+    },
+    "object_refs": {
+      "x-table": "pyxbotagent.object_refs",
+      "x-primary-key": [
+        "owner_id",
+        "ref"
+      ],
+      "x-notes": "owner_id is the thread_id (chat) or the mcp_context_id (MCP); owner_kind says which. Both owners cascade.",
+      "x-indexes": [
+        "(owner_id, item_id)"
+      ],
+      "type": "object",
+      "properties": {
+        "owner_kind": {
+          "enum": [
+            "thread",
+            "mcp_context"
+          ]
+        },
+        "owner_id": {
+          "type": "string"
+        },
+        "ref": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+        },
+        "record": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:object-ref",
+          "description": "JSONB; item_id, platform, kind and status are also stored as columns for indexing."
+        }
+      },
+      "required": [
+        "owner_kind",
+        "owner_id",
+        "ref",
+        "record"
+      ],
+      "additionalProperties": false
+    },
+    "measure_refs": {
+      "x-table": "pyxbotagent.measure_refs",
+      "x-primary-key": [
+        "owner_id",
+        "ref"
+      ],
+      "type": "object",
+      "properties": {
+        "owner_kind": {
+          "enum": [
+            "thread",
+            "mcp_context"
+          ]
+        },
+        "owner_id": {
+          "type": "string"
+        },
+        "ref": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/MeasureRefId"
+        },
+        "record": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:measure-ref"
+        }
+      },
+      "required": [
+        "owner_kind",
+        "owner_id",
+        "ref",
+        "record"
+      ],
+      "additionalProperties": false
+    },
+    "selections": {
+      "x-table": "pyxbotagent.selections",
+      "x-primary-key": [
+        "owner_id",
+        "ref"
+      ],
+      "x-indexes": [
+        "(owner_id, created_at)"
+      ],
+      "type": "object",
+      "properties": {
+        "owner_kind": {
+          "enum": [
+            "thread",
+            "mcp_context"
+          ]
+        },
+        "owner_id": {
+          "type": "string"
+        },
+        "ref": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/SelectionRefId"
+        },
+        "record": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:selection",
+          "description": "JSONB; item_ids inside it (a selection is read whole, never paged from the database)."
+        },
+        "item_count": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        }
+      },
+      "required": [
+        "owner_kind",
+        "owner_id",
+        "ref",
+        "record",
+        "item_count"
+      ],
+      "additionalProperties": false
+    },
+    "results": {
+      "x-table": "pyxbotagent.results",
+      "x-primary-key": [
+        "owner_id",
+        "ref"
+      ],
+      "x-indexes": [
+        "(owner_id, created_at)",
+        "(data_state, data_expires_at)"
+      ],
+      "type": "object",
+      "properties": {
+        "owner_kind": {
+          "enum": [
+            "thread",
+            "mcp_context"
+          ]
+        },
+        "owner_id": {
+          "type": "string"
+        },
+        "ref": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ResultRefId"
+        },
+        "record": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:result"
+        },
+        "data_state": {
+          "enum": [
+            "present",
+            "expired",
+            "purged"
+          ]
+        },
+        "data_expires_at": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "owner_kind",
+        "owner_id",
+        "ref",
+        "record",
+        "data_state",
+        "data_expires_at"
+      ],
+      "additionalProperties": false
+    },
+    "result_data": {
+      "x-table": "pyxbotagent.result_data",
+      "x-primary-key": [
+        "owner_id",
+        "ref"
+      ],
+      "x-foreign-keys": [
+        "(owner_id, ref) -> pyxbotagent.results ON DELETE CASCADE"
+      ],
+      "x-notes": "The bulk: rows, points, items, nodes as one JSONB (or compressed bytea) document. Deleted by the sweeper at expiry; the results row stays and turns to expired.",
+      "type": "object",
+      "properties": {
+        "owner_id": {
+          "type": "string"
+        },
+        "ref": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ResultRefId"
+        },
+        "encoding": {
+          "enum": [
+            "jsonb",
+            "gzip-json"
+          ]
+        },
+        "bytes": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Bytes"
+        },
+        "sha256": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Sha256Hex"
+        },
+        "stored_at": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+        },
+        "last_read_at": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expires_at": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+        }
+      },
+      "required": [
+        "owner_id",
+        "ref",
+        "encoding",
+        "bytes",
+        "sha256",
+        "stored_at",
+        "last_read_at",
+        "expires_at"
+      ],
+      "additionalProperties": false
+    },
+    "questions": {
+      "x-table": "pyxbotagent.questions",
+      "x-primary-key": [
+        "owner_id",
+        "question_id"
+      ],
+      "x-notes": "Open questions the assistant asked, with their options, so an answer by click resolves to a ref by code.",
+      "type": "object",
+      "properties": {
+        "owner_id": {
+          "type": "string"
+        },
+        "question_id": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/QuestionId"
+        },
+        "turn_seq": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+        },
+        "claim": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:claim#/$defs/Claim"
+        },
+        "state": {
+          "enum": [
+            "open",
+            "answered",
+            "superseded"
+          ]
+        },
+        "answered_turn_seq": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "answer": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:ask-request#/$defs/AnswerToQuestion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "owner_id",
+        "question_id",
+        "turn_seq",
+        "claim",
+        "state",
+        "answered_turn_seq",
+        "answer"
+      ],
+      "additionalProperties": false
+    },
+    "tool_calls": {
+      "x-table": "pyxbotagent.tool_calls",
+      "x-primary-key": [
+        "owner_id",
+        "call_seq"
+      ],
+      "x-notes": "The trace of every tool call, with credentials removed from the arguments. call_seq counts calls within the owner (thread or MCP context); turn_seq is null for MCP calls, which have no turn. Kept as long as the owner; the measurement summary reads it.",
+      "type": "object",
+      "properties": {
+        "owner_id": {
+          "type": "string"
+        },
+        "call_seq": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+        },
+        "turn_seq": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "step": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+        },
+        "tool": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ToolName"
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "refusal_code": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:tool-envelope#/$defs/RefusalCode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "refs_out": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/AnyRefId"
+          }
+        },
+        "ng_calls": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "method": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "status": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "ms": {
+                "type": "integer"
+              },
+              "bytes": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "method",
+              "path",
+              "status",
+              "ms",
+              "bytes"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "answer_bytes": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Bytes"
+        },
+        "ms": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        },
+        "at": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+        }
+      },
+      "required": [
+        "owner_id",
+        "call_seq",
+        "turn_seq",
+        "step",
+        "tool",
+        "args",
+        "ok",
+        "refusal_code",
+        "refs_out",
+        "ng_calls",
+        "answer_bytes",
+        "ms",
+        "at"
+      ],
+      "additionalProperties": false
+    },
+    "model_calls": {
+      "x-table": "pyxbotagent.model_calls",
+      "x-primary-key": [
+        "owner_id",
+        "call_seq"
+      ],
+      "x-notes": "One row per model request: the actual model name, usage with the cached share, cost by the profile's pricing (computed offline from usage in P1), latency. call_seq counts model calls within the owner; turn_seq is null when there is no turn. The run summary 'what ran' is computed from these rows, never written by hand.",
+      "type": "object",
+      "properties": {
+        "owner_id": {
+          "type": "string"
+        },
+        "call_seq": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+        },
+        "turn_seq": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "call_no": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+        },
+        "profile_id": {
+          "type": "string"
+        },
+        "model_reported": {
+          "type": "string"
+        },
+        "usage": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:model-profile#/$defs/Usage"
+        },
+        "finish_reason": {
+          "type": "string"
+        },
+        "latency_ms": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        },
+        "request_sha256": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Sha256Hex"
+        },
+        "at": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+        },
+        "connection": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:model-profile#/$defs/Connections"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How the call's requests reached the provider (new, reused, retried), as the adapter said; null when it did not know. Both stores keep it; in the database the column came with version 3, and calls stored before it read null."
+        }
+      },
+      "required": [
+        "owner_id",
+        "call_seq",
+        "turn_seq",
+        "call_no",
+        "profile_id",
+        "model_reported",
+        "usage",
+        "finish_reason",
+        "latency_ms",
+        "request_sha256",
+        "at"
+      ],
+      "additionalProperties": false
+    },
+    "mcp_contexts": {
+      "x-table": "pyxbotagent.mcp_contexts",
+      "x-primary-key": [
+        "context_id"
+      ],
+      "x-indexes": [
+        "(installation_id, user_id, last_activity_at)",
+        "(api_key_digest)"
+      ],
+      "$ref": "urn:xormon:pyxbot:agent:schema:mcp-context#/$defs/ToolContext"
+    },
+    "schema_version": {
+      "x-table": "pyxbotagent.schema_version",
+      "x-primary-key": [
+        "version"
+      ],
+      "type": "object",
+      "properties": {
+        "version": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+        },
+        "applied_at": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+        },
+        "by": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "applied_at",
+        "by"
+      ],
+      "additionalProperties": false
+    },
+    "RetentionDefaults": {
+      "type": "object",
+      "description": "The three retention values of P1/S1, overridable by the agent environment. Byte limits per thread and per installation, threads per user, MCP context expiry and any access re-check interval are decided in S3, not before.",
+      "properties": {
+        "thread_inactivity_days": {
+          "const": 90
+        },
+        "result_data_hours": {
+          "const": 24
+        },
+        "results_max_per_thread": {
+          "const": 500
+        }
+      },
+      "required": [
+        "thread_inactivity_days",
+        "result_data_hours",
+        "results_max_per_thread"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

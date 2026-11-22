@@ -74,7 +74,7 @@ const ExporterPropertiesForm: FC<Props> = ({
             <Divider style={{ margin: 0 }} />
             <Button style={{ width: '100%' }} type='link' onClick={handleLoadAll}>
               <PlusOutlined />
-              Load all
+              Show all
             </Button>
           </>
         )}

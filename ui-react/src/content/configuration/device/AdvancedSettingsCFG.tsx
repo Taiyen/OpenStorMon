@@ -3,9 +3,10 @@ import { BasicResponseDTO } from "@dto/basicResponse.dto";
 import { HostCfgDTO } from "@dto/hostCfgResponse.dto";
 import { MicroserviceVariablesResponse } from "@dto/microserviceVariables.dto";
 import { Button, Form, Input, InputRef, Space, Spin, Typography } from "antd";
-import axios, { AxiosError } from "axios";
+import { AxiosError } from "axios";
 import { Dispatch, useEffect, useRef, useState } from "react";
 import { XmModal } from "src/component/modal/XmModal";
+import { useLatestGet } from "src/hook/useLatestRequest";
 import { Log } from "src/service/log.service";
 import { deleteApi, postApi, putApi } from "src/util/apiCalls";
 import { GLOB } from "src/util/Glob";
@@ -16,35 +17,27 @@ const { Text } = Typography;
 interface AdvancedSettingsCFGProps {
   isModalOpen: boolean;
   setIsModalOpen: Dispatch<React.SetStateAction<boolean>> | ((b: boolean) => void);
-  record: HostCfgDTO;
+  record?: HostCfgDTO;
 }
 
 const AdvancedSettingsCFG = ({ record, isModalOpen, setIsModalOpen }: AdvancedSettingsCFGProps) => {
 
   const [form] = Form.useForm();
   const [keysOfValues, setKeysOfValues] = useState<string[]>([]);
-  const [isLoadingVariables, setIsLoadingVariables] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const originalItemsRef = useRef<Map<string, { key: string; value: string; }>>(new Map());
   const lastKeyRef = useRef<InputRef>(null);
+  const [requestVariables, isLoadingVariables] = useLatestGet<MicroserviceVariablesResponse>();
 
   const getData = async () => {
     setKeysOfValues([]);
-    try {
-      setIsLoadingVariables(true);
-      const responseVariables = await axios.get<MicroserviceVariablesResponse>(
-        API_URL_MICROS.VARIABLES + `?hostcfg_id=${record.hostcfg_id}`
-      );
-      const { microserviceVariables } = responseVariables.data.data;
-      const filtered = microserviceVariables.filter((v) => v.microservice_variables_id != null);
-      originalItemsRef.current = new Map(filtered.map((v) => [v.microservice_variables_id, { key: v.key, value: v.value }]));
-      form.resetFields();
-      form.setFieldsValue({ items: filtered });
-    } catch (error) {
-      const axiosError = error as AxiosError<BasicResponseDTO>;
-      Log.error(axiosError.response?.data?.message ?? axiosError.message ?? "Failed to load variables");
-    } finally {
-      setIsLoadingVariables(false);
-    }
+    const variables = await requestVariables(API_URL_MICROS.VARIABLES + `?hostcfg_id=${record?.hostcfg_id}`);
+    if (!variables) return;
+    const { microserviceVariables } = variables;
+    const filtered = microserviceVariables.filter((v) => v.microservice_variables_id != null);
+    originalItemsRef.current = new Map(filtered.map((v) => [v.microservice_variables_id, { key: v.key, value: v.value }]));
+    form.resetFields();
+    form.setFieldsValue({ items: filtered });
   };
 
   const onAddVariables = (add: () => void) => {
@@ -71,10 +64,10 @@ const AdvancedSettingsCFG = ({ record, isModalOpen, setIsModalOpen }: AdvancedSe
     );
 
     const newObj = {
-      microserviceVariables: newItems.map((obj) => ({ ...obj, hostcfg_id: record.hostcfg_id })),
+      microserviceVariables: newItems.map((obj) => ({ ...obj, hostcfg_id: record?.hostcfg_id })),
     };
 
-    setIsLoadingVariables(true);
+    setIsSaving(true);
     const errors: string[] = [];
 
     if (keysOfValues.length) {
@@ -114,7 +107,7 @@ const AdvancedSettingsCFG = ({ record, isModalOpen, setIsModalOpen }: AdvancedSe
       }
     }
 
-    setIsLoadingVariables(false);
+    setIsSaving(false);
 
     if (errors.length) {
       Log.error(errors.join("; "));
@@ -213,7 +206,7 @@ const AdvancedSettingsCFG = ({ record, isModalOpen, setIsModalOpen }: AdvancedSe
                 <Button htmlType='button' onClick={() => setIsModalOpen(false)}>
                   Cancel
                 </Button>
-                <Button key='submit' type='primary' htmlType='submit' loading={isLoadingVariables}>
+                <Button key='submit' type='primary' htmlType='submit' loading={isLoadingVariables || isSaving}>
                   Save
                 </Button>
               </Space>

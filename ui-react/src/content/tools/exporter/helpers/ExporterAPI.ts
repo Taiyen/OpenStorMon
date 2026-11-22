@@ -5,12 +5,12 @@ import { API_URL } from "src/data/Api"
 import { postApi, putApi } from "src/util/apiCalls"
 
 
-interface MyBasicResponseDTO<T> extends BasicResponseDTO {
+export interface ExportsResponse<T> extends BasicResponseDTO {
   data: T
 }
 
-export const getExportsAPI = async<T>(api: string) => {
-  const response = await axios.get<MyBasicResponseDTO<T>>(api)
+export const getExportsAPI = async<T>(api: string, config?: AxiosRequestConfig) => {
+  const response = await axios.get<ExportsResponse<T>>(api, config)
   return response.data
 }
 

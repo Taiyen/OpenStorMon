@@ -1028,6 +1028,11 @@ sub get_rings {
   # }
 }
 
+# API port from the hostcfg, 443 when unset.
+sub api_port {
+  return $cfg->{'apiPort'} || 443;
+}
+
 sub new_get_request {
   my ($url_path, $query_expr, $step) = @_;
   $step = 300 unless defined $step;
@@ -1035,7 +1040,7 @@ sub new_get_request {
 
   # prometheus GET request
   if ($url_path =~ m{/prometheus/api/v1/}) {
-    $url = "https://$cfg->{apiHost}" . $url_path;
+    $url = "https://$cfg->{apiHost}:" . api_port() . $url_path;
 
     $query_expr =~ s/ /+/g;
 
@@ -1049,7 +1054,7 @@ sub new_get_request {
       return 0;
     }
   } else {
-    $url = "https://$cfg->{apiHost}/api/$cfg->{'apiVersion'}" . $url_path;
+    $url = "https://$cfg->{apiHost}:" . api_port() . "/api/$cfg->{'apiVersion'}" . $url_path;
   }
 
   my $agent   = LWP::UserAgent->new( ssl_opts => { verify_hostname => 0, SSL_verify_mode => 0 } );
@@ -1093,7 +1098,7 @@ sub new_get_request {
 }
 
 sub get_api_version {
-    my $url = "https://$cfg->{apiHost}/api";
+    my $url = "https://$cfg->{apiHost}:" . api_port() . "/api";
     my $agent = LWP::UserAgent->new(
       ssl_opts => {
         SSL_cipher_list => 'DEFAULT:!DH',
@@ -1146,7 +1151,7 @@ sub get_api_token {
 
   ## Note: The access token is valid for 5 minutes.
 
-  my $url = 'https://' . $cfg->{apiHost} . '/auth/realms/ring/protocol/openid-connect/token';
+  my $url = 'https://' . $cfg->{apiHost} . ':' . api_port() . '/auth/realms/ring/protocol/openid-connect/token';
   my $agent = LWP::UserAgent->new(
     ssl_opts => {
       SSL_cipher_list => 'DEFAULT:!DH',
@@ -1679,7 +1684,7 @@ sub connection_test {
   }
   $test->addSection("Validation of variables", 1 , "");
   ### NETWORK CONNECTION TEST ###
-  my ($code, $text) = Xormon::conntest_tcp($cfg->{'apiHost'},'443');
+  my ($code, $text) = Xormon::conntest_tcp($cfg->{'apiHost'},api_port());
   $test->addSection("Network connection", $code, $text);
   if ($code == 0){
     return $test->stop();

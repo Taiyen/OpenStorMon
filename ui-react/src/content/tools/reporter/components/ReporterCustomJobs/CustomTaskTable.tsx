@@ -4,7 +4,7 @@ import { CustomTaskDTO } from "@dto/customTask.dto";
 import { Button, Popconfirm } from "antd";
 import { AxiosError, HttpStatusCode } from "axios";
 import { FC, useState } from "react";
-import { GridScope } from "src/component/grid/Grid";
+import { XmTableScope } from "src/component/table/XmTable";
 import { Log } from "src/service/log.service";
 import { GLOB } from "src/util/Glob";
 import { deleteCustomTask } from "../../api/CustomTaskAPI";
@@ -43,7 +43,7 @@ export const CustomTaskTable: FC<Props> = (props) => {
 
     const { setCustomTaskInEdit, setModalVisible, setCustomTasks, customTasks } = props;
 
-    const [gs] = useState(() => new GridScope<CustomTaskDTO>());
+    const [tscope] = useState(() => new XmTableScope<CustomTaskDTO>());
 
     const handleEdit = (customTask: CustomTaskDTO) => {
         setCustomTaskInEdit(customTask);
@@ -69,10 +69,10 @@ export const CustomTaskTable: FC<Props> = (props) => {
 
     // TODO refactor: use columns prop
     return (
-        <gs.Grid dataSource={[...customTasks]}>
-            <gs.Col key='job_name' dataIndex='name' width="16em" minWidth="16em" title='Report Name' />
-            <gs.Col className="custom-width" key='custom_task_path' ellipsis={true} dataIndex='filePath' width="12em" minWidth="12em" title='File Path' />
-            <gs.Col
+        <tscope.XmTable dataSource={[...customTasks]}>
+            <tscope.Col key='job_name' dataIndex='name' width="16em" minWidth="16em" title='Report Name' />
+            <tscope.Col className="custom-width" key='custom_task_path' ellipsis={true} dataIndex='filePath' width="12em" minWidth="12em" title='File Path' />
+            <tscope.Col
                 key='mail_groups'
                 dataIndex='_mailGroups'
                 width="10em"
@@ -84,7 +84,7 @@ export const CustomTaskTable: FC<Props> = (props) => {
                     </>
                 )}
             />
-            <gs.Col
+            <tscope.Col
                 key='added_at'
                 dataIndex='createdAt'
                 width="11em"
@@ -96,7 +96,7 @@ export const CustomTaskTable: FC<Props> = (props) => {
                     </>
                 )}
             />
-            <gs.Col
+            <tscope.Col
                 key='last_run'
                 dataIndex='lastRunAt'
                 width="11em"
@@ -108,7 +108,7 @@ export const CustomTaskTable: FC<Props> = (props) => {
                     </>
                 )}
             />
-            <gs.Col
+            <tscope.Col
                 key="actions"
                 width="6em" minWidth="6em"
                 render={(value, record) => (
@@ -135,6 +135,6 @@ export const CustomTaskTable: FC<Props> = (props) => {
                         </Popconfirm>
                     </>)}
             />
-        </gs.Grid>
+        </tscope.XmTable>
     );
 };

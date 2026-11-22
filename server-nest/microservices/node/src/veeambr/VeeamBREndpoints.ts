@@ -59,23 +59,6 @@ export class VeeamBREndpoints {
     return `${this.API_PREFIX}/jobs/states`;
   }
 
-  /**
-   * Get sessions (execution history)
-   * GET /api/v1/sessions
-   * Query params: skip, limit, orderColumn, orderAsc, nameFilter, typeFilter, stateFilter, resultFilter
-   */
-  static sessions(): string {
-    return `${this.API_PREFIX}/sessions`;
-  }
-
-  /**
-   * Get specific session by ID
-   * GET /api/v1/sessions/{id}
-   */
-  static session(sessionId: string): string {
-    return `${this.API_PREFIX}/sessions/${sessionId}`;
-  }
-
   // ===== REPOSITORY ENDPOINTS =====
 
   /**
@@ -178,7 +161,6 @@ export class VeeamBREndpoints {
       // Jobs
       'jobs': this.jobs(),
       'jobStates': this.jobStates(),
-      'sessions': this.sessions(),
       // Repositories
       'repositories': this.repositories(),
       'repositoryStates': this.repositoryStates(),

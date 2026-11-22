@@ -1,7 +1,7 @@
 import { DashboardType } from '../common/dashboard.dto';
 import { Entity, Column, PrimaryGeneratedColumn, ManyToOne, JoinColumn, OneToMany, TreeParent, TreeChildren, Tree } from 'typeorm';
 import { Dashboard } from './dashboard.entity';
-import { DASHBOARD_TYPE } from '@xormon/common/constants/dashboard.constants';
+import { DASHBOARD_TYPE } from '@const/dashboard.constants';
 import { User } from './user.entity';
 import { Group } from './group.entity';
 

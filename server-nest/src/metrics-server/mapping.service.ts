@@ -1,19 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, Like, ILike } from 'typeorm';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { Repository, In, Like, ILike, IsNull, Not } from 'typeorm';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { License } from '@xormon/config/License';
-import { ClassKey } from '@dto/constants/class.constants';
-import { HwTypeKey } from '@dto/constants/hwTypeKey.constants';
-import { AgentMapping } from "../entity/agentMapping.entity";
-
-const config = {
-  powerSerialPropertyName: 'SerialNumber',
-  vmwareOsUuidPropertyName: 'os_uuid',
-  proxmoxUUIDPropertyName: 'uuid',
-};
+import { ClassKey } from '@const/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { AgentMapping } from '@entity/agentMapping.entity';
+import { AgentMappingCandidate } from '@entity/agentMappingCandidate.entity';
 
 @Injectable()
 export class MappingService {
@@ -22,16 +17,21 @@ export class MappingService {
     @InjectRepository(ItemProperty) private itemPropertiesRepository: Repository<ItemProperty>,
     @InjectRepository(ItemRelation) private itemRelationsRepository: Repository<ItemRelation>,
     @InjectRepository(AgentMapping) private agentMappingsRepository: Repository<AgentMapping>,
+    @InjectRepository(AgentMappingCandidate) private agentMappingCandidatesRepository: Repository<AgentMappingCandidate>,
   ) { }
 
-  private uuidMappingCache: { [id: string]: ObjectItem; } = {};
+  private mappingCache: { [id: string]: Partial<ObjectItem>; } = {};
 
   async getExceededLimits(_class: ClassKey, hwType: HwTypeKey): Promise<boolean> {
     const limits = await License.getLimits();
     return limits[_class]?.hwTypes[hwType]?.agentLimits?.exceeded ?? false;
   }
 
-  async isAlreadyMapped(id: string): Promise<ObjectItem> {
+  async isAlreadyMapped(id: string): Promise<Partial<ObjectItem>> {
+    if (this.mappingCache[id]) {
+      return this.mappingCache[id];
+    }
+
     const item = await this.agentMappingsRepository.findOne({
       relations: {
         _item: true,
@@ -42,38 +42,82 @@ export class MappingService {
     });
 
     if (item) {
-      return item._item;
+      const partialItem: Partial<ObjectItem> = {
+        item_id: item._item.item_id,
+        label: item._item.label,
+        hw_type: item._item.hw_type,
+      };
+      this.mappingCache[id] = partialItem;
+      return partialItem;
     } else {
       return null;
     }
   }
 
-  async findVm(id: string, label?: string): Promise<ObjectItem> {
-    const cacheKey = `vm:${id}:${label}`;
-    if (this.uuidMappingCache[cacheKey]) {
-      return this.uuidMappingCache[cacheKey];
+  async findMappingCandidate(id: string): Promise<Partial<ObjectItem>> {
+    if (this.mappingCache[id]) {
+      return this.mappingCache[id];
+    }
+    const item = await this.objectItemsRepository.findOne({
+      relations: {
+        mapping_candidate: true
+      }, where: [{
+        item_id: In([id.toLowerCase(), id.toUpperCase(), id])
+      }, {
+          mapping_candidate: {
+            value: In([`${id.toLowerCase()}`, `${id.toUpperCase()}`, id])
+          }
+        }]
+    });
+    if (item) {
+      const partialItem: Partial<ObjectItem> = {
+        item_id: item.item_id,
+        label: item.label,
+        hw_type: item.hw_type,
+      };
+      this.mappingCache[id] = partialItem;
+      return partialItem;
+    }
+    return null;
+  }
+
+  async findPowerMappingCandidate(serial: string, label: string, lpar_id: string): Promise<Partial<ObjectItem>> {
+    if (this.mappingCache[`${serial}_${lpar_id}`]) {
+      return this.mappingCache[`${serial}_${lpar_id}`];
     }
 
-    const vm = await this.objectItemsRepository.findOne({
-      where: [
-        { item_id: id.toLowerCase() },
-        { item_id: id.toUpperCase() }
-      ]
+    const candidate = await this.agentMappingCandidatesRepository.findOne({
+      relations: {
+        _item: true,
+      },
+      where: {
+        //value: In([`${serial}_${label}`, `${serial}_${label.toUpperCase()}`, `${serial}_${label.toLowerCase()}`])
+        value: In([`${serial}_${label}`, `${serial}_${lpar_id}`]),
+        // soft-deleted item is not joined (_item is null) and would sort first in DESC order
+        _item: { item_id: Not(IsNull()) },
+      },
+      // stale LPAR with the same serial_lpar_id may still exist, prefer the one HMC still updates
+      order: {
+        _item: { updatedAt: 'DESC' },
+      },
     });
 
-
-    if (vm) {
-      this.uuidMappingCache[cacheKey] = vm;
-      return vm;
-    } else {
-      return null;
+    if (candidate) {
+      const partialItem: Partial<ObjectItem> = {
+        item_id: candidate._item.item_id,
+        label: candidate._item.label,
+        hw_type: candidate._item.hw_type,
+      };
+      this.mappingCache[`${serial}_${lpar_id}`] = partialItem;
+      return partialItem;
     }
+    return null;
   }
 
-  async findVmIbmcloud(id: string): Promise<ObjectItem> {
+  async findVmIbmcloud(id: string): Promise<Partial<ObjectItem>> {
     const cacheKey = `ibmcloud:${id}`;
-    if (this.uuidMappingCache[cacheKey]) {
-      return this.uuidMappingCache[cacheKey];
+    if (this.mappingCache[cacheKey]) {
+      return this.mappingCache[cacheKey];
     }
     const exceeded = await this.getExceededLimits(ClassKey.CLOUD, HwTypeKey.IBMCLOUD);
     if (exceeded) {
@@ -92,19 +136,24 @@ export class MappingService {
       },
     });
     if (vm) {
-      this.uuidMappingCache[cacheKey] = vm;
-      return vm;
+      const partialItem: Partial<ObjectItem> = {
+        item_id: vm.item_id,
+        label: vm.label,
+        hw_type: vm.hw_type,
+      };
+      this.mappingCache[cacheKey] = partialItem;
+      return partialItem;
     } else {
       return null;
     }
   }
 
-  async findSkytapVm(id: string): Promise<ObjectItem> {
+  async findSkytapVm(id: string): Promise<Partial<ObjectItem>> {
     const cacheKey = `skytap:${id}`;
-    if (this.uuidMappingCache[cacheKey]) {
-      return this.uuidMappingCache[cacheKey];
+    if (this.mappingCache[cacheKey]) {
+      return this.mappingCache[cacheKey];
     }
-    const limits = await License.getLimits();
+
     const exceeded = await this.getExceededLimits(ClassKey.CLOUD, HwTypeKey.SKYTAP);
     if (exceeded) {
       return null;
@@ -116,180 +165,20 @@ export class MappingService {
 
     const vm = await this.objectItemsRepository.findOneBy({ item_id: vmProps[0].item_id });
     if (vm) {
-      this.uuidMappingCache[cacheKey] = vm;
-      return vm;
+      const partialItem: Partial<ObjectItem> = {
+        item_id: vm.item_id,
+        label: vm.label,
+        hw_type: vm.hw_type,
+      };
+      this.mappingCache[cacheKey] = partialItem;
+      return partialItem;
     } else {
       return null;
     }
 
-  }
-
-  async findVmwareVmByOsUuid(id: string): Promise<string> {
-    const vm = await this.itemPropertiesRepository.findOneBy({ property_name: config.vmwareOsUuidPropertyName, property_value: id.toUpperCase() });
-    return vm ? vm.item_id : null;
-  }
-
-  async findVmwareVm(id: string, label?: string): Promise<ObjectItem> {
-    const cacheKey = `vmware:${id}`;
-    if (this.uuidMappingCache[cacheKey]) {
-      return this.uuidMappingCache[cacheKey];
-    }
-
-    const vmId = await this.findVmwareVmByOsUuid(id);
-    if (!vmId) {
-      return null;
-    }
-
-    const vm = await this.objectItemsRepository.findOneBy({ item_id: vmId });
-
-    if (vm) {
-      this.uuidMappingCache[cacheKey] = vm;
-      return vm;
-    } else {
-      return null;
-    }
-  }
-
-  async findProxmoxVmByUuid(id: string): Promise<string> {
-    const vms = await this.itemPropertiesRepository.find({ where: { property_name: config.proxmoxUUIDPropertyName } });
-    const lcId = id.toLowerCase();
-    const vm = vms.find(vm => vm.property_value.toLowerCase().includes(lcId));
-    return vm ? vm.item_id : null;
-  }
-
-  async findKubernetesNodeByUuid(id: string): Promise<ObjectItem> {
-    const cacheKey = `kubernetes:${id}`;
-    if (this.uuidMappingCache[cacheKey]) {
-      return this.uuidMappingCache[cacheKey];
-    }
-
-    const node = await this.itemPropertiesRepository.findOne({
-      where: {
-        property_name: "uuid",
-        property_value: id,
-        _item: {
-          hw_type: In(["kubernetes", "openshift"]),
-        },
-      },
-      relations: {
-        _item: true,
-      },
-    });
-
-    if (node?._item) {
-      this.uuidMappingCache[cacheKey] = node._item;
-      return node._item;
-    }
-
-    return null;
-  }
-
-  async findProxmoxVM(id: string): Promise<ObjectItem> {
-    const cacheKey = `proxmox:${id}`;
-    if (this.uuidMappingCache[cacheKey]) {
-      return this.uuidMappingCache[cacheKey];
-    }
-
-    const vmId = await this.findProxmoxVmByUuid(id);
-    if (!vmId) {
-      return null;
-    }
-
-    const vm = await this.objectItemsRepository.findOneBy({ item_id: vmId });
-
-    if (vm) {
-      this.uuidMappingCache[cacheKey] = vm;
-      return vm;
-    } else {
-      return null;
-    }
-  }
-
-  // Convert SMBIOS/DMI mixed-endian UUID to RFC 4122 big-endian format.
-  // SMBIOS stores the first 3 groups in little-endian byte order,
-  // while XenServer (XenAPI) uses standard big-endian (RFC 4122).
-  private smbiosUuidToRfc4122(uuid: string): string {
-    const parts = uuid.toLowerCase().split('-');
-    if (parts.length !== 5) return null;
-    const reverseBytes = (hex: string) =>
-      hex.match(/.{2}/g)?.reverse().join('') ?? hex;
-    return [
-      reverseBytes(parts[0]),
-      reverseBytes(parts[1]),
-      reverseBytes(parts[2]),
-      parts[3],
-      parts[4],
-    ].join('-');
-  }
-
-  async findXenserverVm(id: string): Promise<ObjectItem> {
-    const cacheKey = `xenserver:${id}`;
-    if (this.uuidMappingCache[cacheKey]) {
-      return this.uuidMappingCache[cacheKey];
-    }
-
-    // Some XenServer versions pass the UUID unchanged (SMBIOS == XenAPI),
-    // others use SMBIOS mixed-endian format requiring byte-swap conversion.
-    // Try both: original UUID first, then the byte-swapped variant.
-    const candidates = [id.toLowerCase()];
-    const convertedUuid = this.smbiosUuidToRfc4122(id);
-    if (convertedUuid && convertedUuid !== candidates[0]) {
-      candidates.push(convertedUuid);
-    }
-
-    const vm = await this.objectItemsRepository.findOne({
-      where: candidates.map(uuid => ({
-        item_id: uuid,
-        hw_type: 'xenserver',
-        subsystem: 'vm',
-      })),
-    });
-
-    if (vm) {
-      this.uuidMappingCache[cacheKey] = vm;
-      return vm;
-    }
-    return null;
-  }
-
-  async findOvirtVm(id: string): Promise<ObjectItem> {
-    const cacheKey = `ovirt:${id}`;
-    if (this.uuidMappingCache[cacheKey]) {
-      return this.uuidMappingCache[cacheKey];
-    }
-
-    // oVirt VM item_id is the engine VM UUID, which equals the SMBIOS system
-    // UUID presented to the guest. The direct (canonical) match is already
-    // handled by findVm(); here we additionally cover guests that report the
-    // UUID in SMBIOS mixed-endian byte order (same case as XenServer).
-    const candidates = [id.toLowerCase()];
-    const convertedUuid = this.smbiosUuidToRfc4122(id);
-    if (convertedUuid && convertedUuid !== candidates[0]) {
-      candidates.push(convertedUuid);
-    }
-
-    const vm = await this.objectItemsRepository.findOne({
-      where: candidates.map(uuid => ({
-        item_id: uuid,
-        hw_type: 'ovirt',
-        subsystem: 'vm',
-      })),
-    });
-
-    if (vm) {
-      this.uuidMappingCache[cacheKey] = vm;
-      return vm;
-    }
-    return null;
-  }
-
-  async findPowerServerBySerial(serial: string): Promise<string> {
-    const server = await this.itemPropertiesRepository.findOneBy({ property_name: config.powerSerialPropertyName, property_value: serial });
-    return server ? server.item_id : null;
   }
 
   async findSolarisZone(hostId: string, label: string): Promise<ObjectItem> {
-
     const solaris = await this.objectItemsRepository.findOne({
       relations: {
         properties: true,
@@ -323,44 +212,5 @@ export class MappingService {
     })
 
     return zone ? zone : null;
-  }
-
-  async findPowerVm(serverSerial: string, vmLabel: string, lpar_id?: string): Promise<ObjectItem> {
-    const cacheKey = `power:${serverSerial}:${vmLabel}:${lpar_id}`;
-    if (this.uuidMappingCache[cacheKey]) {
-      return this.uuidMappingCache[cacheKey];
-    }
-
-    // Run both queries in parallel since they're independent
-    const [vms, serverId] = await Promise.all([
-      this.objectItemsRepository.findBy(lpar_id ? [
-        {
-          hw_type: 'power', subsystem: 'vm', properties: {
-            property_name: 'PartitionID', property_value: lpar_id
-          }
-        },
-        { hw_type: 'power', subsystem: 'vm', label: vmLabel }
-      ] : [
-        { hw_type: 'power', subsystem: 'vm', label: vmLabel }
-      ]),
-      this.findPowerServerBySerial(serverSerial)
-    ]);
-
-    if (vms.length === 0 || !serverId) {
-      return null;
-    }
-
-    const children = await this.itemRelationsRepository.findBy({
-      parent: serverId,
-      child: In(vms.map(vm => vm.item_id)),
-    });
-
-    if (children.length !== 1) {
-      return null;
-    }
-
-    const result = vms.find(vm => vm.item_id === children[0].child);
-    this.uuidMappingCache[cacheKey] = result;
-    return result;
   }
 }

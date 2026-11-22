@@ -1,6 +1,6 @@
 import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { AgentMapping } from '@xormon/entity/agentMapping.entity';
+import { AgentMapping } from '@entity/agentMapping.entity';
 import { As400 } from '@xormon/service/menu/menu/As400';
 import { LinuxServerPage, mergeAgentTabs } from '@xormon/service/menu/menu/Linux';
 import { User } from '@xormon/service/users/User';

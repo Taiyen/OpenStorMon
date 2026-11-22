@@ -3,8 +3,9 @@ import { FindDashboardItemDTO, FindItem, FindItemsDTO } from "@dto/dashboard.dto
 import { Box, GraphInterval, Metric } from "@dto/pageResponse.dto";
 import { DateUtil } from "@dto/util/DateUtil";
 import { AxiosError } from "axios";
+import { isEqual } from "lodash-es";
 import { Component } from "react";
-import { CommonGraphProps, KTM } from "src/component/graph/GraphTypes";
+import { CommonGraphProps, KTM, SharedYRangeProps, YExtremes } from "src/component/graph/GraphTypes";
 import { API_URL } from "src/data/Api";
 import { Const } from "src/data/Const";
 import { postApi } from "src/util/apiCalls";
@@ -19,6 +20,10 @@ export class GraphPartProps<T extends Box> extends BoxPart<T> {
 
 export interface AbstractGraphPartState {
   dashboardGraphs: FindItem[];
+  /**
+   * Value for {@link SharedYRangeContext}, lets graphs with the same unit share a Y range
+   */
+  sharedY: SharedYRangeProps;
 }
 
 export class ColorMap {
@@ -37,6 +42,11 @@ export abstract class AbstractGraphPart<P extends Box, S extends AbstractGraphPa
 
   private timeoutShort = 0;
   private timeoutLong = 0;
+  /**
+   * Y extremes reported by mounted graphs, keyed by graph id
+   */
+  private readonly yReports = new Map<string, { unitKey: string; extremes: YExtremes; }>();
+  private readonly initialSharedY: SharedYRangeProps = { extremes: {}, report: this.reportYExtremes.bind(this) };
 
   constructor(props: GraphPartProps<P>) {
     super(props);
@@ -44,7 +54,21 @@ export abstract class AbstractGraphPart<P extends Box, S extends AbstractGraphPa
   }
 
   protected initialState(): Partial<S & GraphRangeState> {
-    return { ...this.state, ...DateUtil.initShort(), ...DateUtil.initLong() };
+    // state resets keep the shared Y range, graphs re-report it after reloading
+    return { sharedY: this.initialSharedY, ...this.state, ...DateUtil.initShort(), ...DateUtil.initLong() };
+  }
+
+  private reportYExtremes(graphId: string, unitKey: string, extremes: YExtremes | null) {
+    if (extremes) this.yReports.set(graphId, { unitKey, extremes });
+    else this.yReports.delete(graphId);
+    const combined: Record<string, YExtremes> = {};
+    for (const report of this.yReports.values()) {
+      const cur = combined[report.unitKey];
+      combined[report.unitKey] = cur
+        ? { min: Math.min(cur.min, report.extremes.min), max: Math.max(cur.max, report.extremes.max) }
+        : report.extremes;
+    }
+    this.setState(prev => isEqual(prev.sharedY.extremes, combined) ? null : { sharedY: { ...prev.sharedY, extremes: combined } });
   }
 
   componentDidMount(): void {

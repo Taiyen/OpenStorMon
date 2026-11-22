@@ -55,7 +55,7 @@ while ($client = $server->accept()) {
         my $data = "";
         $client->recv($data, 2048);
 
-        my $decoded = from_json($data);
+        my $decoded = decode_json($data);
         my $cfg = $decoded->{'data'};
 
         my $xormon = Xormon->new("$client_address", $decoded->{'jwt'}, $hw_type, $cfg->{'hostcfg_id'}, $cfg->{'hostalias'});

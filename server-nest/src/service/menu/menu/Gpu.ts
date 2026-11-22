@@ -1,13 +1,13 @@
-import { Newable, MenuFolder, MenuLink } from "@xormon/common/menuResponse.dto";
+import { Newable, MenuFolder, MenuLink } from "@dto/menuResponse.dto";
 import { AbstractFolder, AbstractPage } from "./AbstractMenu";
 import { ACLCheck } from "@xormon/service/acl/ACLCheck";
-import { Page, Tab } from "@xormon/common/pageResponse.dto";
+import { Page, Tab } from "@dto/pageResponse.dto";
 import { ConfigurationTable } from "./ConfigurationTable";
 import { MPDefault, TabFactory } from "./TabFactory";
-import { ClassKey } from "@xormon/common/constants/class.constants";
-import { HwTypeKey } from "@xormon/common/constants/hwTypeKey.constants";
+import { ClassKey } from "@const/class.constants";
+import { HwTypeKey } from "@const/hwTypeKey.constants";
 import { Color } from "@const/color.constants";
-import { METRIC_AGGREGATE } from "@xormon/common/constants/pageResponse.constants";
+import { METRIC_AGGREGATE } from "@const/pageResponse.constants";
 import { Heatmap } from "./Heatmap";
 import { Top } from "./Top";
 import { Summary } from "./Summary";
@@ -142,32 +142,32 @@ export class GpuGpuPage extends GpuSingleItemPage {
     });
 
     const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.GPU, "gpu", [this.itemId]);
-    tabFactory.addTab("GPU [%]", { metric: "gpu_util", default: MPDefault.LINE }, undefined, parent);
-    tabFactory.addTab("Memory [%]", { metric: "memory_util_gpu", default: MPDefault.LINE }, undefined, parent);
-    tabFactory.addTab("Memory Activity [%]", { metric: "memory_activity", default: MPDefault.LINE }, undefined, parent);
+    tabFactory.addTab("GPU [%]", { metric: "gpu_util", default: MPDefault.LINE }, { parent: parent });
+    tabFactory.addTab("Memory [%]", { metric: "memory_util_gpu", default: MPDefault.LINE }, { parent: parent });
+    tabFactory.addTab("Memory Activity [%]", { metric: "memory_activity", default: MPDefault.LINE }, { parent: parent });
 
     tabFactory.addTab("Memory", [
       { metric: "memory_total", order: 0, color: Color.metric.memory.total, default: MPDefault.LINE },
       { metric: "memory_used", order: 1, color: Color.metric.memory.used, default: MPDefault.AREA_STACKED },
       { metric: "memory_reserved", order: 2, color: Color.metric.memory.reserved, default: MPDefault.AREA_STACKED },
       { metric: "memory_free", order: 3, color: Color.metric.memory.free, default: MPDefault.AREA_STACKED }
-    ], undefined, parent);
+    ], { parent: parent });
     tabFactory.addTab("Power", [
       { metric: "power_usage", order: 0, color: Color.palette.red, default: MPDefault.AREA },
       { metric: "power_usage_cap", order: 1, color: Color.palette.black, default: MPDefault.LINE }
-    ], undefined, parent);
-    tabFactory.addTab("Temperature", { metric: "temperature", default: MPDefault.LINE }, undefined, parent);
-    tabFactory.addTab("Encoder", { metric: "encoder_utilization", default: MPDefault.LINE }, undefined, parent);
-    tabFactory.addTab("Decoder", { metric: "decoder_utilization", default: MPDefault.LINE }, undefined, parent);
+    ], { parent: parent });
+    tabFactory.addTab("Temperature", { metric: "temperature", default: MPDefault.LINE }, { parent: parent });
+    tabFactory.addTab("Encoder", { metric: "encoder_utilization", default: MPDefault.LINE }, { parent: parent });
+    tabFactory.addTab("Decoder", { metric: "decoder_utilization", default: MPDefault.LINE }, { parent: parent });
     tabFactory.addTab("Clocks", [
       { metric: "graphics_clock", order: 0, color: Color.palette.blue, default: MPDefault.LINE },
       { metric: "sm_clock", order: 1, color: Color.palette.green, default: MPDefault.LINE },
       { metric: "memory_clock", order: 2, color: Color.palette.orange, default: MPDefault.LINE }
-    ], undefined, parent);
+    ], { parent: parent });
     tabFactory.addTab("PCIe", [
       { metric: "pcie_rx", default: MPDefault.READ_LINE },
       { metric: "pcie_tx", default: MPDefault.WRITE_LINE }
-    ], undefined, parent);
+    ], { parent: parent });
 
     let tabs: Tab[] = [];
 
@@ -201,15 +201,15 @@ export class GpuTotalsPage extends GpuPage {
 
     tabs.push(tabFactory.createTab("GPU [%]",
       [{ metric: "gpu_util", default: MPDefault.LINE, aggregate: METRIC_AGGREGATE.items }],
-      undefined, parent, true
+      { parent: parent, setAggregated: true }
     ));
     tabs.push(tabFactory.createTab("Memory [%]",
       [{ metric: "memory_util_gpu", default: MPDefault.LINE, aggregate: METRIC_AGGREGATE.items }],
-      undefined, parent, true
+      { parent: parent, setAggregated: true }
     ));
     tabs.push(tabFactory.createTab("Memory Activity [%]",
       [{ metric: "memory_activity", default: MPDefault.LINE, aggregate: METRIC_AGGREGATE.items }],
-      undefined, parent, true
+      { parent: parent, setAggregated: true }
     ));
 
     tabs.push({
@@ -218,23 +218,23 @@ export class GpuTotalsPage extends GpuPage {
       subTabs: [
         tabFactory.createTab("Used",
           [{ metric: "memory_used", order: 0, color: Color.metric.memory.used, default: MPDefault.AREA_STACKED, aggregate: METRIC_AGGREGATE.items }],
-          undefined, parent, true),
+          { parent: parent, setAggregated: true }),
         tabFactory.createTab("Free",
           [{ metric: "memory_free", order: 1, color: Color.metric.memory.free, default: MPDefault.AREA_STACKED, aggregate: METRIC_AGGREGATE.items }],
-          undefined, parent, true),
+          { parent: parent, setAggregated: true }),
         tabFactory.createTab("Reserved",
           [{ metric: "memory_reserved", order: 2, color: Color.metric.memory.reserved, default: MPDefault.AREA_STACKED, aggregate: METRIC_AGGREGATE.items }],
-          undefined, parent, true),
+          { parent: parent, setAggregated: true }),
       ],
     });
 
     tabs.push(tabFactory.createTab("Power",
       [{ metric: "power_usage", order: 0, color: Color.palette.red, default: MPDefault.AREA_STACKED, aggregate: METRIC_AGGREGATE.items }],
-      undefined, parent, true
+      { parent: parent, setAggregated: true }
     ));
     tabs.push(tabFactory.createTab("Temperature",
       [{ metric: "temperature", default: MPDefault.LINE, aggregate: METRIC_AGGREGATE.items }],
-      undefined, parent, true
+      { parent: parent, setAggregated: true }
     ));
 
     this.page = new Page(title, tabs);

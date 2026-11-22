@@ -6,6 +6,7 @@ import { User } from '../entity/user.entity';
 import { TokenContent } from '../common/tokenResponse.dto';
 import { Settings } from '../service/configuration/Settings';
 import { App } from '@xormon/service/configuration/App';
+import { tokenCookieOptions, XORMON_TOKEN } from '@xormon/service/token/tokenCookie';
 
 @Injectable()
 export class RegenerateCookieMiddleware implements NestMiddleware {
@@ -27,14 +28,14 @@ export class RegenerateCookieMiddleware implements NestMiddleware {
 
       const secret = App.getSecret();
 
-      if (req.cookies['xormon-token']) {
-        const codedToken = req.cookies['xormon-token'];
+      if (req.cookies[XORMON_TOKEN]) {
+        const codedToken = req.cookies[XORMON_TOKEN];
 
         try {
           const decoded = await jwt.verify(codedToken, secret);
         
           //regenerate
-          if (req.cookies['xormon-token']) {
+          if (req.cookies[XORMON_TOKEN]) {
             const settings = await Settings.get({keys: ['GLOB_TOKEN_EXPIRATION']});
             const expiration = settings['GLOB_TOKEN_EXPIRATION'] && parseInt(settings['GLOB_TOKEN_EXPIRATION']) != 0 ? { expiresIn: settings['GLOB_TOKEN_EXPIRATION'] + "m" } : undefined;
 
@@ -52,7 +53,7 @@ export class RegenerateCookieMiddleware implements NestMiddleware {
               secret,
               expiration
             );
-            res.cookie("xormon-token", regeneratedToken);
+            res.cookie(XORMON_TOKEN, regeneratedToken, tokenCookieOptions());
           }
 
           next();

@@ -1,7 +1,7 @@
 import { ArrayItemType, DefaultValue, EnumType, Required, Unrequired } from "@resolve/hostcfg.metadata";
 import { BaseDeviceDescription, IHostcfgDataDescription, OldDeviceProps, PortBaseDeviceProps } from "./deviceProps";
 
-enum Intervals {
+export enum Intervals {
     ONE = 60,
     FIVE = 300
 }
@@ -14,10 +14,10 @@ export class AwsProps extends PortBaseDeviceProps {
     aws_secret_access_key: string = undefined;
     @Required
     @ArrayItemType(String)
-    regions: string[] = [''];
+    regions: string[] = [];
     @Unrequired
     @ArrayItemType(String)
-    available_regions: string[] = [''];
+    available_regions: string[] = [];
     @Required
     @DefaultValue(300)
     @EnumType(Intervals)

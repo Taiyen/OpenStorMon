@@ -1,23 +1,23 @@
 import { Body, Controller, Delete, Get, HttpException, HttpStatus, Logger, Param, Post, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiHeader, ApiTags } from '@nestjs/swagger';
 import rawbody from 'raw-body';
-import { Architecture, ArchItemInterface, DeleteArchitecture } from '@xormon/common/architecture.dto';
-import { BasicResponseDTO } from '@xormon/common/basicResponse.dto';
-import { HostcfgRelation } from '@xormon/entity/hostcfgRelation.entity';
-import { ItemRelation, RelationOrigin } from '@xormon/entity/itemRelation.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { AgentMapping } from '@xormon/entity/agentMapping.entity';
-import { StorageMapping } from '@xormon/entity/storageMapping.entity';
+import { Architecture, ArchItemInterface, DeleteArchitecture } from '@dto/architecture.dto';
+import { BasicResponseDTO } from '@dto/basicResponse.dto';
+import { HostcfgRelation } from '@entity/hostcfgRelation.entity';
+import { ItemRelation, RelationOrigin } from '@entity/itemRelation.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { AgentMapping } from '@entity/agentMapping.entity';
+import { StorageMapping } from '@entity/storageMapping.entity';
 import { ConfigurationService, ItemPropertyObject } from './configuration.service';
 import { AppService } from './app.service';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { TargetHostCfgDTO } from '@xormon/common/hostCfgResponse.dto';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { TargetHostCfgDTO } from '@dto/hostCfgResponse.dto';
 import { XormonException } from '@xormon/exception/xormon.exception';
 import { MetricsTableService } from '@xormon/service/metrics/metricsTable.service';
 import { Request } from 'express';
 import { App } from '@xormon/service/configuration/App';
-import { CustomTable } from '@xormon/entity/customTable.entity';
-
+import { CustomTable } from '@entity/customTable.entity';
+import { AgentMappingCandidate } from '@entity/agentMappingCandidate.entity';
 
 @ApiTags('Configuration')
 @ApiBearerAuth()
@@ -305,6 +305,7 @@ async saveCustomTable(@Body() data): Promise<BasicResponseDTO> {
       let hostcfgRelations: HostcfgRelation[] = [];
       let storageMapping: StorageMapping[] = [];
       let itemInterfaces: ArchItemInterface[] = [];
+      let mappingCandidates: AgentMappingCandidate[] = [];
 
       for (const arch of architecture) {
 
@@ -347,6 +348,7 @@ async saveCustomTable(@Body() data): Promise<BasicResponseDTO> {
             agent_id: arch.item_id,
             item_id: arch.agent_mapping,
             type: arch.hw_type.toLowerCase() === "windows" ? "windows" : arch.agent_type || 'linux',
+            updatedAt: now,
           });
         }
         if (arch.hostcfg_id) {
@@ -390,6 +392,13 @@ async saveCustomTable(@Body() data): Promise<BasicResponseDTO> {
           itemInterfaces.push(
             ...arch.interfaces.map(intf => ({ item_id: arch.item_id, ...intf }))
           );
+        }
+        if (arch.mapping_value) {
+          mappingCandidates.push({
+            item_id: arch.item_id,
+            value: arch.mapping_value,
+            updatedAt: now
+          });
         }
       }
 
@@ -452,6 +461,17 @@ async saveCustomTable(@Body() data): Promise<BasicResponseDTO> {
           this.logger.error(`[AgentMapping] ${e.detail}`);
           if (isDebug) {
             this.logger.error("[saveAgentMapping] Input: " + JSON.stringify(agentMapping, null, 2));
+          }
+        });
+
+      // Agent mapping candidates - non blocking
+      this.configurationService.saveAgentMappingCandidates(mappingCandidates)
+        .catch(e => {
+          this.logger.error("[saveAgentMappingCandidates] Error: " + e);
+          errors.push(`[AgentMappingCandidates] ${e.message}`);
+          this.logger.error(`[AgentMappingCandidates] ${e.detail}`);
+          if (isDebug) {
+            this.logger.error("[saveAgentMappingCandidates] Input: " + JSON.stringify(mappingCandidates, null, 2));
           }
         });
 

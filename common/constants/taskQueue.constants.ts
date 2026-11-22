@@ -1,5 +1,6 @@
 export const WORKER_POLL_INTERVAL = 3 * 1000;
 export const WORKER_LIMIT = 4;
+export const AGGREGATE_WORKER_LIMIT = 3;
 
 export enum TaskStatus {
     PENDING = "pending",
@@ -10,13 +11,21 @@ export enum TaskStatus {
 
 export enum TaskTypes {
     AGGREGATION = "aggregation",
+    AGGREGATE_CUSTOM = "aggregate_custom",
     ALERTS = "alerts",
     AGENT_REMAP = "agent_remap",
     CLEANUP = "cleanup",
     CLEANUP_ALERT_HISTORY = "cleanup_alert_history",
+    CLEANUP_AIX_LOG = "cleanup_aix_log",
+    CLEANUP_CONFIG_TRACKER = "cleanup_config_tracker",
     CLEANUP_DELETE_LATER = "cleanup_delete_later",
+    CLEANUP_HEALTH_STATUS = "cleanup_health_status",
+    CLEANUP_HEALTH_STATUS_MIRROR_REL = "cleanup_health_status_mirror_rel",
+    CLEANUP_HEATMAP = "cleanup_heatmap",
     CLEANUP_INACTIVE_ITEMS = "cleanup_inactive_items",
     CLEANUP_FREQUENT_ITEMS = "cleanup_frequent_items",
+    CLEANUP_MICROSERVICE_JOBS_STATUS = "cleanup_microservice_jobs_status",
+    CLEANUP_PING_STATUS = "cleanup_ping_status",
     CLEANUP_VACUUM = "cleanup_vacuum",
     CLEANUP_CUSTOM_JOBS = "cleanup_custom_jobs",
     CLEANUP_IPIF = "cleanup_ipif",
@@ -24,7 +33,10 @@ export enum TaskTypes {
     CLEANUP_STORAGE_MAPPING = "cleanup_storage_mapping",
     CLEANUP_AGENT_MAPPING = "cleanup_agent_mapping",
     CLEANUP_IR_CHILD_INDEX = "cleanup_ir_child_index",
+    CLEANUP_FILES_TOOLS = "cleanup_files_tools",
+    CLEANUP_POWER_STATE = "cleanup_power_state",
     COLLECT_PING_STATUS = "collect_ping_status",
+    CUSTOM_LINKS_SYNC = "custom_links_sync",
     CUSTOM_TASK = "custom_task",
     DAEMON_KILLER = "daemon_killer",
     EXPORTER = "exporter",

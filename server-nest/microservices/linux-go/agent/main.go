@@ -32,6 +32,8 @@ func main() {
 		logger.Init("debug", nil, "", true)
 	} else if cfg.LoggingConfig != nil {
 		logger.Init(cfg.LoggingConfig.Level, cfg.LoggingConfig.DebugComponents, cfg.LoggingConfig.File, cfg.LoggingConfig.Timestamp)
+		// stdout/stderr files from the systemd unit / SRC subsystem
+		logger.StartTrimming(cfg.LoggingConfig.MaxLines, cfg.LoggingConfig.File, "/var/log/xormon-agent.log", "/var/log/xormon-agent.err")
 	} else {
 		logger.Init("info", nil, "", true)
 	}

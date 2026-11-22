@@ -1,7 +1,7 @@
 #
 # FlashSystem.pm
 #
-# $Revision: 2.2.3 $ 2022.06.18
+# $Revision: 2.2.5 $ 2026.10.21
 
 # Changes:
 # Release 1.2 FlashSystem 840/900 outputs (_svcflashperf_).
@@ -9,7 +9,7 @@
 # Release 2.1 Implement Net::OpenSSH
 
 package FlashSystem;    #
-our $VERSION = 2.2.3;
+our $VERSION = 2.2.5;
 
 # Modules
 use strict;
@@ -642,7 +642,13 @@ sub InterfaceStatistics {
       # Read IO Rate (IO/s),Write IO Rate (IO/s),Total IO Rate (IO/s),Read Data Rate (KB/s),Write Data Rate (KB/s),Total Data Rate (KB/s),
       printf PERFOUT ("%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,",$d->{iops_read},$d->{iops_write},$d->{iops},$d->{bw_read}*1024,$d->{bw_write}*1024,$d->{bw}*1024);
       # Read Transfer Size (kB),Write Transfer Size (kB),Overall Transfer Size (kB),Read Response Time (ms),Write Response Time (ms),OverallResponse Time (ms),
-      printf PERFOUT ("%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,\n",div($d->{bw_read}*1024,$d->{iops_read}),div($d->{bw_write}*1024,$d->{iops_write}),div($d->{bw}*1024,$d->{iops}),$d->{rd_latency_avg}/1000,$d->{wr_latency_avg}/1000,($d->{rd_latency_avg}+$d->{wr_latency_avg})/1000);
+      if ( exists $d->{rd_latency_avg} && $d->{wr_latency_avg} ) {
+        printf PERFOUT ( "%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,\n",div($d->{bw_read}*1024,$d->{iops_read}),div($d->{bw_write}*1024,$d->{iops_write}),div($d->{bw}*1024,$d->{iops}),$d->{rd_latency_avg}/1000,$d->{wr_latency_avg}/1000,($d->{rd_latency_avg}+$d->{wr_latency_avg})/1000 );
+      }
+      else {
+        # Missing latency perf file
+        printf PERFOUT ( "%.3f,%.3f,%.3f,,,,\n",div($d->{bw_read}*1024,$d->{iops_read}),div($d->{bw_write}*1024,$d->{iops_write}),div($d->{bw}*1024,$d->{iops}) );
+      }
     }
   }
   print PERFOUT "\n";

@@ -1,9 +1,9 @@
 import { TapeLibraryConfigurationBasePage } from '../../../tapelibrary/base/TapeLibraryConfigurationBasePage';
-import { Tab, Box } from '@xormon/common/pageResponse.dto';
+import { Tab, Box } from '@dto/pageResponse.dto';
 import { Table } from '@xormon/service/menu/menu/Table';
 import { Request } from 'express';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { TapeLibraryMenuType } from '../../../tapelibrary/constants/types';
 import { TS4500FrameComponentDataLoader } from '../../data-loaders/TS4500FrameComponentDataLoader';
 import { TS4500FrameDataLoader } from '../../data-loaders/TS4500FrameDataLoader';
@@ -168,89 +168,67 @@ export class Ibmts4500FrameconfigurationPage extends TapeLibraryConfigurationBas
     }
   }
 
-  /**
-   * Create slots table (simplified placeholder)
-   */
   private async createSlotsTable(): Promise<Table> {
     const parentId = await this.findParentDeviceId();
     const frameId = await this.getFrameIdFromRepository();
+    const title = `Slots Configuration - Frame ${frameId || ''}`.trim();
+
+    const noData = (message: string) => {
+      const table = this.createStandardTable(title);
+      table.addHeader({ value: 'Information', property: 'info', trim: false });
+      this.addNoDataRow(table, 1, message);
+      return table;
+    };
 
     if (!parentId || !frameId) {
-      const table = this.createStandardTable('Slots Configuration');
-      table.addHeader({ value: 'Information', property: 'info', trim: false });
-      this.addNoDataRow(table, 1, 'No parent device or frame ID found');
-      return table;
+      return noData('No parent device or frame ID found');
     }
 
     try {
-      // Load slots data from grouped configuration
-      const fullKey = `slots_${parentId}_id`;
-      const prop = await this.repository.getPropertiesForItem(fullKey);
-
-      if (!prop || typeof prop.data !== 'string') {
-        const table = this.createStandardTable(`Slots Configuration - Frame ${frameId}`);
-        table.addHeader({ value: 'Information', property: 'info', trim: false });
-        this.addNoDataRow(table, 1, 'No slots data available');
-        return table;
+      const prop = await this.repository.getPropertiesForItem(`slots_${parentId}_id`);
+      if (!prop?.data) {
+        return noData('No slots data available');
       }
 
-      const data = JSON.parse(prop.data);
-      let allSlotsData: any[] = [];
+      const parsed = typeof prop.data === 'string' ? JSON.parse(prop.data) : prop.data;
+      const source = parsed?.data && typeof parsed.data === 'object' ? parsed.data : parsed;
+      const slots = Object.values(source || {}).filter((slot: any) => slot?.frameId === frameId) as any[];
 
-      if (data && data.data && typeof data.data === 'object') {
-        allSlotsData = Object.values(data.data);
+      if (slots.length === 0) {
+        return noData(`No slots found for frame ${frameId}`);
       }
 
-      // Handle direct data structure: { ... }
-      if (data && typeof data === 'object') {
-        allSlotsData = Object.values(data);
-      }
+      slots.sort((a, b) => {
+        const col = (a.locationInfo?.column ?? 0) - (b.locationInfo?.column ?? 0);
+        return col !== 0 ? col : (a.locationInfo?.row ?? 0) - (b.locationInfo?.row ?? 0);
+      });
 
-      // Filter slots for this specific frame
-      const slotsData = allSlotsData.filter(slot => slot.frameId === frameId);
-
-      if (!slotsData || slotsData.length === 0) {
-        const table = this.createStandardTable(`Slots Configuration - Frame ${frameId}`);
-        table.addHeader({ value: 'Information', property: 'info', trim: false });
-        this.addNoDataRow(table, 1, `No slots found for frame ${frameId}`);
-        return table;
-      }
-
-      // Create table with headers (no Frame column for single frame)
-      const table = this.createStandardTable(`Slots Configuration - Frame ${frameId}`);
+      const table = this.createStandardTable(title);
       table.addHeader({ value: 'Location', property: 'location', trim: false });
       table.addHeader({ value: 'Cartridge', property: 'cartridge', trim: true });
       table.addHeader({ value: 'Put Operations', property: 'puts', number: true, trim: true });
       table.addHeader({ value: 'Get Operations', property: 'gets', number: true, trim: true });
       table.addHeader({ value: 'Tier', property: 'tier', trim: true });
 
-      // Sort by location
-      slotsData.sort((a, b) => {
-        const locationA = a.location || '';
-        const locationB = b.location || '';
-        return locationA.localeCompare(locationB);
-      });
+      for (const slot of slots) {
+        const loc = slot.locationInfo;
+        const location = loc?.column != null && loc?.row != null
+          ? `${loc.frame || `Frame ${loc.frameNumber}`}, Column ${loc.column}, Row ${loc.row}`
+          : (slot.location || 'Unknown');
 
-      // Add rows
-      slotsData.forEach(slot => {
-        const rowData = [
-          { order: 0, value: slot.location || 'Unknown' },
+        table.addRow([
+          { order: 0, value: location },
           { order: 1, value: slot.cartridge || 'Empty' },
           { order: 2, value: slot.puts || 0 },
           { order: 3, value: slot.gets || 0 },
-          { order: 4, value: slot.tiers || 'Unknown' }
-        ];
-        table.addRow(rowData);
-      });
+          { order: 4, value: slot.tiers ?? loc?.tier ?? 'N/A' }
+        ]);
+      }
 
       return table;
-
     } catch (error) {
       console.error('[Ibmts4500FrameconfigurationPage] Error loading slots:', error);
-      const table = this.createStandardTable(`Slots Configuration - Frame ${frameId}`);
-      table.addHeader({ value: 'Information', property: 'info', trim: false });
-      this.addNoDataRow(table, 1, 'Error loading slots data');
-      return table;
+      return noData('Error loading slots data');
     }
   }
 
@@ -363,15 +341,5 @@ export class Ibmts4500FrameconfigurationPage extends TapeLibraryConfigurationBas
     });
 
     return table;
-  }
-
-  protected async findParentDeviceId(): Promise<string | null> {
-    try {
-      const deviceInfo = await this.repository.getDeviceInfo(this.itemId);
-      return deviceInfo?.device_id || this.itemId;
-    } catch (error) {
-      console.error(`[Ibmts4500FrameconfigurationPage] Error getting device info:`, error);
-      return this.itemId; // fallback to itemId
-    }
   }
 }

@@ -98,6 +98,7 @@ export const PostgresDb = createSchema({
     ControlFileLock: {},
     XidGenLock: {},
     AutovacuumLock: {},
+    checksumfailures: {},
   },
-  tmpColumns: { avg: [0, 7] },
+  tmpColumns: { avg: [1, 7] },
 });

@@ -16,7 +16,11 @@ function getUserFriendlyErrorMessage(message) {
       ["error", "message"],
       ["message"],
     ];
-    return utils.tryExtract(data, { message: paths }).message ?? message;
+    const extracted = utils.tryExtract(data, { message: paths }).message;
+    if (extracted) {
+      return extracted;
+    }
+    return (typeof json?.status === "number") ? `HTTP ${json.status}` : message;
   } catch (err) {
     return message;
   }
@@ -49,6 +53,7 @@ export async function test(task, redfishClass) {
     const port = Number(props.apiPort ?? ((protocol === "https") ? 443 : 80));
 
     let redfishDevice = null;
+    let loginError: Error | undefined;
 
     const runTests = async (tests) => {
       for (const {label, textFn, acceptable, successFn} of tests) {
@@ -83,15 +88,19 @@ export async function test(task, redfishClass) {
         label: "Login",
         successFn: async () => {
           redfishDevice = new redfishClass(props, serviceLogger, serviceClient);
+          loginError = undefined;
           try {
             await redfishDevice.login();
           } catch (error) {
             task.log(error);
+            loginError = error;
             return false;
           }
           return true;
         },
-        textFn: (success) => `Login with ${props.data.apiUsername} ${success ? 'succeeded' : 'failed'}.`,
+        textFn: (success) => `Login with ${props.data.apiUsername} ${success ? 'succeeded' : 'failed'}.${
+          (!success && loginError?.message) ? ` ${getUserFriendlyErrorMessage(loginError.message)}` : ""
+        }`,
         acceptable: false,
       },
     ];
@@ -122,6 +131,9 @@ export async function test(task, redfishClass) {
     await runTests(tests);
 
     status = JOB_STATUS.successful;
+  } catch (err) {
+    serviceLogger.error(err.message);
+    status = JOB_STATUS.error;
   } finally {
     serviceClient.endJob(status);
     task.client.shutdown();
@@ -129,7 +141,7 @@ export async function test(task, redfishClass) {
   }
 }
 
-export async function fetch(task, redfishClass) {
+export async function fetch(task, redfishClass, taskKeys?: string[]) {
   const props = {
     ...task.data,
     ...task.data.data
@@ -162,7 +174,7 @@ export async function fetch(task, redfishClass) {
     }
     if (loggedIn) {
       try {
-        await redfishDevice.start();
+        await redfishDevice.start(taskKeys);
         serviceClient.hasData(DataAvailability.Yes);
         status = JOB_STATUS.successful;
       } catch (err) {
@@ -170,6 +182,9 @@ export async function fetch(task, redfishClass) {
         throw err;
       }
     }
+  } catch (err) {
+    serviceLogger.error(err.message);
+    status = JOB_STATUS.error;
   } finally {
     try {
       if (loggedIn) {

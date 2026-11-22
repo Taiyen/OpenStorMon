@@ -1,7 +1,9 @@
-import { Entity, Column, PrimaryGeneratedColumn, ManyToOne, JoinColumn, Generated, BeforeInsert, OneToOne } from 'typeorm';
+import { Column, Entity, JoinColumn, ManyToOne, OneToMany, OneToOne, PrimaryGeneratedColumn } from 'typeorm';
+import { DashboardGraphOptions } from '../common/dashboard.dto';
+import { DashboardAlert } from './dashboardAlert.entity';
+import { DashboardCustomGraph } from './dashboardCustomGraph.entity';
 import { DashboardGroup } from './dashboardGroup.entity';
-import { DashboardCustomGraph } from "./dashboardCustomGraph.entity";
-import { DashboardPageItem } from "./dashboardPageItem.entity";
+import { DashboardPageItem } from './dashboardPageItem.entity';
 
 @Entity({ name: 'dashboard_items', synchronize: false })
 export class DashboardItem {
@@ -38,9 +40,9 @@ export class DashboardItem {
   @OneToOne(() => DashboardPageItem, (dashboardPageItem) => dashboardPageItem._dashboard_item)
   _page_item?: DashboardPageItem;
 
+  @OneToMany(() => DashboardAlert, (dashboardAlert) => dashboardAlert._dashboard_item)
+  _alerts?: DashboardAlert[];
+
   @Column('jsonb', { nullable: true })
-  options: {
-    per_item_width: number;
-    per_item_height: number;
-  };
+  options: DashboardGraphOptions;
 }

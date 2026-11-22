@@ -1,8 +1,8 @@
 // ============================================================================
 // IMPORTS - Core & Common
 // ============================================================================
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { MenuItem } from '@xormon/common/menuResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { MenuItem } from '@dto/menuResponse.dto';
 import { Request } from 'express';
 import { tapeGroupQuery } from './tapelibrary/utils/tapeGroupId';
 

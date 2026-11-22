@@ -1,5 +1,5 @@
 import { TapeLibraryFrameFolder } from './TapeLibraryFrameFolder';
-import { MenuFolder, MenuLink, MenuItem } from '../../../../../../../common/menuResponse.dto';
+import { MenuFolder, MenuLink, MenuItem } from '@dto/menuResponse.dto';
 import { TapeLibrarySubsystemFolder } from '../../../base/TapeLibrarySubsystemFolder';
 import { TapeLibraryRepository } from '../../../repositories/TapeLibraryRepository';
 import { Request } from 'express';

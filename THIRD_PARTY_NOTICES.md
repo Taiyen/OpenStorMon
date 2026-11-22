@@ -41,3 +41,13 @@ relicensed. It retains the original Timescale/PostgreSQL copyright, license and
 notice files. Deployment uses the community feature set expected by the
 inherited XorMon runtime. Consult the image and upstream project for the exact
 terms that apply to the selected version.
+
+## 2.4.30 runtime review
+
+The official Docker Hub digest and the SourceForge archive are separately
+identified in UPSTREAM.yml. OpenStorMon does not grant additional rights in
+vendor SDKs, MIBs, external agents, Java or vendor firmware utilities.
+The official runtime SBOM identifies the inherited package inventory. Several
+dependencies carry per-component terms and the runtime assembly procedure
+must be followed separately from application source obligations. Review open
+GitHub Issue #1 before distributing an image beyond the review environment.

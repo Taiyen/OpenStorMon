@@ -1,12 +1,12 @@
-import { Tab, Box, TextBox, Help } from '@xormon/common/pageResponse.dto';
-import { CHART_TYPE } from '@xormon/common/constants/pageResponse.constants';
+import { Tab, Box, TextBox, Help } from '@dto/pageResponse.dto';
+import { CHART_TYPE } from '@const/pageResponse.constants';
 import { Color } from '@const/color.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { MorpheusPage } from '../../base/MorpheusPage';
 import { Summary } from '../../../Summary';
 import { GraphBuilder } from '../../../GraphBuilder';
-import { ConfigurationTable } from '../../../ConfigurationTable';
+import { ConfigurationTable } from '@menu/menu/ConfigurationTable';
 
 const MORPHEUS_APPLIANCE_METRICS_DOC_URL = 'https://xormon.com/HPE-Morpheus-monitoring-metrics.php';
 
@@ -89,7 +89,7 @@ export class MorpheusAppliancePage extends MorpheusPage {
           content: [
             this.buildGraph()
               .addMetric('memory_percent', CHART_TYPE.line, false, 0, Color.morpheus.metrics.memory.used)
-              .addMetric('system_memory_percent', CHART_TYPE.line, false, 1, Color.morpheus.metrics.memory.total)
+              .addMetric('system_memory_percent', CHART_TYPE.line, false, 1, Color.morpheus.metrics.memory.sys)
               .setGraphLabel('Memory %')
               .generateGraph(),
           ],

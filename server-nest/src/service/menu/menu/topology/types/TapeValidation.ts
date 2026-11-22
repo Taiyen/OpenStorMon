@@ -5,9 +5,9 @@
  * - HARD validation: Critical for functionality (drives, vendor)
  */
 
-import { vendorsTape } from '@xormon/common/constants/vendors.constants';
+import { vendorsTape } from '@const/vendors.constants';
 import { TapeDrive, TapePort, ValidationLevel, ValidationResult, TapeWwnConnection } from './TapeTopologyTypes';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 
 /**
  * Base validator interface

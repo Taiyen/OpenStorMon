@@ -10,16 +10,23 @@ export enum AlertType {
 export interface IValuePerId extends Record<string, number | string> {
 }
 
+// Alerts check data up to this many seconds back (collectors lag), so `triggered` timestamps trail the wall clock by it.
+export const ALERTING_DATA_DELAY_S = 600;
+
 export const ALERT_CONST = {
   CUSTOM_GROUP_ID: 'CUSTOM_GROUP',
-  CUSTOM_GROUP_LABEL: 'Custom Group'
+  CUSTOM_GROUP_LABEL: 'Custom Group',
+  CIP_CLASS: 'xormon',
+  CIP_HW_TYPE: 'customip',
+  CIP_LABEL: 'Custom IP'
 } as const;
 
+// Declaration order is severity order (lowest to highest) — getAlertLevelIndex relies on it.
 export const ALERT_LEVEL = {
   undefined: 'undefined',
   info: 'info',
-  warning: 'warning',
   minor: 'minor',
+  warning: 'warning',
   major: 'major',
   critical: 'critical',
 } as const;
@@ -59,3 +66,21 @@ export const ALERT_ITEM_TYPE = {
 } as const;
 
 export const ALERTING_FREE_LIMIT = 3;
+
+// Mandatory properties defined by class and subsystem
+// Example: { storage: { device: ['model', 'version', ...] }, network: { device: [...] } }
+export const MandatoryProperties: Record<string, Record<string, string[]>> = {
+  storage: {
+    device: [
+      'model',
+      'version',
+      'ip_address',
+      'serial'],
+  },
+};
+
+
+export class CustomIp {
+  name: string;
+  ip: string;
+}

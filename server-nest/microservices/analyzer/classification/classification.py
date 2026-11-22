@@ -398,8 +398,8 @@ def classification_pipeline(series, len_to_classify=4000, desired_probability=0.
 
 
 def get_seasonal_data(series, season_len=12*24):
-    season_len = 12*24
-    seasonality = transformation.get_robust_seasonal_centers(series, 12*24)
+    #season_len = 12*24
+    seasonality = transformation.get_robust_seasonal_centers(series, season_len)
     seasonality = seasonality[-season_len:]
     seasonal_data = np.array([])
     for i in range(int(len(series)/season_len)+1):
@@ -442,6 +442,24 @@ def shift_restricted_damping_filter(
         apply_percentage_filter=True
     )
 
+def shift_restricted_20(
+        series,
+        sensitivity=20,
+        selection_range=12,
+        selection_ratio=7,
+        use_extra_filter=False,
+        saturation_damping=True
+    ):
+    return shift_restricted(
+        series,
+        sensitivity=sensitivity,
+        selection_range=selection_range,
+        selection_ratio=selection_ratio,
+        use_extra_filter=use_extra_filter,
+        saturation_damping=True,
+        apply_percentage_filter=True
+    )
+
 def shift_restricted(
         series,
         sensitivity=50,
@@ -452,6 +470,7 @@ def shift_restricted(
         apply_percentage_filter=False
     ):
 
+    # limit = limit_factor * std
     limit_factor = 1+(100-sensitivity)/10
 
     #
@@ -484,9 +503,11 @@ def shift_restricted(
     std_transformed = np.std(transformation.differentiate_series(transformed_series))
     limit = limit_factor*std_transformed
 
+    sensitivity_factor = (sensitivity-50<0)*abs(sensitivity - 50)/5
+    # classifier reacts to value drift, following applies minimal drift criterion
     if apply_percentage_filter:
-        if limit < np.nanmean(series)*0.1:
-            limit = np.nanmean(series)*0.1
+        if limit < np.nanmean(series)*(0.1+sensitivity_factor):
+            limit = np.nanmean(series)*(0.1+sensitivity_factor)
 
     labels_limit = np.where(second<limit,False,True)
     labels = np.logical_and(labels_limit,extrema_labels)

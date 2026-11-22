@@ -1,5 +1,5 @@
 import { UpdateEvent } from "typeorm";
-import { HostCfg } from '@xormon/entity/hostcfg.entity';
+import { HostCfg } from '@entity/hostcfg.entity';
 import { Microservice } from '@xormon/service/microservices/Microservice';
 import { Crypto } from '@xormon/service/configuration/Crypto';
 import { Item } from '@xormon/service/configuration/Item';

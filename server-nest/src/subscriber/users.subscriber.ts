@@ -1,4 +1,4 @@
-import { User } from '@xormon/entity/user.entity';
+import { User } from '@entity/user.entity';
 import { EntitySubscriberInterface, EventSubscriber, InsertEvent, IsNull, UpdateEvent } from 'typeorm';
 
 @EventSubscriber()

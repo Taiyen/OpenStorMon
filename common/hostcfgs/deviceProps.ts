@@ -1,4 +1,4 @@
-import { ArrayItemType, DefaultValue, EnumType, Required, Unrequired } from "@resolve/hostcfg.metadata";
+import { ArrayItemType, DefaultValue, Description, EnumType, Required, Unrequired } from "@resolve/hostcfg.metadata";
 import { PROTO, SnmpAuthProto, SnmpLevel, SnmpPrivProto, SnmpVersion } from "./hostcfgData.types";
 
 interface IHostCfgDataDescriptionValue {
@@ -202,6 +202,35 @@ export class ProtoRestDeviceProps extends RestDeviceProps {
   proto: PROTO = PROTO.HTTPS;
 }
 
+/** Server service processors (Redfish and similar), the UI form has no port field */
+export class ServerSPDeviceProps extends ProtoRestDeviceProps {
+  @Unrequired
+  @Description("Defaults to 443 for https, 80 for http")
+  apiPort: number = undefined;
+}
+
+/** TrueNAS collection API selector. */
+export enum TruenasApiType {
+  /**
+   * Try WebSocket, fall back to REST. Note that the winning transport is cached in
+   * service_data and tried first on every later fetch, so a single WebSocket hiccup
+   * pins the device to REST for as long as REST keeps answering — that is why
+   * WEBSOCKET, not AUTO, is the default.
+   */
+  AUTO = 'auto',
+  /** legacy REST API v2.0 (TrueNAS Core / < 25.04) */
+  REST = 'rest',
+  /** JSON-RPC 2.0 over WebSocket (TrueNAS 25.04+, required on 26+) */
+  WEBSOCKET = 'websocket',
+}
+
+/**
+ * TrueNAS Core (FreeBSD) device config — Perl collector, REST v2.0 with HTTP basic auth.
+ * The Perl collector knows no other credential, so apiUsername/apiPassword stay required.
+ * TrueNAS SCALE is a separate hw_type with its own props, see truenascale.data.ts.
+ */
+export class TruenasProps extends ProtoRestDeviceProps { }
+
 export const ProtoRestDeviceDescription: IHostcfgDataDescription = {
   proto: {
     required: false,
@@ -289,7 +318,8 @@ export class SnmpDeviceProps extends BaseDeviceProps {
   @Required
   snmpHost: string = undefined;
   @Required
-  snmpPort = 161;
+  @DefaultValue(161)
+  snmpPort: number = 161;
   @Required
   @EnumType(SnmpVersion)
   @DefaultValue(SnmpVersion.SNMPv2c)

@@ -1,5 +1,5 @@
 import { Button } from "antd";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type JSX } from "react";
 import useDetectScrolling from "src/hook/useDetectScrolling";
 import XmCalendar from "../calendar/XmCalendar";
 import './DateTimeInput.less';

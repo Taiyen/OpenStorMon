@@ -1,14 +1,19 @@
 import { FourGraphBox, Metric, TableBox } from "@dto/pageResponse.dto";
 import TablePart from "@parts/table/TablePart";
-import { PlotData } from "plotly.js";
+import Plotly from "plotly.js/lib/core";
+import scatter from "plotly.js/lib/scatter";
+import type { ScatterData } from "plotly.js";
 import { FC, useEffect, useState } from "react";
-import { GridScope } from "src/component/grid/Grid";
-import { ColProps } from "src/component/grid/gridTypes";
+import { XmTableScope } from "src/component/table/XmTable";
+import { ColProps } from "src/component/table/tableTypes";
 import { GLOB } from "src/util/Glob";
+
+// Same partial plotly core as the app graphs; the demo only needs the scatter trace.
+Plotly.register([scatter]);
 
 const Plot: FC = () => {
 
-  const [data] = useState<Partial<PlotData>[]>([
+  const [data] = useState<Partial<ScatterData>[]>([
     //   {
 
     //   x: [1, 2, 3, 4],
@@ -75,7 +80,7 @@ const Plot: FC = () => {
 
   }, []);
 
-  const [gs] = useState(() => new GridScope<{ a, b, c; }>());
+  const [tscope] = useState(() => new XmTableScope<{ a, b, c; }>());
   const [columns] = useState<ColProps<{ a, b, c; }>[]>([
     {
       title: 'ab',
@@ -150,8 +155,8 @@ const Plot: FC = () => {
 
     <div id="plotly-test">;gsT</div>
 
-    {/* <gs.Grid columns={columns} dataSource={gdata}>
-    </gs.Grid> */}
+    {/* <tscope.XmTable columns={columns} dataSource={gdata}>
+    </tscope.XmTable> */}
 
     <TablePart box={box} url="" />
 
@@ -175,7 +180,7 @@ const Plot: FC = () => {
 
     {/* <Table orientation="horizontal" data={xmData} columns={xmColumns} />
 
-    <gs.Grid columns={columns} dataSource={[]} />
+    <tscope.XmTable columns={columns} dataSource={[]} />
 
     <Graph box={{ metrics: [{ metric: 'memory', label: 'memory', order: 0, stacked: false, type: CHART_TYPE.line, unit: 'bytes', shortcut: 'mem' }], uuids: [null], }}
       interval={GRAPH_INTERVAL.day} end={Date.now() / 1000} start={new Date('2023-03-22').getTime() / 1000} type={GraphType.regular}
@@ -205,7 +210,7 @@ const Plot: FC = () => {
       data={{
         max: 1,
         zoomTitle: null,
-        data: [],// data as Partial<Plotly.PlotData>[],
+        data: [],// data as Partial<Plotly.ScatterData>[],
         tableData: [],
 
       }}

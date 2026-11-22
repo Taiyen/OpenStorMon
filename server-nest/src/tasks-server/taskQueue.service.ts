@@ -1,8 +1,8 @@
 import { BeforeApplicationShutdown, Injectable, OnApplicationBootstrap, OnModuleInit } from "@nestjs/common";
 import { Cron, CronExpression, SchedulerRegistry } from "@nestjs/schedule";
 import { InjectRepository } from "@nestjs/typeorm";
-import { TaskStatus, TaskTypes, WORKER_LIMIT, WORKER_POLL_INTERVAL } from "@xormon/common/constants/taskQueue.constants";
-import { TaskQueue } from "@xormon/entity/taskQueue.entity";
+import { AGGREGATE_WORKER_LIMIT, TaskStatus, TaskTypes, WORKER_LIMIT, WORKER_POLL_INTERVAL } from "@const/taskQueue.constants";
+import { TaskQueue } from "@entity/taskQueue.entity";
 import { Not, Repository } from "typeorm";
 import { HeatmapTask } from "./heatmap.task";
 import { TopTask } from "./top.task";
@@ -18,13 +18,14 @@ import { CustomTask } from "./custom.task";
 import { PredictionTask } from "./prediction.task";
 import { StuckJobTask } from "./stuckJob.task";
 import { TaskWorker } from "./task-queue/TaskWorker";
-import { PM2, PM2Message } from "@xormon/service/configuration/PM2";
+import { PM, ProcessTaskMessageData } from "@xormon/service/configuration/PM";
 import { CacheKeys, createGlobalTaskCache } from "./task-queue/taskServerCache";
 import { HealthStatusTask } from "./healthStatus.task";
 import { RemapChangedStandalonePowerAgentTask } from "./remapChangedStandalonePowerAgent.task";
 import { getCurrentProcessId, getMasterProcessId } from "./task-queue/masterProcess";
 import { InternalMonitoringTask } from "./internalMonitoring.task";
 import { SqlCommandsTask } from "./sqlCommand.task";
+import { CustomLinkSyncTask } from "./customLinkSync.task";
 import { createWorkerConnection, getWorkerConnection } from "@xormon/config/dataSource";
 
 export class TaskDefinition {
@@ -52,6 +53,7 @@ export class TaskQueueService implements OnApplicationBootstrap, OnModuleInit, B
     private workerLimit: number = WORKER_LIMIT;
     private isMaster: boolean;
     private dedicatedSqlSlaves: TaskWorker[] = [];
+    private dedicatedAggregateSlaves: TaskWorker[] = [];
 
     private jobMap: JobMapType = {
         [TaskTypes.HEALT_STATUS]: {
@@ -223,6 +225,76 @@ export class TaskQueueService implements OnApplicationBootstrap, OnModuleInit, B
             service: this.cleanupTasks,
             redundant: false
         },
+        [TaskTypes.CLEANUP_HEALTH_STATUS]: {
+            taskType: TaskTypes.CLEANUP_HEALTH_STATUS,
+            priority: 2,
+
+            typeExists: true,
+            cron: CronExpression.EVERY_5_MINUTES,
+            monitorBlacklist: true,
+            taskName: "handleCleanHealthStatus",
+            service: this.cleanupTasks
+        },
+        [TaskTypes.CLEANUP_HEALTH_STATUS_MIRROR_REL]: {
+            taskType: TaskTypes.CLEANUP_HEALTH_STATUS_MIRROR_REL,
+            priority: 2,
+
+            typeExists: true,
+            cron: CronExpression.EVERY_5_MINUTES,
+            monitorBlacklist: true,
+            taskName: "handleCleanHealthStatusMirrorRel",
+            service: this.cleanupTasks
+        },
+        [TaskTypes.CLEANUP_HEATMAP]: {
+            taskType: TaskTypes.CLEANUP_HEATMAP,
+            priority: 2,
+
+            typeExists: true,
+            cron: CronExpression.EVERY_5_MINUTES,
+            monitorBlacklist: true,
+            taskName: "handleCleanUpHeatmap",
+            service: this.cleanupTasks
+        },
+        [TaskTypes.CLEANUP_MICROSERVICE_JOBS_STATUS]: {
+            taskType: TaskTypes.CLEANUP_MICROSERVICE_JOBS_STATUS,
+            priority: 2,
+
+            typeExists: true,
+            cron: CronExpression.EVERY_5_MINUTES,
+            monitorBlacklist: true,
+            taskName: "handleCleanMicroserviceJobsStatus",
+            service: this.cleanupTasks
+        },
+        [TaskTypes.CLEANUP_CONFIG_TRACKER]: {
+            taskType: TaskTypes.CLEANUP_CONFIG_TRACKER,
+            priority: 2,
+
+            typeExists: true,
+            cron: CronExpression.EVERY_5_MINUTES,
+            monitorBlacklist: true,
+            taskName: "handleCleanConfingTracker",
+            service: this.cleanupTasks
+        },
+        [TaskTypes.CLEANUP_AIX_LOG]: {
+            taskType: TaskTypes.CLEANUP_AIX_LOG,
+            priority: 2,
+
+            typeExists: true,
+            cron: CronExpression.EVERY_5_MINUTES,
+            monitorBlacklist: true,
+            taskName: "handleCleanAixLog",
+            service: this.cleanupTasks
+        },
+        [TaskTypes.CLEANUP_PING_STATUS]: {
+            taskType: TaskTypes.CLEANUP_PING_STATUS,
+            priority: 2,
+
+            typeExists: true,
+            cron: CronExpression.EVERY_5_MINUTES,
+            monitorBlacklist: true,
+            taskName: "handleCleanPingStatus",
+            service: this.cleanupTasks
+        },
         [TaskTypes.CLEANUP_CUSTOM_JOBS]: {
             taskType: TaskTypes.CLEANUP_CUSTOM_JOBS,
             priority: 2,
@@ -297,6 +369,26 @@ export class TaskQueueService implements OnApplicationBootstrap, OnModuleInit, B
             cron: '0 3 * * *',  //“At 03:00.”
             monitorBlacklist: true,
             taskName: "cleanUpAgentMappingByAge",
+            service: this.cleanupTasks,
+            redundant: false
+        },
+        [TaskTypes.CLEANUP_FILES_TOOLS]: {
+            taskType: TaskTypes.CLEANUP_FILES_TOOLS,
+            priority: 2,
+            typeExists: true,
+            cron: '0 6 * * *',  //“At 06:00.”
+            monitorBlacklist: true,
+            taskName: "handleDiskDeletions",
+            service: this.cleanupTasks,
+            redundant: false
+        },
+        [TaskTypes.CLEANUP_POWER_STATE]: {
+            taskType: TaskTypes.CLEANUP_POWER_STATE,
+            priority: 2,
+            typeExists: true,
+            cron: '17 */2 * * *',  //“At minute 17 every 2nd hour.”
+            monitorBlacklist: true,
+            taskName: "cleanPowerState",
             service: this.cleanupTasks,
             redundant: false
         },
@@ -396,6 +488,14 @@ export class TaskQueueService implements OnApplicationBootstrap, OnModuleInit, B
         //     taskName: "handleInterval",
         //     service: this.aggregationTasks
         // },
+        [TaskTypes.AGGREGATE_CUSTOM]: {
+            taskType: TaskTypes.AGGREGATE_CUSTOM,
+            priority: 4,
+            typeExists: true,
+            taskName: "handleCustomAggregation",
+            service: this.aggregationTasks,
+            redundant: true
+        },
         [TaskTypes.LOGS]: {
             taskType: TaskTypes.LOGS,
             priority: 2,
@@ -476,6 +576,17 @@ export class TaskQueueService implements OnApplicationBootstrap, OnModuleInit, B
             service: this.alertTasks,
             redundant: false
         },
+        [TaskTypes.CUSTOM_LINKS_SYNC]: {
+            taskType: TaskTypes.CUSTOM_LINKS_SYNC,
+            priority: 2,
+
+            typeExists: true,
+            cron: CronExpression.EVERY_HOUR,
+            taskLabel: 'Custom links proxy sync',
+            taskName: "syncAll",
+            service: this.customLinkSyncTasks,
+            redundant: false
+        },
         [TaskTypes.INTERNAL_MONITORING]: {
             taskType: TaskTypes.INTERNAL_MONITORING,
             priority: 4,
@@ -514,6 +625,7 @@ export class TaskQueueService implements OnApplicationBootstrap, OnModuleInit, B
         private healthStatusTask: HealthStatusTask,
         private internalMonitoringTask: InternalMonitoringTask,
         private sqlCommandsTasks: SqlCommandsTask,
+        private customLinkSyncTasks: CustomLinkSyncTask,
     ) {
         //this.isMaster = process.env.NODE_APP_INSTANCE === "0";
         for (let i = 1; i <= this.workerLimit; i++) {
@@ -532,6 +644,11 @@ export class TaskQueueService implements OnApplicationBootstrap, OnModuleInit, B
             worker.start();
             return worker;
         });
+        this.dedicatedAggregateSlaves = Array.from({ length: AGGREGATE_WORKER_LIMIT }, (_, i) => {
+            const worker = new TaskWorker(WORKER_POLL_INTERVAL, this.jobMap, i + 20000);
+            worker.start();
+            return worker;
+        });
     };
 
     private async subscribeListener(): Promise<void> {
@@ -544,6 +661,9 @@ export class TaskQueueService implements OnApplicationBootstrap, OnModuleInit, B
                     if (payload && payload.type === TaskTypes.SQL_COMMANDS) {
                         console.log('SQL_COMMANDS task received, notifying dedicated SQL worker.');
                         this.notifySQLSlaves();
+                    } else if (payload && payload.type === TaskTypes.AGGREGATE_CUSTOM) {
+                        console.log('AGGREGATE_CUSTOM task received, notifying dedicated aggregate workers.');
+                        this.notifyAggregateSlaves();
                     } else {
                         this.notify();
                     }
@@ -577,6 +697,15 @@ export class TaskQueueService implements OnApplicationBootstrap, OnModuleInit, B
         }
     }
 
+    private notifyAggregateSlaves() {
+        for (const slave of this.dedicatedAggregateSlaves) {
+            if (slave.getStatus() === "waiting") {
+                slave.notifyAggregate();
+                break;
+            }
+        }
+    }
+
     private async isMasterProcess() {
         return this.isMaster = await getMasterProcessId() === getCurrentProcessId() ? true : false;
     }
@@ -604,14 +733,13 @@ export class TaskQueueService implements OnApplicationBootstrap, OnModuleInit, B
         // listen
         await this.isMasterProcess();
         if (this.isMaster) {
-            process.on('message', (data: PM2Message) => {
-                const parsed = PM2.parseMessageTask(data);
-                if (parsed.action === 'insert-task') {
-                    if (this.jobMap[parsed.taskType]) {
-                        this.insertTaskObject({ ...this.jobMap[parsed.taskType], payload: parsed.taskPayload, number_of_items: parsed.number_of_items });
-                    } else {
-                        console.error(`Task ${parsed.taskType} not in jobMap.`);
-                    }
+            PM.onAction('insert-task', (data) => {
+                const parsed = data as ProcessTaskMessageData;
+                const key = parsed.taskType as keyof JobMapType;
+                if (this.jobMap[key]) {
+                    this.insertTaskObject({ ...this.jobMap[key], payload: parsed.taskPayload, number_of_items: parsed.number_of_items });
+                } else {
+                    console.error(`Task ${parsed.taskType} not in jobMap.`);
                 }
             });
         }

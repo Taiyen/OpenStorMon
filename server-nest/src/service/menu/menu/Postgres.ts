@@ -1,11 +1,11 @@
-import { BOX_TYPE, CHART_TYPE, GRAPH_INTERVAL } from '@xormon/common/constants/pageResponse.constants';
-import { MenuFolder, MenuItem, MenuLink, Newable } from '@xormon/common/menuResponse.dto';
-import { ChartType, GraphBaseInterval, Metric, MultiGraphBox, Page, Tab } from '@xormon/common/pageResponse.dto';
+import { BOX_TYPE, CHART_TYPE, GRAPH_INTERVAL } from '@const/pageResponse.constants';
+import { MenuFolder, MenuItem, MenuLink, Newable } from '@dto/menuResponse.dto';
+import { ChartType, GraphBaseInterval, Metric, MultiGraphBox, Page, Tab } from '@dto/pageResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants'; import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants'; import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { HealthStatus } from './HealthStatus';
 import { Table } from './Table';
 import { Top } from './Top';
@@ -72,6 +72,7 @@ export class PostgresDbfoldersFolder extends PostgresSubsystemFolder {
 
     menuItems.push(new MenuLink('Configuration', this.hwType + '/configuration?item_id=' + this.itemId, 'configuration', this.itemId));
     menuItems.push(new MenuLink('BG writer', this.hwType + '/bg-writer?item_id=' + this.itemId, 'bg-writer', this.itemId));
+    menuItems.push(new MenuLink('DB Health', this.hwType + '/db-health?item_id=' + this.itemId, 'db-health', this.itemId));
 
     let subsystems = [{
       subsystem: 'db',
@@ -318,23 +319,23 @@ export class PostgresTotalPage extends PostgresSingleItemPage {
       { metric: 'active', default: MPDefault.LINE },
       { metric: 'idle', default: MPDefault.LINE },
       { metric: 'idleintransaction', default: MPDefault.LINE },
-    ], undefined, { label: "Alias", subsystem: "dbfolders" }, true);
+    ], { parent: { label: "Alias", subsystem: "dbfolders" }, setAggregated: true });
     tabFactory.addTab("Size", [
       { metric: 'size', default: MPDefault.LINE },
-    ], undefined, { label: "Alias", subsystem: "dbfolders" }, true);
+    ], { parent: { label: "Alias", subsystem: "dbfolders" }, setAggregated: true });
     tabFactory.addTab("Blocks", [
       { metric: 'blksread', default: MPDefault.LINE },
-    ], undefined, { label: "Alias", subsystem: "dbfolders" }, true);
+    ], { parent: { label: "Alias", subsystem: "dbfolders" }, setAggregated: true });
     tabFactory.addTab("Rollbacks", [
       { metric: 'xactrollback', default: MPDefault.LINE },
-    ], undefined, { label: "Alias", subsystem: "dbfolders" }, true);
+    ], { parent: { label: "Alias", subsystem: "dbfolders" }, setAggregated: true });
     tabFactory.addTab("Commits", [
       { metric: 'xactcommit', default: MPDefault.LINE },
-    ], undefined, { label: "Alias", subsystem: "dbfolders" }, true);
+    ], { parent: { label: "Alias", subsystem: "dbfolders" }, setAggregated: true });
     tabFactory.addTab("Ratio", [
       { metric: 'cachehitratio', default: MPDefault.LINE },
       { metric: 'commitratio', default: MPDefault.LINE },
-    ], undefined, { label: "Alias", subsystem: "dbfolders" }, true);
+    ], { parent: { label: "Alias", subsystem: "dbfolders" }, setAggregated: true });
 
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
@@ -359,6 +360,38 @@ export class PostgresBgwriterPage extends PostgresSingleItemPage {
     tabFactory.addTab("Checkpoints", [
       { metric: "checkpointsreq", default: MPDefault.LINE },
       { metric: "checkpointstimed", default: MPDefault.LINE }
+    ]);
+    tabFactory.addTab("Checkpoint time", [
+      { metric: "checkpointwritetime", default: MPDefault.LINE },
+      { metric: "checkpointsynctime", default: MPDefault.LINE }
+    ]);
+
+    this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
+    return this.page;
+  }
+}
+
+export class PostgresDbhealthPage extends PostgresSingleItemPage {
+  subsystem = 'dbfolders';
+  title: string = 'DB Health';
+
+  async getPage() {
+    let title = 'DB Health';
+    let tabs: Tab[] = [];
+
+    const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.POSTGRES, "dbfolders", [this.itemId]);
+    tabFactory.addTab("Wraparound", [
+      { metric: 'frozenxidage', default: MPDefault.LINE },
+    ]);
+    tabFactory.addTab("WAL retention", [
+      { metric: 'slotretainedbytes', default: MPDefault.LINE },
+    ]);
+    tabFactory.addTab("Replication & archiver", [
+      { metric: 'inactiveslots', default: MPDefault.LINE },
+      { metric: 'archiverfailedcount', default: MPDefault.LINE },
+    ]);
+    tabFactory.addTab("Prepared transactions", [
+      { metric: 'oldestpreparedage', default: MPDefault.LINE },
     ]);
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
@@ -388,12 +421,26 @@ export class PostgresSizePage extends PostgresSingleItemPage {
       'Type': 'Type',
       'Size': 'Size\n[GiB]',
       'Pages': 'Pages',
-      'Rows': 'Rows'
+      'Rows': 'Rows',
+      'Dead tuples': 'Dead tuples'
     });
 
     tabs.push({
       title: 'Relations',
       content: [serverTable.generateBox()],
+    });
+
+    let deadTuplesTable = await gen_table('deadtuples', id, {
+      'Namespace': 'Namespace',
+      'Name': 'Name',
+      'Dead tuples': 'Dead tuples',
+      'Live tuples': 'Live tuples',
+      'Last vacuum': 'Last vacuum'
+    }, 2, true);
+
+    tabs.push({
+      title: 'Dead tuples',
+      content: [deadTuplesTable.generateBox()],
     });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
@@ -653,6 +700,9 @@ export class PostgresRatioPage extends PostgresSingleItemPage {
     tabFactory.addTab('Commit', [
       { metric: 'commitratio', color: Color.metric.primary, default: MPDefault.LINE },
     ]);
+    tabFactory.addTab('Checksum failures', [
+      { metric: 'checksumfailures', color: Color.metric.primary, default: MPDefault.LINE },
+    ]);
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -705,7 +755,7 @@ export class PostgresMetrics {
   };
 }
 
-async function gen_table(tableType: string, id: string, dict) {
+async function gen_table(tableType: string, id: string, dict, sortIndex: number = 0, sortRev: boolean = true) {
   const itemsPropertiesRepository = getDataSource().getRepository(ItemProperty);
 
   // Server
@@ -740,7 +790,7 @@ async function gen_table(tableType: string, id: string, dict) {
       }
       serverTable.addRow(row);
     }
-    serverTable.sortByIndex(0, true);
+    serverTable.sortByIndex(sortIndex, sortRev);
     return serverTable;
   } else {
     let row = [];

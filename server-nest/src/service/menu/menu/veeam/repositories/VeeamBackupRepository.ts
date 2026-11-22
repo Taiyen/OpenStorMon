@@ -1,8 +1,8 @@
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { VeeamRepository } from './VeeamRepository';
 import { Repository } from 'typeorm';
 import { IVeeamRepository } from './IVeeamRepository';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { In } from 'typeorm';
 
 const HWTYPE = HwTypeKey.VEEAM;

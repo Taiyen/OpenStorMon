@@ -4,7 +4,7 @@ import { Table } from '@xormon/service/menu/menu/Table';
 import { Request } from 'express';
 import { FrameConfigurationFactory } from '../factory/FrameConfigurationFactory';
 import { ConstraintViolationError } from 'ldapts';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 
 /**
  * Page type enum for different frame configuration pages

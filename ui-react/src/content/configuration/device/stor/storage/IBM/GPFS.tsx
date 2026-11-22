@@ -29,7 +29,7 @@ export class GPFS extends AbstractRestDevice<GpfsProps> {
     return <>
       <Form.List name={this.path(t => t.data.nodes)}>
         {(fields: FormListFieldData[], op: FormListOperation, meta: { errors: React.ReactNode[]; warnings: React.ReactNode[]; }) => <Card
-          {...HostCfgCardProps} bodyStyle={{ paddingLeft: '1em' }}
+          {...HostCfgCardProps} styles={{ body: { paddingLeft: '1em' } }}
           title={<Button className="xm-card-button" onClick={() => op.add()}><PlusOutlined /> Node</Button>}>
           {fields.map(({ key, name, ...restField }) => <Row key={key} className="xm-form-smaller xm-form-no-message">
             <Col span={11}>

@@ -1,5 +1,5 @@
 import { getDataSource } from "@xormon/config/dataSource";
-import { MicroserviceVariables } from "@xormon/entity/microserviceVariables.entity";
+import { MicroserviceVariables } from "@entity/microserviceVariables.entity";
 import { FindOptionsWhere, In, IsNull } from "typeorm";
 
 export type MappedVariables = {

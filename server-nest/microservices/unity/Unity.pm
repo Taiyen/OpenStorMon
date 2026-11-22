@@ -560,6 +560,45 @@ sub aggregate_uid_timestamp {
   return 1;
 }
 
+# appends the metrics of one subordinate subsystem and keeps every metric array
+# of that timestamp the same length. weighted_avg pairs a value with its weight
+# by index, so a subsystem that reports io_rate but no resp_t (an idle
+# filesystem, for example) would otherwise shift the arrays against each other
+# and the average would be built from mismatched pairs
+sub push_perf_data_aligned {
+  my $target_ref    = shift;
+  my $perf_data_ref = shift;
+  if ( ref($perf_data_ref) ne 'HASH' ) {
+    return 1;
+  }
+  for my $timestamp ( keys %{$perf_data_ref} ) {
+    my %perf_data = %{ $perf_data_ref->{$timestamp} };
+    for my $item_name ( keys %perf_data ) {
+      if ( !exists( $target_ref->{$timestamp}{$item_name} ) ) {
+        $target_ref->{$timestamp}{$item_name} = [];
+      }
+    }
+
+    # number of subsystems already added for this timestamp
+    my $length = 0;
+    for my $item_name ( keys %{ $target_ref->{$timestamp} } ) {
+      my $item_length = scalar @{ $target_ref->{$timestamp}{$item_name} };
+      if ( $item_length > $length ) {
+        $length = $item_length;
+      }
+    }
+
+    for my $item_name ( keys %{ $target_ref->{$timestamp} } ) {
+      my $array_ref = $target_ref->{$timestamp}{$item_name};
+      while ( @{$array_ref} < $length ) {
+        push( @{$array_ref}, undef );
+      }
+      push( @{$array_ref}, $perf_data{$item_name} );
+    }
+  }
+  return 1;
+}
+
 #is used to aggregate data for the superordinate subsystem from data of several subordinate subsystems.
 sub aggregate_system_from_subsystem {
   my $cfg_ref             = shift;
@@ -576,12 +615,7 @@ sub aggregate_system_from_subsystem {
     my $subsystem_uids = $structure_source{$uid}{$subsystem_uids_key};
     my %new_data;
     for my $subsystem_uid ( keys( %{$subsystem_uids} ) ) {
-      for my $timestamp ( keys( %{ $subsystem_perf_data{$subsystem_uid} } ) ) {
-        my %perf_data = %{ $subsystem_perf_data{$subsystem_uid}{$timestamp} };
-        for my $item_name ( keys %perf_data ) {
-          push( @{ $new_data{$timestamp}{$item_name} }, $perf_data{$item_name} );
-        }
-      }
+      push_perf_data_aligned( \%new_data, $subsystem_perf_data{$subsystem_uid} );
     }
     for my $item_ref ( @{ $cfg{'addItems'} } ) {
       my %item = %{$item_ref};
@@ -636,18 +670,20 @@ sub aggregate_devices_from_pool_fs {
   my %structure_source = ( %structure_pools_source, %structure_fs_source );
   for my $uid ( keys %structure_source ) {
     my %new_data;
+    my %pools_data;
+    my %fs_data;
 
     my $pools_uids = $structure_pools_source{$uid}{$pools_uids_key};
     for my $pool_uid ( keys( %{$pools_uids} ) ) {
       for my $timestamp ( keys( %{ $pools_perf_data{$pool_uid} } ) ) {
         my %perf_data = %{ $pools_perf_data{$pool_uid}{$timestamp} };
         for my $item_name ( keys %perf_data ) {
-          push( @{ $new_data{$timestamp}{$item_name} }, $perf_data{$item_name} );
+          push( @{ $pools_data{$timestamp}{$item_name} }, $perf_data{$item_name} );
         }
       }
     }
     if ($DEBUG) {
-      my $dump = &VrDump( \%new_data, '%new_data-1', 0, 1, 1 );
+      my $dump = &VrDump( \%pools_data, '%pools_data', 0, 1, 1 );
       $logger->info($dump);
     }
     my $fs_uids = $structure_fs_source{$uid}{$fs_uids_key};
@@ -655,23 +691,46 @@ sub aggregate_devices_from_pool_fs {
       for my $timestamp ( keys( %{ $fs_perf_data{$fs_uid} } ) ) {
         my %perf_data = %{ $fs_perf_data{$fs_uid}{$timestamp} };
         for my $item_name ( keys %perf_data ) {
-          push( @{ $new_data{$timestamp}{$item_name} }, $perf_data{$item_name} );
+          push( @{ $fs_data{$timestamp}{$item_name} }, $perf_data{$item_name} );
+        }
+      }
+    }
+
+    # pools first, then filesystems - the same order the merged arrays had before
+    for my $merge_ref ( \%pools_data, \%fs_data ) {
+      for my $timestamp ( keys %{$merge_ref} ) {
+        for my $item_name ( keys %{ $merge_ref->{$timestamp} } ) {
+          push( @{ $new_data{$timestamp}{$item_name} }, @{ $merge_ref->{$timestamp}{$item_name} } );
         }
       }
     }
     if ($DEBUG) {
-      my $dump = &VrDump( \%new_data, '%new_data-2', 0, 1, 1 );
+      my $dump = &VrDump( \%fs_data, '%fs_data', 0, 1, 1 );
       $logger->info($dump);
     }
 
     for my $item_ref ( @{ $cfg{'addItems'} } ) {
       my %item = %{$item_ref};
-      for my $timestamp ( keys(%new_data) ) {
+
+      # "source" limits an item to one side of the device. block and file
+      # latency must not be averaged into one number, so resp_t is taken from the
+      # pools only. without "source" the merged data is used, as before
+      my $source_ref = \%new_data;
+      if ( defined( $item{'source'} ) ) {
+        if ( $item{'source'} eq 'pools' ) {
+          $source_ref = \%pools_data;
+        }
+        elsif ( $item{'source'} eq 'fs' ) {
+          $source_ref = \%fs_data;
+        }
+      }
+
+      for my $timestamp ( keys( %{$source_ref} ) ) {
         my @param_value;
         for my $parametr_field ( @{ $item{'params'} } ) {
           if ( $parametr_field =~ /^@(.*)/ ) {
             my $field = $1;
-            push( @param_value, $new_data{$timestamp}{$field} );
+            push( @param_value, $source_ref->{$timestamp}{$field} );
           }
           else {
             push( @param_value, $parametr_field );
@@ -1078,7 +1137,13 @@ sub create_unique_key {
 sub preparePath {
   my $requiredMetrics = shift;
   my @metricsFound    = grep( /$requiredMetrics/, @availableMetrics );
-  return join( ", ", @metricsFound );
+
+  # Join with a bare comma, NOT ", ". uemcli 5.5.x re-splits the -path value on
+  # whitespace, so a space after the comma makes it reject the 2nd path with
+  # "Command line parsing failed near "<path>," token." (Error Code:0x1000017),
+  # which killed every /metrics/value/hist query -> no perf (and no capacity,
+  # which is copied onto the perf rows).
+  return join( ",", @metricsFound );
 }
 
 #creates structure for healt status
@@ -1140,6 +1205,34 @@ sub conver_usec2msec {
   my $usec = shift;
   my $msec = $usec / 1000;
   return $msec;
+}
+
+# calculates the weighted average from a flat list of values followed by their weights
+# the callback gets one array reference: [ value1 .. valueN, weight1 .. weightN ]
+# used where the device reports only the read and write latency and we need the total,
+# weighted by the matching operation counts
+sub weighted_avg_values_weights {
+  my $array_ref = shift;
+  if ( ref($array_ref) ne 'ARRAY' ) {
+    return undef;
+  }
+  my @array = @{$array_ref};
+  if ( @array < 2 or @array % 2 ) {
+    return undef;
+  }
+  my $half = @array / 2;
+  my @data_for_calculation;
+  for my $i ( 0 .. $half - 1 ) {
+    my $value  = $array[$i];
+    my $weight = $array[ $i + $half ];
+    if ( Xormon::isdigit($value) and Xormon::isdigit($weight) ) {
+      push( @data_for_calculation, { 'value' => $value, 'count' => $weight } );
+    }
+  }
+  if ( !@data_for_calculation ) {
+    return undef;
+  }
+  return Xormon::calculate_weighted_avg( \@data_for_calculation, 0 );
 }
 
 # adds a pool to the NAS
@@ -1395,11 +1488,19 @@ sub remove_quotation_marks {
 }
 
 #format WWN, returns the last 16 characters. Unity use WWN 32 character
+#used for ports, where Unity reports WWNN+WWPN and only the WWPN (last 16) matches the SAN switch
 sub formatWWN {
   my $value = shift;
   $value = Xormon::formatWWN($value);
   $value = substr( $value, -16 );
   return $value;
+}
+
+#format WWN without truncation - a volume (LUN) WWN is the full 32 character NAA identifier
+#and has to stay complete to match the ID reported by hosts (VMware disk_uids, oVirt LUN WWID)
+sub formatWWNFull {
+  my $value = shift;
+  return Xormon::formatWWN($value);
 }
 
 # tools
@@ -1423,7 +1524,7 @@ sub runCmd {
 sub test_connection {
   my $test = shift;
 
-  $cmd->addParam( "/sys/general show -filter 'System name,Model,Product serial number'", '', 0 );
+  $cmd->addParam( "/sys/general show -detail", '', 0 );
   my ( $string, $error ) = $cmd->run(1);
   if ( !defined($error) ) {
     $string =~ s/^\d+:\s+//;      # remove '1:'
@@ -1538,6 +1639,24 @@ sub test_uemcli_instaled {
     );
     return 0;
   }
+}
+
+# the password is typed into uemcli's -securePassword prompt over a pseudo
+# terminal (see unity/Cmd.pm), which needs perl-IO-Tty - say so here instead of
+# letting every later section fail with the same unexplained error
+sub test_pty_module {
+  my $test = shift;
+
+  my $module     = "IO::Tty";
+  my $module_def = 1;
+  eval "use $module; 1" or $module_def = 0;
+  if ( !$module_def ) {
+    $test->addSection( "Check module perl-IO-Tty", 0,
+      "ERROR: perl-IO-Tty is not installed, install it by: yum install perl-IO-Tty\nRead more here: http://www.xormon.com/IO-Tty.htm" );
+    return 0;
+  }
+  $test->addSection( "Check module perl-IO-Tty", 1, "" );
+  return 1;
 }
 
 # private debug function, saves the hash as a json file in the tmp/ directory

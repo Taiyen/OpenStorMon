@@ -19,6 +19,20 @@ func ExecuteCmdCommand(command string) (string, error) {
 	return strings.TrimSpace(string(output)), nil
 }
 
+// ExecuteArgs runs a command without a shell. The command line is split on
+// whitespace, so it must not rely on quoting, pipes or redirects.
+func ExecuteArgs(command string) (string, error) {
+	args := strings.Fields(command)
+	if len(args) == 0 {
+		return "", fmt.Errorf("empty command")
+	}
+	output, err := exec.Command(args[0], args[1:]...).Output()
+	if err != nil {
+		return "", fmt.Errorf("command execution failed: %w", err)
+	}
+	return strings.TrimSpace(string(output)), nil
+}
+
 // ExecuteAndParse executes a command and parses the output using the provided parser function
 func ExecuteAndParse[T any](command string, parser func(string) (T, error)) (T, error) {
 	var zero T

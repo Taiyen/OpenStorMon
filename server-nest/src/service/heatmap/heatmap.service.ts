@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { TierBase } from '@xormon/common/heatmap.dto';
-import { HeatmapTier } from '@xormon/entity/heatmapTier.entity';
-import { HeatmapTierItem } from '@xormon/entity/heatmapTierItem.entity';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { TierBase } from '@dto/heatmap.dto';
+import { HeatmapTier } from '@entity/heatmapTier.entity';
+import { HeatmapTierItem } from '@entity/heatmapTierItem.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { In, Repository } from 'typeorm';
 import { ClassKey } from "@const/class.constants";;;
 

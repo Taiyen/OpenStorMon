@@ -1,0 +1,711 @@
+{
+  "schema_version": "agent.message/1",
+  "id": "7f3c2a10-5b1e-4c9a-9d2e-1a2b3c4d5e6f",
+  "thread_id": "3b0f8c2e-6d41-4a57-9f0e-2c7d1a5b8e90",
+  "turn_seq": 2,
+  "role": "assistant",
+  "state": "ready",
+  "handler": "agent",
+  "created_at": 1790237704000,
+  "blocks": [
+    {
+      "id": "b_1",
+      "type": "value",
+      "state": "ready",
+      "title": "CPU of app01",
+      "fallback_text": "CPU of app01 today so far: average 25 %.",
+      "claim_ids": [
+        "c_1"
+      ],
+      "badges": [],
+      "error": null,
+      "tone": null,
+      "config": {
+        "subject": {
+          "ref": "o_1",
+          "label": "app01",
+          "item_id": "vm-1001",
+          "platform": "vmware",
+          "platform_label": null,
+          "kind": "vm",
+          "kind_label": null,
+          "link": "/virtualization/vmware/vm?item_id=vm-1001"
+        },
+        "measure": {
+          "ref": "m_3",
+          "label": "CPU",
+          "key": "cpu_usage_percent",
+          "unit": "%",
+          "unit_key": "percent"
+        },
+        "window": {
+          "label": "today so far",
+          "from": 1790200800000,
+          "to": 1790237700000,
+          "timezone": "Europe/Prague",
+          "assumed": false
+        },
+        "value": {
+          "number": 25,
+          "unit": "%",
+          "text": "25 %"
+        },
+        "at": null,
+        "delta": null,
+        "status": null,
+        "status_palette": null
+      }
+    },
+    {
+      "id": "b_2",
+      "type": "table",
+      "state": "ready",
+      "title": "Busiest VMs by CPU",
+      "fallback_text": "57 VMs by average CPU today so far. The busiest are app01 25 %, web03 22.4 %, db02 19.75 %, app02 12 %, build01 9.5 % and mail01 3.25 %.",
+      "claim_ids": [],
+      "badges": [
+        {
+          "kind": "assumed",
+          "text": "No time was given, so today so far was used."
+        }
+      ],
+      "error": null,
+      "tone": null,
+      "config": {
+        "columns": [
+          {
+            "key": "name",
+            "label": "VM",
+            "unit": null,
+            "kind": "link",
+            "unit_key": null
+          },
+          {
+            "key": "cpu_avg",
+            "label": "Average CPU",
+            "unit": "%",
+            "kind": "number",
+            "unit_key": "percent"
+          },
+          {
+            "key": "health",
+            "label": "Health",
+            "unit": null,
+            "kind": "status",
+            "unit_key": null
+          },
+          {
+            "key": "last_sample",
+            "label": "Last sample",
+            "unit": null,
+            "kind": "time",
+            "unit_key": null
+          }
+        ],
+        "rows_inline": [
+          [
+            {
+              "text": "app01",
+              "link": "/virtualization/vmware/vm?item_id=vm-1001",
+              "item_id": "vm-1001"
+            },
+            25,
+            {
+              "text": "ok",
+              "status": "ok"
+            },
+            1790237400000
+          ],
+          [
+            {
+              "text": "web03",
+              "link": "/virtualization/vmware/vm?item_id=vm-1017",
+              "item_id": "vm-1017"
+            },
+            22.4,
+            {
+              "text": "ok",
+              "status": "ok"
+            },
+            1790237400000
+          ],
+          [
+            {
+              "text": "db02",
+              "link": "/virtualization/vmware/vm?item_id=vm-1009",
+              "item_id": "vm-1009"
+            },
+            19.75,
+            {
+              "text": "warning",
+              "status": "warning"
+            },
+            1790237100000
+          ],
+          [
+            {
+              "text": "app02",
+              "link": "/virtualization/vmware/vm?item_id=vm-1002",
+              "item_id": "vm-1002"
+            },
+            12,
+            {
+              "text": "ok",
+              "status": "ok"
+            },
+            1790237400000
+          ],
+          [
+            {
+              "text": "build01",
+              "link": "/virtualization/vmware/vm?item_id=vm-1023",
+              "item_id": "vm-1023"
+            },
+            9.5,
+            {
+              "text": "ok",
+              "status": "ok"
+            },
+            1790236800000
+          ],
+          [
+            {
+              "text": "mail01",
+              "link": "/virtualization/vmware/vm?item_id=vm-1031",
+              "item_id": "vm-1031"
+            },
+            3.25,
+            {
+              "text": "ok",
+              "status": "ok"
+            },
+            null
+          ]
+        ],
+        "data_ref": {
+          "ref": "r_2",
+          "kind": "rows",
+          "total": 57,
+          "series_index": null,
+          "page_size": 25,
+          "state": "present"
+        },
+        "total_rows": 57,
+        "order": "average CPU, highest first",
+        "status_palette": "health",
+        "collapsed": false,
+        "window": {
+          "label": "today so far",
+          "from": 1790200800000,
+          "to": 1790237700000,
+          "timezone": "Europe/Prague",
+          "assumed": true
+        }
+      }
+    },
+    {
+      "id": "b_3",
+      "type": "comparison",
+      "state": "ready",
+      "title": "CPU: app01 and app02",
+      "fallback_text": "Average CPU today so far: app01 25 %, app02 12 %; app01 is 13 % higher. app03 was found but not answered.",
+      "claim_ids": [],
+      "badges": [
+        {
+          "kind": "partial",
+          "text": "app03 was found but not answered."
+        }
+      ],
+      "error": null,
+      "tone": null,
+      "config": {
+        "measure": {
+          "ref": "m_3",
+          "label": "CPU",
+          "key": "cpu_usage_percent",
+          "unit": "%",
+          "unit_key": "percent"
+        },
+        "sides": [
+          {
+            "subject": {
+              "ref": "o_1",
+              "label": "app01",
+              "item_id": "vm-1001",
+              "platform": "vmware",
+              "platform_label": null,
+              "kind": "vm",
+              "kind_label": null,
+              "link": "/virtualization/vmware/vm?item_id=vm-1001"
+            },
+            "window": {
+              "label": "today so far",
+              "from": 1790200800000,
+              "to": 1790237700000,
+              "timezone": "Europe/Prague",
+              "assumed": false
+            },
+            "value": {
+              "number": 25,
+              "unit": "%",
+              "text": "25 %"
+            }
+          },
+          {
+            "subject": {
+              "ref": "o_2",
+              "label": "app02",
+              "item_id": "vm-1002",
+              "platform": "vmware",
+              "platform_label": null,
+              "kind": "vm",
+              "kind_label": null,
+              "link": "/virtualization/vmware/vm?item_id=vm-1002"
+            },
+            "window": {
+              "label": "today so far",
+              "from": 1790200800000,
+              "to": 1790237700000,
+              "timezone": "Europe/Prague",
+              "assumed": false
+            },
+            "value": {
+              "number": 12,
+              "unit": "%",
+              "text": "12 %"
+            }
+          }
+        ],
+        "delta": {
+          "number": 13,
+          "unit": "%",
+          "percent": null,
+          "direction": "up",
+          "text": "app01 is 13 % higher"
+        }
+      }
+    },
+    {
+      "id": "b_4",
+      "type": "timeseries",
+      "state": "ready",
+      "title": "CPU of app01 by hour",
+      "fallback_text": "CPU of app01 today so far by hour: peak 46 % at 07:00, lowest 11 % at 02:00, average 25 %, last 45 %. The 09:00 sample is missing.",
+      "claim_ids": [],
+      "badges": [
+        {
+          "kind": "reloaded",
+          "text": "Read again: the earlier data had expired."
+        }
+      ],
+      "error": null,
+      "tone": null,
+      "config": {
+        "series": [
+          {
+            "label": "app01 · CPU",
+            "subject": {
+              "ref": "o_1",
+              "label": "app01",
+              "item_id": "vm-1001",
+              "platform": "vmware",
+              "platform_label": null,
+              "kind": "vm",
+              "kind_label": null,
+              "link": "/virtualization/vmware/vm?item_id=vm-1001"
+            },
+            "measure": {
+              "ref": "m_3",
+              "label": "CPU",
+              "key": "cpu_usage_percent",
+              "unit": "%",
+              "unit_key": "percent"
+            },
+            "points_inline": [
+              [
+                1790200800000,
+                14
+              ],
+              [
+                1790204400000,
+                12
+              ],
+              [
+                1790208000000,
+                11
+              ],
+              [
+                1790211600000,
+                13
+              ],
+              [
+                1790215200000,
+                18
+              ],
+              [
+                1790218800000,
+                27
+              ],
+              [
+                1790222400000,
+                39
+              ],
+              [
+                1790226000000,
+                46
+              ],
+              [
+                1790229600000,
+                45
+              ],
+              [
+                1790233200000,
+                null
+              ]
+            ],
+            "data_ref": null
+          }
+        ],
+        "window": {
+          "label": "today so far",
+          "from": 1790200800000,
+          "to": 1790237700000,
+          "timezone": "Europe/Prague",
+          "assumed": false
+        },
+        "bucket_minutes": 60,
+        "stats": {
+          "peak": {
+            "value": {
+              "number": 46,
+              "unit": "%",
+              "text": "46 %"
+            },
+            "at": 1790226000000
+          },
+          "min": {
+            "value": {
+              "number": 11,
+              "unit": "%",
+              "text": "11 %"
+            },
+            "at": 1790208000000
+          },
+          "avg": {
+            "number": 25,
+            "unit": "%",
+            "text": "25 %"
+          },
+          "last": {
+            "number": 45,
+            "unit": "%",
+            "text": "45 %"
+          }
+        }
+      }
+    },
+    {
+      "id": "b_5",
+      "type": "distribution",
+      "state": "ready",
+      "title": "CPU across VMs",
+      "fallback_text": "Of 57 VMs, 55 sent CPU data today so far: 30 between 0 and 20 %, 18 between 20 and 40 %, 5 between 40 and 60 %, 2 between 60 and 80 %, none from 80 to 100 %. 2 VMs sent no data.",
+      "claim_ids": [],
+      "badges": [],
+      "error": null,
+      "tone": null,
+      "config": {
+        "histograms": [
+          {
+            "platform": "vmware",
+            "platform_label": null,
+            "kind": "vm",
+            "kind_label": null,
+            "key": "cpu_usage_percent",
+            "label": "CPU",
+            "unit": "%",
+            "item_count": 57,
+            "measured_count": 55,
+            "missing_count": 2,
+            "bins": [
+              {
+                "lower": 0,
+                "upper": 20,
+                "upper_inclusive": false,
+                "count": 30
+              },
+              {
+                "lower": 20,
+                "upper": 40,
+                "upper_inclusive": false,
+                "count": 18
+              },
+              {
+                "lower": 40,
+                "upper": 60,
+                "upper_inclusive": false,
+                "count": 5
+              },
+              {
+                "lower": 60,
+                "upper": 80,
+                "upper_inclusive": false,
+                "count": 2
+              },
+              {
+                "lower": 80,
+                "upper": 100,
+                "upper_inclusive": true,
+                "count": 0
+              }
+            ]
+          }
+        ],
+        "window": {
+          "label": "today so far",
+          "from": 1790200800000,
+          "to": 1790237700000,
+          "timezone": "Europe/Prague",
+          "assumed": false
+        },
+        "items_data_ref": null
+      }
+    },
+    {
+      "id": "b_6",
+      "type": "relations",
+      "state": "ready",
+      "title": "What app01 runs on",
+      "fallback_text": "app01 runs on the ESXi host esx-07, which is a member of cluster-a. app01 is stored on the datastore ds-ssd-01.",
+      "claim_ids": [],
+      "badges": [],
+      "error": null,
+      "tone": null,
+      "config": {
+        "root": {
+          "ref": "o_1",
+          "label": "app01",
+          "item_id": "vm-1001",
+          "platform": "vmware",
+          "platform_label": null,
+          "kind": "vm",
+          "kind_label": null,
+          "link": "/virtualization/vmware/vm?item_id=vm-1001"
+        },
+        "direction": "parents",
+        "nodes": [
+          {
+            "id": "o_1",
+            "label": "app01",
+            "kind": "vm",
+            "kind_label": null,
+            "platform": "vmware",
+            "platform_label": null,
+            "item_id": "vm-1001",
+            "link": "/virtualization/vmware/vm?item_id=vm-1001",
+            "asked": true,
+            "muted": false
+          },
+          {
+            "id": "o_7",
+            "label": "esx-07",
+            "kind": "esxi",
+            "kind_label": null,
+            "platform": "vmware",
+            "platform_label": null,
+            "item_id": "host-207",
+            "link": "/virtualization/vmware/esxi?item_id=host-207",
+            "asked": false,
+            "muted": false
+          },
+          {
+            "id": "o_8",
+            "label": "cluster-a",
+            "kind": "cluster",
+            "kind_label": null,
+            "platform": "vmware",
+            "platform_label": null,
+            "item_id": "domain-c8",
+            "link": null,
+            "asked": false,
+            "muted": false
+          },
+          {
+            "id": "o_9",
+            "label": "ds-ssd-01",
+            "kind": "datastore",
+            "kind_label": null,
+            "platform": "vmware",
+            "platform_label": null,
+            "item_id": "datastore-31",
+            "link": null,
+            "asked": false,
+            "muted": true
+          }
+        ],
+        "edges": [
+          {
+            "from": "o_1",
+            "to": "o_7",
+            "kind": "runs on"
+          },
+          {
+            "from": "o_7",
+            "to": "o_8",
+            "kind": "member of"
+          },
+          {
+            "from": "o_1",
+            "to": "o_9",
+            "kind": "stored on"
+          }
+        ],
+        "data_ref": null
+      }
+    },
+    {
+      "id": "b_7",
+      "type": "text",
+      "state": "ready",
+      "title": null,
+      "fallback_text": "app01 is the busiest VM today so far. CPU peaked at 46 % at 07:00. 2 of 57 VMs sent no CPU data.",
+      "claim_ids": [],
+      "badges": [],
+      "error": null,
+      "tone": null,
+      "config": {
+        "markdown": "**app01** is the busiest VM today so far.\n\n- CPU peaked at *46 %* at 07:00.\n- 2 of 57 VMs sent no `cpu_usage_percent` data.",
+        "citations": []
+      }
+    },
+    {
+      "id": "b_8",
+      "type": "question",
+      "state": "ready",
+      "title": null,
+      "fallback_text": "Two VMs are called app03: app03 · vm · vmware · cluster-a, and app03 · vm · vmware · cluster-b (powered off). Which one did you mean?",
+      "claim_ids": [],
+      "badges": [],
+      "error": null,
+      "tone": "question",
+      "config": {
+        "question_id": "q_1",
+        "question": "Two VMs are called app03. Which one did you mean?",
+        "options": [
+          {
+            "id": "o_4",
+            "label": "app03 · vm · vmware · cluster-a",
+            "hint": null
+          },
+          {
+            "id": "o_5",
+            "label": "app03 · vm · vmware · cluster-b",
+            "hint": "powered off"
+          }
+        ],
+        "allow_free_text": true
+      }
+    }
+  ],
+  "claims": [
+    {
+      "id": "c_1",
+      "kind": "value",
+      "subject": {
+        "object_refs": [
+          "o_1"
+        ],
+        "selection_ref": null,
+        "subject_count_found": 1
+      },
+      "source": {
+        "result_refs": [
+          "r_1"
+        ],
+        "tool": "read_metrics",
+        "rows_used": 1,
+        "reloaded": false,
+        "derived": null
+      },
+      "measure_ref": "m_3",
+      "window": {
+        "kind": "calendar",
+        "label": "today so far",
+        "from": 1790200800000,
+        "to": 1790237700000,
+        "timezone": "Europe/Prague",
+        "note": null
+      },
+      "values_mode": "avg",
+      "text": "CPU of app01 today so far: average 25 %.",
+      "verification": {
+        "rule": "R-VALUE",
+        "checks": [
+          "number copied from r_1"
+        ],
+        "failed": [],
+        "passed": true
+      },
+      "turn_seq": 2,
+      "value": {
+        "number": 25,
+        "unit": "%",
+        "text": "25 %"
+      },
+      "at": null
+    }
+  ],
+  "trace": [
+    {
+      "step": 1,
+      "kind": "tool",
+      "tool": "read_metrics",
+      "summary": "CPU of app01 today so far",
+      "refs_in": [
+        "o_1",
+        "m_3"
+      ],
+      "refs_out": [
+        "r_1"
+      ],
+      "ms": 640,
+      "ok": true,
+      "refusal_code": null
+    },
+    {
+      "step": 2,
+      "kind": "compose",
+      "tool": null,
+      "summary": "Eight blocks composed from the stored results",
+      "refs_in": [
+        "r_1",
+        "r_2"
+      ],
+      "refs_out": [],
+      "ms": 12,
+      "ok": true,
+      "refusal_code": null
+    }
+  ],
+  "usage": {
+    "input_tokens": 9700,
+    "cached_input_tokens": 0,
+    "output_tokens": 310,
+    "reasoning_tokens": null,
+    "model_calls": 2,
+    "cost_usd": null,
+    "priced_by": null,
+    "models_seen": [
+      "gpt-4.1"
+    ]
+  },
+  "standing": {
+    "text": "Carrying: app01 · CPU · today so far",
+    "refs": [
+      "o_1",
+      "m_3"
+    ]
+  },
+  "error": null,
+  "turn_ms": 4200
+}

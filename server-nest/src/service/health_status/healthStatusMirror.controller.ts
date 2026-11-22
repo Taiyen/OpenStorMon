@@ -1,7 +1,7 @@
 import { HealthStatusMirrorDTOResponse, HealthStatusMirrorsDTOResponse } from "@dto/healthStatusMirror.dto";
 import { Controller, Get, HttpStatus, Param, Res } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
-import { BasicResponseDTO } from "@xormon/common/basicResponse.dto";
+import { BasicResponseDTO } from "@dto/basicResponse.dto";
 import { XormonException } from "@xormon/exception/xormon.exception";
 import { Response } from "express";
 import { HealthStatusMirrorService } from './healtStatusMirror.service';

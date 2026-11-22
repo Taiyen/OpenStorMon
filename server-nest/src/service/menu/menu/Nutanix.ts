@@ -1,10 +1,10 @@
-import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE, TABLE_STYLE_CLASS, TEXT_STYLE_CLASS, UNIT_PREFIX, } from '@xormon/common/constants/pageResponse.constants';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { MenuFolder, MenuItem, MenuLink, Newable } from '@xormon/common/menuResponse.dto';
-import { ChartType, FourGraphBox, HtmlTextBox, Metric, MetricAggregate, Page, Tab, TextBox, TopologyRequestBox } from '@xormon/common/pageResponse.dto';
+import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE, TABLE_STYLE_CLASS, TEXT_STYLE_CLASS, UNIT_PREFIX, } from '@const/pageResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
+import { MenuClassFolder, MenuFolder, MenuItem, MenuLink, Newable } from '@dto/menuResponse.dto';
+import { GraphTableProperty, HtmlTextBox, Page, Tab, TextBox, TopologyRequestBox } from '@dto/pageResponse.dto';
 import { Color } from '@const/color.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants'; import { MetricsWrapper as MetricClass, MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants'; import { MetricsWrapper as MetricClass, MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { In } from 'typeorm';
 import { Heatmap } from './Heatmap';
 import { Overview } from './Overview';
@@ -25,13 +25,100 @@ import { Summary } from './Summary';
 import { CustomTop } from './CustomTop';
 import { LogWrapper } from './LogWrapper';
 import { Advisor, errorNoAvailablePerfData } from './Advisor';
-import { StatusType } from "@xormon/entity/healthStatus.entity";
+import { StatusType } from "@entity/healthStatus.entity";
 import { STATUS } from '@const/healthStatus.constants';
 import { EventWrapper } from './EventWrapper';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { HostcfgRelation } from '@entity/hostcfgRelation.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { getDataSource } from '@xormon/config/dataSource';
 import { ITableColumn } from './Table';
+import { TabFactory } from './TabFactory';
+
+// A generated capacity box keeps no item ids -- the item cell's own link is the
+// only place one survives, so both helpers below read it back from there
+const capacityRowItemId = (row: any[]): string | undefined => {
+  const url: string | undefined = row?.find((cell: any) => cell?.order === 1)?.url;
+  const match = url?.match(/item_id=([^&#]+)/);
+  return match ? decodeURIComponent(match[1]) : undefined;
+};
+
+const capacityBoxesOf = (content: any[]): any[] =>
+  content.filter((box: any) => box?.type === BOX_TYPE.CapacityTableBox);
+
+// addCustomHeader can only produce a plain value, so a custom column never gets a
+// link. Attach one afterwards: this only sets url on a cell the builder already
+// made, leaving the header and every cell position untouched -- the front end
+// addresses columns by header.order (TableCapacityPart), so anything that adds or
+// reorders header entries has to come from the builder itself.
+const linkCustomColumn = <T>(content: T[], headerLabel: string, urls: { [item_id: string]: string; }): T[] => {
+  for (const box of capacityBoxesOf(content as any[])) {
+    const column = box.header?.find((header: any) => header.value === headerLabel);
+    if (!column) {
+      continue;
+    }
+    for (const row of box.rows ?? []) {
+      const itemId = capacityRowItemId(row);
+      const url = itemId ? urls[itemId] : undefined;
+      // address the cell the way the front end does, by the header's order
+      const cell = row[column.order];
+      if (url && cell) {
+        cell.url = url;
+      }
+    }
+  }
+  return content;
+};
+
+// A Nutanix cluster is a root item -- it has no parent, so CapacityTableBuilder,
+// which fills its leading Device column from the item's parents, leaves that
+// column blank on every row. The monitored system the cluster was collected from
+// is what the Device header means, and hostcfg_relations knows it, so fill it in
+// here rather than teaching the shared builder about hostcfgs.
+const fillDeviceColumnWithHostcfg = async <T>(content: T[]): Promise<T[]> => {
+  const boxes = capacityBoxesOf(content as any[]);
+  if (boxes.length === 0) {
+    return content;
+  }
+
+  const itemIds = [...new Set(boxes.flatMap(box => (box.rows ?? []).map(capacityRowItemId).filter(Boolean)))] as string[];
+  if (itemIds.length === 0) {
+    return content;
+  }
+
+  const relations = await getDataSource().getRepository(HostcfgRelation).find({
+    where: {
+      item_id: In(itemIds),
+    }, relations: {
+      _hostcfg: true,
+    },
+  });
+
+  const hostcfgLabels: { [item_id: string]: string; } = {};
+  for (const relation of relations) {
+    if (relation._hostcfg) {
+      hostcfgLabels[relation.item_id] = relation._hostcfg.label;
+    }
+  }
+
+  for (const box of boxes) {
+    (box.rows ?? []).forEach((row: any[], index: number) => {
+      const itemId = capacityRowItemId(row);
+      const label = itemId ? hostcfgLabels[itemId] : undefined;
+      const deviceCell = row?.find((cell: any) => cell?.order === 0);
+      if (!label || !deviceCell) {
+        return;
+      }
+      deviceCell.value = label;
+      // keep the CSV/XLSX export in step with what the table shows
+      if (box.export?.body?.values?.[index]) {
+        box.export.body.values[index][0] = label;
+      }
+    });
+  }
+
+  return content;
+};
 
 const createNutanixSnapshotTable = async (properties: ItemProperty[], showVM: boolean = false, vms?: ObjectItem[]): Promise<any> => {
   try {
@@ -156,17 +243,25 @@ export class NutanixRootFolder extends NutanixFolder {
 
     menuItems.push(new MenuLink('Heatmap', this.hwType + '/heatmap', 'heatmap'));
     menuItems.push(new MenuLink('Configuration', this.hwType + '/configuration', 'configuration'));
-    menuItems.push(new MenuLink('Advisor', this.hwType + '/advisor', 'advisor'));
-    menuItems.push(new MenuLink('Health Status', this.hwType + '/health-status', 'health-status'));
     menuItems.push(new MenuLink('Capacity', this.hwType + '/global-capacity', 'global-capacity'));
-    menuItems.push(new MenuLink('VM TOP', this.hwType + '/top', 'top'));
-    menuItems.push(new MenuLink('Overview', this.hwType + '/overview', 'overview'));
+    menuItems.push(new MenuLink('Health Status', this.hwType + '/health-status', 'health-status'));
+    menuItems.push(new MenuLink('Advisor', this.hwType + '/advisor', 'advisor'));
     menuItems.push(new MenuLink('Topology', this.hwType + '/topology', 'topology'));
 
     if (await LogWrapper.checkOsAgentLogPage(this.hwType)) {
       menuItems.push(new MenuLink(LogWrapper.LOG_PAGE_TITLE, this.hwType + '/logs', 'logs'));
     }
 
+    const reportsFolder = new MenuClassFolder('Reports', 'reports', true, this.hwType + '-reports');
+
+    reportsFolder.children = [
+      new MenuLink('Overview', this.hwType + '/overview', 'overview'),
+      new MenuLink('Performance View', this.hwType + '/vm-performance', 'vm-performance'),
+      new MenuLink('VM TOP', this.hwType + '/top', 'top'),
+    ];
+    menuItems.push(reportsFolder);
+
+    menuItems.push(new MenuLink('divider', 'divider-' + this.hwType + '-reports', 'divider', 'divider-' + this.hwType + '-reports'));
     let subsystem_cluster = 'cluster';
     let clusters = await this.objectItemsRepository.findBy({
       hw_type: this.hwType,
@@ -215,6 +310,7 @@ export class NutanixClusterFolder extends NutanixSubsystemFolder {
 
     menuItems.push(new MenuLink('Health Status', this.hwType + '/health-status?item_id=' + this.itemId, 'health-status', this.itemId));
     menuItems.push(new MenuLink('Capacity', this.hwType + '/capacity?item_id=' + this.itemId, 'capacity', this.itemId));
+    menuItems.push(new MenuLink('Performance View', this.hwType + '/cluster-vm-performance?item_id=' + this.itemId, 'cluster-vm-performance', this.itemId));
 
     for (let childSubsystem of subsystems) {
       menuItems.push(
@@ -414,624 +510,6 @@ export class NutanixStorageFolder extends NutanixSubsystemFolder {
 }
 
 // pages
-export class NutanixMetrics {
-  static Metric = class extends Metric {
-    subsystem: string;
-
-    constructor(subsystem?: string, metric?: string) {
-      super();
-      if (subsystem) this.subsystem = subsystem;
-      if (metric) {
-        this.metric = metric;
-        this.init();
-      }
-    }
-
-    init() {
-      const metric = MetricClass.getMetric(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, this.subsystem, this.metric);
-      if (metric) {
-        Object.assign(this, metric);
-      }
-      return this;
-    }
-
-    getGraph(type: ChartType, stacked?: boolean, order?: number, color?: string) {
-      this.type = type;
-      this.stacked = stacked ? stacked : false;
-      this.order = order ? order : 0;
-      this.color = color ? color : undefined;
-      return this;
-    }
-
-    getAggrGraph(type: ChartType, stacked?: boolean, order?: number, aggregate?: MetricAggregate) {
-      this.type = type;
-      this.stacked = stacked ? stacked : false;
-      this.order = order ? order : 0;
-      this.aggregate = aggregate ? aggregate : METRIC_AGGREGATE.items;
-      return this;
-    }
-  };
-
-  static AggrMetric = class extends this.Metric {
-    aggregate: MetricAggregate = METRIC_AGGREGATE.items;
-  };
-
-  // VM
-
-  static VmCpuCoresMetric = class extends this.Metric {
-    subsystem: string = 'vm';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'cpu_cores';
-    order: number = 1;
-    color: string = Color.metric.cpu.total;
-  };
-
-  static VmCpuCoresUsageMetric = class extends this.Metric {
-    subsystem: string = 'vm';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'cpu_utilization_cores';
-    order: number = 0;
-    color: string = Color.metric.cpu.used;
-  };
-
-  static VmCpuCoresUsageAggrMetric = class extends this.AggrMetric {
-    subsystem: string = 'vm';
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'cpu_utilization_cores';
-    order: number = 0;
-  };
-
-  static VmCpuPercentMetric = class extends this.Metric {
-    subsystem: string = 'vm';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'cpu_utilization_percent';
-    order: number = 0;
-    color: string = Color.metric.cpu.used;
-  };
-
-  static VmCpuPercentPeakMetric = class extends this.Metric {
-    subsystem: string = 'vm';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'cpu_utilization_percent_max';
-    order: number = 1;
-    color = Color.metric.cpu.total;
-  };
-
-  static VmCpuPercentAggrMetric = class extends this.AggrMetric {
-    subsystem: string = 'vm';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'cpu_utilization_percent';
-    order: number = 0;
-  };
-
-  static VmMemoryTotalMetric = class extends this.Metric {
-    subsystem: string = 'vm';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'memory_total';
-    order: number = 2;
-    color: string = Color.metric.memory.total;
-  };
-
-  static VmMemoryUsageBytesMetric = class extends this.Metric {
-    subsystem: string = 'vm';
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'memory_used';
-    order: number = 0;
-    color: string = Color.metric.memory.used;
-  };
-
-  static VmMemoryUsageBytesAggrMetric = class extends this.AggrMetric {
-    subsystem: string = 'vm';
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'memory_used';
-    order: number = 0;
-  };
-
-  static VmMemoryFreeBytesMetric = class extends this.Metric {
-    subsystem: string = 'vm';
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'memory_free';
-    order: number = 1;
-    color: string = Color.metric.memory.free;
-  };
-
-  static VmMemoryFreeBytesAggrMetric = class extends this.AggrMetric {
-    subsystem: string = 'vm';
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'memory_free';
-    order: number = 0;
-  };
-
-  static VmDataMetric = class extends this.Metric {
-    subsystem: string = 'vm';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'total_io_bandwidth';
-    order: number = 0;
-    color: string = Color.metric.used;
-  };
-
-  static VmDataAggrMetric = class extends this.AggrMetric {
-    subsystem: string = 'vm';
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'total_io_bandwidth';
-    order: number = 0;
-  };
-
-  static VmIopsReadMetric = class extends this.Metric {
-    subsystem: string = 'vm';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'read_io';
-    order: number = -1;
-    color: string = Color.metric.iops.read;
-  };
-
-  static VmIopsReadAggrMetric = class extends this.AggrMetric {
-    subsystem: string = 'vm';
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'read_io';
-    order: number = -1;
-  };
-
-  static VmIopsWriteMetric = class extends this.Metric {
-    subsystem: string = 'vm';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'write_io';
-    order: number = 0;
-    color: string = Color.metric.iops.write;
-  };
-
-  static VmIopsWriteAggrMetric = class extends this.AggrMetric {
-    subsystem: string = 'vm';
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'write_io';
-    order: number = 0;
-  };
-
-  static VmLatencyReadMetric = class extends this.Metric {
-    subsystem: string = 'vm';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'read_io_latency';
-    order: number = -1;
-    color: string = Color.metric.data.latency.read;
-  };
-
-  static VmLatencyReadAggrMetric = class extends this.AggrMetric {
-    subsystem: string = 'vm';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'read_io_latency';
-    order: number = -1;
-  };
-
-  static VmLatencyWriteMetric = class extends this.Metric {
-    subsystem: string = 'vm';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'write_io_latency';
-    order: number = 0;
-    color: string = Color.metric.data.latency.write;
-  };
-
-  static VmLatencyWriteAggrMetric = class extends this.AggrMetric {
-    subsystem: string = 'vm';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'write_io_latency';
-    order: number = 0;
-  };
-
-  static VmReceivedMetric = class extends this.Metric {
-    subsystem: string = 'vm';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'received';
-    order: number = -1;
-    color: string = Color.metric.network.throughput.read;
-  };
-
-  static VmReceivedAggrMetric = class extends this.AggrMetric {
-    subsystem: string = 'vm';
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'received';
-    order: number = -1;
-  };
-
-  static VmTransmittedMetric = class extends this.Metric {
-    subsystem: string = 'vm';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'transmitted';
-    order: number = 0;
-    color: string = Color.metric.network.throughput.write;
-  };
-
-  static VmTransmittedAggrMetric = class extends this.AggrMetric {
-    subsystem: string = 'vm';
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'transmitted';
-    order: number = 0;
-  };
-
-  // Cluster
-
-  static ClusterCpuUsageMetric = class extends this.Metric {
-    subsystem: string = 'cluster';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'cpu_utilization_percent';
-    order: number = 0;
-    color: string = Color.palette.redDark;
-  };
-
-  static ClusterCpuUsageAggrMetric = class extends this.AggrMetric {
-    subsystem: string = 'cluster';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'cpu_utilization_percent';
-    order: number = 0;
-  };
-
-  static ClusterMemoryUsageMetric = class extends this.Metric {
-    subsystem: string = 'cluster';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'memory_usage';
-    order: number = 0;
-    color: string = Color.palette.redDark;
-  };
-
-  static ClusterMemoryUsageAggrMetric = class extends this.AggrMetric {
-    subsystem: string = 'cluster';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'memory_usage';
-    order: number = 0;
-  };
-
-  static ClusterMemoryUsedMetric = class extends this.Metric {
-    subsystem: string = 'cluster';
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'memory_used';
-    order: number = 0;
-    color: string = Color.palette.red;
-  };
-
-  static ClusterMemoryUsedAggrMetric = class extends this.AggrMetric {
-    subsystem: string = 'cluster';
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'memory_used';
-    order: number = 0;
-  };
-
-  // Host
-
-  static HostCpuCoresUsageMetric = class extends this.Metric {
-    subsystem: string = 'host';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'cpu_utilization_cores';
-    order: number = 0;
-    color: string = Color.metric.used;
-  };
-
-  static HostCpuCoresUsageAggrMetric = class extends this.AggrMetric {
-    subsystem: string = 'host';
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'cpu_utilization_cores';
-    order: number = 0;
-  };
-
-  static HostCpuCoresMetric = class extends this.Metric {
-    subsystem: string = 'host';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'cpu_cores';
-    order: number = 1;
-    color: string = Color.metric.total;
-  };
-
-  static HostCpuUsageMetric = class extends this.Metric {
-    subsystem: string = 'host';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'cpu_utilization_percent';
-    order: number = 0;
-    color: string = Color.metric.cpu.used;
-  };
-
-  static HostCpuUsagePeakMetric = class extends this.Metric {
-    subsystem: string = 'host';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'cpu_utilization_percent_max';
-    order: number = 1;
-    color = Color.metric.cpu.total;
-  };
-
-  static HostCpuUsageAggrMetric = class extends this.AggrMetric {
-    subsystem: string = 'host';
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'cpu_utilization_percent';
-    order: number = 0;
-  };
-
-  static HostMemoryUsageMetric = class extends this.Metric {
-    subsystem: string = 'host';
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'memory_used';
-    order: number = 0;
-    color: string = Color.metric.memory.used;
-  };
-
-  static HostMemoryUsageAggrMetric = class extends this.AggrMetric {
-    subsystem: string = 'host';
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'memory_used';
-    order: number = 0;
-  };
-
-  static HostMemoryFreeMetric = class extends this.Metric {
-    subsystem: string = 'host';
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'memory_free';
-    order: number = 1;
-    color: string = Color.metric.memory.free;
-  };
-
-  static HostMemoryFreeAggrMetric = class extends this.AggrMetric {
-    subsystem: string = 'host';
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'memory_free';
-    order: number = 0;
-  };
-
-  // Storage
-
-  static StorageWriteMetricBase = class extends this.Metric {
-    metric: string = 'write_io_bandwidth';
-    order: number = 0;
-    subsystem: string;
-    color = Color.metric.write;
-
-    constructor(subsystem: string) {
-      super();
-      this.subsystem = subsystem;
-    }
-  };
-
-  static StorageWriteMetric = class extends this.StorageWriteMetricBase {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-  };
-
-  static StorageWriteMetricAggr = class extends this.StorageWriteMetricBase {
-    aggregate = METRIC_AGGREGATE.items;
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-  };
-
-  static StorageReadMetricBase = class extends this.Metric {
-    metric: string = 'read_io_bandwidth';
-    order: number = -1;
-    subsystem: string;
-    color = Color.metric.read;
-
-    constructor(subsystem: string) {
-      super();
-      this.subsystem = subsystem;
-    }
-  };
-
-  static StorageReadMetric = class extends this.StorageReadMetricBase {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-  };
-
-  static StorageReadMetricAggr = class extends this.StorageReadMetricBase {
-    aggregate = METRIC_AGGREGATE.items;
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-  };
-
-  static StorageTotalIoLatencyMetricBase = class extends this.Metric {
-    metric: string = 'total_io_latency';
-    order: number = 0;
-    subsystem: string;
-    color = Color.metric.primary;
-
-    constructor(subsystem: string) {
-      super();
-      this.subsystem = subsystem;
-    }
-  };
-
-  static StorageTotalIoLatencyMetric = class extends this.StorageTotalIoLatencyMetricBase {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-  };
-
-  static StorageTotalIoLatencyMetricAggr = class extends this.StorageTotalIoLatencyMetricBase {
-    aggregate = METRIC_AGGREGATE.items;
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-  };
-
-  static StorageReadIoMetricBase = class extends this.Metric {
-    metric: string = 'read_io';
-    order: number = -1;
-    subsystem: string;
-    color = Color.metric.read;
-
-    constructor(subsystem: string) {
-      super();
-      this.subsystem = subsystem;
-    }
-  };
-
-  static StorageReadIoMetric = class extends this.StorageReadIoMetricBase {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-  };
-
-  static StorageReadIoMetricAggr = class extends this.StorageReadIoMetricBase {
-    aggregate = METRIC_AGGREGATE.items;
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-  };
-
-  static StorageWriteIoMetricBase = class extends this.Metric {
-    metric: string = 'write_io';
-    order: number = 0;
-    subsystem: string;
-    color = Color.metric.write;
-
-    constructor(subsystem: string) {
-      super();
-      this.subsystem = subsystem;
-    }
-  };
-
-  static StorageWriteIoMetric = class extends this.StorageWriteIoMetricBase {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-  };
-
-  static StorageWriteIoMetricAggr = class extends this.StorageWriteIoMetricBase {
-    aggregate = METRIC_AGGREGATE.items;
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-  };
-
-  static StorageTotalIoMetricBase = class extends this.Metric {
-    metric: string = 'total_io';
-    order: number = 0;
-    subsystem: string;
-    color = Color.metric.primary;
-
-    constructor(subsystem: string) {
-      super();
-      this.subsystem = subsystem;
-    }
-  };
-
-  static StorageTotalIoMetric = class extends this.StorageTotalIoMetricBase {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-  };
-
-  static StorageTotalIoMetricAggr = class extends this.StorageTotalIoMetricBase {
-    aggregate = METRIC_AGGREGATE.items;
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-  };
-
-  static StorageLatencyMetricBase = class extends this.Metric {
-    metric: string = 'total_io_latency';
-    order: number = 0;
-    subsystem: string;
-    color = Color.metric.primary;
-
-    constructor(subsystem: string) {
-      super();
-      this.subsystem = subsystem;
-    }
-  };
-
-  static StorageLatencyMetric = class extends this.StorageLatencyMetricBase {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-  };
-
-  static StorageLatencyMetricAggr = class extends this.StorageLatencyMetricBase {
-    aggregate = METRIC_AGGREGATE.items;
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-  };
-
-  // Storage capacity
-
-  static StorageCapacityUsedMetricBase = class extends this.Metric {
-    metric: string = 'capacity_used';
-    order: number = 0;
-    subsystem: string;
-    color = Color.metric.usedArea;
-
-    constructor(subsystem: string) {
-      super();
-      this.subsystem = subsystem;
-    }
-  };
-
-  static StorageCapacityUsedMetricAggr = class extends this.StorageCapacityUsedMetricBase {
-    aggregate = METRIC_AGGREGATE.items;
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-  };
-
-  static StorageCapacityFreeMetricBase = class extends this.Metric {
-    metric: string = 'capacity_free';
-    order: number = 1;
-    subsystem: string;
-    color = Color.metric.freeArea;
-
-    constructor(subsystem: string) {
-      super();
-      this.subsystem = subsystem;
-    }
-  };
-
-  static StorageCapacityFreeMetricAggr = class extends this.StorageCapacityFreeMetricBase {
-    aggregate = METRIC_AGGREGATE.items;
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-  };
-
-  // storage_container_vm: provisioned/used capacity aggregated per VM (one series per VM)
-  static StorageContainerVmProvisionedAggrMetric = class extends this.AggrMetric {
-    subsystem: string = 'storage_container_vm';
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'provisioned_space';
-    order: number = 0;
-  };
-
-  static StorageContainerVmUsedAggrMetric = class extends this.AggrMetric {
-    subsystem: string = 'storage_container_vm';
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'used_space';
-    order: number = 0;
-  };
-}
-
 export class NutanixPage extends AbstractPage {
   hwType: string = 'nutanix';
   rootFolder: Newable<AbstractFolder> = NutanixRootFolder;
@@ -1086,7 +564,7 @@ export class NutanixHeatmapPage extends NutanixPage {
       const cluster = vm.parents.find(parent => parent._parent.subsystem === 'cluster');
       const host = vm.parents.find(parent => parent._parent.subsystem === 'host');
       const cpu = vm.heatmaps.find(heatmap => heatmap.metric === 'cpu_utilization_percent');
-      const memory = vm.heatmaps.find(heatmap => heatmap.metric === 'memory_usage');
+      const memory = vm.heatmaps.find(heatmap => heatmap.metric === 'memory_usage_percent');
       vmTable.addRow([
         { order: 0, value: vm.label, url: URL.generate('nutanix', 'vm', vm.item_id) },
         { order: 1, value: cluster ? cluster._parent.label : 'undefined' },
@@ -1219,6 +697,23 @@ export class NutanixConfigurationPage extends NutanixPage {
       content: [hostTable.generateBox()],
     });
 
+    // Network Interfaces (v4 deployments only -- older APIs report no host NICs)
+    let hostNics = await this.objectItemsRepository.find({ select: ['item_id'], where: { hw_type: 'nutanix', subsystem: 'host_nic' } });
+
+    if (hostNics.length > 0) {
+      const hostNicConfigurationTable = new ConfigurationTable(hostNics.map(item => item.item_id), ['mac_address', 'interface_status', 'link_speed', 'link_capacity', 'mtu', 'ip_address'], ['cluster', 'host']);
+      hostNicConfigurationTable.setAcl(this.request);
+      hostNicConfigurationTable.setItemLabel("Interface");
+      // AHV uplinks are bridge slaves, so the API omits ipv4Addresses for them
+      // and the column would render blank -- drop columns no row fills in
+      hostNicConfigurationTable.setFilterEmpty();
+
+      tabs.push({
+        title: 'Network Interface',
+        content: [await hostNicConfigurationTable.generate()],
+      });
+    }
+
     // VM
     let vms = await this.objectItemsRepository.findBy({ hw_type: 'nutanix', subsystem: 'vm' });
 
@@ -1232,6 +727,21 @@ export class NutanixConfigurationPage extends NutanixPage {
         await vmConfigurationTable.generate()
       ],
     });
+
+    // VM Network Interfaces (v4 deployments only)
+    let vmNics = await this.objectItemsRepository.find({ select: ['item_id'], where: { hw_type: 'nutanix', subsystem: 'vm_nic' } });
+
+    if (vmNics.length > 0) {
+      const vmNicConfigurationTable = new ConfigurationTable(vmNics.map(item => item.item_id), ['mac_address', 'ip_address', 'connected', 'nic_type', 'vlan_mode'], ['cluster', 'host', 'vm']);
+      vmNicConfigurationTable.setAcl(this.request);
+      vmNicConfigurationTable.setItemLabel("Interface");
+      vmNicConfigurationTable.setFilterEmpty();
+
+      tabs.push({
+        title: 'VM Network Interface',
+        content: [await vmNicConfigurationTable.generate()],
+      });
+    }
 
     // Physical Disk
     let disks = await this.objectItemsRepository.findBy({ hw_type: 'nutanix', subsystem: 'disk' });
@@ -1410,159 +920,61 @@ export class NutanixClustervmtotalsPage extends NutanixClusterTotalsPage {
     const itemIds = items.map(i => i.item_id);
 
     const parent = MetricClass.getParent(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'vm');
+    const parentOption = parent ? { subsystem: parent.subsystem, label: parent.label } : undefined;
+    const vmOptions = { setAggregated: true as const, parent: parentOption, label: 'VM' };
 
-    let tabs: Tab[] = [];
+    const vmTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'vm', itemIds);
 
-    const subTabs: Tab[] = [
-      {
-        title: 'CPU',
-        tabId: 'cpu',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [await new NutanixMetrics.VmCpuCoresUsageAggrMetric().init()],
-            uuids: itemIds,
-            aggregated: true,
-            parent: parent
-              ? {
-                subsystem: parent.subsystem,
-                label: parent.label
-              } : undefined,
-            label: 'VM'
-          } as FourGraphBox,
-        ],
-      },
-      {
-        title: 'CPU%',
-        tabId: 'cpu-percent',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [await new NutanixMetrics.VmCpuPercentAggrMetric().init()],
-            uuids: itemIds,
-            aggregated: true,
-            parent: parent,
-            label: 'VM'
-          } as FourGraphBox,
-        ],
-      }
-    ];
+    vmTabFactory.addSubtab('CPU', 'cpu', 'CPU',
+      { metric: 'cpu_utilization_cores', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      vmOptions,
+    );
+    vmTabFactory.addSubtab('CPU', 'cpu-percent', 'CPU%',
+      { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items },
+      vmOptions,
+    );
 
-    tabs.push({
-      title: 'CPU',
-      content: [],
-      subTabs: subTabs
-    });
+    vmTabFactory.addTab('Memory used',
+      { metric: 'memory_used', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { ...vmOptions, tabId: 'memory-used' },
+    );
+    vmTabFactory.addTab('Memory free',
+      { metric: 'memory_free', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { ...vmOptions, tabId: 'memory-free' },
+    );
+    vmTabFactory.addTab('Memory Used %',
+      { metric: 'memory_usage_percent', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { ...vmOptions, tabId: 'memory-used-percent' },
+    );
+    vmTabFactory.addTab('Data',
+      { metric: 'total_io_bandwidth', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { ...vmOptions, tabId: 'data' },
+    );
+    vmTabFactory.addTab('IO', [
+      { metric: 'read_io', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+      { metric: 'write_io', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+    ], { ...vmOptions, tabId: 'io' });
+    vmTabFactory.addTab('Latency', [
+      { metric: 'read_io_latency', type: CHART_TYPE.line, stacked: false, order: -1, aggregate: METRIC_AGGREGATE.items },
+      { metric: 'write_io_latency', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items },
+    ], { ...vmOptions, tabId: 'latency' });
+    vmTabFactory.addTab('LAN', [
+      { metric: 'received', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+      { metric: 'transmitted', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+    ], { ...vmOptions, tabId: 'lan' });
 
-    tabs.push({
-      title: 'Memory used',
-      tabId: 'memory-used',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new NutanixMetrics.VmMemoryUsageBytesAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent,
-          label: 'VM'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Memory free',
-      tabId: 'memory-free',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new NutanixMetrics.VmMemoryFreeBytesAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent,
-          label: 'VM'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Data',
-      tabId: 'data',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new NutanixMetrics.VmDataAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent,
-          label: 'VM'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'IO',
-      tabId: 'io',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new NutanixMetrics.VmIopsReadAggrMetric().init(), await new NutanixMetrics.VmIopsWriteAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent,
-          label: 'VM'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Latency',
-      tabId: 'latency',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new NutanixMetrics.VmLatencyReadAggrMetric().init(), await new NutanixMetrics.VmLatencyWriteAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent,
-          label: 'VM'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'LAN',
-      tabId: 'lan',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new NutanixMetrics.VmReceivedAggrMetric().init(), await new NutanixMetrics.VmTransmittedAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent,
-          label: 'VM'
-        } as FourGraphBox,
-      ],
-    });
     const hasSnapshots = itemIds.length > 0 ? await getDataSource().getRepository(ItemProperty).findOneBy({
       property_name: 'snapshot_list',
       item_id: In(itemIds),
     }) : null;
     if (hasSnapshots) {
-      tabs.push({
-        title: 'Snapshots',
-        tabId: 'snapshots',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new NutanixMetrics.Metric('vm', 'total_snapshots_size')
-                  .getAggrGraph(CHART_TYPE.line, false, 0, METRIC_AGGREGATE.items),
-            ],
-            uuids: itemIds,
-            aggregated: true,
-            parent: parent,
-            label: 'VM'
-          } as FourGraphBox,
-        ],
-      });
+      vmTabFactory.addTab('Snapshots',
+        { metric: 'total_snapshots_size', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items },
+        { ...vmOptions, tabId: 'snapshots' },
+      );
     }
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, vmTabFactory.getTabs());
     return this.page;
   }
 }
@@ -1591,70 +1003,39 @@ export class NutanixClusterhosttotalsPage extends NutanixClusterTotalsPage {
     const itemIds = items.map(i => i.item_id);
 
     const parent = MetricClass.getParent(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'host');
+    const parentOption = parent ? { label: parent.label, subsystem: parent.subsystem } : undefined;
+    const hostOptions = { setAggregated: true as const, parent: parentOption, label: 'Host' };
 
-    let tabs: Tab[] = [];
-    tabs.push({
-      title: 'CPU',
-      tabId: 'cpu',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new NutanixMetrics.HostCpuCoresUsageAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent
-            ? {
-              label: parent.label,
-              subsystem: parent.subsystem
-            } : undefined,
-          label: 'Host'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'CPU%',
-      tabId: 'cpu-percent',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new NutanixMetrics.HostCpuUsageAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent,
-          label: 'Host'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Memory used',
-      tabId: 'memory-used',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new NutanixMetrics.HostMemoryUsageAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent,
-          label: 'Host'
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Memory free',
-      tabId: 'memory-free',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new NutanixMetrics.HostMemoryFreeAggrMetric().init()],
-          uuids: itemIds,
-          aggregated: true,
-          parent: parent,
-          label: 'Host'
-        } as FourGraphBox,
-      ],
-    });
+    const hostTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'host', itemIds);
 
-    this.page = new Page(title, tabs);
+    hostTabFactory.addTab('CPU',
+      { metric: 'cpu_utilization_cores', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { ...hostOptions, tabId: 'cpu' },
+    );
+    hostTabFactory.addTab('CPU%',
+      { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { ...hostOptions, tabId: 'cpu-percent' },
+    );
+    hostTabFactory.addTab('Memory used',
+      { metric: 'memory_used', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { ...hostOptions, tabId: 'memory-used' },
+    );
+    hostTabFactory.addTab('Memory free',
+      { metric: 'memory_free', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { ...hostOptions, tabId: 'memory-free' },
+    );
+    hostTabFactory.addTab('Memory Used %',
+      { metric: 'memory_usage', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { ...hostOptions, tabId: 'memory-used-percent' },
+    );
+    // Negative order on the first metric keeps the in/out split: GraphPlotUtil
+    // appends a synthetic total series unless some metric orders below zero
+    hostTabFactory.addTab('LAN', [
+      { metric: 'received', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+      { metric: 'transmitted', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+    ], { ...hostOptions, tabId: 'lan' });
+
+    this.page = new Page(title, hostTabFactory.getTabs());
     return this.page;
   }
 }
@@ -1701,83 +1082,34 @@ export class NutanixClusterstoragetotalsPage extends NutanixClusterTotalsPage {
       })).map(item => item.child);
 
       const parent = MetricClass.getParent(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, storage.subsystem);
+      const parentOption = parent ? { label: parent.label, subsystem: parent.subsystem } : undefined;
+      const storageOptions = { setAggregated: true as const, parent: parentOption, label: storage.label };
 
-      tabs.push({
-        title: storage.label + " Data",
-        tabId: storage.subsystem + '-data',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              await new NutanixMetrics.StorageReadMetricAggr(storage.subsystem).init(),
-              await new NutanixMetrics.StorageWriteMetricAggr(storage.subsystem).init()
-            ],
-            uuids: itemIds,
-            aggregated: true,
-            parent: parent
-              ? {
-                label: parent.label,
-                subsystem: parent.subsystem
-              } : undefined,
-            label: storage.label
-          } as FourGraphBox,
-        ],
-      });
+      const storageTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, storage.subsystem, itemIds);
 
-      tabs.push({
-        title: storage.label + " IO",
-        tabId: storage.subsystem + '-io',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              await new NutanixMetrics.StorageReadIoMetricAggr(storage.subsystem).init(),
-              await new NutanixMetrics.StorageWriteIoMetricAggr(storage.subsystem).init()
-            ],
-            uuids: itemIds,
-            aggregated: true,
-            parent: parent,
-            label: storage.label
-          } as FourGraphBox,
-        ],
-      });
+      storageTabFactory.addTab(storage.label + " Data", [
+        { metric: 'read_io_bandwidth', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items, color: Color.metric.read },
+        { metric: 'write_io_bandwidth', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items, color: Color.metric.write },
+      ], { ...storageOptions, tabId: storage.subsystem + '-data' });
 
-      tabs.push({
-        title: storage.label + " Latency",
-        tabId: storage.subsystem + '-latency',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              await new NutanixMetrics.StorageLatencyMetricAggr(storage.subsystem).init()
-            ],
-            uuids: itemIds,
-            aggregated: true,
-            parent: parent,
-            label: storage.label
-          } as FourGraphBox,
-        ],
-      });
+      storageTabFactory.addTab(storage.label + " IO", [
+        { metric: 'read_io', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items, color: Color.metric.read },
+        { metric: 'write_io', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items, color: Color.metric.write },
+      ], { ...storageOptions, tabId: storage.subsystem + '-io' });
+
+      storageTabFactory.addTab(storage.label + " Latency",
+        { metric: 'total_io_latency', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items, color: Color.metric.primary },
+        { ...storageOptions, tabId: storage.subsystem + '-latency' },
+      );
 
       if (storage.subsystem === 'storage_pool' || storage.subsystem === 'storage_container') {
-        tabs.push({
-          title: storage.label + " Capacity",
-          tabId: storage.subsystem + '-capacity',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                await new NutanixMetrics.StorageCapacityUsedMetricAggr(storage.subsystem).init(),
-                await new NutanixMetrics.StorageCapacityFreeMetricAggr(storage.subsystem).init()
-              ],
-              uuids: itemIds,
-              aggregated: true,
-              parent: parent,
-              label: storage.label
-            } as FourGraphBox,
-          ],
-        });
+        storageTabFactory.addTab(storage.label + " Capacity", [
+          { metric: 'capacity_used', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items, color: Color.metric.usedArea },
+          { metric: 'capacity_free', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items, color: Color.metric.freeArea },
+        ], { ...storageOptions, tabId: storage.subsystem + '-capacity' });
       }
+
+      tabs.push(...storageTabFactory.getTabs());
     }
 
     this.page = new Page(title, tabs);
@@ -1805,131 +1137,61 @@ export class NutanixVmPage extends NutanixSingleItemPage {
     const metricsWrapper = await (new MetricsWrapper(['cpu_cores'], [this.itemId])).getLastDailyValuesFromTable();
     const maxCpuCores = metricsWrapper[this.itemId]?.['cpu_cores'];
 
-    let tabs: Tab[] = [];
+    let extraTabs: Tab[] = [];
     const summary = await (new Summary(this.itemId, this.request)).gen();
     if (summary) {
-      tabs.push(summary);
+      extraTabs.push(summary);
     }
 
-    const subTabs: Tab[] = [
-      {
-        title: 'CPU',
-        tabId: 'cpu',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [await new NutanixMetrics.VmCpuCoresUsageMetric().init(), await new NutanixMetrics.VmCpuCoresMetric().init()],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-          await Prediction.generatePredictionBox({
-            item_id: this.itemId,
-            metric: await new NutanixMetrics.VmCpuCoresUsageMetric().init(),
-            other_metrics: [],
-            frequency: '6h',
-            command: 'predict_vm',
-            interval: 'year',
-            max: maxCpuCores
-          }),
-          await Prediction.generatePredictionBox({
-            item_id: this.itemId,
-            metric: await new NutanixMetrics.VmCpuCoresUsageMetric().init(),
-            other_metrics: [],
-            frequency: '5m',
-            command: 'predict_vm',
-            interval: 'month',
-            max: maxCpuCores
-          }),
-        ],
-      },
-      {
-        title: 'CPU%',
-        tabId: 'cpu-percent',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              await new NutanixMetrics.VmCpuPercentMetric().init(),
-              await new NutanixMetrics.VmCpuPercentPeakMetric().init()
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-        help: cpu_peak_help,
-      }
-    ];
+    const vmTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'vm', [this.itemId]);
 
-    tabs.push({
-      title: 'CPU',
-      content: [],
-      subTabs: subTabs
-    });
+    await vmTabFactory.addSubtabWithPredictions(
+      'CPU', 'cpu', 'CPU',
+      [
+        { metric: 'cpu_utilization_cores', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.used },
+        { metric: 'cpu_cores', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.cpu.total },
+      ],
+      [
+        { metric: 'cpu_utilization_cores', color: Color.metric.cpu.used, frequency: '20m', command: 'predict_vm', interval: 'month', max: maxCpuCores },
+        { metric: 'cpu_utilization_cores', color: Color.metric.cpu.used, frequency: '6h', command: 'predict_vm', interval: 'year', max: maxCpuCores },
+      ],
+    );
 
-    tabs.push({
-      title: 'Memory',
-      tabId: 'memory',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new NutanixMetrics.VmMemoryUsageBytesMetric().init(),
-            await new NutanixMetrics.VmMemoryFreeBytesMetric().init(),
-            await new NutanixMetrics.VmMemoryTotalMetric().init(),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Data',
-      tabId: 'data',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new NutanixMetrics.VmDataMetric().init()],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'IO',
-      tabId: 'io',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new NutanixMetrics.VmIopsReadMetric().init(), await new NutanixMetrics.VmIopsWriteMetric().init()],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Latency',
-      tabId: 'latency',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new NutanixMetrics.VmLatencyReadMetric().init(), await new NutanixMetrics.VmLatencyWriteMetric().init()],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'LAN',
-      tabId: 'lan',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new NutanixMetrics.VmReceivedMetric().init(), await new NutanixMetrics.VmTransmittedMetric().init()],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    vmTabFactory.addSubtab('CPU', 'cpu-percent', 'CPU%', [
+      { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.used },
+      { metric: 'cpu_utilization_percent_max', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.cpu.total },
+    ], { help: cpu_peak_help });
+
+    vmTabFactory.addTab('Memory', [
+      { metric: 'memory_used', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.memory.used },
+      { metric: 'memory_free', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.memory.free },
+      { metric: 'memory_total', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.memory.total },
+    ], { tabId: 'memory' });
+
+    vmTabFactory.addTab('Memory Used %',
+      { metric: 'memory_usage_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.memory.used },
+      { tabId: 'memory-used-percent' },
+    );
+
+    vmTabFactory.addTab('Data',
+      { metric: 'total_io_bandwidth', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.used },
+      { tabId: 'data' },
+    );
+
+    vmTabFactory.addTab('IO', [
+      { metric: 'read_io', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.iops.read },
+      { metric: 'write_io', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.iops.write },
+    ], { tabId: 'io' });
+
+    vmTabFactory.addTab('Latency', [
+      { metric: 'read_io_latency', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.data.latency.read },
+      { metric: 'write_io_latency', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.data.latency.write },
+    ], { tabId: 'latency' });
+
+    vmTabFactory.addTab('LAN', [
+      { metric: 'received', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.network.throughput.read },
+      { metric: 'transmitted', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.network.throughput.write },
+    ], { tabId: 'lan' });
 
     const vmHosts = await this.objectItemsRepository.find({
       relations: {
@@ -1944,21 +1206,18 @@ export class NutanixVmPage extends NutanixSingleItemPage {
       withDeleted: true,
     });
 
-    tabs.push({
-      title: 'Migration',
-      content: [
-        new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'host_vm')
-          .addItems(vmHosts.map(item => item.item_id))
-          .addMetric('cpu_utilization_percent', CHART_TYPE.line, false)
-          .setAggregated()
-          .setParent({
-            label: 'Host',
-            subsystem: 'host'
-          })
-          .setLabel('VM')
-          .generateGraph()
-      ],
-    });
+    vmTabFactory.addContentTab('Migration', [
+      new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'host_vm')
+        .addItems(vmHosts.map(item => item.item_id))
+        .addMetric('cpu_utilization_percent', CHART_TYPE.line, false)
+        .setAggregated()
+        .setParent({
+          label: 'Host',
+          subsystem: 'host'
+        })
+        .setLabel('VM')
+        .generateGraph()
+    ]);
 
     // Snapshots tab
     const vmSnapshotProperties = await getDataSource().getRepository(ItemProperty).findBy({
@@ -1967,41 +1226,20 @@ export class NutanixVmPage extends NutanixSingleItemPage {
     });
 
     if (vmSnapshotProperties.length > 0) {
-      const snapshotTab: Tab = {
-        title: 'Snapshots',
-        content: [],
-        subTabs: [{
-          title: 'Snapshots',
-          tabId: 'snapshots-list',
-          content: [
-            await createNutanixSnapshotTable(vmSnapshotProperties, false),
-          ],
-        }, {
-          title: 'Snapshots Size',
-          tabId: 'snapshots-size',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new NutanixMetrics.Metric('vm', 'total_snapshots_size')
-                    .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-              ],
-              uuids: [this.itemId],
-              aggregated: false,
-            } as FourGraphBox,
-          ],
-        }],
-      };
-      tabs.push(snapshotTab);
+      vmTabFactory.addContentSubtab('Snapshots', 'snapshots-list', 'Snapshots', [
+        await createNutanixSnapshotTable(vmSnapshotProperties, false),
+      ]);
+      vmTabFactory.addSubtab('Snapshots', 'snapshots-size', 'Snapshots Size',
+        { metric: 'total_snapshots_size', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary },
+      );
     }
 
-    tabs.push(
-      await ConfigurationDetection.genConfigurationDetectionTab(item.item_id)
-    );
-
-    tabs.push(
-      await Topology.getTopologyRequestTab(this.hwType, this.subsystem, this.itemId)
-    );
+    const tabs: Tab[] = [
+      ...extraTabs,
+      ...vmTabFactory.getTabs(),
+      await ConfigurationDetection.genConfigurationDetectionTab(item.item_id),
+      await Topology.getTopologyRequestTab(this.hwType, this.subsystem, this.itemId),
+    ];
 
     this.page = new Page(title, tabs);
     return this.page;
@@ -2043,121 +1281,72 @@ export class NutanixHostPage extends NutanixSingleItemPage {
       tabs.push(summary);
     }
 
-    const subTabs: Tab[] = [
-      {
-        title: 'CPU',
-        tabId: 'cpu',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [await new NutanixMetrics.HostCpuCoresUsageMetric().init(), await new NutanixMetrics.HostCpuCoresMetric().init()],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-          await Prediction.generatePredictionBox({
-            item_id: this.itemId,
-            metric: await new NutanixMetrics.HostCpuCoresUsageMetric().init(),
-            other_metrics: [],
-            frequency: '6h',
-            command: 'predict_cpu',
-            interval: 'year',
-            max: maxCpuCores
-          }),
-          await Prediction.generatePredictionBox({
-            item_id: this.itemId,
-            metric: await new NutanixMetrics.HostCpuCoresUsageMetric().init(),
-            other_metrics: [],
-            frequency: '5m',
-            command: 'predict_cpu',
-            interval: 'month',
-            max: maxCpuCores
-          }),
-        ],
-      },
-      {
-        title: 'CPU%',
-        tabId: 'cpu-percent',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              await new NutanixMetrics.HostCpuUsageMetric().init(),
-              await new NutanixMetrics.HostCpuUsagePeakMetric().init()
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-        help: cpu_peak_help,
-      }
-    ];
+    const hostTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'host', [this.itemId]);
+    const vmTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'vm', vmIds);
+    const lastTab = (factory: TabFactory) => factory.getTabs()[factory.getTabs().length - 1];
 
-    tabs.push({
-      title: 'CPU',
-      content: [],
-      subTabs: subTabs
-    });
+    await hostTabFactory.addSubtabWithPredictions(
+      'CPU', 'cpu', 'CPU',
+      [
+        { metric: 'cpu_utilization_cores', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.used },
+        { metric: 'cpu_cores', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.total },
+      ],
+      [
+        { metric: 'cpu_utilization_cores', color: Color.metric.used, frequency: '20m', command: 'predict_cpu', interval: 'month', max: maxCpuCores },
+        { metric: 'cpu_utilization_cores', color: Color.metric.used, frequency: '6h', command: 'predict_cpu', interval: 'year', max: maxCpuCores },
+      ],
+    );
+    hostTabFactory.addSubtab('CPU', 'cpu-percent', 'CPU%', [
+      { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.used },
+      { metric: 'cpu_utilization_percent_max', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.cpu.total },
+    ], { help: cpu_peak_help });
+    tabs.push(lastTab(hostTabFactory));
 
-    tabs.push({
-      title: 'VM CPU',
-      tabId: 'vm-cpu',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new NutanixMetrics.VmCpuCoresUsageAggrMetric().init()],
-          uuids: vmIds,
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'VM CPU%',
-      tabId: 'vm-cpu-percent',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new NutanixMetrics.VmCpuPercentAggrMetric().init()],
-          uuids: vmIds,
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Memory',
-      tabId: 'memory',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new NutanixMetrics.HostMemoryUsageMetric().init(), await new NutanixMetrics.HostMemoryFreeMetric().init()],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'VM Mem Used',
-      tabId: 'vm-memory-used',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new NutanixMetrics.VmMemoryUsageBytesAggrMetric().init()],
-          uuids: vmIds,
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'VM Mem Free',
-      tabId: 'vm-memory-free',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new NutanixMetrics.VmMemoryFreeBytesAggrMetric().init()],
-          uuids: vmIds,
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
+    vmTabFactory.addTab('VM CPU',
+      { metric: 'cpu_utilization_cores', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, tabId: 'vm-cpu' },
+    );
+    tabs.push(lastTab(vmTabFactory));
+    vmTabFactory.addTab('VM CPU%',
+      { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, tabId: 'vm-cpu-percent' },
+    );
+    tabs.push(lastTab(vmTabFactory));
+
+    hostTabFactory.addTab('Memory', [
+      { metric: 'memory_used', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.memory.used },
+      { metric: 'memory_free', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.memory.free },
+    ], { tabId: 'memory' });
+    tabs.push(lastTab(hostTabFactory));
+    hostTabFactory.addTab('Memory Used %',
+      { metric: 'memory_usage', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.memory.used },
+      { tabId: 'memory-used-percent' },
+    );
+    tabs.push(lastTab(hostTabFactory));
+
+    vmTabFactory.addTab('VM Mem Used',
+      { metric: 'memory_used', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, tabId: 'vm-memory-used' },
+    );
+    tabs.push(lastTab(vmTabFactory));
+    vmTabFactory.addTab('VM Mem Free',
+      { metric: 'memory_free', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, tabId: 'vm-memory-free' },
+    );
+    tabs.push(lastTab(vmTabFactory));
+
+    hostTabFactory.addTab('LAN', [
+      { metric: 'received', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.network.throughput.read },
+      { metric: 'transmitted', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.network.throughput.write },
+    ], { tabId: 'lan' });
+    tabs.push(lastTab(hostTabFactory));
+
+    vmTabFactory.addTab('VM LAN', [
+      { metric: 'received', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+      { metric: 'transmitted', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+    ], { setAggregated: true, tabId: 'vm-lan' });
+    tabs.push(lastTab(vmTabFactory));
+
     // Snapshots tab (VMs on this host)
     const hostSnapshotProperties = await getDataSource().getRepository(ItemProperty).findBy({
       property_name: 'snapshot_list',
@@ -2165,58 +1354,46 @@ export class NutanixHostPage extends NutanixSingleItemPage {
     });
     if (hostSnapshotProperties.length > 0) {
       const snapshotVmIds = hostSnapshotProperties.map(s => s.item_id);
-      const snapshotTab: Tab = {
-        title: 'Snapshots',
-        content: [],
-        subTabs: [{
-          title: 'Snapshots',
-          tabId: 'snapshots-list',
-          content: [
-            await createNutanixSnapshotTable(hostSnapshotProperties, true, vms),
-          ],
-        }, {
-          title: 'Snapshots Size',
-          tabId: 'snapshots-size',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new NutanixMetrics.Metric('vm', 'total_snapshots_size')
-                    .getAggrGraph(CHART_TYPE.line, false, 0, METRIC_AGGREGATE.items),
-              ],
-              uuids: snapshotVmIds,
-              aggregated: true,
-              label: 'VM',
-            } as FourGraphBox,
-          ],
-        }],
-      };
-      tabs.push(snapshotTab);
+      // Re-read the VMs by id: the list above is filtered on parents.parent, which
+      // narrows the loaded parents to the matching host row, and it does not load
+      // _parent at all -- the table needs the cluster parent for its Cluster column
+      const snapshotVms = await this.objectItemsRepository.find({
+        where: {
+          item_id: In(snapshotVmIds),
+        }, relations: {
+          parents: {
+            _parent: true,
+          },
+        },
+      });
+      const snapshotTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'vm', snapshotVmIds);
+      snapshotTabFactory.addContentSubtab('Snapshots', 'snapshots-list', 'Snapshots', [
+        await createNutanixSnapshotTable(hostSnapshotProperties, true, snapshotVms),
+      ]);
+      snapshotTabFactory.addSubtab('Snapshots', 'snapshots-size', 'Snapshots Size',
+        { metric: 'total_snapshots_size', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items },
+        { setAggregated: true, label: 'VM' },
+      );
+      tabs.push(lastTab(snapshotTabFactory));
     }
 
-    tabs.push({
-      title: 'Capacity',
-      tabId: 'capacity',
-      content: [
-        new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'host')
-          .addItems([this.itemId])
-          .addMetric('capacity_used', CHART_TYPE.area, true, 0, Color.metric.usedArea)
-          .addMetric('capacity_free', CHART_TYPE.area, true, 1, Color.metric.freeArea)
-          .addMetric('capacity_total', CHART_TYPE.line, false, 2, Color.metric.total)
-          .generateGraph()
-      ],
-    });
+    hostTabFactory.addContentTab('Capacity', [
+      new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'host')
+        .addItems([this.itemId])
+        .addMetric('capacity_used', CHART_TYPE.area, true, 0, Color.metric.usedArea)
+        .addMetric('capacity_free', CHART_TYPE.area, true, 1, Color.metric.freeArea)
+        .addMetric('capacity_total', CHART_TYPE.line, false, 2, Color.metric.total)
+        .generateGraph()
+    ], { tabId: 'capacity' });
+    tabs.push(lastTab(hostTabFactory));
 
-    tabs.push({
-      title: 'Capacity %',
-      tabId: 'capacity-percent',
-      content: [
-        new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'host')
-          .addItems([this.itemId])
-          .addMetric('capacity_used_percent', CHART_TYPE.line, false, 0)
-          .generateGraph()
-      ],
-    });
+    hostTabFactory.addContentTab('Capacity %', [
+      new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'host')
+        .addItems([this.itemId])
+        .addMetric('capacity_used_percent', CHART_TYPE.line, false, 0)
+        .generateGraph()
+    ], { tabId: 'capacity-percent' });
+    tabs.push(lastTab(hostTabFactory));
 
     let disks = await this.objectItemsRepository.find({
       where: {
@@ -2240,24 +1417,19 @@ export class NutanixHostPage extends NutanixSingleItemPage {
       'capacity_used_logical': 'Logical Used'
     });
 
-    tabs.push({
-      title: 'Disk',
-      tabId: 'disk',
-      content: [
-        new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'disk')
-          .addItems(disks.map(i => i.item_id))
-          .addMetric('capacity_free', CHART_TYPE.area, true, 0)
-          .setAggregated()
-          .generateGraph()
-      ],
-    });
+    hostTabFactory.addContentTab('Disk', [
+      new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'disk')
+        .addItems(disks.map(i => i.item_id))
+        .addMetric('capacity_free', CHART_TYPE.area, true, 0)
+        .setAggregated()
+        .generateGraph()
+    ], { tabId: 'disk' });
+    tabs.push(lastTab(hostTabFactory));
 
-    tabs.push({
-      title: 'Disk tbl',
-      content: [
-        await diskConfigurationTable.generate(),
-      ],
-    });
+    hostTabFactory.addContentTab('Disk tbl', [
+      await diskConfigurationTable.generate(),
+    ]);
+    tabs.push(lastTab(hostTabFactory));
 
     this.page = new Page(title, tabs);
     return this.page;
@@ -2277,107 +1449,48 @@ export class NutanixStoragePage extends NutanixSingleItemPage {
 
     let title = this.subsystem + ' ' + (item !== null ? item.label : this.itemId);
 
-    let tabs: Tab[] = [];
-    tabs.push({
-      title: 'Data',
-      tabId: 'data',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new NutanixMetrics.StorageReadMetric(this.subsystem).init(),
-            await new NutanixMetrics.StorageWriteMetric(this.subsystem).init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, this.subsystem, [this.itemId]);
 
-    tabs.push({
-      title: 'IO',
-      tabId: 'io',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new NutanixMetrics.StorageReadIoMetric(this.subsystem).init(),
-            await new NutanixMetrics.StorageWriteIoMetric(this.subsystem).init()
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('Data', [
+      { metric: 'read_io_bandwidth', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.read },
+      { metric: 'write_io_bandwidth', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.write },
+    ], { tabId: 'data' });
 
-    tabs.push({
-      title: 'Total IO',
-      tabId: 'total-io',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new NutanixMetrics.StorageTotalIoMetric(this.subsystem).init()],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('IO', [
+      { metric: 'read_io', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.read },
+      { metric: 'write_io', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.write },
+    ], { tabId: 'io' });
 
-    tabs.push({
-      title: 'Latency',
-      tabId: 'latency',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [await new NutanixMetrics.StorageLatencyMetric(this.subsystem).init()],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('Total IO',
+      { metric: 'total_io', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary },
+      { tabId: 'total-io' },
+    );
+
+    tabFactory.addTab('Latency',
+      { metric: 'total_io_latency', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary },
+      { tabId: 'latency' },
+    );
 
     if (['disk', 'volume_group', 'storage_pool', 'storage_container'].includes(this.subsystem)) {
-      tabs.push({
-        title: 'Capacity',
-        tabId: 'capacity',
-        content: [
-          new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, this.subsystem)
-            .addItems([this.itemId])
-            .addMetric('capacity_used', CHART_TYPE.area, true, 0, Color.metric.usedArea)
-            .addMetric('capacity_free', CHART_TYPE.area, true, 1, Color.metric.freeArea)
-            .addMetric('capacity_total', CHART_TYPE.line, false, 2, Color.metric.total)
-            .generateGraph()
-        ],
-      });
+      tabFactory.addContentTab('Capacity', [
+        new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, this.subsystem)
+          .addItems([this.itemId])
+          .addMetric('capacity_used', CHART_TYPE.area, true, 0, Color.metric.usedArea)
+          .addMetric('capacity_free', CHART_TYPE.area, true, 1, Color.metric.freeArea)
+          .addMetric('capacity_total', CHART_TYPE.line, false, 2, Color.metric.total)
+          .generateGraph()
+      ], { tabId: 'capacity' });
     }
 
     if (['disk', 'volume_group', 'storage_pool', 'storage_container'].includes(this.subsystem)) {
-      tabs.push({
-        title: 'Capacity %',
-        tabId: 'capacity-percent',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new NutanixMetrics.Metric(this.subsystem, 'capacity_used_percent')
-                .getGraph(CHART_TYPE.line, false, 0, Color.metric.data.capacity.used),
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-          await Prediction.generatePredictionBox({
-            item_id: this.itemId,
-            metric: new NutanixMetrics.Metric(this.subsystem, 'capacity_used_percent')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.data.capacity.used),
-            other_metrics: [],
-            frequency: '1d',
-            command: 'predict_capacity',
-            interval: 'year',
-            max: 100,
-          }),
+      await tabFactory.addTabWithPredictions(
+        'Capacity %',
+        { metric: 'capacity_used_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.data.capacity.used },
+        [
+          { metric: 'capacity_used_percent', color: Color.metric.data.capacity.used, frequency: '1d', command: 'predict_capacity', interval: 'year', max: 100 },
         ],
-
-      });
+        { tabId: 'capacity-percent' },
+      );
     }
 
     if (this.subsystem === 'storage_container') {
@@ -2394,50 +1507,28 @@ export class NutanixStoragePage extends NutanixSingleItemPage {
         },
       });
 
-      tabs.push({
-        title: 'VM Capacity Provisioned',
-        tabId: 'space-vm-provisioned',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [await new NutanixMetrics.StorageContainerVmProvisionedAggrMetric().init()],
-            uuids: containerVms.map(cv => cv.item_id),
-            aggregated: true,
-            parent: {
-              label: 'Storage Container',
-              subsystem: 'storage_container',
-            },
-            label: 'VM',
-          } as FourGraphBox,
-        ],
-      });
+      const containerVmTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'storage_container_vm', containerVms.map(cv => cv.item_id));
+      const containerVmOptions = { setAggregated: true as const, parent: { label: 'Storage Container', subsystem: 'storage_container' }, label: 'VM' };
 
-      tabs.push({
-        title: 'VM Capacity Used',
-        tabId: 'space-vm-used',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [await new NutanixMetrics.StorageContainerVmUsedAggrMetric().init()],
-            uuids: containerVms.map(cv => cv.item_id),
-            aggregated: true,
-            parent: {
-              label: 'Storage Container',
-              subsystem: 'storage_container',
-            },
-            label: 'VM',
-          } as FourGraphBox,
-        ],
-      });
+      containerVmTabFactory.addTab('VM Capacity Provisioned',
+        { metric: 'provisioned_space', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+        { ...containerVmOptions, tabId: 'space-vm-provisioned' },
+      );
+      containerVmTabFactory.addTab('VM Capacity Used',
+        { metric: 'used_space', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+        { ...containerVmOptions, tabId: 'space-vm-used' },
+      );
+
+      tabFactory.getTabs().push(...containerVmTabFactory.getTabs());
     }
 
     if (['vdisk', 'storage_container', 'storage_pool', 'volume_group'].includes(this.subsystem)) {
-      tabs.push(
+      tabFactory.getTabs().push(
         await Topology.getTopologyRequestTab(this.hwType, this.subsystem, this.itemId)
       );
     }
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -2607,47 +1698,29 @@ export class NutanixCapacityPage extends NutanixPage {
 
     let title = 'Cluster ' + (item !== null ? item.label : this.itemId);
 
-    let tabs: Tab[] = [];
-    tabs.push({
-      title: 'Capacity',
-      content: [
-        new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'cluster')
-          .addItems([this.itemId])
-          .addMetric('capacity_used', CHART_TYPE.area, true, 0, Color.metric.usedArea)
-          .addMetric('capacity_free', CHART_TYPE.area, true, 1, Color.metric.freeArea)
-          .addMetric('capacity_total', CHART_TYPE.line, false, 2, Color.metric.total)
-          .generateGraph()
-      ],
-    });
-    tabs.push({
-      title: 'Capacity %',
-      content: [
-        new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'cluster')
-          .addItems([this.itemId])
-          .addMetric('capacity_used_percent', CHART_TYPE.line, false, 0)
-          .generateGraph()
-      ],
-    });
-    tabs.push({
-      title: 'SSD Capacity',
-      content: [
-        new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'cluster')
-          .addItems([this.itemId])
-          .addMetric('ssd_capacity_used', CHART_TYPE.area, true, 0, Color.metric.usedArea)
-          .addMetric('ssd_capacity_free', CHART_TYPE.area, true, 1, Color.metric.freeArea)
-          .addMetric('ssd_capacity_total', CHART_TYPE.line, false, 2, Color.metric.total)
-          .generateGraph()
-      ],
-    });
-    tabs.push({
-      title: 'SSD Capacity %',
-      content: [
-        new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'cluster')
-          .addItems([this.itemId])
-          .addMetric('ssd_capacity_used_percent', CHART_TYPE.line, false, 0)
-          .generateGraph()
-      ],
-    });
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'cluster', [this.itemId]);
+
+    tabFactory.addTab('Capacity', [
+      { metric: 'capacity_used', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.usedArea },
+      { metric: 'capacity_free', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.freeArea },
+      { metric: 'capacity_total', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.total },
+    ]);
+
+    tabFactory.addTab('Capacity %',
+      { metric: 'capacity_used_percent', type: CHART_TYPE.line, stacked: false, order: 0 },
+    );
+
+    tabFactory.addTab('SSD Capacity', [
+      { metric: 'ssd_capacity_used', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.usedArea },
+      { metric: 'ssd_capacity_free', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.freeArea },
+      { metric: 'ssd_capacity_total', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.total },
+    ]);
+
+    tabFactory.addTab('SSD Capacity %',
+      { metric: 'ssd_capacity_used_percent', type: CHART_TYPE.line, stacked: false, order: 0 },
+    );
+
+    let tabs: Tab[] = [...tabFactory.getTabs()];
 
     let hosts = await this.objectItemsRepository.find({
       where: {
@@ -2666,6 +1739,7 @@ export class NutanixCapacityPage extends NutanixPage {
       content:
         await new CapacityTableBuilder("nutanix-cluster-host-capacity", "host", this.request)
           .setItemLabel("Host")
+          .setUrlParentSubsystem('cluster')
           .addItems(hosts.map(i => i.item_id))
           .addDefaultMetrics()
           .addUrl()
@@ -2688,11 +1762,41 @@ export class NutanixCapacityPage extends NutanixPage {
       }
     });
 
+    // The host each disk sits in -- a disk belongs to exactly one node, and with
+    // the cluster being the page scope the host is what tells the rows apart.
+    // addCustomHeader hands the callback an item without its relations, so resolve
+    // the labels up front (as the "Pool ID" column in StorageCustomPages does).
+    // The query above filters on parents.parent, which narrows each disk's parents
+    // to the cluster row and does not load _parent, so re-read them by id.
+    const diskHostLabels: { [item_id: string]: string; } = {};
+    const diskHostUrls: { [item_id: string]: string; } = {};
+    if (disks.length > 0) {
+      const disksWithParents = await this.objectItemsRepository.find({
+        where: {
+          item_id: In(disks.map(i => i.item_id)),
+        }, relations: {
+          parents: {
+            _parent: true,
+          },
+        },
+      });
+      for (const disk of disksWithParents) {
+        const host = disk.parents.find(parent => parent._parent?.subsystem === 'host')?._parent;
+        if (host) {
+          diskHostLabels[disk.item_id] = host.label;
+          diskHostUrls[disk.item_id] = URL.generate(host.hw_type, host.subsystem, host.item_id);
+        }
+      }
+    }
+
     tabs.push({
       title: 'Disk',
-      content:
+      content: linkCustomColumn(
         await new CapacityTableBuilder("nutanix-cluster-disk-capacity", "disk", this.request)
           .setItemLabel("Disk")
+          .setUrlParentSubsystem('cluster')
+          // a custom column lands after the item name, so the host reads third
+          .addCustomHeader({ label: 'Host', getValue: (item) => diskHostLabels[item.item_id] ?? '' })
           .addItems(disks.map(i => i.item_id))
           .addDefaultMetrics()
           .addUrl()
@@ -2701,6 +1805,8 @@ export class NutanixCapacityPage extends NutanixPage {
           .addPrediction(true)
           .addGrowth()
           .generateContentWithPredictions(),
+        'Host', diskHostUrls
+      ),
     });
 
     let pools = await this.objectItemsRepository.find({
@@ -2713,6 +1819,7 @@ export class NutanixCapacityPage extends NutanixPage {
       content:
         await new CapacityTableBuilder("nutanix-cluster-pool-capacity", "storage_pool", this.request)
           .setItemLabel("Pool")
+          .setUrlParentSubsystem('cluster')
           .addItems(pools.map(i => i.item_id))
           .addDefaultMetrics()
           .addUrl()
@@ -2733,6 +1840,7 @@ export class NutanixCapacityPage extends NutanixPage {
       content:
         await new CapacityTableBuilder("nutanix-cluster-container-capacity", "storage_container", this.request)
           .setItemLabel("Storage Container")
+          .setUrlParentSubsystem('cluster')
           .addItems(storageContainers.map(i => i.item_id))
           .addDefaultMetrics()
           .addUrl()
@@ -2761,16 +1869,18 @@ export class NutanixGlobalcapacityPage extends NutanixPage {
     tabs.push({
       title: 'Cluster',
       content:
-        await new CapacityTableBuilder("nutanix-global-cluster-capacity", "cluster", this.request)
-          .setItemLabel("Cluster")
-          .addItems(clusters.map(i => i.item_id))
-          .addDefaultMetrics()
-          .addUrl()
-          .addUsed()
-          .addTotal()
-          .addPrediction(true)
-          .addGrowth()
-          .generateContentWithPredictions(),
+        await fillDeviceColumnWithHostcfg(
+          await new CapacityTableBuilder("nutanix-global-cluster-capacity", "cluster", this.request)
+            .setItemLabel("Cluster")
+            .addItems(clusters.map(i => i.item_id))
+            .addDefaultMetrics()
+            .addUrl()
+            .addUsed()
+            .addTotal()
+            .addPrediction(true)
+            .addGrowth()
+            .generateContentWithPredictions()
+        ),
     });
 
     let hosts = await this.objectItemsRepository.findBy({
@@ -2786,6 +1896,7 @@ export class NutanixGlobalcapacityPage extends NutanixPage {
           .addItems(hosts.map(i => i.item_id))
           .addDefaultMetrics()
           .addUrl()
+          .setUrlParentSubsystem('cluster')
           .addUsed()
           .addTotal()
           .addPrediction(true)
@@ -2806,6 +1917,7 @@ export class NutanixGlobalcapacityPage extends NutanixPage {
           .addItems(disks.map(i => i.item_id))
           .addDefaultMetrics()
           .addUrl()
+          .setUrlParentSubsystem('cluster')
           .addUsed()
           .addTotal()
           .addPrediction(true)
@@ -2826,6 +1938,7 @@ export class NutanixGlobalcapacityPage extends NutanixPage {
           .addItems(pools.map(i => i.item_id))
           .addDefaultMetrics()
           .addUrl()
+          .setUrlParentSubsystem('cluster')
           .addUsed()
           .addTotal()
           .addPrediction(true)
@@ -2846,6 +1959,7 @@ export class NutanixGlobalcapacityPage extends NutanixPage {
           .addItems(storageContainers.map(i => i.item_id))
           .addDefaultMetrics()
           .addUrl()
+          .setUrlParentSubsystem('cluster')
           .addUsed()
           .addTotal()
           .addPrediction(true)
@@ -2867,5 +1981,101 @@ export class NutanixAdvisorPage extends NutanixPage {
 
   async getTab(tabName: string): Promise<Tab> {
     return await this.advisor.getTab(tabName, this.request, this.objectItemsRepository);
+  }
+}
+
+export class NutanixVmperformancePage extends NutanixPage {
+  title: string = 'Performance View';
+  withItemId: boolean = false;
+
+  protected async getVmIds(): Promise<string[]> {
+    const vms = await this.objectItemsRepository.findBy({
+      hw_type: HwTypeKey.NUTANIX,
+      subsystem: 'vm',
+    });
+    return vms.map(vm => vm.item_id);
+  }
+
+  protected async buildBoxIngredients(): Promise<{ itemIds: string[]; properties: GraphTableProperty[]; filterProperties: string[]; builder: GraphBuilder; }> {
+    const vmIds = await this.getVmIds();
+    const clusterProperty = await GraphBuilder.addParentAsProperty('Cluster', vmIds, 'cluster');
+
+    const filterProperties = ['Cluster'];
+    const properties = [clusterProperty];
+
+    const builder = new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'vm')
+      .addMetric('cpu_utilization_percent', CHART_TYPE.line, false, 0, Color.metric.cpu.used)
+      .addMetric('cpu_utilization_cores', CHART_TYPE.line, false, 1, Color.metric.cpu.total)
+      .addMetric('memory_usage_percent', CHART_TYPE.line, false, 0, Color.metric.memory.used)
+      .addItems(vmIds)
+      .setAggregated()
+      .setItemLabel('VMs')
+      .addProperty(clusterProperty)
+      .setFilterProperties(filterProperties)
+      .addUrl();
+
+    return { itemIds: vmIds, properties, filterProperties, builder };
+  }
+
+  async getPage() {
+    const { builder } = await this.buildBoxIngredients();
+    const vmBox = await builder.generatePerformanceBox();
+
+    const tabs: Tab[] = [
+      { title: 'VM Performance', content: [vmBox] },
+    ];
+    this.page = new Page(this.title, tabs);
+    return this.page;
+  }
+}
+
+export class NutanixClustervmperformancePage extends NutanixVmperformancePage {
+  title: string = 'Performance View';
+  withItemId: boolean = true;
+
+  protected async getVmIds(): Promise<string[]> {
+    const vms = await this.objectItemsRepository.find({
+      where: {
+        hw_type: HwTypeKey.NUTANIX,
+        subsystem: 'vm',
+        parents: {
+          parent: this.itemId,
+        },
+      },
+      relations: {
+        parents: true,
+      },
+    });
+    return vms.map(vm => vm.item_id);
+  }
+
+  protected async buildBoxIngredients(): Promise<{ itemIds: string[]; properties: GraphTableProperty[]; filterProperties: string[]; builder: GraphBuilder; }> {
+    const vmIds = await this.getVmIds();
+
+    const filterProperties: string[] = [];
+    const properties: GraphTableProperty[] = [];
+
+    const builder = new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'vm')
+      .addMetric('cpu_utilization_percent', CHART_TYPE.line, false, 0, Color.metric.cpu.used)
+      .addMetric('cpu_utilization_cores', CHART_TYPE.line, false, 1, Color.metric.cpu.total)
+      .addMetric('memory_usage_percent', CHART_TYPE.line, false, 0, Color.metric.memory.used)
+      .addItems(vmIds)
+      .setAggregated()
+      .setItemLabel('VMs')
+      .setParent({ label: 'Cluster', subsystem: 'cluster' })
+      .addUrl();
+
+    return { itemIds: vmIds, properties, filterProperties, builder };
+  }
+
+  async getPage() {
+    const { builder } = await this.buildBoxIngredients();
+    const vmBox = await builder.generatePerformanceBox();
+
+    const tabs: Tab[] = [
+      { title: 'VM Performance', content: [vmBox] },
+    ];
+    this.page = new Page(this.title, tabs);
+    return this.page;
   }
 }

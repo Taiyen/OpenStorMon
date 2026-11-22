@@ -1,0 +1,452 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:xormon:pyxbot:agent:schema:data-ref",
+  "title": "DataRef and DataPage - how a block points at bulk data and how React reads it",
+  "description": "A block carries a DataRef instead of the rows or points. React reads pages through Nest (which re-issues the signed context), the agent checks thread ownership and the current access of the caller before serving a page, and answers with a DataPage. Nothing in a DataRef identifies an NG object: it names a stored result of this thread only.",
+  "$defs": {
+    "DataRef": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ResultRefId"
+        },
+        "kind": {
+          "enum": [
+            "rows",
+            "points",
+            "items",
+            "nodes"
+          ]
+        },
+        "total": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt",
+          "description": "Total rows (or points of the named series) in the stored result."
+        },
+        "series_index": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "For points: which series of the result."
+        },
+        "page_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "Suggested page size for the client."
+        },
+        "state": {
+          "enum": [
+            "present",
+            "expired",
+            "purged"
+          ]
+        }
+      },
+      "required": [
+        "ref",
+        "kind",
+        "total",
+        "series_index",
+        "page_size",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "DataPageRequest": {
+      "type": "object",
+      "description": "The page the browser asks for: the query of Nest's GET /api/pyxbot/v1/data/{thread_id}/{ref}, whose thread_id and ref come from the path. Nest forwards it to the agent inside a DataReadRequest.",
+      "properties": {
+        "offset": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "series_index": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
+      },
+      "required": [
+        "offset",
+        "limit"
+      ],
+      "additionalProperties": false
+    },
+    "DataReadRequest": {
+      "type": "object",
+      "description": "The body Nest posts to the agent (POST /v1/data) for one page of a stored result: the caller (context and credentials, as for an ask), the thread and the result a DataRef names, and the page. The agent checks it against this schema before anything else reads it. A ref that names no result of the thread is answered unknown_ref (404), not refused here. A page number passed through as text from a query string (\"25\") reads as the number it spells; its range is checked as a number after this schema.",
+      "properties": {
+        "schema_version": {
+          "const": "agent.data-page/1"
+        },
+        "context": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:call-context"
+        },
+        "credentials": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:credentials"
+        },
+        "thread_id": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Uuid"
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "offset": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+            },
+            {
+              "$ref": "#/$defs/NumberAsText"
+            }
+          ]
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            {
+              "$ref": "#/$defs/NumberAsText"
+            }
+          ]
+        },
+        "series_index": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+            },
+            {
+              "$ref": "#/$defs/NumberAsText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "context_raw": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Always null, as for an ask."
+        }
+      },
+      "required": [
+        "schema_version",
+        "context",
+        "credentials",
+        "thread_id",
+        "ref",
+        "offset",
+        "limit"
+      ],
+      "additionalProperties": false
+    },
+    "NumberAsText": {
+      "type": "string",
+      "pattern": "^[0-9]{1,9}$",
+      "description": "A whole number written in digits, as a query string passes it through."
+    },
+    "Cell": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "description": "A typed cell: a status word with NG's palette, a link to a named item's page, a time, NG's label of a key with the key beside it, a schedule said in words with its time zone, or a list of named items (text is what a person reads; key, items and raw are what code and exports read).",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "status": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "link": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "time": {
+              "anyOf": [
+                {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "item_id": {
+              "anyOf": [
+                {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ItemId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "key": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "NG's key behind the text (a platform, a kind, a class) when the text is its label."
+            },
+            "link_only": {
+              "type": "boolean",
+              "description": "True when item_id names a related object only for its link (a row's parent, the branch a level lies on): the row shows nothing of that object but its name, so the access check of the stored result does not ask about it, and opening the link is NG's own check. Absent for an object the row is about."
+            },
+            "timezone": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The IANA zone a schedule or a time of the cell is said in (the zone NG keeps with it)."
+            },
+            "items": {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "$ref": "#/$defs/NamedItem"
+              },
+              "description": "Every named item of a list cell, in NG's order; the text names the first of them and how many more there are."
+            },
+            "more": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt",
+              "description": "How many named items the text of a list cell leaves out."
+            },
+            "raw": {
+              "description": "The value NG gave behind the text, exactly as stored (a schedule, a list of groups with their ids): for exports and code, never drawn."
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "NamedItem": {
+      "type": "object",
+      "description": "One named item of a list cell (a mail group, a tag, an object): its name, the link to its page when it has one, and a short note about it (\"1 address\").",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "link": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "item_id": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ItemId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "key": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "link_only": {
+          "type": "boolean",
+          "description": "True when item_id names a related object only for its link (the branch a level lies on): the access check of the stored result does not ask about it. Absent for an object the row is about."
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "Point": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+        },
+        {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      ],
+      "items": false,
+      "minItems": 2,
+      "description": "[time, value]; a null value is a missing sample, never zero."
+    },
+    "DataPage": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": "agent.data-page/1"
+        },
+        "ref": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ResultRefId"
+        },
+        "kind": {
+          "enum": [
+            "rows",
+            "points",
+            "items",
+            "nodes"
+          ]
+        },
+        "offset": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "total": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        },
+        "next_offset": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "enum": [
+            "present",
+            "expired",
+            "purged"
+          ]
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:xormon:pyxbot:agent:schema:result#/$defs/Column"
+          }
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Cell"
+            }
+          }
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Point"
+          }
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "access_checked_at": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs",
+          "description": "When NG last confirmed, in one POST exporter/configuration call with every id behind this result, that the caller may still see all of them (200); a 403 makes the whole result forbidden. A page is never served without this check."
+        }
+      },
+      "required": [
+        "schema_version",
+        "ref",
+        "kind",
+        "offset",
+        "limit",
+        "total",
+        "next_offset",
+        "state",
+        "access_checked_at"
+      ],
+      "additionalProperties": false
+    },
+    "DataPageError": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": "agent.data-page/1"
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "enum": [
+                "unknown_ref",
+                "expired",
+                "purged",
+                "forbidden",
+                "thread_not_found",
+                "malformed_request",
+                "context_invalid"
+              ]
+            },
+            "message": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/LimitedText"
+            },
+            "detail": {
+              "description": "What code and the log read beside the message (a route, a status); never shown to a person."
+            }
+          },
+          "required": [
+            "code",
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schema_version",
+        "error"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

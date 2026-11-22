@@ -1,4 +1,4 @@
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 
 export interface IVeeamRepository {
   findByParentId(parentId: string): Promise<ObjectItem[]>;

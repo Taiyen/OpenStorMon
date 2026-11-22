@@ -2,9 +2,9 @@ import { TapeLibrarySectionPage } from '../../../tapelibrary/base/TapeLibrarySec
 import { TapeLibraryMenuType } from '../../../tapelibrary/constants/types';
 import { TapeLibraryRepository } from '../../../tapelibrary/repositories/TapeLibraryRepository';
 import { Request } from 'express';
-import { Tab, Box } from '@xormon/common/pageResponse.dto';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { Tab, Box } from '@dto/pageResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
 import { TabFactory, MPDefault } from '../../../TabFactory';
 import { Color } from '@const/color.constants';
 
@@ -55,20 +55,20 @@ export class QuantumScalarDevicetotalsPage extends TapeLibrarySectionPage {
       tabFactory.addTabWithInterval("Write",
         { metric: "write_max", color: Color.metric.primary, default: MPDefault.LINE },
         60,
-        "Write", undefined, false
+        { label: "Write" }
       );
 
       tabFactory.addTabWithInterval("Read",
         { metric: "read_max", color: Color.metric.primary, default: MPDefault.LINE },
         60,
-        "Read", undefined, false
+        { label: "Read" }
       );
 
       // Mounts tab - count metric with 1h interval
       tabFactory.addTabWithInterval("Mounts",
         { metric: "mounts_max", color: Color.metric.primary, default: MPDefault.LINE },
         60,
-        "Mounts", undefined, false
+        { label: "Mounts" }
       );
 
       return tabFactory.getTabs();

@@ -1,10 +1,10 @@
 import { sharedProperties, ToolDefinition } from './ToolDefinition';
 import { getDataSource } from '@xormon/config/dataSource';
 import { ILike, In } from 'typeorm';
-import { Subsystem } from '@xormon/entity/subsystem.entity';
+import { Subsystem } from '@entity/subsystem.entity';
 import { URL } from '../../menu/menu/URL';
 import { App } from '@xormon/service/configuration/App';
-import { Class } from '@xormon/entity/class.entity';
+import { Class } from '@entity/class.entity';
 
 export const SubsystemsTool: ToolDefinition = {
   NAME: 'subsystems',
@@ -25,7 +25,7 @@ export const SubsystemsTool: ToolDefinition = {
     const classes = await getDataSource().getRepository(Class).find();
     let classKeys = classes.map(c => c._class);
     let isClass = classKeys.includes(input.technology as string);
-    
+
     let subsystems = await getDataSource().getRepository(Subsystem).find({
       relations: {
         hw_type_entity: true
@@ -42,7 +42,7 @@ export const SubsystemsTool: ToolDefinition = {
     const formattedSubsystems = subsystems.map(s => `Label: ${s.label}, Key: ${s.subsystem} (Technology key: ${s.hw_type}, label: ${s.hw_type_entity?.label})`);
     if (subsystems.find(s => s.subsystem === 'device' && s.hw_type_entity.class === 'storage')) {
       formattedSubsystems.push(`Label: Storage, Key: device (Technology key: storage, label: Storage)`);
-    } 
+    }
     return formattedSubsystems.join('\n');
   },
 };

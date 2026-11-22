@@ -1,9 +1,9 @@
 import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { AlertingHwEmail } from '@xormon/entity/alertingHwEmail.entity';
-import { HealthStatus, Status } from '@xormon/entity/healthStatus.entity';
-import { HealthStatusHistory } from '@xormon/entity/healthStatusHistory.entity';
-import { HostcfgStatus } from '@xormon/entity/hostcfgStatus.entity';
+import { AlertingHwEmail } from '@entity/alertingHwEmail.entity';
+import { HealthStatus, Status } from '@entity/healthStatus.entity';
+import { HealthStatusHistory } from '@entity/healthStatusHistory.entity';
+import { HostcfgStatus } from '@entity/hostcfgStatus.entity';
 import { MailService } from '@xormon/mail/mail.service';
 import { App } from '@xormon/service/configuration/App';
 import { Settings } from '@xormon/service/configuration/Settings';
@@ -14,10 +14,10 @@ import { PingService } from '@xormon/service/alerting/ping.service';
 import { In, IsNull, Not, Repository } from 'typeorm';
 import * as winston from 'winston';
 import { URL } from '@xormon/service/menu/menu/URL';
-import { AlertingHistory } from '@xormon/entity/alertingHistory.entity';
-import { ProxySync } from '@xormon/entity/proxySync.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { MailGroup } from '@xormon/common/mailGroup.dto';
+import { AlertingHistory } from '@entity/alertingHistory.entity';
+import { ProxySync } from '@entity/proxySync.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { MailGroup } from '@dto/mailGroup.dto';
 import { TaskMonitor } from './TaskMonitor';
 
 @Injectable()
@@ -92,7 +92,7 @@ export class AlertTask implements OnApplicationShutdown {
     let mails = [];
     mailGroups.forEach(mailGroup => {
       mails = mails.concat(mailGroup._mail_group.mails);
-    })
+    });
 
     const checkedItems = await this.hostcfgstatusRepository.find({
       relations: {
@@ -165,7 +165,7 @@ export class AlertTask implements OnApplicationShutdown {
 
     let hsHistoryToEnd: HealthStatusHistory[] = [];
 
-    const hsStatusMap: { [key: string]: HealthStatus } = {};
+    const hsStatusMap: { [key: string]: HealthStatus; } = {};
 
     for (const hs of currentHs) {
       hsStatusMap[hs.item_id + hs.type] = hs;

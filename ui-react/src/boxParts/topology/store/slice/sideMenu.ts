@@ -1,15 +1,17 @@
-import { Mode } from "@const/topology.constants";
-import { Tab, TopologyBox, TopologyRequest, TopologyRequestItem } from "@dto/pageResponse.dto";
-import { SizedObject } from "@parts/topology/SvgTopology";
+import { TopologyRequestItem } from "@dto/pageResponse.dto";
+import { SizedObject } from "@parts/topology/store/types";
 import { SelectProps } from "antd";
 import { DataNode } from 'antd/es/tree';
 import { Slice, SlideHandle, } from "../store";
-import { activeTreeNodeClassName, setTopologyDataNewData } from "./topology";
+import { activeNodeKeys, activeTreeNodeClassName } from "../selection";
+import { setTopologyDataNewData } from "./topology";
 import { fetchTopologyData } from "./api";
 import { GLOB } from "../../../../util/Glob";
-import { AxiosResponse } from "axios";
+import { DomUtil } from "../../../../util/DomUtil";
 
 export interface SideMenuSlice {
+  isSideMenuOpen: boolean;
+  setSideMenuOpen: (open: boolean) => void;
   topologies: TopologyRequestItem[];
   topologiesSelectProps: SelectProps<string>;
   layoutSelectProps: SelectProps<string>;
@@ -48,6 +50,11 @@ export type SliceWithTopologies = (
 ) => ReturnType<Slice<SideMenuSlice>>;
 
 export const sideMenuSlice: SliceWithTopologies = (topologies, set, get) => ({
+  isSideMenuOpen: true,
+  setSideMenuOpen: isSideMenuOpen => {
+    DomUtil.animateMenu();
+    set({ isSideMenuOpen });
+  },
   topologies,
   topologiesSelectProps: {
     value: getTopologyTypeString(topologies[0]),
@@ -88,15 +95,16 @@ const handleCheckKeys: SlideHandle<SetKeysCallback> = (callback, set, get) => {
 };
 
 const handleSearch: SlideHandle<string> = (value, set, get) => {
-  let { data: treeData } = get().getLayout().treeData;
+  const { data: treeData } = get().getLayout().treeData;
   const activeNodes = get().activeNodes;
 
   if (value.length == 0) {
     if (activeNodes.length) {
       const treeDataWithActive: TreeDataNode[] = [];
       const newExpanded: string[] = [];
+      const activeKeys = activeNodeKeys(activeNodes);
       treeData.forEach(branch => {
-        const [, node, expand] = activeTreeNodeClassName(branch, activeNodes);
+        const [, node, expand] = activeTreeNodeClassName(branch, activeKeys);
         treeDataWithActive.push(node);
         newExpanded.push(...expand);
       });
@@ -171,11 +179,12 @@ const handleSearch: SlideHandle<string> = (value, set, get) => {
   }
 
   const filteredTree: TreeDataNode[] = [];
+  const activeKeys = activeNodeKeys(activeNodes);
   treeData.forEach(branch => {
     let newBranch = filterBranch(branch);
     if (newBranch) {
       if (activeNodes.length) {
-        const [, node] = activeTreeNodeClassName(newBranch, activeNodes);
+        const [, node] = activeTreeNodeClassName(newBranch, activeKeys);
         newBranch = node;
       }
 
@@ -200,17 +209,7 @@ const handleSearch: SlideHandle<string> = (value, set, get) => {
 
 const handleChangeTopology: SlideHandle<string> = (value, set, get) => {
   const requestItem = get().topologies.find(t => getTopologyTypeString(t) === value);
-  void fetchTopologyData(requestItem, set, get, setTopologyDataNewData(set, get)).then(({ data: { data: { content: [{ layouts }] } } }: AxiosResponse<{ data: Tab<TopologyBox>; }, TopologyRequest>) => {
-    if (!layouts)
-      return;
-
-    set({
-      layoutSelectProps: {
-        options: layouts.map(l => ({ value: l.label, label: l.label })),
-        value: layouts.find(l => l.default).label || layouts[0].label
-      }
-    });
-  });
+  void fetchTopologyData(requestItem, set, get, setTopologyDataNewData(set, get));
 };
 
 //
@@ -290,7 +289,7 @@ export const makeTreeDataProcess = (data: SizedObject[], fabricHotfix = false): 
 
   tmpData.forEach(group => {
     const firstLevel: TreeDataNode = {
-      title: group.treeNodeLabel || group.label,
+      title: group.treeNodeLabel || group.longLabel || group.label,
       key: group.id,
       className: 'xm-first-level',
       checkable: false,

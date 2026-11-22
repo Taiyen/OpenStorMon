@@ -14,9 +14,9 @@ interface Props extends ModalProps {
 }
 
 const AddApiKeyModal = ({ onOkCallback, tokensLabels, ...rest }: Props) => {
-  const [newToken, setNewToken] = useState<NewKey>({ label: '', expiration: dayjs().add(1, 'month').toDate() });
+  const [newToken, setNewToken] = useState<NewKey>({ label: '', expiration: DateUtil.now().add(1, 'month').toDate() });
   const [isError, setIsError] = useState('');
-  const controller = useRef<AbortController>();
+  const controller = useRef<AbortController>(undefined);
 
   const processPost = () => {
     if (controller.current)
@@ -40,19 +40,19 @@ const AddApiKeyModal = ({ onOkCallback, tokensLabels, ...rest }: Props) => {
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => { setNewToken(prev => ({ ...prev, label: e.target.value })); setIsError(''); };
-  const handleChangeDate = (date: Dayjs | null) => date && setNewToken(prev => ({ ...prev, expiration: date.toDate() }));
+  const handleChangeDate = (date: Dayjs | null) => date && setNewToken(prev => ({ ...prev, expiration: DateUtil.fromDisplayTz(date).toDate() }));
   const runAfterModalClose = () => {
-    setNewToken({ label: '', expiration: dayjs().add(1, 'month').toDate() });
+    setNewToken({ label: '', expiration: DateUtil.now().add(1, 'month').toDate() });
     setIsError('');
   };
 
-  const disabledDate = (current: Dayjs) => current && current < dayjs().startOf('day');
+  const disabledDate = (current: Dayjs) => current && current < DateUtil.now().startOf('day');
 
   const disabledTime = (current: Dayjs | null) => {
-    const isToday = current?.isSame(dayjs(), 'day');
+    const isToday = current?.isSame(DateUtil.now(), 'day');
     if (!isToday) return {};
 
-    const now = dayjs();
+    const now = DateUtil.now();
     return {
       disabledHours: () => Array.from({ length: now.hour() }, (_, i) => i),
       disabledMinutes: (selectedHour: number) =>
@@ -74,16 +74,16 @@ const AddApiKeyModal = ({ onOkCallback, tokensLabels, ...rest }: Props) => {
           showTime
           showNow={false}
           format={DateUtil.DATETIME_FORMAT}
-          value={dayjs(newToken.expiration)}
+          value={DateUtil.toDisplayTz(dayjs(newToken.expiration))}
           onChange={handleChangeDate}
           disabledDate={disabledDate}
           disabledTime={disabledTime}
           classNames={{ popup: { root: "add-api-key-picker-dropdown" } }}
           renderExtraFooter={() => (
             <div className="picker-presets">
-              <span className="ant-tag" onClick={() => handleChangeDate(dayjs().add(1, 'month'))}>1 Month</span>
-              <span className="ant-tag" onClick={() => handleChangeDate(dayjs().add(6, 'months'))}>6 Months</span>
-              <span className="ant-tag" onClick={() => handleChangeDate(dayjs().add(1, 'year'))}>1 Year</span>
+              <span className="ant-tag" onClick={() => handleChangeDate(DateUtil.now().add(1, 'month'))}>1 Month</span>
+              <span className="ant-tag" onClick={() => handleChangeDate(DateUtil.now().add(6, 'months'))}>6 Months</span>
+              <span className="ant-tag" onClick={() => handleChangeDate(DateUtil.now().add(1, 'year'))}>1 Year</span>
             </div>
           )}
         /></div>

@@ -2,7 +2,7 @@
 import { Body, Controller, Delete, ForbiddenException, Get, HttpStatus, Param, Post, Put, Req, UseGuards, UseInterceptors } from '@nestjs/common';
 import { UserModifyGuard } from '@xormon/guard/userModify.guard';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { BasicResponseDTO } from '@xormon/common/basicResponse.dto';
+import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import { XormonException } from '@xormon/exception/xormon.exception';
 import { Request } from 'express';
 import {
@@ -23,7 +23,7 @@ import { StorageGroupService } from './storage_group.service';
 import { AgentMappingInterceptor } from '@xormon/interceptor/agentMapping.interceptor';
 import { MenuAccessInterceptor } from '@xormon/interceptor/menuAccess.interceptor';
 import { Audit } from '@xormon/service/configuration/Audit';
-import { auditEventId } from '@xormon/entity/auditEvent.entity';
+import { auditEventId } from '@entity/auditEvent.entity';
 
 @ApiTags('Storage Group')
 @ApiBearerAuth()
@@ -162,12 +162,12 @@ export class StorageGroupController {
     @Param('storage_group_id') storage_group_id: string,
     @Body() storage_group: Partial<StorageGroupDTO>
   ): Promise<StorageGroupResponseDTO> {
-    const user = await User.getUserByRequest(request);
-    if (!this.storageGroupService.checkStorageGroupOwner(storage_group_id, user.user_id)) {
+    const user = await User.getUserByRequest(request, true);
+    if (!(await this.storageGroupService.checkStorageGroupOwner(storage_group_id, user.user_id, user.groups?.map(g => g.group_id) ?? []))) {
       throw new ForbiddenException();
     }
     const storageGroupPaths = await this.storageGroupService.getFoldersPaths();
-    const sgroup = await this.storageGroupService.updateStorageGroup(storage_group_id, storage_group, user.user_id);
+    const sgroup = await this.storageGroupService.updateStorageGroup(storage_group_id, storage_group, user.user_id, user.groups?.map(g => g.group_id) ?? []);
     if (sgroup.storage_group_id) {
       let devices = [];
       let regex = false;
@@ -220,8 +220,8 @@ export class StorageGroupController {
   @Delete('v1/:storage_group_id')
   @UseGuards(UserModifyGuard)
   async deleteStorageGroup(@Req() request: Request, @Param('storage_group_id') storage_group_id: string): Promise<BasicResponseDTO> {
-    const user = await User.getUserByRequest(request);
-    if (!this.storageGroupService.checkStorageGroupOwner(storage_group_id, user.user_id)) {
+    const user = await User.getUserByRequest(request, true);
+    if (!(await this.storageGroupService.checkStorageGroupOwner(storage_group_id, user.user_id, user.groups?.map(g => g.group_id) ?? []))) {
       throw new ForbiddenException();
     }
     const storageGroup = await this.storageGroupService.getStorageGroup(storage_group_id)

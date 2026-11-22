@@ -1,0 +1,196 @@
+.xm-autoplay-bar {
+  flex: 0 0 auto;
+  padding: 0.4em 0.75em 0.45em;
+  border-bottom: 1px solid var(--xm-border-color);
+  background-color: var(--xm-bg-color-light);
+  color: var(--xm-color-text);
+
+  // one gap for the whole row, so the interval select sits as close to the buttons as they do
+  &-row {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5em 0.35em;
+  }
+
+  // capped so a long folder name cannot reach under the centred status
+  &-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    min-width: 0;
+    flex: 0 1 auto;
+    max-width: 26%;
+
+    strong {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    // nothing is centred over the idle bar, so the folder name may use the free space
+    &-wide {
+      max-width: 60%;
+    }
+  }
+
+  // antd draws the dot and its running ripple; only the flex behaviour is ours
+  &-dot {
+    flex: 0 0 auto;
+    display: flex;
+  }
+
+  &-position {
+    white-space: nowrap;
+    opacity: 0.75;
+  }
+
+  &-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.35em;
+    margin-left: auto;
+  }
+
+  &-interval {
+    min-width: 6em;
+  }
+
+  // out of the flow: the flanks have different widths, so only the row itself can centre it
+  &-status {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: 45%;
+    pointer-events: none;
+    opacity: 0.75;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.xm-autoplay-modal {
+
+  &-title {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.25em 0.75em;
+    min-width: 0;
+    padding-right: 1.5em;
+
+    &-folder {
+      display: flex;
+      align-items: center;
+      gap: 0.4em;
+      min-width: 0;
+      font-weight: normal;
+      opacity: 0.75;
+    }
+
+    &-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  &-section {
+    margin-bottom: 0.4em;
+    font-weight: var(--xm-font-weight-medium);
+  }
+
+  &-interval {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5em;
+  }
+
+  &-hint {
+    margin: 0.4em 0 1em;
+    opacity: 0.75;
+
+    &-error {
+      opacity: 1;
+      color: var(--xm-color-error);
+    }
+  }
+
+  // viewport of the XmListy card - the card draws the frame, Listy the row separators
+  &-list {
+    max-height: 14em;
+    overflow: auto;
+
+    &-row {
+      display: flex;
+      align-items: center;
+      gap: 0.6em;
+      min-width: 0;
+    }
+
+    &-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  &-divider {
+    margin: 1em 0;
+  }
+
+  &-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1em;
+
+    .xm-autoplay-modal-section {
+      margin-bottom: 0.15em;
+    }
+
+    &-hint {
+      opacity: 0.75;
+    }
+  }
+
+  &-default {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    opacity: 0.75;
+
+    .ant-btn-link {
+      padding: 0;
+      height: auto;
+    }
+  }
+}
+
+// doubled class: antd's own hover rule matches at the same specificity
+// too narrow to centre between the flanks without overlapping them - own line instead
+@media (max-width: 900px) {
+  .xm-autoplay-bar-status {
+    position: static;
+    transform: none;
+    max-width: none;
+    flex: 1 1 100%;
+    text-align: center;
+  }
+
+  .xm-autoplay-bar-title {
+    max-width: none;
+  }
+}
+
+// TV mode: the autoplay bar plus the whole content area, as the browser's fullscreen element.
+// Zeroing the header height gives #main-scroll its own `calc` back - no header is on screen.
+#xm-tv-root:fullscreen {
+  --top-header-height: 0px;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--xm-bg-color-page);
+}

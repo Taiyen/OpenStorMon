@@ -7,35 +7,34 @@ import { DeletedItems, TimeseriesRequestDTO, TimeseriesRequestParams, Timeseries
 import { TimeseriesResponseDTO } from '@dto/timeseriesResponse.dto';
 import { DateUtil } from '@dto/util/DateUtil';
 import { MenuProps, Modal, Spin } from 'antd';
-import { ItemType } from "antd/es/menu/interface";
+import { ItemType } from 'antd/es/menu/interface';
 import axios, { AxiosError, AxiosResponse } from 'axios';
 import dayjs from 'dayjs';
-import { Config, Fx, Icon, ModeBarButton, PlotData, PlotHoverEvent, PlotMouseEvent, PlotRelayoutEvent } from 'plotly.js';
-import React, { ReactElement, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { Config, Icon, ModeBarButton, ModeBarButtonAny, PlotHoverEvent, PlotRelayoutEvent, ScatterData } from 'plotly.js';
+import Plotly from 'plotly.js/lib/core';
+import React, { ReactElement, useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { IconType } from 'react-icons';
 import { FaAngleDoubleDown, FaExpand, FaRegTrashAlt, FaStar } from 'react-icons/fa';
 import { FaChartLine } from 'react-icons/fa6';
-import { MdLineAxis } from 'react-icons/md';
-import Plot from 'react-plotly.js';
+import { MdLineAxis, MdOutlineFileDownload, MdOutlineVerticalAlignTop } from 'react-icons/md';
 import { useResizeDetector } from 'react-resize-detector';
-import { useSearchParams } from 'react-router-dom';
 import { IsRegroupActive } from 'src/content/basePage/BasePage';
 import { API_URL } from 'src/data/Api';
-import { MenuNode } from 'src/model/MenuNode';
 import { Log } from 'src/service/log.service';
 import { postApi } from 'src/util/apiCalls';
 import { GLOB } from 'src/util/Glob';
-import { ThemeUtil } from 'src/util/ThemeUtil';
 import { v4 } from 'uuid';
-import { useAppGlobStore } from "../../appGlobalStore";
+import { useAppGlobStore } from '../../appGlobalStore';
+import Plot from '../../PlotlyFactory';
 import { saveBlobToFile } from '../apiDownloader/XmApiDownloader';
 import { XmSpinner } from '../spinner/XmSpinner';
 import './graph.less';
-import { GraphBtns } from './GraphBtns';
+import { GraphBtns, setToggled } from './GraphBtns';
+import { GraphLegend } from './GraphLegend';
 import { GraphPlotUtil } from './GraphPlotUtil';
 import { GraphTable } from './GraphTable';
-import { GraphProps, GraphState, GraphType, KTM, PlotCmp, RegroupContext, createPlotlyLayout, createYaxis } from './GraphTypes';
+import { CollapsedGraphMenuContext, GraphHeightContext, GraphProps, GraphState, GraphType, KTM, PlotEl, RegroupContext, SharedYRangeContext, StartEnd, createPlotlyLayout, createYaxis, getMinYRange, hasFixedPercentRange, metricUnitLabel } from './GraphTypes';
 import { DeletedItemsModal } from './modal/DeletedItemsModal';
 import GraphDashboardSelect from './modal/GraphDashboardSelect';
 import { TopItemsModal } from './modal/TopItemsModal';
@@ -54,20 +53,25 @@ interface IconProps {
 
 const X_FORMAT = `${DateUtil.DATETIME_FORMAT}:ss.SSS`;
 
-const minZoomNotified: Record<number, boolean> = {};
+/** min zoom intervals (ms) the user was already notified about, once per session */
+const minZoomNotified = new Set<number>();
 
-/**
- * Default minimum zoom interval in ms is 1 hour
- */
+/** Default minimum zoom interval in ms is 1 hour */
 const MIN_ZOOM_INTERVAL = 1000 * 60 * 60;
-/**
- * Minimum zoom interval for yearly in ms is 2 days
- */
+/** Minimum zoom interval for yearly in ms is 2 days */
 const MIN_ZOOM_INTERVAL_YEAR = 1000 * 60 * 60 * 24 * 2;
+/** relayout keys of a manual y range on any y axis, e.g. `yaxis.range[0]`, `yaxis2.range[1]` */
+const Y_RANGE_KEY = /^yaxis\d*\.range\[/;
 
 const BTN_NAME_LOAD_ALL = 'loadAll';
 
-function getTopItems(): number {
+/** Headroom above/below data on a Y range shared between graphs, close to Plotly autorange padding */
+const SHARED_Y_PAD = 0.05;
+
+/** Plot elements with the wheel guard attached, so a re-attached ref does not add a second listener */
+const wheelGuarded = new WeakSet<PlotEl>();
+
+export function getTopItems(): number {
   return GLOB.userInfo.configuration.top ?? GLOB.graphTopItems;
 }
 
@@ -83,63 +87,49 @@ function convertIconToPlotly(iconType: IconType): Icon {
   };
 }
 
-function getFullScreenTitle(props: GraphProps, graphName: string, isMobile: boolean = false) {
-  if (props.type === GraphType.dashboard || isMobile)
-    return graphName;
-
-  const path = MenuNode.getParentNodes(GLOB.selectedItem).map(mn => mn.titleText);
-  path.shift();
-  path.push(props.common?.tabName, graphName);
-  return path.join(' : ');
-}
-
-function getMaxMinYrange(metrics: Metric[], dataMax: number) {
-  if (!metrics?.length) return;
-  const minY = metrics.flatMap(m => m.minY).filter(m => m != null).sort((a, b) => b - a);
-  if (!minY?.length) return;
-
-  let prev = dataMax;
-  for (const min of minY) {
-    if (dataMax > min) {
-      break;
-    }
-    prev = min;
-  }
-
-  return [0, prev + 1];
-}
-
-const TOGGLED_BG = '#def';
-
-function getMaxValue(plotData: Partial<PlotData>[]) {
-  return plotData.flatMap(pd => pd.y as number[]).reduce((prev, cur) => prev < cur ? cur : prev, 0);
-}
-
-function getMinValue(plotData: Partial<PlotData>[]) {
-  return plotData.flatMap(pd => pd.y as number[]).reduce((prev, cur) => prev > cur ? cur : prev, 0);
-}
-
-export const XmGraph: React.FC<GraphProps> = ({ ...props }) => {
+export const XmGraph: React.FC<GraphProps> = (props) => {
   const { box, type, common } = props;
   const [modalFullscreenVisible, setModalFullscreenVisible] = useState(false);
+  // the fullscreen copy keeps the full button row, only the page's own graphs fold it
+  const collapsedMenu = useContext(CollapsedGraphMenuContext) && type === GraphType.regular;
   const [modalOtherOpen, setModalOtherOpen] = useState(false);
   const [modalAxisOpen, setModalAxisOpen] = useState(false);
   const [modalDeletedOpen, setModalDeletedOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [data, setData] = useState<Partial<PlotData>[]>([]);
+  const [data, setData] = useState<Partial<ScatterData>[]>([]);
   const [tableData, setTableData] = useState<KTM[]>([]);
   const [zooming, setZooming] = useState(false);
+  /** y-only zoom (axis drag or wheel) does not reload data, it only highlights the reset button */
+  const [yZoomed, setYZoomed] = useState(false);
+  const zoomed = zooming || yZoomed;
   const [plotVisible, setPlotVisible] = useState(true);
-  const [responses, setResponses] = useState<AxiosResponse<TimeseriesResponseDTO>[]>([]);
+  // the latest responses, not a render's: a refresh queued just before a new response lands
+  // would otherwise rebuild the plot from the old one
+  const responsesRef = useRef<AxiosResponse<TimeseriesResponseDTO>[]>([]);
   const plotID = useMemo(() => v4(), []);
-  const [searchParams] = useSearchParams();
   const { hover, ...regroupedProps } = useContext(RegroupContext);
-  const aborter = useRef<AbortController>();
-  const dataAborter = useRef<AbortController>();
+  // updateData runs from refreshPlots' timeout, in a closure that may predate the last hide
+  const hiddenItemsRef = useRef(regroupedProps.hiddenItems);
+  hiddenItemsRef.current = regroupedProps.hiddenItems;
+  const aborter = useRef<AbortController>(undefined);
+  const dataAborter = useRef<AbortController>(undefined);
   const initialized = useRef(false);
   const isRegroupActive = useContext(IsRegroupActive);
+  const graphHeightOverride = useContext(GraphHeightContext);
   const isDragging = useRef(false);
   const isMobile = useAppGlobStore(s => s.isMobile);
+  const sharedY = useContext(SharedYRangeContext);
+  /** percent graphs already share the fixed 0-100 range */
+  const sharesYRange = !!sharedY && type === GraphType.regular && !hasFixedPercentRange(box.metrics);
+  /** shared range only in the initial view, zoomed graphs (either axis) keep their own range */
+  const sharedActive = sharesYRange && !zoomed;
+  const yUnitKey = metricUnitLabel(box.metrics);
+  const sharedExtremes = sharesYRange ? sharedY.extremes[yUnitKey] : undefined;
+  /** latest shared max for tick computation triggered from stale closures (legend, modals) */
+  const sharedMaxRef = useRef<number>(undefined);
+  sharedMaxRef.current = sharedExtremes?.max;
+  /** shared range is pinned on the axis, a zoom has to hand it back to autorange */
+  const sharedApplied = useRef(false);
 
   const [state] = useState<GraphState>(() => props.state ||
     ({
@@ -147,16 +137,14 @@ export const XmGraph: React.FC<GraphProps> = ({ ...props }) => {
       deletedItems: undefined,
       endSec: props.end,
       hoverMode: 'closest',
-      //layout: null,
       loadedItems: GraphPlotUtil.isOthersAllowed(box) ? getTopItems() : 0,
-      orderBy: box.sort?.order || GLOB?.userInfo?.configuration?.graphLegendOrderBy || TIMESERIES_TOP_ORDER.avg,
+      orderBy: box.sort?.order || GLOB.userInfo?.configuration?.graphLegendOrderBy || TIMESERIES_TOP_ORDER.avg,
       othersCount: null,
       othersTooltip: null,
       plotlyRef: null,
       sortMetric: box.sort?.metric,
       stacked: true,
       startSec: props.start,
-      status: 'none',
       tableRowKeys: [],
       unitSize: '',
       uuids: null,
@@ -167,58 +155,57 @@ export const XmGraph: React.FC<GraphProps> = ({ ...props }) => {
 
   const [propsFS, setPropsFS] = useState(props);
 
-  const [onClick] = useState(() => {
-    let handler: React.MouseEventHandler<HTMLDivElement>;
-    handler = (event) => {
-      if ((!isDragging.current && isMobile) || (!isMobile && props.type === GraphType.dashboard)) {
-        openFullscreen();
-      };
-    };
-    return handler;
-  });
+  const onClick = () => {
+    if ((!isDragging.current && isMobile) || (!isMobile && type === GraphType.dashboard))
+      openFullscreen();
+  };
 
   const dropdownItems = useMemo<MenuProps>(() => {
     const items: ItemType[] = [];
-    items.push({
-      key: 'csv',
-      label: 'CSV',
-      title: 'Download CSV',
-      onClick: () => {
-        if (!GLOB.isValidEnterprise()) {
-          Log.warn(<div style={{ width: '38em' }}>Export to CSV is unavailable in the currently selected OpenStorMon view.
-            <br />Review the active distribution policy or open an issue in the private OpenStorMon repository.</div>);
-          return;
+    // CSV export (exporter API) is item based, custom sources (netflow) are not supported yet
+    if (!box.custom) {
+      items.push({
+        key: 'csv',
+        icon: <MdOutlineFileDownload />,
+        label: 'CSV',
+        title: 'Download CSV',
+        onClick: () => {
+          if (!GLOB.isValidEnterprise()) {
+            Log.warn(<div style={{ width: '38em' }}>Export to CSV is unavailable for this OpenStorMon view. Review the active distribution policy.</div>);
+            return;
+          }
+          const visibleUids = data.filter(pd => pd.visible === true).map(pd => pd.meta.uid);
+          axios.post<Blob, AxiosResponse<Blob>, ExportTimeseriesRequestDTO>('/api/exporter/v1/timeseries',
+            {
+              start: state.startSec,
+              end: state.endSec,
+              uuids: graphUtil.isMetricItems() ? box.uuids : visibleUids,
+              metric: graphUtil.isMetricItems() ? visibleUids : box.metrics.map(m => m.metric),
+              graphProperties: box.properties
+            },
+            {
+              responseType: 'blob', signal: aborter.current.signal,
+              params: {
+                format: 'csv'
+              }
+            }).then(response => {
+              void saveBlobToFile(response.data, getFileName() + '.csv');
+            }, (reason: AxiosError) => Log.error('Failed to export plot to CSV!', reason));
         }
-        axios.post<Blob, AxiosResponse<Blob>, ExportTimeseriesRequestDTO>('/api/exporter/v1/timeseries',
-          {
-            start: state.startSec,
-            end: state.endSec,
-            uuids: graphUtil.isMetricItems() ? box.uuids : data.filter(pd => pd.visible === true).map(pd => pd.meta.uid),
-            metric: graphUtil.isMetricItems() ? data.filter(pd => pd.visible === true).map(pd => pd.meta.uid) : box.metrics.map(m => m.metric),
-            graphProperties: box.properties
-          },
-          {
-            responseType: 'blob', signal: aborter.current.signal,
-            params: {
-              format: 'csv'
-            }
-          }).then(response => {
-            void saveBlobToFile(response.data, getFileName() + '.csv');
-          }, (reason: AxiosError) => Log.error('Failed to export plot to CSV!', reason));
-      }
-    });
+      });
+    }
 
     if (isPeakMetricAllowed()) {
       const style: React.CSSProperties = { backgroundColor: undefined };
       items.push({
         key: 'max',
+        icon: <MdOutlineVerticalAlignTop />,
         label: 'MAX',
         title: 'Toggle peak metric',
-        style: style,
+        style,
         onClick: () => {
           state.peakMetric = !state.peakMetric;
-          if (state.peakMetric) style.backgroundColor = ThemeUtil.getBgColor(TOGGLED_BG);
-          else style.backgroundColor = undefined;
+          setToggled(style, state.peakMetric);
           void requestData(state.startSec, state.endSec);
         }
       });
@@ -228,15 +215,17 @@ export const XmGraph: React.FC<GraphProps> = ({ ...props }) => {
       items.push({
         key: 'fullscreen',
         icon: <FaExpand />,
-        title: 'Fullscreen',
-        onClick: () => openFullscreen()
+        label: 'Fullscreen',
+        title: 'Show graph in fullscreen',
+        onClick: openFullscreen
       });
-    };
+    }
 
     if (GraphPlotUtil.isOthersAllowed(box)) {
       items.push({
         key: BTN_NAME_LOAD_ALL,
         icon: <FaAngleDoubleDown />,
+        label: 'Top items',
         title: 'Load top items',
         onClick: () => setModalOtherOpen(true)
       });
@@ -245,34 +234,34 @@ export const XmGraph: React.FC<GraphProps> = ({ ...props }) => {
     if (common?.availableMetrics?.length && graphUtil.isMetricItems()) {
       items.push({
         key: 'secondyaxis',
-        title: 'Additional Y-Axis',
         icon: <MdLineAxis />,
-        onClick: () => {
-          setModalAxisOpen(true);
-        }
+        label: 'Y-axis',
+        title: 'Additional Y-axis',
+        onClick: () => setModalAxisOpen(true)
       });
     }
 
-    if (props.box?.metrics?.some(m => m.stacked)) {
+    if (box.metrics?.some(m => m.stacked)) {
       const style: React.CSSProperties = { backgroundColor: undefined };
       items.push({
         key: 'stacked',
-        title: 'Toggle stacked',
         icon: <FaChartLine />,
-        style: style,
+        label: 'Stacked',
+        title: 'Toggle stacked',
+        style,
         onClick: () => {
           state.stacked = !state.stacked;
-          if (state.stacked) style.backgroundColor = undefined;
-          else style.backgroundColor = ThemeUtil.getBgColor(TOGGLED_BG);
+          setToggled(style, !state.stacked);
           void requestData(state.startSec, state.endSec);
         }
       });
     }
 
-    if (!graphUtil.isMetricItems() && !props.box?.withoutDeleted) {
+    if (!graphUtil.isMetricItems() && !box.withoutDeleted) {
       items.push({
         key: 'deleted',
         icon: <FaRegTrashAlt />,
+        label: 'Deleted',
         title: 'Deleted items',
         onClick: () => setModalDeletedOpen(true)
       });
@@ -290,18 +279,15 @@ export const XmGraph: React.FC<GraphProps> = ({ ...props }) => {
         attr: 'favorite',
         title: 'Manage in dashboards',
         icon: convertIconToPlotly(FaStar),
-        click: (gd, ev) => setDashSelectTimestamp(Date.now())
+        click: () => setDashSelectTimestamp(Date.now())
       });
     }
     const cfg: Partial<Config> = {
-      displaylogo: false, autosizable: true, responsive: true, displayModeBar: true,
+      displaylogo: false, autosizable: true, responsive: true, displayModeBar: type !== GraphType.dashboard,
       modeBarButtons: [['resetScale2d'], modeBarButtonsToAdd],
       scrollZoom: true, showAxisDragHandles: true,
       toImageButtonOptions: { filename: getFileName() }
     };
-    if (type === GraphType.dashboard) {
-      cfg.displayModeBar = false;
-    }
     return cfg;
   });
 
@@ -311,28 +297,29 @@ export const XmGraph: React.FC<GraphProps> = ({ ...props }) => {
     else pl.hovermode = state.hoverMode;
 
     if (isMobile && type !== GraphType.modal) pl.dragmode = false;
+    if (graphHeightOverride && type === GraphType.regular) pl.height = graphHeightOverride;
     return pl;
   });
 
   const onResize = useCallback(() => {
-    if (!state.plotlyRef?.el?._fullData?.length)
+    if (!state.plotlyRef?._fullData?.length)
       return;
-    if (type === GraphType.dashboard && props.interval === GRAPH_INTERVAL.day)
-      if (state.plotlyRef.el._fullLayout.width < 250)
-        layout.xaxis.tickformat = "%H";
-      else
-        layout.xaxis.tickformat = null;
-    if (!state.plotlyRef?.resizeHandler) return;
-    state.plotlyRef?.resizeHandler();
+    if (type === GraphType.dashboard && props.interval === GRAPH_INTERVAL.day) {
+      layout.xaxis.tickformat = state.plotlyRef._fullLayout.width < 250 ? '%H' : null;
+    }
+    Plotly.Plots.resize(state.plotlyRef);
   }, [state.plotlyRef]);
   const { ref } = useResizeDetector<HTMLDivElement>({ onResize, skipOnMount: true, refreshMode: 'debounce' });
 
   const postTimeserie = (request: TimeseriesRequestDTO) => {
-    request.path = searchParams.get("group_id");
-    if (!request.path) {
-      if (GLOB.location.pathname.includes("group") && !GLOB.location.pathname.includes("rgroup") && !GLOB.location.pathname.includes("_group") && !GLOB.selectedGroup) {
-        request.path = searchParams.get("item_id");
-      }
+    const { pathname } = GLOB.location;
+    // Read at request time: a useSearchParams subscription would re-render every graph on the
+    // page, hidden tabs included, on each hash change (tab switch).
+    const searchParams = new URLSearchParams(GLOB.location.search);
+    request.custom = box.custom;
+    request.path = searchParams.get('group_id');
+    if (!request.path && pathname.includes('group') && !pathname.includes('rgroup') && !pathname.includes('_group') && !GLOB.selectedGroupId) {
+      request.path = searchParams.get('item_id');
     }
     return postApi<TimeseriesResponseDTO, TimeseriesRequestDTO>(API_URL.METRICS + '/data/timeseries', request,
       {
@@ -357,6 +344,8 @@ export const XmGraph: React.FC<GraphProps> = ({ ...props }) => {
     };
   }, []);
 
+  const uuidsKey = box.uuids?.join(',');
+
   useEffect(() => {
     if (!zooming) {
       if (props.state?.additionalYaxis)
@@ -369,7 +358,7 @@ export const XmGraph: React.FC<GraphProps> = ({ ...props }) => {
         void init();
       }
     }
-  }, [props.start, props.end, props.data]);
+  }, [props.start, props.end, props.data, uuidsKey]);
 
   useEffect(() => {
     if (props.interval && zooming) {
@@ -383,40 +372,76 @@ export const XmGraph: React.FC<GraphProps> = ({ ...props }) => {
       const start = regroupedProps.zoomRange.start * 1000;
       const end = regroupedProps.zoomRange.end * 1000;
       layout.xaxis.range = [dayjs.tz(start).format(X_FORMAT), dayjs.tz(end).format(X_FORMAT)];
+      releaseSharedYRange();
       zoom(start, end);
     } else if (zooming) {
       clearZoom();
     }
   }, [regroupedProps?.zoomRange]);
 
+  // Not in GraphTable, which is unmounted while the legend is off.
+  const applyHiddenItems = useEffectEvent((hiddenItems: readonly string[]) => {
+    // not loaded yet: updateData applies the list
+    if (!data.length || !graphUtil.applyHiddenItems(data, hiddenItems)) return;
+    assignFixedUIDs();
+    assignTickFormat(tableData);
+    setData([...data]);
+    setTableData([...tableData]);
+    refreshPlots();
+  });
+
+  useEffect(() => {
+    applyHiddenItems(regroupedProps.hiddenItems);
+  }, [regroupedProps.hiddenItems]);
+
   useEffect(() => {
     if (!initialized.current || !hover?.sourceID || hover?.sourceID === plotID) return;
     if (hover?.xval)
-      Fx.hover(plotID, { xval: hover?.xval }, 'xy', true);
+      Plotly.Fx.hover(plotID, { xval: hover?.xval }, 'xy', true);
     else
-      Fx.unhover(plotID);
+      Plotly.Fx.unhover(plotID);
   }, [hover?.xval]);
 
   useEffect(() => {
-    if (!common?.minY) return;
-    layout.yaxis.range = [0, common.minY + 1];
-    layout.yaxis.autorangeoptions = { include: layout.yaxis.range[1] };
+    if (!common?.minYTop) return;
+    layout.yaxis.range = [0, common.minYTop];
+    layout.yaxis.autorangeoptions = { include: common.minYTop };
     setData(prev => [...prev]);
-  }, [common?.minY]);
+  }, [common?.minYTop]);
+
+  useEffect(() => {
+    if (!sharedActive || !data.length) return;
+    const extremes = GraphPlotUtil.plotExtremes(data);
+    // minimal Y range thresholds of this graph apply to the whole unit group
+    const max = Math.max(extremes.max, getMinYRange(box.metrics, extremes.max)?.[1] ?? 0);
+    sharedY.report(plotID, yUnitKey, { min: extremes.min, max });
+  }, [data]);
+
+  useEffect(() => {
+    if (!sharesYRange) return;
+    return () => sharedY.report(plotID, yUnitKey, null);
+  }, []);
+
+  useEffect(() => {
+    if (!sharedActive || !data.length) return;
+    assignTickFormat(tableData, data);
+    setData(prev => [...prev]);
+  }, [sharedExtremes?.max]);
 
   function isPeakMetricAllowed() {
-    return box.peakMetric && props.interval != 'day';
+    return box.peakMetric && props.interval !== GRAPH_INTERVAL.day;
   }
 
   function openFullscreen() {
+    const plainTitle = type === GraphType.dashboard || isMobile;
     setPropsFS({
       ...props,
-      box: { ...box, graphLabel: getFullScreenTitle(props, box.graphLabel || props.title, isMobile) },
+      box: { ...box, graphLabel: GraphPlotUtil.fullScreenTitle(common?.tabName, box.graphLabel || props.title, plainTitle) },
       type: GraphType.modal,
       title: props.title,
       data: {
         data: structuredClone(data), tableData: tableData, max: graphUtil.maxValue,
-        zoomTitle: getFullScreenTitle(props, (layout.title as { text: string; })?.text, isMobile)
+        zoomTitle: GraphPlotUtil.fullScreenTitle(common?.tabName, (layout.title as { text: string; })?.text, plainTitle)
       },
       state: structuredClone({ ...state, plotlyRef: null })
     });
@@ -428,37 +453,53 @@ export const XmGraph: React.FC<GraphProps> = ({ ...props }) => {
       : `${GLOB.selectedType || GLOB.selectedClass}_${GLOB.selectedItem.titleText}_${common?.tabName}_${props.title}`.replaceAll(' ', '-').replaceAll('/', '');
   }
 
-  function assignTickFormat(tblData: KTM[], plotData?: Partial<PlotData>[]) {
-    return GraphPlotUtil.assignTickFormat(tblData, plotData || data, props, layout, graphUtil.maxValue);
+  function assignTickFormat(tblData: KTM[], plotData?: Partial<ScatterData>[]) {
+    return GraphPlotUtil.assignTickFormat(tblData, plotData || data, props, layout, graphUtil.maxValue, sharedMaxRef.current);
+  }
+
+  function isOthersActive() {
+    return GraphPlotUtil.isOthersAllowed(box) && state.loadedItems && state.loadedItems < box.uuids.length;
+  }
+
+  function assignFixedUIDs(pds: Partial<ScatterData>[] = data) {
+    if (isOthersActive() && pds.some(pd => pd.visible !== true)) {
+      state.uuids = pds.filter(pd => pd.visible === true).map(pd => pd.meta.uid);
+    } else {
+      state.uuids = null;
+    }
   }
 
   function isYaxisAutorange(metrics: Metric[]) {
     return layout.yaxis.autorange || metrics.some(m => m.unit === 'percent' && m.maxY);
   }
 
-  function updateData(responses: AxiosResponse<TimeseriesResponseDTO>[]) {
+  function updateData(resps: AxiosResponse<TimeseriesResponseDTO>[]) {
+    // read by index, the same array is reused by refreshPlots
+    const [primary, additional] = resps;
 
     let y2: ReturnType<typeof graphUtil.updatePlotData> = { unitSize: '', plotData: [], tableData: [] };
-    if (state.additionalYaxis) {
+    if (state.additionalYaxis && additional) {
       const metrics = [state.additionalYaxis as Metric];
-      y2 = graphUtil.updatePlotData(responses.pop().data.data, data, metrics);
-      y2.plotData[0].yaxis = 'y2';
+      y2 = graphUtil.updatePlotData(additional.data.data, data, metrics, hiddenItemsRef.current);
+      // may be empty when the metric has no data for the item
+      y2.plotData.forEach(pd => pd.yaxis = 'y2');
       if (isYaxisAutorange(metrics)) {
-        layout.yaxis2.range = getMaxMinYrange(metrics, getMaxValue(y2.plotData));
+        layout.yaxis2.range = getMinYRange(metrics, GraphPlotUtil.maxY(y2.plotData));
         layout.yaxis2.autorangeoptions = { include: layout.yaxis2.range?.[1] };
       } else {
         layout.yaxis2.autorangeoptions = undefined;
       }
     }
 
-    const updated = graphUtil.updatePlotData(responses[0].data.data, data);
+    const { series: seriesWithThresholds, metrics: metricsWithThresholds } = GraphPlotUtil.withThresholds(primary.data.data, box);
+    const updated = graphUtil.updatePlotData(seriesWithThresholds, data, metricsWithThresholds, hiddenItemsRef.current);
 
     if (isYaxisAutorange(box.metrics)) {
-      const dataMax = getMaxValue(updated.plotData);
+      const dataMax = GraphPlotUtil.maxY(updated.plotData);
       if (common?.setMaxValue) {
         common.setMaxValue(dataMax, props.interval);
       } else {
-        layout.yaxis.range = getMaxMinYrange(box.metrics, dataMax);
+        layout.yaxis.range = getMinYRange(box.metrics, dataMax);
         layout.yaxis.autorangeoptions = { include: layout.yaxis.range?.[1] };
       }
     } else
@@ -466,22 +507,21 @@ export const XmGraph: React.FC<GraphProps> = ({ ...props }) => {
 
     assignTickFormat(updated.tableData, updated.plotData);
     state.unitSize = updated.unitSize;
-    setData([...updated.plotData, ...y2.plotData]);
+    const triggerPeriodTraces = GraphPlotUtil.buildTriggerPeriodTraces(box, graphUtil.maxValue * 1.05);
+    const plotData = [...triggerPeriodTraces, ...updated.plotData, ...y2.plotData];
+    // as a square click does, so the next request keeps the shown items fixed
+    if (hiddenItemsRef.current.length) assignFixedUIDs(plotData);
+    setData(plotData);
     setTableData([...updated.tableData, ...y2.tableData]);
   }
 
   function refreshPlots() {
-    GLOB.multiTimeout(() => {
-      updateData(responses);
-    });
+    GLOB.multiTimeout(() => updateData(responsesRef.current));
   }
 
   async function init() {
-    if (!props.start || !props.end) {
-      return;
-    }
-
-    return requestData(props.start, props.end);
+    if (props.start && props.end)
+      return requestData(props.start, props.end);
   }
 
   function requestData(startSec: number, endSec: number) {
@@ -490,36 +530,30 @@ export const XmGraph: React.FC<GraphProps> = ({ ...props }) => {
     state.startSec = startSec;
     state.endSec = endSec;
     setLoading(true);
-    const uuids = box.uuids;
-    const requests: Promise<AxiosResponse<TimeseriesResponseDTO>>[] = [];
-
-    const request = new TimeseriesRequestDTO();
-    request.start = startSec;
-    request.end = endSec;
-    request.uuid = uuids;
-    request.metrics = box.metrics.map(m => m.metric);
-    if (state.peakMetric) request.metrics.push(box.peakMetric.metric);
-
-    requests.push(postTimeserie(request));
-
-    if (state.additionalYaxis) {
+    const createRequest = (metrics: string[]) => {
       const request = new TimeseriesRequestDTO();
       request.start = startSec;
       request.end = endSec;
-      request.uuid = uuids;
-      request.metrics = [state.additionalYaxis.metric];
+      request.uuid = box.uuids;
+      request.metrics = metrics;
+      return postTimeserie(request);
+    };
 
-      requests.push(postTimeserie(request));
+    const metrics = box.metrics.map(m => m.metric);
+    if (state.peakMetric) metrics.push(box.peakMetric.metric);
+    const requests = [createRequest(metrics)];
+    if (state.additionalYaxis) {
+      requests.push(createRequest([state.additionalYaxis.metric]));
     }
 
-    if (!uuids || uuids.length < 1) {
-      console.warn('No UUID to plot!');
+    if (!box.uuids?.length) {
+      Log.debug('No UUID to plot!', box);
     }
 
     return Promise.all(requests).then(
-      (responses) => {
-        setResponses(responses);
-        return updateData(responses);
+      (resps) => {
+        responsesRef.current = resps;
+        return updateData(resps);
       },
       (reason: AxiosError) => {
         if (axios.isCancel(reason)) return;
@@ -536,15 +570,12 @@ export const XmGraph: React.FC<GraphProps> = ({ ...props }) => {
     if (event.autosize) return;
 
     if (event.hovermode) {
-      const mode = event.hovermode;
-      layout.hovermode = state.hoverMode = mode;
-      data.forEach(pd => graphUtil.assignHovertemplate(pd));
-      //setData([...data]);
-      refreshPlots();
-    }
-    else if (event['xaxis.range[0]'] && event['xaxis.range[1]']) {
+      layout.hovermode = event.hovermode;
+      refreshHoverMode();
+    } else if (event['xaxis.range[0]'] && event['xaxis.range[1]']) {
       const start = Date.parse(event['xaxis.range[0]'] + '') - DateUtil.OFFSET;
       const end = Date.parse(event['xaxis.range[1]'] + '') - DateUtil.OFFSET;
+      releaseSharedYRange();
       const y0 = event['yaxis.range[0]'];
       const y1 = event['yaxis.range[1]'];
       if (y0 && y1) {
@@ -557,52 +588,68 @@ export const XmGraph: React.FC<GraphProps> = ({ ...props }) => {
       zoom(start, end);
     } else if (!Object.keys(event).length || event['xaxis.autorange']) {
       clearZoom();
+    } else if (Object.keys(event).some(k => Y_RANGE_KEY.test(k))) {
+      // the user range replaces the shared one, no autorange handoff here
+      sharedApplied.current = false;
+      setYZoomed(true);
+    } else if (event['yaxis.autorange']) {
+      setYZoomed(false);
     }
+  }
+
+  function releaseSharedYRange() {
+    if (!sharedApplied.current) return;
+    sharedApplied.current = false;
+    layout.yaxis.autorange = true;
   }
 
   function zoom(startMs: number, endMs: number) {
     setZooming(true);
-    const minZoomIntervalMs = box.minInterval ? box.minInterval * 60 * 1000 : props.interval === 'year' ? MIN_ZOOM_INTERVAL_YEAR : MIN_ZOOM_INTERVAL;
+    const minZoomIntervalMs = box.minInterval ? box.minInterval * 60 * 1000 : props.interval === GRAPH_INTERVAL.year ? MIN_ZOOM_INTERVAL_YEAR : MIN_ZOOM_INTERVAL;
     if (endMs - startMs <= minZoomIntervalMs) {
       startMs = endMs - minZoomIntervalMs;
       layout.xaxis.range = [dayjs.tz(startMs).format(X_FORMAT), dayjs.tz(endMs).format(X_FORMAT)];
       layout.dragmode = 'pan';
-      if (!minZoomNotified[minZoomIntervalMs]) {
-        minZoomNotified[minZoomIntervalMs] = true;
+      if (!minZoomNotified.has(minZoomIntervalMs)) {
+        minZoomNotified.add(minZoomIntervalMs);
         Log.info(`Minimum zoom range for this graph is ${minZoomIntervalMs > MIN_ZOOM_INTERVAL ? dayjs.duration(minZoomIntervalMs).asHours() + ' hours'
           : dayjs.duration(minZoomIntervalMs).asMinutes() + ' minutes'}.`);
       }
     } else {
       layout.dragmode = 'zoom';
     }
-    (layout.title as { text: string; }).text = `${box.graphLabel || props.title || ''}: ${DateUtil.getShortDateTime(startMs)} - ${DateUtil.getShortDateTime(endMs)}`;
+    setTitle(`${box.graphLabel || props.title || ''}: ${DateUtil.getShortDateTime(startMs)} - ${DateUtil.getShortDateTime(endMs)}`);
     const startSec = startMs / 1000;
     const endSec = endMs / 1000;
-    type !== GraphType.modal && regroupedProps.setZoomRange?.({ end: endSec, start: startSec });
+    syncZoomRange({ end: endSec, start: startSec });
     void requestData(startSec, endSec);
   }
 
   function clearZoom() {
     if (!GraphProps.isZoomAllowed(box) || !layout.title) return;
-    if (layout.xaxis.fixedrange) {
-      layout.xaxis.fixedrange = false;
-    }
+    layout.xaxis.fixedrange = false;
     layout.xaxis.autorange = true;
     layout.yaxis.autorange = true;
     layout.dragmode = isMobile && type !== GraphType.modal ? false : 'zoom';
-    (layout.title as { text: string; }).text = box.graphLabel || props.title;
+    setTitle(box.graphLabel || props.title);
     setZooming(false);
-    type !== GraphType.modal && regroupedProps.setZoomRange?.(null);
+    setYZoomed(false);
+    syncZoomRange(null);
     void init();
+  }
+
+  function setTitle(text: string) {
+    (layout.title as { text: string; }).text = text;
+  }
+
+  /** the fullscreen modal is a detached copy, it must not drive the sibling graphs */
+  function syncZoomRange(range: StartEnd | null) {
+    if (type !== GraphType.modal) regroupedProps.setZoomRange?.(range);
   }
 
   async function loadOtherItems(itemCount: number, order: TimeseriesTopOrder) {
     data.filter(pd => pd.visible).forEach(pd => pd.visible = true);
-    const max = getMaxTop();
-    if (max === itemCount && itemCount < getTopItems())
-      state.loadedItems = getTopItems();
-    else
-      state.loadedItems = itemCount;
+    state.loadedItems = getMaxTop() === itemCount && itemCount < getTopItems() ? getTopItems() : itemCount;
     state.orderBy = order;
     return requestData(state.startSec, state.endSec).then(() => setModalOtherOpen(false));
   }
@@ -619,31 +666,32 @@ export const XmGraph: React.FC<GraphProps> = ({ ...props }) => {
       ya.overlaying = 'y';
       ya.side = 'right';
       ya.griddash = 'dot';
+      // an overlaying axis defaults to 'sync', which reshapes its range to align ticks with the primary axis
+      ya.tickmode = 'auto';
+      ya.automargin = true;
       layout.yaxis2 = ya;
-      layout.margin.r = 40;
     } else {
       delete layout.yaxis2;
-      layout.margin.r = 10;
     }
     if (layoutOnly) return;
-    return requestData(state.startSec, state.endSec).then(() => {
-      setModalAxisOpen(false);
-    });
+    return requestData(state.startSec, state.endSec).then(() => setModalAxisOpen(false));
   }
 
   const onPlotHover = (e: PlotHoverEvent) => {
-    if (layout.hovermode === 'x')
-      hover?.setVals?.(e.xvals[0], plotID);
+    if (layout.hovermode !== 'x') return;
+    // Plotly reports date x values as strings, Fx.hover on the synced graphs needs the numeric calc value;
+    // the plotted times already carry the display offset, so the string is parsed as UTC without adjustment
+    const xval = e.xvals[0];
+    hover?.setVals?.(typeof xval === 'string' ? dayjs.utc(xval).valueOf() : xval, plotID);
   };
 
-  const onPlotUnhover = (e: PlotMouseEvent) => {
+  const onPlotUnhover = () => {
     hover?.setVals?.(null, plotID);
   };
 
   function refreshHoverMode() {
     state.hoverMode = layout.hovermode;
     data.forEach(pd => graphUtil.assignHovertemplate(pd));
-    //setData(prev => [...prev]);
     refreshPlots();
   }
 
@@ -651,41 +699,51 @@ export const XmGraph: React.FC<GraphProps> = ({ ...props }) => {
     return graphUtil.itemsCount.shown + graphUtil.itemsCount.others;
   }
 
-  function setPlotlyRef(ref: PlotCmp) {
+  // Stable: an inline ref callback would re-run on every render, for every graph on the page.
+  const setPlotlyRef = useCallback((el: HTMLDivElement) => {
+    const ref = el as unknown as PlotEl;
     state.plotlyRef = ref;
+    if (!ref || wheelGuarded.has(ref)) return;
+    wheelGuarded.add(ref);
 
-    // ** Stop scroll zoom over graph and X-axios
-    // Compass directions -> class base for each resizer
+    // stop scroll zoom over the plot area and the X axis drag handles (named by compass direction);
+    // caught on the way down, so it also covers drag rects Plotly re-creates on a later redraw
     const plotlyResizeAreas = ['nsew', 'ew', 'e', 'w'];
     const selector = plotlyResizeAreas.map(direction => `rect.${direction}drag.drag`).join(', ');
-    const elements = ref?.el.querySelectorAll<HTMLElement>(selector);
-    if (!elements?.length)
-      return;
-
-    elements.forEach(resizer => {
-      resizer.onwheel = e => { e.stopImmediatePropagation(); };
-    });
-  }
+    ref.addEventListener('wheel', e => {
+      if ((e.target as Element)?.matches?.(selector)) e.stopPropagation();
+    }, true);
+  }, [state]);
 
   const svgContainerEl = ref.current?.querySelector('.svg-container');
+
+  if (sharedActive && sharedExtremes && (sharedExtremes.max || sharedExtremes.min)) {
+    const pad = (sharedExtremes.max - sharedExtremes.min) * SHARED_Y_PAD;
+    layout.yaxis.range = [sharedExtremes.min < 0 ? sharedExtremes.min - pad : 0, sharedExtremes.max + pad];
+    layout.yaxis.autorange = false;
+    sharedApplied.current = true;
+  }
+
+  const className = [
+    'xm-graph',
+    isMobile && type !== GraphType.modal && 'xm-graph-mobile',
+    type === GraphType.dashboard && props.showLegend && 'xm-graph-with-legend',
+    zoomed && 'xm-graph-zoomed',
+    collapsedMenu && 'xm-graph-menu-collapsed',
+  ].filter(Boolean).join(' ');
 
   return (
     <>
       {props.interval && type === GraphType.regular && common?.dashboardItems &&
         <GraphDashboardSelect timestamp={dashSelectTimestamp} common={common} interval={props.interval} />}
 
-      <div ref={ref} className={`xm-graph ${isMobile && type !== GraphType.modal ? "xm-graph-mobile" : ""}`}
+      <div ref={ref}
+        className={className}
         onTouchStart={() => (isDragging.current = false)}
         onTouchMove={() => (isDragging.current = true)}
         onClick={onClick}
       >
-        {loading ? (
-          <div className="loading">
-            <Spin />
-          </div>
-        ) : (
-          null
-        )}
+        {loading && <div className="loading"><Spin /></div>}
 
         <TopItemsModal open={modalOtherOpen} order={state.orderBy} count={graphUtil.itemsCount.shown}
           maxCount={getMaxTop()} onConfirm={loadOtherItems} onCancel={() => setModalOtherOpen(false)} />
@@ -700,23 +758,25 @@ export const XmGraph: React.FC<GraphProps> = ({ ...props }) => {
             type !== GraphType.dashboard && svgContainerEl &&
             // for tooltip z-index
             createPortal(<GraphBtns dropdownItems={dropdownItems} layout={layout} refresh={refreshHoverMode}
-              modebarBtns={config.modeBarButtons as [][]} />, svgContainerEl)
+              modebarBtns={config.modeBarButtons as ModeBarButtonAny[][]} collapsed={collapsedMenu} zoomed={zoomed} />, svgContainerEl)
           }
           <Plot ref={setPlotlyRef}
             divId={plotID} onHover={onPlotHover} onUnhover={onPlotUnhover} onInitialized={() => initialized.current = true}
             className={`xm-plotly js-plotly-plot ${common?.dashboardItems?.some(fg => fg.interval === props.interval) ? 'xm-graph-in-dash' : ''}`}
             data={data} layout={{ ...layout }} onRelayout={onRelayout}
-            useResizeHandler={true} config={config} />
+            useResizeHandler config={config} />
         </>
           : <div style={{ height: layout.height }}><XmSpinner /></div>}
 
-        {type === GraphType.dashboard || props.showLegend === false ? null
-          : <GraphTable graphPlotData={graphUtil} state={state} graphProps={props} data={data} setData={setData} refreshPlots={refreshPlots}
-            tableData={tableData} setTableData={setTableData} assignTickFormat={assignTickFormat} setPlotVisible={setPlotVisible} />}
+        {type === GraphType.dashboard ? (props.showLegend ? <GraphLegend data={data} plotlyRef={state.plotlyRef} /> : null)
+          : props.showLegend === false ? null
+            : <GraphTable graphPlotData={graphUtil} state={state} graphProps={props} data={data} setData={setData} refreshPlots={refreshPlots}
+              tableData={tableData} setTableData={setTableData} assignTickFormat={assignTickFormat} setPlotVisible={setPlotVisible}
+              assignFixedUIDs={assignFixedUIDs} />}
       </div>
 
       {type !== GraphType.modal &&
-        <Modal centered open={modalFullscreenVisible} onCancel={() => setModalFullscreenVisible(false)} destroyOnHidden={true} closable={false} footer={null} width="90%">
+        <Modal centered open={modalFullscreenVisible} onCancel={() => setModalFullscreenVisible(false)} destroyOnHidden closable={false} footer={null} width="90%">
           <XmGraph {...propsFS} />
         </Modal>}
     </>

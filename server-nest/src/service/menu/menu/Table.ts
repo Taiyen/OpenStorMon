@@ -1,13 +1,15 @@
-import { BOX_TYPE } from '@xormon/common/constants/pageResponse.constants';
-import { SHORTCUT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { Export, TableBox, TableCell, TableHeader, TablePivotBox, TableStyleClass, UnitPrefix } from '@xormon/common/pageResponse.dto';
-import { Unit } from '@xormon/common/subsystemMetricsResponse.dto';
+import { BOX_TYPE } from '@const/pageResponse.constants';
+import { SHORTCUT } from '@const/subsystemMetricsResponse.constants';
+import { Export, TableBox, TableCell, TableHeader, TablePivotBox, TableStyleClass, UnitPrefix } from '@dto/pageResponse.dto';
+import { Unit } from '@dto/subsystemMetricsResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { CustomTable } from '@xormon/entity/customTable.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { Item } from '@xormon/service/configuration/Item';
-import { Metric } from '@xormon/service/metrics/Metric';
-import { In } from 'typeorm';
+import { ClassKey } from '@const/class.constants';
+import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
+import { In, Repository } from 'typeorm';
 import { URL } from './URL';
 import { IConfiguration } from '@xormon/service/metrics/Classes';
 import { Color } from '@const/color.constants';
@@ -368,31 +370,20 @@ export class Table extends TableBase {
           }
         }
       }
-      if (property.property.includes('{{metric:')) {
-        let splitted = property.property.replace(/{{/g, '').replace(/}}/g, '').split(':', 2);
-        const lastValue = await new Metric(splitted[1], [item_id]).getLastValue();
+      if (this.header[order].number) {
         row.push({
           order: order,
-          value: [+lastValue[item_id]],
+          value: reformattedProperties[property.property] ? [+reformattedProperties[property.property]] : [null],
           url: url ? [url] : undefined,
         });
-        order++;
       } else {
-        if (this.header[order].number) {
-          row.push({
-            order: order,
-            value: reformattedProperties[property.property] ? [+reformattedProperties[property.property]] : [null],
-            url: url ? [url] : undefined,
-          });
-        } else {
-          row.push({
-            order: order,
-            value: reformattedProperties[property.property] ? [reformattedProperties[property.property]] : [null],
-            url: url ? [url] : undefined,
-          });
-        }
-        order++;
+        row.push({
+          order: order,
+          value: reformattedProperties[property.property] ? [reformattedProperties[property.property]] : [null],
+          url: url ? [url] : undefined,
+        });
       }
+      order++;
     }
     this.rows.push(row);
   }
@@ -456,6 +447,9 @@ export class Table extends TableBase {
   removeEmptyColumns() {
     const columnsToRemove: number[] = [];
     this.header.forEach((header, index) => {
+      if (header.tags) {
+        return;
+      }
       let isEmpty = true;
       for (const row of this.rows) {
         if (row[index].value[0]) {
@@ -665,11 +659,84 @@ export class Table extends TableBase {
 
 }
 
-export function getTableInfoFromJSON(jsonBody: { [property: string]: any; }[], header: string[], metricDefinition: IConfiguration, customDefinition: string[] = undefined): { rows: TableCell[][], header: HeaderDefinition[]; } {
+
+export function collectItemIds(jsonBody: { [property: string]: any; }[], itemIdHeaders: string[]): string[] {
+  if (!jsonBody?.length || !itemIdHeaders.length) return [];
+
+  const itemIds = new Set<string>();
+  for (const dbRow of jsonBody) {
+    for (const rawHeader of itemIdHeaders) {
+      const rawValue = dbRow[rawHeader];
+      if (rawValue !== undefined && rawValue !== null && rawValue !== "") {
+        itemIds.add(rawValue.toString());
+      }
+    }
+  }
+  return [...itemIds];
+}
+
+export async function resolveItems(itemIds: string[]): Promise<Map<string, ObjectItem>> {
+  const itemsById = new Map<string, ObjectItem>();
+  if (!itemIds.length) return itemsById;
+
+  const items = await getDataSource().getRepository(ObjectItem).find({
+    where: { item_id: In(itemIds) },
+  });
+  for (const item of items) {
+    itemsById.set(item.item_id, item);
+  }
+  return itemsById;
+}
+
+export async function buildChildCustomTableBox(
+  hwType: string,
+  subsystem: string,
+  itemId: string,
+  storageItemId: string,
+  objectItemsRepository: Repository<ObjectItem>
+): Promise<TableBox | null> {
+  const ct = await getDataSource().getRepository(CustomTable).findOneBy({ item_id: storageItemId, table_name: subsystem });
+  if (!ct?.table_contents) return null;
+  const childIds = new Set((await objectItemsRepository.find({
+    where: { hw_type: hwType, subsystem, parents: { parent: itemId } },
+    relations: { parents: true },
+  })).map(i => i.item_id));
+  const filterKey = `${subsystem}_item_id`;
+  const filteredRows = (JSON.parse(ct.table_contents) as { [key: string]: any; }[]).filter(r => childIds.has(r[filterKey]));
+  if (filteredRows.length === 0) return null;
+  return buildCustomTableBox(hwType, subsystem, filteredRows);
+}
+
+export async function buildParentCustomTableBox(
+  hwType: string,
+  subsystem: string,
+  parentItemId: string,
+  storageItemId: string
+): Promise<TableBox | null> {
+  const ct = await getDataSource().getRepository(CustomTable).findOneBy({ item_id: storageItemId, table_name: subsystem });
+  if (!ct?.table_contents) return null;
+  const filterKey = `${subsystem}_item_id`;
+  const filteredRows = (JSON.parse(ct.table_contents) as { [key: string]: any; }[]).filter(r => r[filterKey] === parentItemId);
+  if (filteredRows.length === 0) return null;
+  return buildCustomTableBox(hwType, subsystem, filteredRows);
+}
+
+export async function buildCustomTableBox(hwType: string, subsystem: string, rows: { [key: string]: any; }[]): Promise<TableBox> {
+  const customTableDefs = MetricsWrapper.getCustomTableDefinitions(ClassKey.STORAGE, hwType, subsystem);
+  const header = customTableDefs?.[subsystem]?.properties?.map(prop => Object.keys(prop)[0]) ?? [];
+  const confDefs = MetricsWrapper.getConfiguration(ClassKey.STORAGE, hwType, subsystem);
+  const tableData = await getTableInfoFromJSON(rows, header, confDefs);
+  const table = new Table();
+  table.fillTableAtOnce(tableData.header, tableData.rows);
+  return table.generateBox();
+}
+
+export async function getTableInfoFromJSON(jsonBody: { [property: string]: any; }[], header: string[], metricDefinition: IConfiguration, customDefinition: string[] = undefined, items?: Map<string, ObjectItem>): Promise<{ rows: TableCell[][], header: HeaderDefinition[]; }> {
   let return_vals: { rows: TableCell[][], header: HeaderDefinition[]; } = {
     header: [],
     rows: []
   };
+  let itemIdHeaders: string[] = [];
 
   const filteredHeader: string[] = [];
   for (const item of header) {
@@ -683,6 +750,10 @@ export function getTableInfoFromJSON(jsonBody: { [property: string]: any; }[], h
         properties['number'] = true;
         properties['prefix'] = properties['defaultPrefix'];
       }
+
+      if (properties['type'] == 'item_id') {
+        itemIdHeaders.push(item);
+      }
     }
     if (value === null || value === undefined) continue;
 
@@ -690,12 +761,16 @@ export function getTableInfoFromJSON(jsonBody: { [property: string]: any; }[], h
     return_vals.header.push({ property: value, value: value, ...properties });
   }
 
+  const resolvedItems = items ?? await resolveItems(collectItemIds(jsonBody, itemIdHeaders));
+  const urlGenerator = itemIdHeaders.length ? new URL() : undefined;
+
   if (jsonBody) {
     for (const dbRow of jsonBody) {
       let row: TableCell[] = [];
       let order: number = 0;
       for (const rawHeader of filteredHeader) {
         let value = dbRow[rawHeader] !== undefined && dbRow[rawHeader] !== null ? dbRow[rawHeader] : "";
+        let itemUrl: string = undefined;
         if (metricDefinition?.[rawHeader]?.['type'] === 'timestamp' && value !== "" && value !== 0) {
           const ts = Number(value);
           if (!isNaN(ts) && ts > 0) {
@@ -703,10 +778,20 @@ export function getTableInfoFromJSON(jsonBody: { [property: string]: any; }[], h
             value = new Intl.DateTimeFormat('sv-SE', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(d);
           }
         }
+        if (metricDefinition?.[rawHeader]?.['type'] === 'item_id' && value !== "") {
+          const item = resolvedItems.get(value.toString());
+          if (item) {
+            value = item.label;
+            itemUrl = urlGenerator.generateFromObject(item);
+          }
+        }
         let column: TableCell = {
           order: order,
           value: value,
         };
+        if (itemUrl) {
+          column.url = [itemUrl];
+        }
         if (metricDefinition && metricDefinition[rawHeader]) {
           if (metricDefinition[rawHeader]?.valueChecker?.correct) {
             column.bgColor = metricDefinition[rawHeader].valueChecker.correct.includes(dbRow[rawHeader]?.toLowerCase()) ? undefined : Color.table.background.default;
@@ -731,3 +816,4 @@ export function getTableInfoFromJSON(jsonBody: { [property: string]: any; }[], h
 
   return return_vals;
 }
+

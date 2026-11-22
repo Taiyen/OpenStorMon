@@ -6,7 +6,7 @@ import {
   Recurrence
 } from '../common/exporter.dto';
 import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, OneToMany, OneToOne, PrimaryGeneratedColumn } from 'typeorm';
-import { EXPORT_FORMAT, EXPORT_TYPE } from '@xormon/common/constants/exporter.constants';
+import { EXPORT_FORMAT, EXPORT_TYPE } from '@const/exporter.constants';
 import { User } from './user.entity';
 import { Class } from './class.entity';
 import { HwType } from './hwType.entity';

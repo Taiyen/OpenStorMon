@@ -4,6 +4,7 @@ import { Tag } from './tag.entity';
 import { ItemGroupTag } from './itemGroupTag.entity';
 import { ItemGroupParentTag } from './itemGroupParentTag.entity';
 import { TagValueItem } from './tagValueItem.entity';
+import { TagValueRule } from './tagValueRule.entity';
 
 @Entity({ name: 'tag_values', synchronize: false})
 export class TagValue {
@@ -41,4 +42,7 @@ export class TagValue {
 
     @OneToMany(() => TagValueItem, (tagItem) => tagItem.tagValue)
     tag_items?: TagValueItem[];
+
+    @OneToMany(() => TagValueRule, (tagValueRule) => tagValueRule.tagValue)
+    tag_value_rules?: TagValueRule[];
 }

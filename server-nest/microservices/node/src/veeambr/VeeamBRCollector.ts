@@ -70,6 +70,13 @@ export class VeeamBRCollector {
   }
 
   /**
+   * Shared HTTP client (reused by the connection test so a run logs in only once)
+   */
+  get client(): VeeamBRHttpClient {
+    return this.httpClient;
+  }
+
+  /**
    * Get API URL (for compatibility)
    */
   protected get apiUrl(): string {
@@ -172,13 +179,14 @@ export class VeeamBRCollector {
     // Veeam Backup Administrator role; XorMon monitors using the Backup Viewer
     // role and only calls Viewer-safe endpoints.
 
-    // 1. Get Jobs (parallel fetch of jobs and job states)
+    // Requests are sent one at a time: the *states endpoints run expensive queries
+    // against the Veeam configuration database and parallel calls stack that load.
+
+    // 1. Get Jobs
     this.logger.debug('Fetching jobs...', 1);
     try {
-      const [jobs, jobStates] = await Promise.all([
-        this.fetchPaginated(VeeamBREndpoints.jobs()),
-        this.fetchPaginated(VeeamBREndpoints.jobStates())
-      ]);
+      const jobs = await this.fetchPaginated(VeeamBREndpoints.jobs());
+      const jobStates = await this.fetchPaginated(VeeamBREndpoints.jobStates());
       data.jobs = jobs;
       data.jobStates = jobStates;
       this.logger.debug(`[Jobs] Found ${jobs.length} jobs, ${jobStates.length} job states`, 2);
@@ -210,35 +218,12 @@ export class VeeamBRCollector {
       data.jobStates = [];
     }
 
-    // 3. Get Sessions (last 100)
-    this.logger.debug('Fetching sessions...', 1);
-    try {
-      data.sessions = await this.fetchPaginated(VeeamBREndpoints.sessions(), 100);
-      this.logger.debug(`[Sessions] Found ${data.sessions.length} sessions`, 2);
-
-      // Log session results distribution
-      if (data.sessions.length > 0) {
-        const results: Record<string, number> = {};
-        for (const session of data.sessions) {
-          const resultObj = session.result;
-          const result = String(typeof resultObj === 'object' && resultObj?.result ? resultObj.result : (resultObj || 'unknown'));
-          results[result] = (results[result] || 0) + 1;
-        }
-        this.logger.debug(`[Sessions] Results distribution: ${Object.entries(results).map(([k, v]) => `${k}=${v}`).join(', ')}`, 2);
-      }
-    } catch (error: any) {
-      this.logger.debug(`Failed to fetch sessions: ${error.message}`, 1);
-      data.sessions = [];
-    }
-
-    // 4. Get Repositories (parallel fetch)
+    // 2. Get Repositories
     this.logger.debug('Fetching repositories...', 1);
     try {
-      const [repositories, repositoryStates, scaleOutRepositories] = await Promise.all([
-        this.fetchPaginated(VeeamBREndpoints.repositories()),
-        this.fetchPaginated(VeeamBREndpoints.repositoryStates()),
-        this.fetchPaginated(VeeamBREndpoints.scaleOutRepositories())
-      ]);
+      const repositories = await this.fetchPaginated(VeeamBREndpoints.repositories());
+      const repositoryStates = await this.fetchPaginated(VeeamBREndpoints.repositoryStates());
+      const scaleOutRepositories = await this.fetchPaginated(VeeamBREndpoints.scaleOutRepositories());
       data.repositories = repositories;
       data.repositoryStates = repositoryStates;
       data.scaleOutRepositories = scaleOutRepositories;
@@ -262,14 +247,12 @@ export class VeeamBRCollector {
       data.scaleOutRepositories = [];
     }
 
-    // 5. Get Infrastructure (parallel fetch)
+    // 3. Get Infrastructure
     this.logger.debug('Fetching infrastructure...', 1);
     try {
-      const [proxies, proxyStates, managedServers] = await Promise.all([
-        this.fetchPaginated(VeeamBREndpoints.proxies()),
-        this.fetchPaginated(VeeamBREndpoints.proxyStates()),
-        this.fetchPaginated(VeeamBREndpoints.managedServers())
-      ]);
+      const proxies = await this.fetchPaginated(VeeamBREndpoints.proxies());
+      const proxyStates = await this.fetchPaginated(VeeamBREndpoints.proxyStates());
+      const managedServers = await this.fetchPaginated(VeeamBREndpoints.managedServers());
       data.proxies = proxies;
       data.proxyStates = proxyStates;
       data.managedServers = managedServers;
@@ -301,13 +284,11 @@ export class VeeamBRCollector {
       data.managedServers = [];
     }
 
-    // 6. Get Backups (parallel fetch)
+    // 4. Get Backups
     this.logger.debug('Fetching backups...', 1);
     try {
-      const [backups, backupObjects] = await Promise.all([
-        this.fetchPaginated(VeeamBREndpoints.backups()),
-        this.fetchPaginated(VeeamBREndpoints.backupObjects())
-      ]);
+      const backups = await this.fetchPaginated(VeeamBREndpoints.backups());
+      const backupObjects = await this.fetchPaginated(VeeamBREndpoints.backupObjects());
       data.backups = backups;
       data.backupObjects = backupObjects;
       this.logger.debug(`[Backups] Found ${backups.length} backups, ${backupObjects.length} backup objects`, 2);
@@ -330,7 +311,6 @@ export class VeeamBRCollector {
     // Summary
     this.logger.debug('=== Data Collection Summary ===', 1);
     this.logger.debug(`Jobs: ${data.jobs?.length || 0}, States: ${data.jobStates?.length || 0}`, 1);
-    this.logger.debug(`Sessions: ${data.sessions?.length || 0}`, 1);
     this.logger.debug(`Repositories: ${data.repositories?.length || 0}, States: ${data.repositoryStates?.length || 0}, ScaleOut: ${data.scaleOutRepositories?.length || 0}`, 1);
     this.logger.debug(`Proxies: ${data.proxies?.length || 0}, States: ${data.proxyStates?.length || 0}`, 1);
     this.logger.debug(`Managed Servers: ${data.managedServers?.length || 0}`, 1);

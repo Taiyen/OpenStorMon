@@ -1,7 +1,6 @@
 import { Button, Card, Col, Row } from 'antd';
 import { FC } from 'react';
 import { FaAt, FaBook, FaQuestionCircle } from 'react-icons/fa';
-import { ThemeUtil } from "src/util/ThemeUtil";
 import './Support.less';
 
 const Support: FC = () => {
@@ -34,7 +33,7 @@ const Support: FC = () => {
     </Col>
     <Col span={24}>
       <Card className='xm-support-card'>
-        <FaQuestionCircle className={ThemeUtil.isDarkMode() ? 'xm-icon dark-mode' : 'xm-icon'} />
+        <FaQuestionCircle className='xm-icon' />
         <span className='xm-support-span'>
           For inherited configuration behavior, consult the upstream XorMon{' '}
           <a href='https://xormon.com/install-ng.php' target='_blank' className='xm-support-link'>
@@ -46,7 +45,7 @@ const Support: FC = () => {
     </Col>
     <Col span={24}>
       <Card className='xm-support-card'>
-        <FaBook className={ThemeUtil.isDarkMode() ? 'xm-icon dark-mode' : 'xm-icon'} />
+        <FaBook className='xm-icon' />
         <span className='xm-support-span'>
           Are you not sure about how to use specific functionality? Try to find out in{' '}
           <a
@@ -61,7 +60,7 @@ const Support: FC = () => {
     </Col>
     <Col span={24}>
       <Card className='xm-support-card'>
-        <FaAt className={ThemeUtil.isDarkMode() ? 'xm-icon dark-mode' : 'xm-icon'} />
+        <FaAt className='xm-icon' />
         <span className='xm-support-span'>
           Report OpenStorMon-specific problems in the private{' '}
           <a href='https://github.com/Taiyen/OpenStorMon/issues' target='_blank' className='xm-support-link'>

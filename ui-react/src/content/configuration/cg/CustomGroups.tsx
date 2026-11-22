@@ -3,22 +3,22 @@ import { ClassesResponseDTO, HwTypesResponseDTO, IHwTypeBase, Subsystem, Subsyst
 import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import { CreateCustomGroupDTO, CustomGroup, CustomGroupFolderTree, CustomGroupFoldersResponseDTO, CustomGroupResponseDTO, CustomGroupsResponseDTO, GroupCustomGroupFoldersTreeDTO } from '@dto/customGroup.dto';
 import { BodyRowProps } from '@rc-component/table/es/Body/BodyRow';
-import { Button, Form, FormInstance, TabPaneProps } from 'antd';
+import { Button, Empty, Form, FormInstance, TabsProps } from 'antd';
 import { FormProviderProps } from 'antd/es/form/context';
 import { NamePath } from 'antd/es/form/interface';
 import axios, { AxiosError, AxiosResponse } from 'axios';
-import { Attributes, PropsWithChildren, ReactElement, createContext, useContext, useEffect, useRef, useState } from 'react';
-import { GridScope } from 'src/component/grid/Grid';
-import { ColProps, IGridEntry } from "src/component/grid/gridTypes";
+import { Attributes, CSSProperties, PropsWithChildren, ReactElement, createContext, useContext, useEffect, useRef, useState } from 'react';
 import { XmHelp } from 'src/component/help/XmHelp';
 import { formatRuleDataForApi } from 'src/component/selectItems/XmRule';
 import FormSelect, { FormRulesInstance, RuleGroup } from 'src/component/selectItems/XmRuleList';
 import { XmSpinner } from 'src/component/spinner/XmSpinner';
 import XmTabsSticky from 'src/component/stickyTab/XmTabsSticky';
+import { XmTableScope } from 'src/component/table/XmTable';
+import { ColProps, XmTableEntry } from "src/component/table/tableTypes";
 import { CLASS_ORDER, FoldersContext, FormCg, IndexedCustomGroup, groups2Rules } from "src/content/configuration/cg/cgTypes";
 import { subTypes } from 'src/content/configuration/dashboard/graphBuilder/graphBuilderTypes';
 import { API_URL } from 'src/data/Api';
-import { isClassLPAR } from 'src/data/Class';
+import { isClassLPAR, isClassWithHwType } from 'src/data/Class';
 import { usePrompt } from 'src/hook/usePrompt';
 import { MenuNode } from 'src/model/MenuNode';
 import { Log } from 'src/service/log.service';
@@ -26,13 +26,8 @@ import { GLOB } from 'src/util/Glob';
 import { postApi, putApi } from 'src/util/apiCalls';
 import { ACROSS_VALUE, ActionsBts, FolderSelect, HwTypeSelect, LabelInput, PromiseSubs, SubsystemLparSelect, SubsystemSelect } from './Columns';
 import { ContextState, CustomFolderContextMenu, MenuDataNode } from './CustomFolderContextMenu';
+import { collectFolderIds, findFolder } from '../FolderContextMenuBase';
 import './CustomGroups.less';
-
-
-interface Tab extends Omit<TabPaneProps, 'tab'> {
-  key: string;
-  label: React.ReactNode;
-}
 
 type ApiData = [
   AxiosResponse<CustomGroupsResponseDTO>,
@@ -41,14 +36,33 @@ type ApiData = [
   AxiosResponse<ClassesResponseDTO>,
 ];
 
+// expand (+) column width, shared with CSS so the expanded row content aligns with the Name column
+const EXPAND_COL_WIDTH = 28;
+
 const CgItemsContext = createContext<{ cgs: IndexedCustomGroup[]; }>(undefined);
 
+interface CgExpandState {
+  activeRows: string[];
+  toggleRow: (rowKey: string) => void;
+  expandRow: (rowKey: string) => void;
+  colSpan: number;
+}
+const CgExpandContext = createContext<CgExpandState>(undefined);
+
 function CustomGroups() {
-  const [tabs, setTabs] = useState<Tab[]>();
+  const [tabs, setTabs] = useState<TabsProps['items']>();
   const [isLoading, setIsLoading] = useState(true);
   const [folders, setFolders] = useState<MenuDataNode[]>();
+  const [deletedFolderIds, setDeletedFolderIds] = useState<string[]>([]);
   const contextMenu = useRef<CustomFolderContextMenu>(
-    new CustomFolderContextMenu(() => ({ folders }), ({ folders }: ContextState) => setFolders(folders))
+    new CustomFolderContextMenu(
+      () => ({ folders }),
+      ({ folders }: ContextState) => setFolders(folders),
+      item => {
+        const fresh = findFolder(contextMenu.current.getState().folders, item.key) ?? item;
+        setDeletedFolderIds(prev => [...prev, ...collectFolderIds(fresh)]);
+      }
+    )
   );
 
   useEffect(() => {
@@ -114,7 +128,7 @@ function CustomGroups() {
         },
         ...groupFolderMenu
       ]);
-      const initTabs: Tab[] = [];
+      const initTabs: TabsProps['items'] = [];
       CLASS_ORDER.forEach((c: string) => {
         classes.some(({ label, class: cls }) => {
           if (cls !== c)
@@ -146,10 +160,10 @@ function CustomGroups() {
     return <XmSpinner />;
 
   return (
-    <FoldersContext.Provider value={{ folders }}>
+    <FoldersContext.Provider value={{ folders, deletedFolderIds }}>
       <XmTabsSticky
         className='xm-cg xm-form-no-message'
-        style={{ overflow: 'visible' }}
+        style={{ overflow: 'visible', '--xm-cg-expand-col-width': `${EXPAND_COL_WIDTH}px` } as CSSProperties}
         items={tabs}
       />
     </FoldersContext.Provider>
@@ -168,11 +182,13 @@ interface PromisesSubs {
 }
 
 function CgTable({ cls, items, subsystems }: CgTableProps) {
-  const { folders } = useContext(FoldersContext);
+  const { folders, deletedFolderIds } = useContext(FoldersContext);
   const [hwTypes, setHwTypes] = useState<IHwTypeBase[]>();
-  const [isLoading, setIsLoading] = useState(() => isClassLPAR(cls));
-  const [cgs, setCgs] = useState<IndexedCustomGroup[]>(items.map((cg, index) => ({ ...cg, index, hw_type: !cg.hw_type && cg.class === ClassKey.VIRTUALIZATION ? ClassKey.VIRTUALIZATION : cg.hw_type })).sort((a, b) => GLOB.naturalSort(a.label, b.label)));
-  const [gs] = useState(() => new GridScope<IndexedCustomGroup>());
+  const [lparSubsystems, setLparSubsystems] = useState<Record<string, Subsystem[]>>();
+  const [isLoading, setIsLoading] = useState(() => isClassWithHwType(cls));
+  const [isError, setIsError] = useState(false);
+  const [cgs, setCgs] = useState<IndexedCustomGroup[]>(items.map((cg, index) => ({ ...cg, index, hw_type: acrossHwType(cg) })).sort((a, b) => GLOB.naturalSort(a.label, b.label)));
+  const [tscope] = useState(() => new XmTableScope<IndexedCustomGroup>('plain'));
   const [activeRows, setActiveRows] = useState<string[]>([]);
   const [isLoadingDelete, setIsLoadingDelete] = useState(false);
 
@@ -182,13 +198,25 @@ function CgTable({ cls, items, subsystems }: CgTableProps) {
   });
 
   useEffect(() => {
-    if (!isClassLPAR(cls))
+    if (!isClassWithHwType(cls))
       return;
 
     const controller = new AbortController();
-    axios.get<HwTypesResponseDTO>('/api/architecture/v1/hw_types?type=customGroup&active=true', { signal: controller.signal, params: { class: cls } }).then(
-      hwTypes => setHwTypes(hwTypes.data.data),
-      (reason: AxiosError) => Log.error(`Failed to get hw_types for class ${cls}`, reason)
+    // a class as hw_type (cross-platform) has no subsystems to fetch
+    const usedHwTypes = cgs.map(cg => cg.hw_type).filter(hwType => hwType && !isClassLPAR(hwType)).filter(GLOB.uniqueArrayFilter);
+
+    Promise.all([
+      axios.get<HwTypesResponseDTO>(API_URL.ARCHITECTURE + '/hw_types?type=customGroup&active=true', { signal: controller.signal, params: { class: cls } }),
+      Promise.all(usedHwTypes.map(hwType => getSubsystems(hwType, controller.signal))),
+    ]).then(
+      ([{ data: { data: hwTypes } }, subs]) => {
+        setHwTypes(hwTypes);
+        setLparSubsystems(Object.fromEntries(subs.map(({ data: { data } }, index) => [usedHwTypes[index], data])));
+      },
+      (reason: AxiosError) => {
+        Log.error(`Failed to get hw types and subsystems for class ${cls}`, reason);
+        setIsError(true);
+      }
     ).finally(() => setIsLoading(false));
 
     return () => {
@@ -196,6 +224,24 @@ function CgTable({ cls, items, subsystems }: CgTableProps) {
       subsPromises.current.controller.abort();
     };
   }, []);
+
+  useEffect(() => {
+    if (!deletedFolderIds.length)
+      return;
+
+    const isDeleted = (cg: IndexedCustomGroup) => cg.custom_group_id && deletedFolderIds.includes(cg.custom_group_folder_id);
+    if (!cgs.some(isDeleted))
+      return;
+
+    setActiveRows([]);
+    setCgs(prev => prev.filter(cg => !isDeleted(cg)).map((cg, index) => ({ ...cg, index })));
+  }, [deletedFolderIds]);
+
+  if (isLoading)
+    return <XmSpinner />;
+
+  if (isError)
+    return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description='Failed to load custom groups' />;
 
   const handleSaveCg: FormProviderProps['onFormFinish'] = (formIndex, { forms }) => {
     if (formIndex === 'selected-items')
@@ -229,7 +275,7 @@ function CgTable({ cls, items, subsystems }: CgTableProps) {
       data.group_id = groupFolder.group_id;
     }
 
-    if (data.class === ACROSS_VALUE.CLASS && data.hw_type === ACROSS_VALUE.CLASS && data.subsystem === ACROSS_VALUE.SUBSYSTEM || !isClassLPAR(data.class))
+    if (data.class === ACROSS_VALUE.CLASS && data.hw_type === ACROSS_VALUE.CLASS && data.subsystem === ACROSS_VALUE.SUBSYSTEM || !isClassWithHwType(data.class) || !data.hw_type)
       data.hw_type = null;
 
     data.groups = values.rules.map(formatRuleDataForApi);
@@ -272,9 +318,9 @@ function CgTable({ cls, items, subsystems }: CgTableProps) {
       putApi<BasicResponseDTO, CreateCustomGroupDTO>(`${API_URL.CUSTOM_GROUPS}/${values.custom_group_id}`, data).then(
         () => {
           Log.info(`Custom group ${values.label} updated.`);
-          setCgs(prev => ([...prev]));
+          setCgs(prev => prev.map(c => c.custom_group_id !== values.custom_group_id ? c : { ...c, custom_group_folder_id: data.custom_group_folder_id, group_id: data.group_id }));
           unToucheForm();
-          GLOB.menuService.reloadCustomGroups();
+          void GLOB.menuService.reloadCustomGroups();
         },
         errorResponse(`Failed to update custom group ${values.label}`)
       );
@@ -289,18 +335,17 @@ function CgTable({ cls, items, subsystems }: CgTableProps) {
           if (c.index !== +formIndex)
             return c;
 
-          return { ...cg, index: c.index, hw_type: cg.hw_type ? cg.hw_type : ClassKey.VIRTUALIZATION }; // Cros-platform, only Virtualization
+          return { ...cg, index: c.index, hw_type: acrossHwType(cg) };
         }));
         unToucheForm();
-        GLOB.menuService.reloadCustomGroups();
+        void GLOB.menuService.reloadCustomGroups();
       },
       errorResponse(`Failed to save custom group ${values.label}`)
     );
   };
 
-  const handleDelete = (cgId: IndexedCustomGroup & IGridEntry, index: number) => () => {
-    if (index.toString() == activeRows[0])
-      setActiveRows([]);
+  const handleDelete = (cgId: IndexedCustomGroup & XmTableEntry, index: number) => () => {
+    setActiveRows(prev => prev[0] === index.toString() ? [] : prev);
 
     if (cgId.custom_group_id) {
       setIsLoadingDelete(true);
@@ -311,7 +356,7 @@ function CgTable({ cls, items, subsystems }: CgTableProps) {
 
       function resolveDelete() {
         setCgs(prev => prev.filter(cg => cg.index !== index).map((cg, index) => ({ ...cg, index })));
-        GLOB.menuService.reloadCustomGroups();
+        void GLOB.menuService.reloadCustomGroups();
       }
 
       return;
@@ -323,6 +368,7 @@ function CgTable({ cls, items, subsystems }: CgTableProps) {
   function makeBaseColProps(dataIndex: string) {
     return {
       dataIndex,
+      width: "14em",
       minWidth: "14em",
       className: 'xm-col',
       plainRender: true,
@@ -330,11 +376,20 @@ function CgTable({ cls, items, subsystems }: CgTableProps) {
     };
   }
 
-  const columns: ColProps<IndexedCustomGroup & IGridEntry>[] = [
+  const columns: ColProps<IndexedCustomGroup & XmTableEntry>[] = [
+    {
+      key: 'expand',
+      plainRender: true,
+      width: EXPAND_COL_WIDTH,
+      className: 'ant-table-row-expand-icon-cell',
+      render: (_, record) => <ExpandIcon rowKey={`${record.index}`} />
+    },
     {
       title: 'Name',
       filter: { field: ['label'] },
       ...makeBaseColProps('label'),
+      width: "26em", // LabelInput min-width 310px
+      minWidth: "26em",
       render: () => <LabelInput />
     },
     {
@@ -347,6 +402,7 @@ function CgTable({ cls, items, subsystems }: CgTableProps) {
     {
       title: 'Folder',
       dataIndex: "custom_group_folder_id",
+      width: "14em",
       minWidth: "14em",
       className: 'xm-col',
       plainRender: true,
@@ -360,7 +416,7 @@ function CgTable({ cls, items, subsystems }: CgTableProps) {
     }
   ];
 
-  if (isClassLPAR(cls)) {
+  if (isClassWithHwType(cls)) {
     function getSubsPromis(hwType: string): PromiseSubs | undefined {
       if (subsPromises.current[hwType])
         return subsPromises.current[hwType];
@@ -368,28 +424,31 @@ function CgTable({ cls, items, subsystems }: CgTableProps) {
       if (hwType === cls)
         return;
 
-      subsPromises.current[hwType] = axios.get<SubsystemsResponseDTO>(`${API_URL.ARCHITECTURE}/hw_types/${hwType}/subsystems?type=custom_group&active=true&skip_acl=true`, { signal: subsPromises.current.controller.signal });
+      subsPromises.current[hwType] = getSubsystems(hwType, subsPromises.current.controller.signal);
       return subsPromises.current[hwType];
     }
 
     // TODO: missing filter labels of LPAR subsystems
-    columns.splice(1, 1,
+    columns.splice(columns.findIndex(col => col.dataIndex === 'subsystem'), 1,
       {
         title: 'Type',
-        filters: cgs.map(cg => cg.hw_type).filter(GLOB.uniqueArrayFilter).map(ht => ({ text: hwTypes?.find(hw => hw.hw_type === ht)?.label || ht, value: ht })),
+        filters: cgs.map(cg => cg.hw_type).filter(Boolean).filter(GLOB.uniqueArrayFilter).map(ht => ({ text: hwTypes?.find(hw => hw.hw_type === ht)?.label || ht, value: ht })),
         onFilter: (value, record) => record.hw_type === value,
         ...makeBaseColProps('hw_type'),
-        render: () => <HwTypeSelect hwTypes={hwTypes} cls={cls} loading={isLoading} />
+        render: () => <HwTypeSelect hwTypes={hwTypes} cls={cls} />
       },
       {
         title: 'Subsystem',
         ...makeBaseColProps('subsystem'),
-        filters: cgs.map(cg => cg.subsystem).filter((ss, ind, arr) => ss && arr.indexOf(ss) === ind).map(ss => ({ text: ss, value: ss })),
+        filters: cgs.map(cg => cg.subsystem).filter((ss, ind, arr) => ss && arr.indexOf(ss) === ind).map(ss => ({ text: subsystems?.find(subsys => subsys.subsystem === ss)?.label || ss, value: ss })),
         onFilter: (value, record) => record.subsystem === value,
-        render: () => <SubsystemLparSelect getSubsPromis={getSubsPromis} />
+        render: () => <SubsystemLparSelect loadedSubsystems={lparSubsystems} getSubsPromis={getSubsPromis} classSubsystems={subsystems} />
       },
     );
   }
+
+  const toggleRow = (rowKey: string) => setActiveRows(prev => prev.includes(rowKey) ? [] : [rowKey]);
+  const expandRow = (rowKey: string) => setActiveRows(prev => prev.includes(rowKey) ? prev : [rowKey]);
 
   const handleAddDefinition = () => {
     setCgs(prev => ([
@@ -424,45 +483,83 @@ function CgTable({ cls, items, subsystems }: CgTableProps) {
         Add Custom Group
       </Button>
       <CgItemsContext.Provider value={{ cgs }}>
-        <Form.Provider onFormFinish={handleSaveCg}>
-          <XmHelp href='https://xormon.com/custom_groups.php' style={{
-            top: 9,
-            right: 0,
-            position: "absolute",
-          }} />
-          <gs.Grid
-            loading={isLoadingDelete}
-            className='xm-cg-table'
-            columns={columns}
-            dataSource={cgs}
-            rowKey={(cg: IndexedCustomGroup) => `${cg.index}`}
-            onRow={cg => ({ cg, "aria-disabled": true })}
-            expandable={{
-              expandedRowRender: cg => <ExpandedRowRender cls={cg.class} />,
-              expandedRowKeys: activeRows,
-              onExpand: (isOpen, cg) => { setActiveRows(isOpen ? [`${cg.index}`] : []); },
-            }}
-            components={{
-              body: {
-                wrapper: BodyWrapper
-              }
-            }}
-            topOffset={150}
-          />
-        </Form.Provider>
+        <CgExpandContext.Provider value={{ activeRows, toggleRow, expandRow, colSpan: columns.length }}>
+          <Form.Provider onFormFinish={handleSaveCg}>
+            <XmHelp href='https://xormon.com/custom_groups.php' style={{
+              top: 9,
+              right: 0,
+              position: "absolute",
+            }} />
+            <tscope.XmTable
+              loading={isLoadingDelete}
+              className='xm-cg-table'
+              columns={columns}
+              renderProps={{ noTooltip: true }}
+              dataSource={cgs}
+              rowKey={(cg: IndexedCustomGroup) => `${cg.index}`}
+              onRow={cg => ({ cg, "aria-disabled": true })}
+              components={{
+                body: {
+                  wrapper: BodyWrapper
+                }
+              }}
+              fillHeight
+            />
+          </Form.Provider>
+        </CgExpandContext.Provider>
       </CgItemsContext.Provider>
     </div>
   );
 }
 
+// Virtualization, LAN from v2.4
+const acrossHwType = (cg: CustomGroup) => !cg.hw_type && cg.class === ClassKey.VIRTUALIZATION ? ClassKey.VIRTUALIZATION : cg.hw_type;
+
+const getSubsystems = (hwType: string, signal: AbortSignal) => axios.get<SubsystemsResponseDTO>(`${API_URL.ARCHITECTURE}/hw_types/${hwType}/subsystems?type=custom_group&active=true&skip_acl=true`, { signal });
+
 const ExpandedRowRender = ({ cls }: { cls: string; }) => {
+  // xmRule resets form data on change
+  'use no memo';
   const form = Form.useFormInstance<FormCg>();
-  Form.useWatch<string>('hw_type', form);
-  Form.useWatch<string>('subsystem', form);
+  Form.useWatch('hw_type', form);
+  Form.useWatch('subsystem', form);
 
   return <FormSelect cls={cls} hw_type={form.getFieldValue('hw_type')} subsystem={form.getFieldValue('subsystem')} mountPoint={['rules']} />;
 };
 
+
+function ExpandIcon({ rowKey }: { rowKey: string; }) {
+  const { activeRows, toggleRow } = useContext(CgExpandContext);
+  const expanded = activeRows.includes(rowKey);
+
+  return <button
+    type='button'
+    className={`ant-table-row-expand-icon ant-table-row-expand-icon-${expanded ? 'expanded' : 'collapsed'}`}
+    aria-label={expanded ? 'Collapse row' : 'Expand row'}
+    aria-expanded={expanded}
+    onClick={() => toggleRow(rowKey)}
+  />;
+}
+
+function ExpandedRowSlot({ rowKey, cls }: { rowKey: string; cls: string; }) {
+  const { activeRows, colSpan } = useContext(CgExpandContext);
+  const isOpen = activeRows.includes(rowKey);
+  // like antd: keep an expanded row mounted once opened
+  const [wasOpened, setWasOpened] = useState(isOpen);
+  if (isOpen && !wasOpened)
+    setWasOpened(true);
+
+  if (!isOpen && !wasOpened)
+    return null;
+
+  return (
+    <tr className='ant-table-expanded-row ant-table-expanded-row-level-1' style={isOpen ? undefined : { display: 'none' }}>
+      <td className='ant-table-cell' colSpan={colSpan}>
+        <ExpandedRowRender cls={cls} />
+      </td>
+    </tr>
+  );
+}
 
 type Children = ReactElement<BodyRowProps<IndexedCustomGroup>> & Attributes;
 function BodyWrapper(props: PropsWithChildren) {
@@ -470,9 +567,12 @@ function BodyWrapper(props: PropsWithChildren) {
   if (props.children && Array.isArray(props.children) && props.children.length > 1 && Array.isArray(props.children[1])) {
     result.children = [...props.children];
     result.children[1] = (props.children[1] as Children[]).map(c => {
+      const { record } = c.props;
+
       return (
-        <FormRow key={`${c.key}-${c.props.record.custom_group_id}`} formData={c.props.record}>
+        <FormRow key={`${c.key}-${record.custom_group_id}`} formData={record}>
           {c}
+          <ExpandedRowSlot rowKey={`${record.index}`} cls={record.class} />
         </FormRow>
       );
     });
@@ -483,10 +583,14 @@ function BodyWrapper(props: PropsWithChildren) {
 
 function FormRow({ children, formData: { index, ...formData } }: PropsWithChildren<{ formData: IndexedCustomGroup; }>) {
   const [form] = Form.useForm<CustomGroup>();
+  const { expandRow } = useContext(CgExpandContext);
   const [isFormTouched, setIsFormTouched] = useState(form.isFieldsTouched());
   usePrompt({ message: 'You have unsaved Custom group!' }, isFormTouched);
-  const handlePageLeave = () => {
+  const handleValuesChange = (changedValues: Partial<CustomGroup>) => {
     setIsFormTouched(true);
+
+    if ('hw_type' in changedValues || 'subsystem' in changedValues)
+      expandRow(`${index}`);
   };
 
   if (!form.isFieldsTouched() && isFormTouched)
@@ -496,7 +600,7 @@ function FormRow({ children, formData: { index, ...formData } }: PropsWithChildr
     <Form
       form={form}
       name={index.toString()}
-      onValuesChange={handlePageLeave}
+      onValuesChange={handleValuesChange}
       component={false}
       initialValues={{
         ...formData,

@@ -1,4 +1,4 @@
-import { Box, Page, Tab } from "@xormon/common/pageResponse.dto";
+import { Box, Page, Tab } from "@dto/pageResponse.dto";
 import { VeeamSectionPage } from '../../base/VeeamSectionPage';
 import { Request } from 'express';
 import { ServerWithDevice } from '../../constants/types';

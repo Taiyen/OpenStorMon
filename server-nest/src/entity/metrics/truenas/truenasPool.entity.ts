@@ -23,6 +23,9 @@ export const truenasPool = createSchema({
     resp_t_w_b: {},
     write_b: {},
     write_io_b: {},
+    compression_ratio: {},
+    compression_saving: {},
+    snapshot_capacity_used: {},
   },
-  tmpColumns: { avg: [3, 15] },
+  tmpColumns: { avg: [6, 15] },
 });

@@ -22,6 +22,17 @@ export interface IMenuResponseDTO extends MenuResponseDTO {
   }
 }
 
+const inflightManagesRequests = new Map<string, Promise<AxiosResponse>>()
+
+const getManagesDeduped = <T>(url: string): Promise<AxiosResponse<T>> => {
+  let pending = inflightManagesRequests.get(url)
+  if (pending === undefined) {
+    pending = axios.get(url).finally(() => inflightManagesRequests.delete(url))
+    inflightManagesRequests.set(url, pending)
+  }
+  return pending as Promise<AxiosResponse<T>>
+}
+
 export const postGroupsAPI = async (data: GroupDTO): Promise<AxiosResponse<GroupResponseDTO>> => {
   try {
     const response = await postApi<GroupResponseDTO, GroupDTO>(GROUPS_API_URL.ALL, data)
@@ -37,7 +48,7 @@ export const getServersAPI = async (
   id?: string
 ): Promise<AdminGroupsResponseDTO> => {
   try {
-    const response = await axios.get<AdminGroupsResponseDTO>(
+    const response = await getManagesDeduped<AdminGroupsResponseDTO>(
       isGroupEditing ? GROUPS_API_URL.MANAGES + `?group_id=${id}` : GROUPS_API_URL.MANAGES
     )
     return response.data
@@ -70,7 +81,7 @@ export const getServersByIdMultiple = async (ids: number[]): Promise<IMenuRespon
 
 export const getManagementById = async (id: string): Promise<IMenuResponseDTO> => {
   try {
-    const response = await axios.get<IMenuResponseDTO>(`${GROUPS_API_URL.MANAGES}?group_id=${id}`)
+    const response = await getManagesDeduped<IMenuResponseDTO>(`${GROUPS_API_URL.MANAGES}?group_id=${id}`)
     return response.data
   } catch (error) {
     console.error(error)

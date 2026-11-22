@@ -6,7 +6,9 @@ import { useEffect } from "react";
 import { useAppGlobStore } from "src/appGlobalStore";
 import { appendShareGroupToEmails } from "src/component/emailGroups/XmEmailGroups";
 import { XmSelect } from "src/component/select/XmSelect";
+import { useAbortController } from "src/hook/useAbortController";
 import { Log } from "src/service/log.service";
+import { getApi } from "src/util/apiCalls";
 
 type ProxyAlertingSettingsApi = Pick<SettingsItem, 'PROXY_ALERTING_MAILS'>;
 interface ProxySyncAlertForm {
@@ -18,17 +20,20 @@ const ProxySyncAlert = () => {
   const mailGroupOptions = useAppGlobStore(s => s.emailGroups);
   const [form] = useForm<ProxySyncAlertForm>();
   const emailGroups = Form.useWatch('mail_groups', form);
+  const { signal } = useAbortController();
 
   useEffect(() => {
     const getMails = async () => {
-      const response = await axios.get<SettingsResponseDTO>('/api/configuration/v1/settings');
+      const response = await getApi<SettingsResponseDTO>('/api/configuration/v1/settings', signal);
       const { data } = response.data;
       const { PROXY_ALERTING_MAILS } = data;
       form.setFieldsValue({
         mail_groups: PROXY_ALERTING_MAILS ? PROXY_ALERTING_MAILS.split(',').map(val => Number(val)) : []
       });
     };
-    void getMails();
+    getMails().catch((error) => {
+      if (!axios.isCancel(error)) Log.error('Failed to load Proxy Alerting Mails', error);
+    });
   }, []);
 
 

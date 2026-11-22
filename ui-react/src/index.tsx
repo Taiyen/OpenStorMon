@@ -4,8 +4,9 @@ import { App as AntApp } from 'antd';
 import { FC } from "react";
 import { createRoot } from 'react-dom/client';
 import { GLOB } from "src/util/Glob";
+import { RESOURCE_TIMING_BUFFER } from "src/service/connectionCheck.util";
 import { patchTableMeasurements } from "src/util/patchTableMeasurements";
-import { onCLS, onINP, onLCP } from 'web-vitals';
+import { onCLS, onFCP, onINP, onLCP, onTTFB } from 'web-vitals';
 import App from './App';
 import './index.less';
 import "./service/log.service";
@@ -18,9 +19,16 @@ import { ThemeProvider } from "./theme/ThemeProvider";
 // 100% or OS display scaling such as Windows 125% / 150%).
 patchTableMeasurements();
 
-onCLS(console.log);
-onINP(console.log);
-onLCP(console.log);
+// the Support Log export ships the session's resource timings; the default buffer stops at 250 entries
+performance.setResourceTimingBufferSize(RESOURCE_TIMING_BUFFER);
+
+if (import.meta.env.VITE_LEGACY !== 'true') {
+  onCLS(console.log);
+  onINP(console.log);
+  onLCP(console.log);
+  onFCP(console.log);
+  onTTFB(console.log);
+}
 
 const AntAppHooks: FC = () => {
   GLOB.app = AntApp.useApp();

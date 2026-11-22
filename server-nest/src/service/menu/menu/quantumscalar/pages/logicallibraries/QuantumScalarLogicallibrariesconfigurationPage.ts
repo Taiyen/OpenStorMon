@@ -1,13 +1,13 @@
 import { TapeLibraryConfigurationBasePage } from '../../../tapelibrary/base/TapeLibraryConfigurationBasePage';
-import { Tab, Box, TextBox } from '@xormon/common/pageResponse.dto';
-import { Table } from '../../../Table';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
+import { Table } from '@menu/menu/Table';
 import { Request } from 'express';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { BOX_TYPE, TEXT_STYLE_CLASS, TABLE_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
+import { BOX_TYPE, TEXT_STYLE_CLASS, TABLE_STYLE_CLASS } from '@const/pageResponse.constants';
 import { TapeLibraryConfigurationHelper } from '../../../tapelibrary/helpers/TapeLibraryConfigurationHelper';
 import { TapeLibraryMenuType } from '../../../tapelibrary/constants/types';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { URL } from '../../../URL';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { URL } from '@menu/menu/URL';
 import { QuantumScalarPartitionDataLoader } from '../../data-loaders/QuantumScalarPartitionDataLoader';
 import { TapeSubsystemConfigurationHelper } from '../../../tapelibrary/helpers/TapeSubsystemConfigurationHelper';
 

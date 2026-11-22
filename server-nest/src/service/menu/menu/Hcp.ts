@@ -1,12 +1,12 @@
-import { BOX_TYPE, TEXT_STYLE_CLASS, UNIT_PREFIX } from "@xormon/common/constants/pageResponse.constants";
+import { BOX_TYPE, TEXT_STYLE_CLASS, UNIT_PREFIX } from "@const/pageResponse.constants";
 import { StorCapacityPage, StorConfigurationPage, StorHealthstatusPage, StorSubsystemItemsFolder } from "./Stor";
-import { CapacityTableColumn, Page, Tab, TextBox } from "@xormon/common/pageResponse.dto";
+import { CapacityTableColumn, Page, Tab, TextBox } from "@dto/pageResponse.dto";
 import { HealthStatus } from "./HealthStatus";
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 
 import { CapacityTable } from "./CapacityTable";
 import { MetricsWrapper } from "@xormon/service/metrics/MetricsWrapper";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
 import { Table, ITableColumn } from "./Table";
 import { URL } from './URL';
 import { CapacityTableBuilder } from "./CapacityTableBuilder";

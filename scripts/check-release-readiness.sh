@@ -4,7 +4,7 @@ set -euo pipefail
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$repo_root"
 
-expected_version='2.3.21-osm.1'
+expected_version='2.4.30-osm.1'
 expected_license_sha256='81cbae84a29ce7e770bf2bc7b178e50bda0ce8de6067aba661b0bc7b05b562f8'
 
 [[ $(<VERSION) == "$expected_version" ]] || {
@@ -72,13 +72,10 @@ grep -Fq 'OPENSTORMON_DISTRIBUTION=independent' README.md
 grep -Fq 'OPENSTORMON_DISTRIBUTION=independent' deployment/.env.example
 grep -Fq 'XORMON_UID=1001' deployment/.env.example
 grep -Fq 'XORMON_GID=1001' deployment/.env.example
-grep -Fq 'openstormon:2.3.21-osm.1' deployment/compose.yml
+grep -Fq 'openstormon:2.4.30-osm.1' deployment/compose.yml
 grep -Fq 'timescale/timescaledb:2.29.2-pg16' deployment/compose.yml
 grep -Fq 'org.opencontainers.image.licenses="GPL-3.0-or-later"' Dockerfile.openstormon
 grep -Fq 'https://github.com/Taiyen/OpenStorMon' Dockerfile.openstormon
-grep -Fq -- '--chown=1001:1001' Dockerfile.openstormon
-grep -Fq 'RUNTIME_UID = 1001' scripts/assemble-offline-image.py
-
 legacy_terms=(
   'XorMon Internal For'"k"
   '2.3.21-int.'"1"
@@ -95,9 +92,7 @@ done
 
 bash -n scripts/*.sh deployment/*.sh
 PYTHONDONTWRITEBYTECODE=1 python3 -m py_compile \
-  scripts/assemble-offline-image.py \
-  scripts/fetch-timescaledb-image.py \
-  scripts/verify-offline-image.py
+  scripts/fetch-timescaledb-image.py
 node -e "JSON.parse(require('node:fs').readFileSync('server-nest/nest-cli.json'))"
 node -e "JSON.parse(require('node:fs').readFileSync('server-nest/package.json'))"
 node -e "JSON.parse(require('node:fs').readFileSync('server-nest/package-lock.json'))"

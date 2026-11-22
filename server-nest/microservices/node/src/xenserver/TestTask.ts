@@ -52,7 +52,7 @@ export class TestTask extends Task {
       const xenserverWrapper = new XenServer(
         xenserverProps.username,
         xenserverProps.password,
-        xenserverProps.host,
+        +xenserverProps.port && +xenserverProps.port !== 443 ? `${xenserverProps.host}:${xenserverProps.port}` : xenserverProps.host,
         xenserverProps.protocol,
         xenserverProps.jwt,
         xenserverProps.data.hostcfg_id

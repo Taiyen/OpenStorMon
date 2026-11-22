@@ -112,13 +112,7 @@ export abstract class AbstractSnmpNetworkDevice<P extends SnmpNetworkDeviceProps
             cmp.setState({ renFabric: null, fabrics: cmp.state.fabrics.map(f => f.fabric_id === cmp.state.renFabric.fabric_id ? cmp.state.renFabric : f) });
           }, (reason: AxiosError) => Log.error('Failed to rename fabric!', reason));
         }}>
-        <Input autoFocus value={cmp.state.renFabric?.label} onChange={e => cmp.setState({ renFabric: { ...cmp.state.renFabric, label: e.target.value } })}
-          ref={r => {
-            if (!r) return;
-            setTimeout(() => {
-              r.input.focus();
-            });
-          }} />
+        <Input autoFocus value={cmp.state.renFabric?.label} onChange={e => cmp.setState({ renFabric: { ...cmp.state.renFabric, label: e.target.value } })} />
       </Modal>
       <Form.Item label="Fabric name" name={path(t => t.data.fabric_id)}>
         <XmSelect ignoreReadonly showSearch={{ optionFilterProp: 'node' }} optionLabelProp="node" popupRender={menu => (

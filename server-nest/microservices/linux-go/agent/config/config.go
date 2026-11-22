@@ -67,6 +67,8 @@ type AgentConfig struct {
 	LoggingConfig           *LoggingConfig
 	ProcessCollectionConfig *ProcessCollectionConfig
 	ZFSConfig               *ZFSConfig
+	AIXConfig               *AIXConfig
+	PsConfig                *PsConfig
 }
 
 // IsDebugMode returns true if debug mode is enabled

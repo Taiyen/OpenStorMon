@@ -96,6 +96,7 @@ export class RedfishHandler<DataType extends RedfishDataType, RootParent> extend
         internal: tryFn(() => item.getInternalItemId()),
         arch: tryFn(() => item.getArch()),
         conf: tryFn(() => item.getConf()),
+        logs: tryFn(() => item.getLogs()),
         perf: tryFn(() => item.getPerf()),
         status: tryFn(() => item.getStatus()),
         statusData: tryFn(() => item.getStatusData()),
@@ -134,7 +135,12 @@ export class RedfishHandler<DataType extends RedfishDataType, RootParent> extend
     return await scraper.extractAll(schema.getSchema());
   }
 
-  async start() {
+  /**
+   * @param taskKeys  which save tasks to run; undefined = all of them.
+   *                  Lets a collector split its work into several jobs with
+   *                  different intervals ( dellome: fetch / conf).
+   */
+  async start(taskKeys?: string[]) {
     this.client.checkLoggedIn();
 
     this.serviceLogger.info("Fetching items");
@@ -171,6 +177,32 @@ export class RedfishHandler<DataType extends RedfishDataType, RootParent> extend
         get: (items) => this.getConf(items),
         save: async (output) => await this.serviceClient.saveConfJSON(output),
       },
+      logs: {
+        name: "Logs",
+        get: (items) => this.getLogs(items),
+        save: async (output) => {
+          const entries = [];
+          for (const item_id in output) {
+            const logData = output[item_id];
+            for (const logType in logData) {
+              const messages = logData[logType].Members ?? [];
+              const logTypeString = logData[logType]?.info?.Name ?? logType;
+              for (const messageData of messages) {
+                const time = Math.floor(new Date(messageData.Created).valueOf() / 1000);
+                const message = `[${logTypeString}] ${messageData.Message}`;
+                const severity = messageData.Severity;
+                entries.push({
+                  item_id,
+                  time,
+                  message,
+                  severity,
+                });
+              }
+            }
+          }
+          return await this.serviceClient.saveLog(entries);
+        },
+      },
     };
 
     const normalize = (o) => {
@@ -187,6 +219,9 @@ export class RedfishHandler<DataType extends RedfishDataType, RootParent> extend
     };
 
     for (const key in tasks) {
+      if ((taskKeys !== undefined) && !taskKeys.includes(key)) {
+        continue;
+      }
       const task = tasks[key];
       const output = task.get(items);
       const normalized = normalize(output);
@@ -402,6 +437,19 @@ export class RedfishHandler<DataType extends RedfishDataType, RootParent> extend
     }
 
     return ret;
+  }
+
+  getLogs(items) {
+    const logsData: Record<string, any> = {};
+
+    for (const item of items) {
+      const logs = item.getLogs();
+      if (logs !== null) {
+        logsData[item.getItemId()] = logs;
+      }
+    }
+
+    return logsData;
   }
 
   async login() {

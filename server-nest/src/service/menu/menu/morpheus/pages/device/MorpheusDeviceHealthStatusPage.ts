@@ -1,7 +1,7 @@
-import { Tab, Box } from '@xormon/common/pageResponse.dto';
+import { Tab, Box } from '@dto/pageResponse.dto';
 import { MorpheusPage } from '../../base/MorpheusPage';
-import { HealthStatus } from '../../../HealthStatus';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HealthStatus } from '@menu/menu/HealthStatus';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 
 export class MorpheusDeviceHealthStatusPage extends MorpheusPage {
   protected async renderContent(): Promise<Tab<Box>[]> {

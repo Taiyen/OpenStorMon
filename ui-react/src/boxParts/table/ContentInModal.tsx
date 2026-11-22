@@ -3,7 +3,7 @@ import { Box } from "@dto/pageResponse.dto";
 import { Modal } from "antd";
 import { useState } from "react";
 import BoxPage from "src/content/basePage/BoxPage";
-import { FormatResult } from "./Table";
+import { FormatResult } from "./BoxTable";
 
 interface Props {
   title: string;

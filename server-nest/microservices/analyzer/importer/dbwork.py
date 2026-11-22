@@ -125,14 +125,14 @@ def create_prediction_table(meta_data, engine):
         log("Cannot create {PREDICTION_TABLE_NAME}")
 
 def update_prediction_table(request: PredictionRequest, response):
-    # IN: request dictionary
-    # response dictionary
-    #
+    """
+     IN: request dictionary
 
-    # if non existent => create
-    # if non existent props => insert props
-    # update response (json) where props=props
-    # return ? state message
+    - if non existent => create
+    - if non existent props => insert props
+    - update response (json) where props=props
+    - return ? state message
+    """
     log("--- UPDATE PREDICTION TABLE ---")
     time_now = datetime.datetime.now()
 
@@ -141,6 +141,9 @@ def update_prediction_table(request: PredictionRequest, response):
     if request.analyzer_command == "predict_capacity":
         response_json = response
     elif request.analyzer_command == "predict_cpu":
+        response_json = {}
+    else:
+        # do not save prediction timeseries data
         response_json = {}
 
     #engine, meta_data = start_engine_and_metadata()
@@ -189,7 +192,10 @@ def update_prediction_table(request: PredictionRequest, response):
     #
     # UPDATE
     #
+    # same key as does_row_exist (without max) - a changed max (e.g. added cores) is updated
+    # instead of matching no row and keeping the stale one forever
     update_statement = update(PredictionTable).values(
+        max           = str(request.maximal_value),
         response      = response_json,
         time_to_full  = time_to_full,
         time_to_less  = time_to_less,
@@ -202,7 +208,6 @@ def update_prediction_table(request: PredictionRequest, response):
             PredictionTable.c.table         == request.table,
             PredictionTable.c.column        == request.metric,
             PredictionTable.c.id            == request.item_id,
-            PredictionTable.c.max           == str(request.maximal_value)
         )
     )
 
@@ -211,7 +216,8 @@ def update_prediction_table(request: PredictionRequest, response):
     #
     row_exists = does_row_exist(request)
 
-    with engine.connect() as conn:
+    # begin() commits on exit - SQLAlchemy 2.0 connect() no longer autocommits and would roll back
+    with engine.begin() as conn:
         if row_exists:
             log("Updating prediction table")
             result = conn.execute(update_statement)
@@ -224,7 +230,7 @@ def update_prediction_table(request: PredictionRequest, response):
     engine.dispose()
     pass
 
-def load_all_prediction_times_to_fill(id_metric):
+def load_all_prediction_times_to_fill(id_metric, commands=None):
     # global capacity table
 
     t = timing.Timer("DB")
@@ -248,6 +254,9 @@ def load_all_prediction_times_to_fill(id_metric):
     t.stop()
     t.start("Statement")
 
+    if not commands:
+        commands = ["predict_capacity"]
+
     select_statement = select(
             PredictionTable.c.id,
             PredictionTable.c.column,
@@ -255,7 +264,7 @@ def load_all_prediction_times_to_fill(id_metric):
             PredictionTable.c.time_to_full
         ).where(
         and_(
-            PredictionTable.c.command   == "predict_capacity",
+            PredictionTable.c.command.in_(commands),
         )
     )
 
@@ -270,10 +279,10 @@ def load_all_prediction_times_to_fill(id_metric):
             log("Selecting prediction table")
             result = conn.execute(select_statement).all()
             for row in result:
-                item_id      = row["id"]
-                column       = row["column"]
-                time_to_less = row["time_to_less"]
-                time_to_full = row["time_to_full"]
+                item_id      = row._mapping["id"]
+                column       = row._mapping["column"]
+                time_to_less = row._mapping["time_to_less"]
+                time_to_full = row._mapping["time_to_full"]
 
                 # TODO: better: filter during select
                 if (item_id, column) in id_metric:
@@ -449,7 +458,7 @@ def load_all_prediction_table_requests() -> List[PredictionRequest]:
     for res in result:
         request_data = {}
         for used_key in all_keys:
-            request_data[used_key] = str(res[used_key])
+            request_data[used_key] = str(res._mapping[used_key])
         request_data['schema'] = 'metrics'
 
         request = PredictionRequest(request_data)
@@ -466,24 +475,25 @@ def delete_prediction_table():
     try:
         engine, meta_data = start_engine_and_metadata() # use for now, only for delete, takes a long time TODO
 
-        with engine.connect() as conn:
+        # explicit bind + begin(): SQLAlchemy 2.0 has no bound metadata and connect() no longer autocommits
+        with engine.begin() as conn:
             PredictionTable = Table(f"{PREDICTION_TABLE_NAME}",
                                        meta_data,
                                        autoload_with=conn,
                                        schema='public',
                                        extend_existing=True)
-            PredictionTable.drop()
-            meta_data.reflect(extend_existing=True)
+            PredictionTable.drop(conn)
+            meta_data.reflect(bind=conn, extend_existing=True)
 
         try:
-            with engine.connect() as conn:
+            with engine.begin() as conn:
                 PredictionTable = Table(f"{PREDICTION_TABLE_NAME}",
                                            meta_data,
                                            autoload_with=conn,
                                            schema='public',
                                            extend_existing=True)
-            PredictionTable.drop()
-            meta_data.reflect(extend_existing=True)
+                PredictionTable.drop(conn)
+                meta_data.reflect(bind=conn, extend_existing=True)
         except:
             log("No table found")
 

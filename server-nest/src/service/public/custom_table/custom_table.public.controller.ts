@@ -1,9 +1,9 @@
 import { Body, Controller, Get, Param, Post } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import { CustomTablePublicService } from "./custom_table.public.service";
-import { ClassKey } from "@xormon/common/constants/class.constants";
-import { CustomTableDataElement } from "@xormon/common/elements/reportItem.elements";
-import { CustomTableContentResponseDTO, CustomTableDataRequestDTO, CustomTablePublicDefinitionResponseDTO } from "@xormon/common/customTable.dto";
+import { ClassKey } from "@const/class.constants";
+import { CustomTableDataElement } from "@common/elements/reportItem.elements";
+import { CustomTableContentResponseDTO, CustomTableDataRequestDTO, CustomTablePublicDefinitionResponseDTO } from "@dto/customTable.dto";
 
 @ApiTags('PublicCustomTable')
 @Controller('api/public/v1/custom-table')

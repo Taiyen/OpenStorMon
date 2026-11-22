@@ -1,7 +1,7 @@
-import { Box, Tab } from '@xormon/common/pageResponse.dto';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { Box, Tab } from '@dto/pageResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { ConfigurationDetection } from '@xormon/service/configuration/ConfigurationDetection';
-import { ConfigurationTable, ParentColumnSpec } from '../../../ConfigurationTable';
+import { ConfigurationTable, ParentColumnSpec } from '@menu/menu/ConfigurationTable';
 import { createLazyContentURL } from '../../../MenuDefinitions';
 import { MorpheusPage } from '../../base/MorpheusPage';
 import {

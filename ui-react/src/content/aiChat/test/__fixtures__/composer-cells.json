@@ -1,0 +1,81 @@
+{
+  "about": "Cells exactly as the agent composer makes them (compose/display.py), from the input beside each. The window's tests draw and export these cells; the agent's test tests/contract/test_window_cells_are_the_composers.py checks that the composer still makes them byte for byte.",
+  "cells": {
+    "schedule": {
+      "made_by": "schedule_cell",
+      "input": {
+        "freq": "daily",
+        "hour": [
+          14
+        ],
+        "rrule": "every day at 14",
+        "tzid": "Europe/Prague"
+      },
+      "cell": {
+        "text": "every day at 14:00 (Europe/Prague)",
+        "timezone": "Europe/Prague",
+        "raw": {
+          "freq": "daily",
+          "hour": [
+            14
+          ],
+          "rrule": "every day at 14",
+          "tzid": "Europe/Prague"
+        }
+      }
+    },
+    "names": {
+      "made_by": "names_cell",
+      "input": [
+        {
+          "name": "Test_mail",
+          "addresses": 1,
+          "mail_group_id": "mg-2"
+        },
+        {
+          "name": "Ops",
+          "addresses": 3,
+          "mail_group_id": "mg-5"
+        }
+      ],
+      "cell": {
+        "text": "Test_mail, Ops",
+        "items": [
+          {
+            "text": "Test_mail"
+          },
+          {
+            "text": "Ops"
+          }
+        ],
+        "more": 0,
+        "raw": [
+          {
+            "name": "Test_mail",
+            "addresses": 1,
+            "mail_group_id": "mg-2"
+          },
+          {
+            "name": "Ops",
+            "addresses": 3,
+            "mail_group_id": "mg-5"
+          }
+        ]
+      }
+    },
+    "structure": {
+      "made_by": "structure_cell",
+      "input": {
+        "start": "-7d",
+        "end": "now"
+      },
+      "cell": {
+        "text": "in the JSON export",
+        "raw": {
+          "start": "-7d",
+          "end": "now"
+        }
+      }
+    }
+  }
+}

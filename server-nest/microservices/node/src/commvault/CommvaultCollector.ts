@@ -356,6 +356,83 @@ export class CommvaultCollector {
   }
 
   /**
+   * POST /Jobs with pagingConfig. Official default page is 100; walk offset
+   * until a short page, totalRecordsWithoutPaging, or JOBS_MAX.
+   */
+  private async fetchAllJobs(): Promise<{ jobs: any[]; totalRecordsWithoutPaging?: number }> {
+    const pageSize = 100;
+    const maxJobs = 2000;
+    const seenIds = new Set<number | string>();
+    const jobs: any[] = [];
+    let offset = 0;
+    let totalRecords: number | undefined;
+
+    while (jobs.length < maxJobs) {
+      const jobsRequest = {
+        scope: 1,
+        category: 0,
+        pagingConfig: {
+          sortDirection: 1,
+          offset,
+          sortField: 'jobId',
+          limit: pageSize
+        }
+      };
+
+      this.logger.debug(`API Call: POST ${CommvaultEndpoints.jobs()} offset=${offset} limit=${pageSize}`, 2);
+      const jobsResponse = await this.makeRequest(CommvaultEndpoints.jobs(), RequestMethod.POST, jobsRequest);
+      const body = this.extractResponseBody(jobsResponse);
+      const page = Array.isArray(body?.jobs) ? body.jobs : [];
+
+      if (totalRecords == null) {
+        const reported = body?.totalRecordsWithoutPaging ?? body?.totalCount;
+        if (typeof reported === 'number') {
+          totalRecords = reported;
+          this.logger.debug(`Jobs totalRecordsWithoutPaging: ${totalRecords}`, 1);
+        }
+      }
+
+      let added = 0;
+      for (const job of page) {
+        const jobId = job?.jobSummary?.jobId ?? job?.jobId;
+        if (jobId != null) {
+          if (seenIds.has(jobId)) {
+            continue;
+          }
+          seenIds.add(jobId);
+        }
+        jobs.push(job);
+        added++;
+        if (jobs.length >= maxJobs) {
+          break;
+        }
+      }
+
+      this.logger.debug(`Jobs page offset=${offset}: received ${page.length}, unique added ${added}, collected ${jobs.length}`, 1);
+
+      if (page.length < pageSize) {
+        break;
+      }
+      if (totalRecords != null && jobs.length >= totalRecords) {
+        break;
+      }
+      if (added === 0) {
+        break;
+      }
+
+      offset += pageSize;
+    }
+
+    if (totalRecords != null && jobs.length < totalRecords) {
+      this.logger.debug(`Jobs fetch stopped at ${jobs.length} of ${totalRecords} (cap ${maxJobs})`, 1);
+    } else if (jobs.length >= maxJobs) {
+      this.logger.debug(`Jobs fetch reached cap of ${maxJobs}`, 1);
+    }
+
+    return { jobs, totalRecordsWithoutPaging: totalRecords };
+  }
+
+  /**
    * Collect all data from Commvault API
    */
   async collectData(): Promise<any> {
@@ -531,25 +608,11 @@ export class CommvaultCollector {
         data.libraries = { response: [] };
       }
 
-      // 6. Get Jobs
+      // 6. Get Jobs (POST /Jobs pages by 100; we walk offset until exhausted)
       this.logger.debug('Fetching Jobs...', 1);
       try {
-        const jobsRequest = {
-          scope: 1,
-          category: 0,
-          pagingConfig: {
-            sortDirection: 1,
-            offset: 0,
-            sortField: "jobId",
-            limit: 100
-          }
-        };
-        this.logger.debug(`API Call: POST ${CommvaultEndpoints.jobs()} with body: ${JSON.stringify(jobsRequest)}`, 2);
-        const jobsResponse = await this.makeRequest(CommvaultEndpoints.jobs(), RequestMethod.POST, jobsRequest);
-        this.logger.debug(`Jobs raw response: ${JSON.stringify(jobsResponse)}`, 2);
-        data.jobs = this.extractResponseBody(jobsResponse);
-        const jobCount = data.jobs?.jobs?.length || 0;
-        this.logger.debug(`Found ${jobCount} jobs`, 2);
+        data.jobs = await this.fetchAllJobs();
+        this.logger.debug(`Found ${data.jobs?.jobs?.length || 0} jobs`, 2);
       } catch (error: any) {
         this.logger.error(`Failed to fetch Jobs: ${error.message}`);
         data.jobs = { jobs: [] };

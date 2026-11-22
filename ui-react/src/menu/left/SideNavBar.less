@@ -1,5 +1,9 @@
 .left-tree {
   @line-height: 1.2em;
+  @row-height: 15px;
+  @divider-height: 8px;
+  @item-height: @row-height + 2px;
+  --xm-tree-item-height:~"@{item-height}";
   padding-top: 0.5em;
   flex: 1 1 auto;
   display: flex;
@@ -7,14 +11,8 @@
   color: var(--xm-menu-left-color);
   font-weight: var(--xm-font-weight-medium);
   position: relative;
-
-  &-height {
-    flex: 0;
-
-    .ant-tree {
-      height: auto !important;
-    }
-  }
+  box-sizing: border-box;
+  height: calc(100vh - var(--top-header-height));
 
   h3 {
     // color: var(--xm-color-nav-tree);
@@ -52,16 +50,36 @@
     z-index: 1001;
   }
 
+  .left-tree-body {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
   .ant-tree {
     // {
     font-size: 1em;
     background-color: transparent;
     color: var(--xm-menu-left-color);
-    flex: 1 1 auto;
-    height: 100px;
-    overflow: auto;
     font-weight: 600;
     // background: transparent;
+
+    // Virtualized: `.ant-tree-list-holder` is the only scroll container - rc gives it
+    // max-height:<height prop> + overflow-y:hidden and drives scrolling itself.
+    // `.ant-tree` must neither scroll nor size itself from its content.
+    flex: 1 1 0;
+    min-height: 0;
+    height: auto;
+    overflow: hidden;
+
+    .ant-tree-list-holder {
+      overflow-y: auto !important;
+    }
+
+    .ant-tree-list-scrollbar {
+      display: none !important;
+    }
 
     --ant-tree-directory-node-selected-bg: var(--xm-menu-left-selected-bg-color) !important;
     --ant-tree-directory-node-selected-color: var(--xm-menu-left-selected-color) !important;
@@ -76,6 +94,7 @@
 
     .ant-tree-treenode {
       line-height: @line-height;
+      min-height: @row-height;
       // line-height: 1em;
       border-radius: 0;
       background-color: transparent;
@@ -94,8 +113,8 @@
         font-size: 0.5em;
         pointer-events: none;
         width: 100%;
-        opacity: 0.25;
-
+        min-height: @divider-height;
+        align-items: center;
 
         &:hover {
           background-color: unset;
@@ -103,7 +122,7 @@
 
         .ant-tree-node-content-wrapper {
           cursor: unset;
-          min-height: 0.2em;
+          min-height: 0;
 
           &:hover {
             &::before {
@@ -111,13 +130,19 @@
             }
           }
 
-          .ant-tree-title {
-            height: 2px;
+          // Clipping the <hr> made its width depend on position
+          .ant-tree-title,
+          .ant-tree-title>* {
+            height: auto;
+            overflow: visible;
+          }
 
-            hr {
-              color: var(--xm-menu-left-selected-bg-color);
-              margin: 1px 0;
-            }
+          hr {
+            color: inherit;
+            height: 0;
+            margin: 0;
+            border: 0;
+            border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent);
           }
 
         }
@@ -225,6 +250,43 @@
   .ant-tree-switcher-loading-icon {
     color: color-mix(in hsl, var(--ant-color-primary) 80%, white);
   }
+
+}
+
+.left-tree.left-tree-height {
+  flex: 1 1 auto;
+  min-height: 0;
+
+  >h3 {
+    flex: 0 0 auto;
+  }
+
+  >.left-tree-body {
+    flex: 1 1 0;
+    min-height: 33px;
+  }
+
+  >.left-tree-body>.ant-tree {
+    flex: 0 0 auto;
+  }
+
+  .left-tree-history {
+    flex: 0 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+
+    >h3 {
+      flex: 0 0 auto;
+    }
+
+    >.ant-tree {
+      flex: 0 1 auto;
+      min-height: 0;
+      overflow: auto;
+    }
+  }
 }
 
 .search-wrapper {
@@ -245,14 +307,22 @@
     color: var(--xm-menu-left-selected-color);
     border: 1px solid var(--xm-menu-left-selected-bg-color);
     box-shadow: none;
+    height: 100%;
   }
+
+  .item-search {
+    align-items: center;
+
+    >.ant-input-search-btn {
+      height: 100%;
+    }
+  }
+
 }
 
 .item-search {
   font-size: 0.5em;
   height: 100%;
-
-
 
   // .ant-input-wrapper {
   //   height: 100%;
@@ -277,10 +347,6 @@
         height: 100%;
         width: 100%;
       }
-    }
-
-    input::selection {
-      background-color: var(--xm-color-primary);
     }
 
     .ant-input-suffix {

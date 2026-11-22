@@ -1,0 +1,47 @@
+// Styles for XmGraphControls. Per-context tweaks live with the context that needs them —
+// see Topology.less for the detail panel.
+
+.xm-graph-controls {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+  padding-bottom: 0.5em;
+  z-index: 9;
+  position: relative;
+
+  .ant-btn {
+    font-size: 1rem;
+  }
+
+  .xm-controls-compact {
+    display: none;
+  }
+
+  .xm-graph-controls-range {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    z-index: 9;
+    width: 340px;
+    margin-top: 4px;
+
+    .ant-picker {
+      width: 100%;
+    }
+  }
+}
+
+// Trims the range dropdown's padding and hides its arrow to pull the calendar closer to the
+// input. Not nested under .xm-graph-controls — the popup portals out of the DOM subtree.
+.xm-graph-controls-range-dropdown {
+  &.ant-picker-dropdown-range {
+    padding-top: 3px;
+    // The popup portals into the page scroll container, sharing a stacking context with the sticky tabs (z-index 88, TabSticky.less) — keep it underneath them, like its input (z-index 9).
+    z-index: 87;
+  }
+
+  .ant-picker-range-arrow {
+    display: none;
+  }
+}

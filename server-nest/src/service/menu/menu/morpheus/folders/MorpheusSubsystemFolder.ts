@@ -1,10 +1,10 @@
-import { MenuFolder, MenuLink } from '@xormon/common/menuResponse.dto';
+import { MenuFolder, MenuLink } from '@dto/menuResponse.dto';
 import { morpheusItemLabel } from '../helpers/itemLabel';
 import { MorpheusFolder } from '../base/MorpheusFolder';
 import { MorpheusCloudFolder } from './MorpheusCloudFolder';
 import { MorpheusClusterFolder } from './MorpheusClusterFolder';
 import { MorpheusInstanceFolder } from './MorpheusInstanceFolder';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { Request } from 'express';
 
 const HWTYPE = HwTypeKey.MORPHEUS;

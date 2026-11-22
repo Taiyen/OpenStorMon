@@ -12,11 +12,11 @@ ROOT.mkdir(parents=True, exist_ok=True)
 BASE = "https://sourceforge.net/projects/xormon/files/xormon-ng/2.40/"
 PACKAGES = {
     "xormon-ng-2.4.30-source.tar.gz": "5c52ef0a2124eff5801eca8fffffb14989b272dbf44e3baebc9d3f00fa1dac90",
-    "xormon-ng-2.4.30.tar.gz": None,
+    "xormon-ng-2.4.30.tar.gz": "1ea31a7b9cdc28520bca26f816c60b717f3db7d763dfcd8a6c557b474e2df500",
     "xormon-ng-docker-2.4.30.tar.gz": "8f4f1297d5bf3df61c7df8db4a0926f5de54318af1d096d16a75c7d57e3848ad",
 }
 # Pins transcribed from SourceForge View details on 2026-11-23 Asia/Taipei.
-# No installer pin was obtained: its calculated hash is NOT a verified official hash.
+# Installer pin from the same SourceForge file-list metadata.
 report = {"schema_version": 1, "official_hash_observed_date": "2026-11-23",
           "packages": {}, "gate": "NOT_PASSED"}
 def canonical(name):
@@ -157,7 +157,6 @@ for name, expected in PACKAGES.items():
                     print(path + "\n" + content, flush=True)
 report["gate"] = "ARCHIVES_INSPECTED_REVIEW_REQUIRED"
 report["limitations"] = [
-    "Installer calculated hash has not been matched to an independently observed official value.",
     "Inventory differences alone do not prove missing corresponding source.",
     "Layer inventory is diagnostic and is not a whiteout-aware reconstructed filesystem.",
     "No upstream code executed; build, licensing and runtime acceptance are not passed."

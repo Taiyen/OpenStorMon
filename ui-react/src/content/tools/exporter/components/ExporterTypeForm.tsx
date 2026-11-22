@@ -1,14 +1,13 @@
 import { EXPORT_TYPE } from '@const/exporter.constants';
 import { HwTypeKeysResponseDTO } from "@dto//architecture.dto";
-import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import { Export, ExportType } from '@dto/exporter.dto';
 import { Form, FormInstance } from 'antd';
-import axios, { AxiosError } from 'axios';
 import { Dispatch, FC, SetStateAction } from 'react';
 import { XmSelect } from 'src/component/select/XmSelect';
 import { defaultRule } from 'src/component/selectItems/XmRule';
 import { RuleGroup } from 'src/component/selectItems/XmRuleList';
-import { Log } from 'src/service/log.service';
+import { useLatestRequest } from 'src/hook/useLatestRequest';
+import { getApi } from 'src/util/apiCalls';
 import { API_URL } from "../../../../data/Api";
 import { getExportsAPI } from '../helpers/ExporterAPI';
 import { ClassesArray, SubsystemsArray } from '../interfaces/interfacesForm';
@@ -31,6 +30,8 @@ const options = [
   { value: EXPORT_TYPE.configuration, label: 'Configuration' }
 ];
 const ExporterTypeForm: FC<Props> = ({ form, formatValue, setIsFormEdited, setClasses, setIsFilter, setIsLoadingClasses, setSubsystems, setLimit5minIntervals }) => {
+  const [requestType] = useLatestRequest<void>();
+
   const handleType = async (value: ExportType) => {
     setIsFormEdited(true);
     form.setFieldsValue({
@@ -48,39 +49,32 @@ const ExporterTypeForm: FC<Props> = ({ form, formatValue, setIsFormEdited, setCl
       form.setFieldValue("class", "storage");
     }
 
-    const fetch5MinIntervals = async () => {
-      const hw_types = await axios.get<HwTypeKeysResponseDTO>(`${API_URL.ARCHITECTURE}/intervals/5min`);
+    const fetch5MinIntervals = async (signal: AbortSignal) => {
+      const hw_types = await getApi<HwTypeKeysResponseDTO>(`${API_URL.ARCHITECTURE}/intervals/5min`, signal);
       setLimit5minIntervals(hw_types.data.data);
     };
 
     setIsFilter(false);
 
     if (value) {
-      setIsLoadingClasses(true);
-      try {
+      await requestType(async signal => {
         const responseClassData = await getExportsAPI<ClassesArray[]>(
-          "/api/architecture/v1/classes?active=true"
+          "/api/architecture/v1/classes?active=true", { signal }
         );
         const classesData = responseClassData.data;
         setClasses([{ label: "Custom Group", class: "custom_groups" }, ...classesData]);
         setIsFilter(false);
 
-        await fetch5MinIntervals();
+        await fetch5MinIntervals(signal);
 
         if (value === EXPORT_TYPE.mapping) {
           const responseSubsystem = await getExportsAPI<SubsystemsArray[]>(
-            `/api/architecture/v1/subsystems?class=storage&type=mapping&active=true&tool=exporter`
+            `/api/architecture/v1/subsystems?class=storage&type=mapping&active=true&tool=exporter`, { signal }
           );
           const subsystemsData = responseSubsystem.data;
           setSubsystems(subsystemsData);
         }
-      } catch (error) {
-        const axiosError = error as AxiosError<BasicResponseDTO>;
-        console.error(axiosError);
-        Log.error(axiosError.response.data.message, axiosError);
-      } finally {
-        setIsLoadingClasses(false);
-      }
+      }, { setLoading: setIsLoadingClasses });
     }
   };
 

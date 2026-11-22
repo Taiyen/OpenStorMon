@@ -1,31 +1,32 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ClassConfigFolder, HwTypeConfigItem } from '@xormon/common/adminGroups.dto';
-import { RULE_TYPE } from '@xormon/common/constants/adminGroups.constants';
-import { AdminFeatures, AdminRoles, Group, GroupDTO } from '@xormon/common/groupsResponse.dto';
-import { SettingKey } from '@xormon/common/settings.dto';
-import { UserBase } from '@xormon/common/usersResponse.dto';
+import { ClassConfigFolder, HwTypeConfigItem } from '@dto/adminGroups.dto';
+import { RULE_TYPE } from '@const/adminGroups.constants';
+import { AdminFeatures, AdminRoles, Group, GroupDTO } from '@dto/groupsResponse.dto';
+import { SettingKey } from '@dto/settings.dto';
+import { UserBase } from '@dto/usersResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { AdminGroup } from '@xormon/entity/adminGroup.entity';
-import { AlertingGroup } from '@xormon/entity/alertingGroup.entity';
-import { CustomGroup } from '@xormon/entity/customGroup.entity';
-import { CustomGroupFolder } from '@xormon/entity/customGroupFolder.entity';
-import { Dashboard } from '@xormon/entity/dashboard.entity';
-import { DashboardFolder } from '@xormon/entity/dashboardFolder.entity';
-import { Group as GroupEntity } from '@xormon/entity/group.entity';
-import { Report } from '@xormon/entity/report.entity';
-import { StorageGroup } from '@xormon/entity/storageGroup.entity';
-import { User as UserEntity } from '@xormon/entity/user.entity';
-import { UserApiKey } from '@xormon/entity/userApiKey.entity';
+import { AdminGroup } from '@entity/adminGroup.entity';
+import { AlertingGroup } from '@entity/alertingGroup.entity';
+import { CustomGroup } from '@entity/customGroup.entity';
+import { CustomGroupFolder } from '@entity/customGroupFolder.entity';
+import { Dashboard } from '@entity/dashboard.entity';
+import { DashboardFolder } from '@entity/dashboardFolder.entity';
+import { Group as GroupEntity } from '@entity/group.entity';
+import { Report } from '@entity/report.entity';
+import { StorageGroup } from '@entity/storageGroup.entity';
+import { User as UserEntity } from '@entity/user.entity';
+import { UserApiKey } from '@entity/userApiKey.entity';
+import { UserLdapGroup } from '@entity/userLdapGroup.entity';
 import { ACLService } from '@xormon/service/acl/acl.service';
 import { Architecture } from '@xormon/service/architecture/Architecture';
 import { In, IsNull, Not, Repository } from 'typeorm';
 import { Settings } from '../configuration/Settings';
 import { LdapService } from '../ldap/ldap.service';
-import { AlertingIntegration } from "@xormon/entity/alertingIntegrations.entity";
-import { MailGroup } from "@xormon/entity/mailGroup.entity";
-import { ZabbixIntegration } from "@xormon/entity/zabbixIntegration.entity";
+import { AlertingIntegration } from "@entity/alertingIntegrations.entity";
+import { MailGroup } from "@entity/mailGroup.entity";
+import { ZabbixIntegration } from "@entity/zabbixIntegration.entity";
 
 @Injectable()
 export class UsersService {
@@ -39,6 +40,7 @@ export class UsersService {
     @InjectRepository(UserEntity) private usersRepository: Repository<UserEntity>,
     @InjectRepository(GroupEntity) private groupsRepository: Repository<GroupEntity>,
     @InjectRepository(AdminGroup) private adminGroupsRepository: Repository<AdminGroup>,
+    @InjectRepository(UserLdapGroup) private userLdapGroupsRepository: Repository<UserLdapGroup>,
   ) { }
 
   async getUsers(): Promise<UserEntity[]> {
@@ -118,6 +120,20 @@ export class UsersService {
     }
 
     return this.saveExternalUser(username, email, ldap_id, null, readonly);
+  }
+
+  /**
+   * Replaces the stored LDAP groups of the user with the ones from the current login.
+   */
+  async saveUserLdapGroups(user_id: number, ldap_groups: string[]) {
+    await this.userLdapGroupsRepository.manager.transaction(async manager => {
+      await manager.delete(UserLdapGroup, { user_id: user_id });
+      const rows = [...new Set(ldap_groups ?? [])].map(ldap_group => ({ user_id: user_id, ldap_group: ldap_group }));
+      // PostgreSQL parameter limitation
+      for (let i = 0; i < rows.length; i += 1000) {
+        await manager.insert(UserLdapGroup, rows.slice(i, i + 1000));
+      }
+    });
   }
 
   async findUser(username: string) {
@@ -295,7 +311,7 @@ export class UsersService {
             isManager = true;
 
             for (let rule of classRules) {
-              if (rule.value && (rule.value == 'Storage' || rule.value == 'SAN')) {
+              if (rule.value && (rule.value == 'storage')) {
                 heatmapTiers = true;
                 break;
               }

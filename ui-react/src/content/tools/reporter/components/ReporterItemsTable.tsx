@@ -66,8 +66,8 @@ const Row = ({ children, ...props }: RowProps) => {
   return (
     <tr {...props} ref={setNodeRef} style={style} {...attributes}>
       {Children.map(children, (child) => {
-        if ((child as ReactElement).key === "sort") {
-          return cloneElement(child as ReactElement, {
+        if ((child as ReactElement<any>).key === "sort") {
+          return cloneElement(child as ReactElement<any>, {
             children: (
               <MenuOutlined
                 className='xm-reporter-table-drag'

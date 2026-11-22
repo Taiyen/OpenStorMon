@@ -88,7 +88,10 @@ sub process {
     my $timestamp = $ctx->{timestamp_end};
 
     for my $vm_uuid (keys %vm_snapshots) {
-        my $snapshot_json = JSON::encode_json($vm_snapshots{$vm_uuid});
+        # utf8(0) keeps this a character string: encode_json would hand back
+        # UTF-8 bytes, and the payload POST encodes the whole thing again --
+        # double-encoding every accent in a snapshot name (same as vmw2rrd.pl)
+        my $snapshot_json = JSON->new->utf8(0)->encode($vm_snapshots{$vm_uuid});
         $ctx->set_conf($vm_uuid, 'snapshot_list', $snapshot_json);
 
         # Calculate total snapshots size and count
@@ -129,7 +132,7 @@ sub fetch_v4 {
     my $offset = 0;
 
     while (1) {
-        my $response = $nutanix->getRecoveryPoints('v4', $page_max, $offset);
+        my $response = $nutanix->getRecoveryPoints('v4', $self->page_size('v4'), $offset);
 
         if (!defined $response || !defined $response->{data} || ref($response->{data}) ne 'ARRAY') {
             last;

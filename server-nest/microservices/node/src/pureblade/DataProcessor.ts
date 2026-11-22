@@ -32,8 +32,8 @@ export class DataProcessor {
 
   constructor(private props: any, private logger: ServiceLogger) {
   // constructor(private props: any) {
-    const { apiHost, apiToken = '' } = props.data;
-    this.apiService = new ApiService(`https://${apiHost}/api`, apiToken);
+    const { apiHost, apiPort, apiToken = '' } = props.data;
+    this.apiService = new ApiService(`https://${apiHost}${apiPort ? ':' + apiPort : ''}/api`, apiToken);
     this.collectedConfData = {}; // pro uchovani conf dat a pouzit generovani output pro getConf
     this.arrayTrans = {}; // name/id array
     this.subsystemNames = {};

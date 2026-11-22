@@ -8,10 +8,12 @@ import axios, { AxiosError } from "axios";
 import { GridItemHTMLElement, GridStack } from "gridstack";
 import { debounce } from "lodash-es";
 import { FC, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { RiFullscreenFill } from "react-icons/ri";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { useAppGlobStore } from "src/appGlobalStore";
+import XmFullScreenButton from "src/component/button/XmFullScreenButton";
+import { useExitFullScreenOnLeave } from "src/hook/useFullScreen";
 import { GraphRangeState } from "src/component/graph/GraphPlotUtil";
+import { XmButton } from "src/component/button/XmButton";
 import { XmHelp } from "src/component/help/XmHelp";
 import { API_URL } from "src/data/Api";
 import { Const } from "src/data/Const";
@@ -21,6 +23,10 @@ import { putApi } from "src/util/apiCalls";
 import { Log } from '../../service/log.service';
 import { GLOB } from "../../util/Glob";
 import { BoxPart } from "../BoxPart";
+import { AUTOPLAY_MIN_DASHBOARDS } from "./autoplay/autoplayConst";
+import {
+  isAutoplayNavigating, reportDashboardMounted, reportDashboardUnmounted, toggleAutoplayBar, useAutoplayStore
+} from "./autoplay/autoplayStore";
 import { DashGroup } from "./DashboardGroup";
 import './DashboardPart.less';
 import { saveItem } from "./dashboardService";
@@ -71,14 +77,16 @@ function saveDashboard(dashUpdate: UpdateDashboardDTO, dashId: string) {
 let dashCount = 0;
 
 const DashboardPart: FC<BoxPart<DashboardBox>> = props => {
-  const showMenu = useAppGlobStore(s => s.showMenu);
-  const closeDesktopLeftTree = useAppGlobStore(s => s.closeDesktopLeftTree);
-  const openDesktopLeftTree = useAppGlobStore(s => s.openDesktopLeftTree);
   const isMobile = useAppGlobStore(s => s.isMobile);
+  const tvActive = useAutoplayStore(s => s.tvActive);
+  const canAutoplay = useAutoplayStore(s => s.active || (s.folder?.dashboardCount ?? 0) >= AUTOPLAY_MIN_DASHBOARDS);
+  // autoplay moving between dashboards keeps the chrome the user hid
+  useExitFullScreenOnLeave(isAutoplayNavigating);
 
   const navigate = useNavigate();
   const [dashId] = useState(() => 'xm-dash-' + dashCount++);
-  const mainGridRef = useRef<GridStack>();
+  const mainGridRef = useRef<GridStack>(undefined);
+  const dashWidthRef = useRef<number>(undefined);
   const [groups, setGroups] = useState<GroupRef[]>(() => {
     const groups: GroupRef[] = [];
     props.box.groups.forEach(dg => {
@@ -104,17 +112,20 @@ const DashboardPart: FC<BoxPart<DashboardBox>> = props => {
   });
   const [durations, setDurations] = useState<GraphRangeState>(() => ({ ...DateUtil.initShort(), ...DateUtil.initLong() }));
   const [state] = useState({ timeoutShort: 0, timeoutLong: 0 });
-  const lastRemovedItem = useRef<ItemRef>();
+  const lastRemovedItem = useRef<ItemRef>(undefined);
   const groupsRef = useRef(groups);
   groupsRef.current = groups;
 
   useEffect(() => {
+    const dashboardId = GLOB.selectedItem?.itemId;
+    // autoplay counts a dashboard as shown only once the one it asked for is actually here
+    reportDashboardMounted(dashboardId);
     updateShort();
     updateLong();
     return () => {
       window.clearTimeout(state.timeoutShort);
       window.clearTimeout(state.timeoutLong);
-      useAppGlobStore.setState({ showMenu: true });
+      reportDashboardUnmounted(dashboardId);
     };
   }, []);
 
@@ -123,12 +134,14 @@ const DashboardPart: FC<BoxPart<DashboardBox>> = props => {
   const disableEdits = readonly && (MenuNode.getGroupId(GLOB.selectedItem) != null);
 
   useLayoutEffect(() => {
-    if (!groups?.length) {
+    if (isMobile || !groups?.length) {
       return;
     }
     const dashPart = document.querySelector<HTMLElement>(`#${dashId}`);
     if (!dashPart) return;
-    dashPart.style.width = Math.max(props.box.width, dashPart.clientWidth - 1) + 'px';
+
+    dashWidthRef.current ??= Math.max(props.box.width, dashPart.clientWidth - 1);
+    dashPart.style.width = dashWidthRef.current + 'px';
     const mg = GridStack.init({
       disableDrag: disableEdits, disableResize: disableEdits,
       resizable: { handles: 'e, se, s' }, handle: '.group-header', cellHeight: '100px', disableOneColumnMode: true,
@@ -172,11 +185,12 @@ const DashboardPart: FC<BoxPart<DashboardBox>> = props => {
     mainGridRef.current = mg;
 
     return () => {
+      mainGridRef.current = undefined;
       setTimeout(() => {
         mg.destroy(false);
       });
     };
-  }, []);
+  }, [isMobile]);
 
   const removeItem = useCallback((item: ItemRef, gr: GroupRef) => {
     if (!item) return;
@@ -186,6 +200,19 @@ const DashboardPart: FC<BoxPart<DashboardBox>> = props => {
 
   const addItem = useCallback((item: ItemRef, group: GroupRef) => {
     setGroups(prev => [...prev.map(g => g.dashboard_group_id === group.dashboard_group_id ? { ...g, items: [item, ...g.items] } : g)]);
+  }, []);
+
+  const reloadItem = useCallback((itemId: string, group: GroupRef) => {
+    setGroups(prev => {
+      // keep the item identity, only its content is remounted to fetch fresh data
+      const item = prev.find(g => g.dashboard_group_id === group.dashboard_group_id)?.items.find(i => i.dashboard_item_id === itemId);
+      if (!item) {
+        Log.warn('No item to reload for ' + itemId);
+        return prev;
+      }
+      item.reloadKey = (item.reloadKey ?? 0) + 1;
+      return [...prev];
+    });
   }, []);
 
   const saveAllGroupsPositionsDebounced = useCallback(debounce(() => {
@@ -207,6 +234,8 @@ const DashboardPart: FC<BoxPart<DashboardBox>> = props => {
 
   function saveChangedGroupsPositionsDelayed(size = false) {
     setTimeout(() => {
+      if (!mainGridRef.current) return;
+
       for (const gridEl of mainGridRef.current.getGridItems()) {
         const gridItem = gridEl.gridstackNode;
         const found = groups.find(gr => gr.ref.current === gridEl);
@@ -231,22 +260,9 @@ const DashboardPart: FC<BoxPart<DashboardBox>> = props => {
     // save dash
     const dashPart = document.querySelector<HTMLElement>(`#${dashId}`);
     const width = dashPart.parentElement.clientWidth - 1;
+    dashWidthRef.current = width;
     dashPart.style.width = width + 'px';
     void saveDashboard({ width }, GLOB.selectedItem.itemId);
-  };
-
-  const switchMenuVisibility = e => {
-    useAppGlobStore.setState(state => ({ showMenu: !state.showMenu }));
-    if (showMenu) {
-      closeDesktopLeftTree();
-    } else if (!isMobile) {
-      openDesktopLeftTree();
-    }
-
-    setTimeout(() => {
-      GLOB.refresh();
-    });
-
   };
 
   const onManage = e => {
@@ -255,11 +271,16 @@ const DashboardPart: FC<BoxPart<DashboardBox>> = props => {
 
   return (
     <>
-      <div className="dashboard-part-control-panel" style={{ top: showMenu ? '6em' : '3em' }}>
+      <div className={`dashboard-part-control-panel${isMobile ? ' dashboard-part-control-panel-mobile' : ''}`}>
         <XmHelp href="https://xormon.com/dashboard.php" title="How it works?" />
-        <Tooltip mouseLeaveDelay={0} mouseEnterDelay={0.2} title={<div>Hide left and top menu.<br />Use F11 to switch browser fullscreen mode.</div>}>
-          <Button type="text" style={{ fontSize: '1.3em' }} onClick={switchMenuVisibility}> <RiFullscreenFill /></Button>
-        </Tooltip>
+        {/* TV mode already fills the screen and owns the only way out of it */}
+        {!tvActive && <XmFullScreenButton type="text" />}
+        {!tvActive && <Tooltip mouseLeaveDelay={0} mouseEnterDelay={0.2}
+          title={canAutoplay ? 'Show or hide the autoplay bar' : 'Folder needs at least 2 dashboards'}>
+          <XmButton ignoreReadonly disabled={!canAutoplay} onClick={toggleAutoplayBar} style={{ marginRight: '0.5em' }}>
+            Autoplay
+          </XmButton>
+        </Tooltip>}
         <Button title="Navigate to dashboard management" onClick={onManage} style={{ marginRight: '0.5em' }}>Manage</Button>
         {!isMobile && <Button disabled={disableEdits} title="Compact dashboard groups" onClick={relayout}>Relayout</Button>}
       </div>
@@ -274,6 +295,7 @@ const DashboardPart: FC<BoxPart<DashboardBox>> = props => {
                 durations={durations}
                 addItem={addItem}
                 removeItem={removeItem}
+                reloadItem={reloadItem}
                 lastRemovedItem={lastRemovedItem}
                 saveGroupsDebounced={saveAllGroupsPositionsDebounced}
                 renameGroup={name => {

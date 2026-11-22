@@ -1,12 +1,14 @@
 import { Item, ItemAliasesResponseDTO, ItemsResponseDTO } from "@dto/architecture.dto";
 import { BasicResponseDTO } from "@dto/basicResponse.dto";
-import axios, { AxiosError } from "axios";
+import { Typography } from "antd";
+import { AxiosError } from "axios";
 import { Dispatch, FC, Key, SetStateAction, createContext, useCallback, useEffect, useMemo, useState } from "react";
+import XmFileDropZone from "src/component/fileDropZone/XmFileDropZone";
 import { getAllSubsystems } from "src/content/tools/alerting/alertingService";
+import { useLatestRequest } from "src/hook/useLatestRequest";
 import { Log } from "src/service/log.service";
-import { postApi } from "src/util/apiCalls";
+import { getApi, postApi } from "src/util/apiCalls";
 import './Aliases.less';
-import AliasDragDrop from "./components/AliasDragDrop";
 import AliasesButtons from "./components/AliasesButtons";
 import AliasesForm from "./components/AliasesForm/AliasesForm";
 import AliasesTable from "./components/AliasesTable/AliasesTable";
@@ -42,11 +44,14 @@ export interface IAliasesContext {
   setSelectedRowKeys: Dispatch<SetStateAction<Key[]>>;
   isLoadingImport: boolean;
   handleFileUpload: (file: File) => Promise<void>;
+  hideReadonly: boolean;
+  setHideReadonly: Dispatch<SetStateAction<boolean>>;
 }
 
 export interface Iitem extends Item {
   alias: string;
   isNew?: boolean;
+  readonly?: boolean;
 }
 
 export const API_ALIAS = {
@@ -67,6 +72,8 @@ const Aliases: FC = () => {
   const [filteredData, setFilteredData] = useState<Iitem[]>([]);
   const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([]);
   const [isLoadingImport, setIsLoadingImport] = useState(false);
+  const [hideReadonly, setHideReadonly] = useState(false);
+  const [requestAliases] = useLatestRequest<Iitem[]>();
 
   useEffect(() => {
     const updatedNewAliasesData = aliasesData
@@ -99,16 +106,15 @@ const Aliases: FC = () => {
   };
 
   const getAllData = useCallback(async () => {
-    try {
-      setIsLoadingData(true);
+    const mappedAliases = await requestAliases(async signal => {
       const subsystemsResponse = await getAllSubsystems();
       const subsystems = subsystemsResponse.data.data;
-      const aliasesResponse = await axios.get<ItemAliasesResponseDTO>(API_ALIAS.URL);
+      const aliasesResponse = await getApi<ItemAliasesResponseDTO>(API_ALIAS.URL, signal);
       const aliases = aliasesResponse.data.data;
       const subsystemMap = new Map(
         subsystems.map((s) => [`${s.hw_type}:${s.subsystem}`, s])
       );
-      const mappedAliases = aliases.map((obj) => {
+      return aliases.map((obj) => {
         const matchingSubsystem = subsystemMap.get(`${obj.hw_type}:${obj.subsystem}`);
         if (matchingSubsystem) {
           return {
@@ -118,16 +124,12 @@ const Aliases: FC = () => {
         }
         return obj;
       });
+    }, { setLoading: setIsLoadingData });
+    if (!mappedAliases) return;
 
-      // Sort by alias initially to match Table's defaultSortOrder
-      setAliasesData(mappedAliases.toSorted((a, b) => a.alias.localeCompare(b.alias)));
-    } catch (error) {
-      const axiosError = error as AxiosError<BasicResponseDTO>;
-      console.error(axiosError);
-    } finally {
-      setIsLoadingData(false);
-    }
-  }, [setIsLoadingData, setAliasesData]);
+    // Sort by alias initially to match Table's defaultSortOrder
+    setAliasesData(mappedAliases.toSorted((a, b) => a.alias.localeCompare(b.alias)));
+  }, [requestAliases, setIsLoadingData, setAliasesData]);
 
   useEffect(() => {
     void getAllData();
@@ -149,8 +151,7 @@ const Aliases: FC = () => {
       Log.success(`${file.name} uploaded successfully`);
     } catch (error) {
       const axiosError = error as AxiosError<BasicResponseDTO>;
-      console.error(axiosError);
-      Log.error(axiosError.response.data.message, axiosError);
+      Log.error(axiosError.response?.data?.message ?? axiosError.message, axiosError);
     } finally {
       setIsLoadingImport(false);
     }
@@ -180,6 +181,8 @@ const Aliases: FC = () => {
       setSelectedRowKeys,
       isLoadingImport,
       handleFileUpload,
+      hideReadonly,
+      setHideReadonly,
     }),
     [
       isModalOpen,
@@ -204,18 +207,29 @@ const Aliases: FC = () => {
       setSelectedRowKeys,
       isLoadingImport,
       handleFileUpload,
+      hideReadonly,
+      setHideReadonly,
     ]
   );
 
   return (
     <AliasesContext.Provider value={valueContext}>
-      <AliasDragDrop>
+      <XmFileDropZone
+        extensions={['.csv']}
+        onFile={file => void handleFileUpload(file)}
+        disabled={isLoadingImport}
+        title="Drop CSV file here to import"
+        hint="A single CSV file with aliases"
+      >
         <div className="xm-aliases-table-block">
           <AliasesButtons />
           <AliasesTable />
+          <Typography.Text type="secondary" className="xm-aliases-drop-hint">
+            Drag and drop a CSV file onto the table to import aliases.
+          </Typography.Text>
         </div>
         <AliasesForm />
-      </AliasDragDrop>
+      </XmFileDropZone>
     </AliasesContext.Provider>
   );
 };

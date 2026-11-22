@@ -2,9 +2,9 @@ import { exit } from 'process';
 import * as fs from 'fs';
 import { initializeTransactionalContext, StorageDriver } from 'typeorm-transactional';
 import { createDataSource, getDataSource } from './config/dataSource';
-import { ConfPorter } from './service/confporter/confporter';
+import { ConfPorter, ConfPorterProgressReporter } from './service/confporter/confporter';
 import { MetricsTableService } from './service/metrics/metricsTable.service';
-import { HostCfg } from '@xormon/entity/hostcfg.entity';
+import { HostCfg } from '@entity/hostcfg.entity';
 
 const args = process.argv.slice(2);
 
@@ -17,14 +17,10 @@ const archivePath = args[0];
 const password = args[1];
 
 // Minimal stand-in for the WebSocket client the import() method reports progress to.
-const cliClient = {
-  send: (message: string) => {
-    try {
-      const { label, success, text } = JSON.parse(message);
-      console.log(`[${success ? 'OK' : 'FAIL'}] ${label}: ${text}`);
-    } catch {
-      console.log(message);
-    }
+const cliClient: ConfPorterProgressReporter = {
+  emit: (_event, data: any) => {
+    const { label, success, text } = data ?? {};
+    console.log(`[${success ? 'OK' : 'FAIL'}] ${label}: ${text}`);
   },
 };
 

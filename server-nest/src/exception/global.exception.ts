@@ -68,6 +68,11 @@ export class AllExceptionsFilter extends BaseExceptionFilter {
                 : " - "}`)
         }
 
+        // the answer already left: a second one would only fail on its headers
+        if (response.headersSent) {
+            return;
+        }
+
         response
             .status(httpStatus)
             .json(customResponse

@@ -4,7 +4,7 @@ import { MenuGroupDTO as MenuGroup, MenuGroupDTO, MenuGroupResponseDTO, MenuGrou
 import { Export } from '@dto/pageResponse.dto';
 import { HostService } from '@hostcfgs/hostcfgData.types';
 import { OracledbProps } from '@hostcfgs/oracledb.data';
-import { Button, Card, Col, Divider, Form, FormListFieldData, FormListOperation, Input, Popconfirm, Row, Select, Space, Tooltip, Typography } from 'antd';
+import { Button, Card, Col, Divider, Form, FormListFieldData, FormListOperation, Input, Popconfirm, Row, Space, Tooltip, Typography } from 'antd';
 import { NamePath } from "antd/es/form/interface";
 import { DefaultOptionType } from 'antd/es/select';
 import axios, { AxiosError } from 'axios';
@@ -196,7 +196,7 @@ export default class Oracle extends AbstractPlatform<OracledbProps, { groupCls: 
     const hostName = isRAC ? 'Instance' : 'Host';
     return <Form.List name={name}>
       {(fields: FormListFieldData[], op: FormListOperation, meta: { errors: React.ReactNode[]; warnings: React.ReactNode[]; }) => <Card
-        {...HostCfgCardProps} bodyStyle={{ paddingLeft: '1em' }}
+        {...HostCfgCardProps} styles={{ body: { paddingLeft: '1em' } }}
         title={title}
         extra={isRAC && <Button className="xm-card-button" onClick={() => op.add(new HostService())}><PlusOutlined /> {hostName}</Button>}>
         {fields.filter((value, index) => isRAC || index === 0).map(({ key, name, ...restField }) => <div key={key} className={`xm-form-group ${this.state.dialog.groupCls?.[groupName + key] || ''}`}>
@@ -249,7 +249,7 @@ export default class Oracle extends AbstractPlatform<OracledbProps, { groupCls: 
     const group = isMain ? this.state.renMgroup : this.state.renSubMgroup;
 
     return <>
-      <XmModal open={!!group?.group_id} title={`Rename ${isMain ? "menu" : "sub menu"} group label`} okText="Rename"
+      <XmModal open={!!group?.group_id} destroyOnHidden title={`Rename ${isMain ? "menu" : "sub menu"} group label`} okText="Rename"
         onCancel={e => isMain ? this.setState({ renMgroup: null }) : this.setState({ renSubMgroup: null })}
         onOk={e => {
           if (this.state.menuGroups.some(f => f.label === group.label && f.group_id !== group.group_id)) {
@@ -265,13 +265,7 @@ export default class Oracle extends AbstractPlatform<OracledbProps, { groupCls: 
           }, (reason: AxiosError) => Log.error(`Failed to rename ${isMain ? "menu" : "sub menu"} group!`, reason));
         }}>
         <Input autoFocus value={group?.label} onChange={e => isMain ? this.setState({ renMgroup: { ...group, label: e.target.value } })
-          : this.setState({ renSubMgroup: { ...group, label: e.target.value } })}
-          ref={r => {
-            if (!r) return;
-            setTimeout(() => {
-              r.input.focus();
-            });
-          }} />
+          : this.setState({ renSubMgroup: { ...group, label: e.target.value } })} />
       </XmModal>
       <Form.Item label={`${isMain ? "Menu" : "Sub Menu"} name`} id={isMain ? "mainsssss" : "subsssss"} name={isMain ? ["data", "main_group_id"] : ["data", "sub_group_id"]}>
         <XmSelect ignoreReadonly disabled={isMain ? false : !this.state.cfgInEdit?.data.main_group_id} showSearch={{ optionFilterProp: 'node' }} optionLabelProp="node" popupRender={menu => (
@@ -327,9 +321,11 @@ export default class Oracle extends AbstractPlatform<OracledbProps, { groupCls: 
         </Tooltip>
 
         <Form.Item label="DB type" name={this.path(t => t.data.type)} rules={[{ required: true }]} >
-          <XmSelect ignoreReadonly onSelect={(value: string, option) => this.formRef.current.setFieldValue(this.path(t => t.data.licType), value.includes('RAC') ? LicType.RAC : LicType.nonRAC)}>
-            {Object.entries(DbType).map(([key, val]) => <Select.Option key={key} value={key}>{val}</Select.Option>)}
-          </XmSelect>
+          <XmSelect
+            ignoreReadonly
+            onSelect={(value: string) => this.formRef.current.setFieldValue(this.path(t => t.data.licType), value.includes('RAC') ? LicType.RAC : LicType.nonRAC)}
+            options={Object.entries(DbType).map(([key, val]) => ({ label: val, value: key }))}
+          />
         </Form.Item>
 
         {this.getPort('Port', this.path(t => t.data.port))}

@@ -1,11 +1,11 @@
 import { CallHandler, ExecutionContext, HttpStatus, Injectable, NestInterceptor } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { getDataSource } from '@xormon/config/dataSource';
-import { AgentMapping } from '@xormon/entity/agentMapping.entity';
-import { ITEM_STATUS } from '@xormon/common/constants/aclResponse.constants';
-import { MenuLink } from '@xormon/common/menuResponse.dto';
-import { User as UserEntity } from '@xormon/entity/user.entity';
-import { StorageGroup } from '@xormon/entity/storageGroup.entity';
+import { AgentMapping } from '@entity/agentMapping.entity';
+import { ITEM_STATUS } from '@const/aclResponse.constants';
+import { MenuLink } from '@dto/menuResponse.dto';
+import { User as UserEntity } from '@entity/user.entity';
+import { StorageGroup } from '@entity/storageGroup.entity';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import { User } from '@xormon/service/users/User';
 import { Observable } from 'rxjs';
@@ -73,6 +73,8 @@ export class MenuAccessInterceptor implements NestInterceptor {
 
           let hwType = tmpPath[0];
 
+          // console.dir({data: data.data, groupIds, caller, url, path, hwType, isMenuTree}, {depth: null});
+
           if (caller === 'getTab') {
             /* currently only used in dashboard heatmap, pass */
             return data;
@@ -136,18 +138,35 @@ export class MenuAccessInterceptor implements NestInterceptor {
 
             if ((caller === 'getPage') && (itemStatus !== ITEM_STATUS.denied)) {
               /* initial content filter */
-              let tabs = data.data.tabs;
-              for (let tab of tabs) {
+              const tabs = data.data.tabs;
+              const subsystems = [...new Set<string>(tabs.filter(x => x.subsystem !== undefined).map(x => `${hwType}::::${x.subsystem}` ))];
+              const allowedSubsystems = new Set(
+                (await ACLCheck.filter(groupIds, subsystems.map(x => {
+                  const [hw_type, subsystem] = x.split("::::");
+                  return {
+                    hw_type,
+                    subsystem,
+                  };
+                }))).map(({hw_type, subsystem}) => `${hw_type}::::${subsystem}`)
+              );
+              const newTabs = [];
+              for (const tab of tabs) {
+                if (tab.subsystem !== undefined) {
+                  if (!allowedSubsystems.has(`${hwType}::::${tab.subsystem}`)) {
+                    continue;
+                  }
+                }
                 if (tab.content) {
-                  for (let box of tab.content) {
+                  for (const box of tab.content) {
                     if (box?.type === 'FourGraphBox') {
-                      let filteredIds = (agent && agent !== null) ? box.uuids : await ACLCheck.filterItemsByRulesTopDown(groupIds, box.uuids);
+                      const filteredIds = (agent && agent !== null) ? box.uuids : await ACLCheck.filterItemsByRulesTopDown(groupIds, box.uuids);
                       box.uuids = filteredIds;
                     }
                   }
                 }
+                newTabs.push(tab);
               }
-
+              data.data.tabs = newTabs;
               return data;
             }
             // TODO verify whether this breaks something
@@ -182,6 +201,12 @@ export class MenuAccessInterceptor implements NestInterceptor {
             return {
               ...data,
               data: filtered,
+            };
+          }
+          else if (caller === "getSubsystem") {
+            return {
+              ...data,
+              data: await ACLCheck.filterMenuItems(groupIds, data.data),
             };
           }
 

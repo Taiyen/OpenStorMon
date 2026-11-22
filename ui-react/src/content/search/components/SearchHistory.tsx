@@ -2,7 +2,7 @@ import { CloseOutlined } from "@ant-design/icons";
 import { Tree } from "antd";
 import { DirectoryTreeProps } from "antd/es/tree";
 import { FC, useEffect, useMemo, useRef } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router";
 import {
   addRecentlySearchedQuery,
 } from '../api/searchHistoryApi';
@@ -45,6 +45,7 @@ const HistorySearch: FC<Props> = ({ historyState, userId }) => {
   const setSearch = useSearchStore(s => s.setSearch);
   const historyData = useSearchStore(s => s.historyData);
   const reloadHistoryData = useSearchStore(s => s.reloadHistoryData);
+  const isLoading = useSearchStore(s => s.isSearchResultsLoading);
   const deleteRequestSeqRef = useRef(0);
   const pendingDeleteIdsRef = useRef<Set<string>>(new Set());
 
@@ -79,6 +80,11 @@ const HistorySearch: FC<Props> = ({ historyState, userId }) => {
   };
 
   const handleHistory: DirectoryTreeProps<SearchHistoryNode>['onClick'] = (event, node) => {
+    // Defense-in-depth alongside the disabled tree/CSS lock below
+    if (isLoading) {
+      return;
+    }
+
     const menuNode = node as unknown as SearchHistoryNode;
     const inputSearch = menuNode.titleText;
 
@@ -102,7 +108,7 @@ const HistorySearch: FC<Props> = ({ historyState, userId }) => {
   };
 
   const onDeleteHistory = async (id: string) => {
-    if (pendingDeleteIdsRef.current.has(id)) {
+    if (isLoading || pendingDeleteIdsRef.current.has(id)) {
       return;
     }
 
@@ -154,7 +160,8 @@ const HistorySearch: FC<Props> = ({ historyState, userId }) => {
         <>
           <h3>History</h3>
           <Tree.DirectoryTree
-            className='left-tree-history-delete'
+            disabled={isLoading}
+            className={`left-tree-history-delete${isLoading ? ' left-tree-history-delete--loading' : ''}`}
             selectedKeys={selectedKey ? [selectedKey] : []}
             defaultExpandParent={true}
             showIcon={true}

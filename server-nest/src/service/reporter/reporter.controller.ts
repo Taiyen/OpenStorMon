@@ -1,22 +1,22 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpStatus, MethodNotAllowedException, NotFoundException, OnModuleInit, Param, Post, Put, Req, Res, StreamableFile, UseGuards } from "@nestjs/common";
 import { UserModifyGuard } from '@xormon/guard/userModify.guard';
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
-import { BasicResponseDTO } from "@xormon/common/basicResponse.dto";
-import { GetReportResponseDTO, GetReportsResponseDTO, LiveReport, LiveReportResponseDTO, NewReport, PlainReport, SaveReportResponseDTO, SavedReport, UpdateReport } from "@xormon/common/report.dto";
-import { GetReportFileResponseDTO } from "@xormon/common/reportFile.dto";
-import { GetReportTemplatesResponseDTO, generateReportFromTemplateRequestDTO, generateReportFromTemplateResponseDTO } from "@xormon/common/reportTemplate.dto";
+import { BasicResponseDTO } from "@dto/basicResponse.dto";
+import { GetReportResponseDTO, GetReportsResponseDTO, LiveReport, LiveReportResponseDTO, NewReport, PlainReport, SaveReportResponseDTO, SavedReport, UpdateReport } from "@dto/report.dto";
+import { GetReportFileResponseDTO } from "@dto/reportFile.dto";
+import { GetReportTemplatesResponseDTO, generateReportFromTemplateRequestDTO, generateReportFromTemplateResponseDTO } from "@dto/reportTemplate.dto";
 import { Request, Response } from 'express';
 import { createReadStream } from 'fs';
 import { ReportTemplateService } from "./ReportTemplate.service";
 import { Reporter } from "./Reporter";
 import { ReporterService } from "./reporter.service";
-import { PM2 } from "../configuration/PM2";
+import { PM } from "../configuration/PM";
 import { License } from "@xormon/config/License";
 import { XormonException } from "@xormon/exception/xormon.exception";
 import { User } from "../users/User";
-import { PageResponseDTO } from "@xormon/common/pageResponse.dto";
+import { PageResponseDTO } from "@dto/pageResponse.dto";
 import { Audit } from '@xormon/service/configuration/Audit';
-import { auditEventId } from '@xormon/entity/auditEvent.entity';
+import { auditEventId } from '@entity/auditEvent.entity';
 
 @ApiTags('Reporter')
 @ApiBearerAuth()
@@ -28,7 +28,7 @@ export class ReporterController implements OnModuleInit {
   ) { }
 
   async onModuleInit(): Promise<any> {
-    if (PM2.isMasterBackend()) {
+    if (PM.isMasterBackend()) {
       return Reporter.ensureExportPath();
     }
   }
@@ -70,7 +70,7 @@ export class ReporterController implements OnModuleInit {
 
   @Get('v1/reports/:report_id')
   async report(@Req() request: Request, @Param('report_id') report_id: string): Promise<GetReportResponseDTO> {
-    const report = await this.reporterService.getReportWithRelations(report_id, request.session['userId']);
+    const report = await this.reporterService.getReportWithRelations(report_id, request.session['userId'], undefined, true);
     if (!report) {
       throw new NotFoundException(`Requested report with ID ${report_id} not found.`);
     }
@@ -89,7 +89,7 @@ export class ReporterController implements OnModuleInit {
     };
   }
 
-  @Get('v1/reports/:report_id/generate')
+  @Post('v1/reports/:report_id/generate')
   async generateReport(@Req() request: Request, @Res({ passthrough: true }) res: Response, @Param('report_id') report_id: string): Promise<StreamableFile> {
     const report = await this.reporterService.getReportWithItems(report_id);
     if (!report) {
@@ -140,7 +140,7 @@ export class ReporterController implements OnModuleInit {
     // Then process them
     updateReport.user_id = userId;
     await this.reporterService.saveReport(updateReport, oldReport);
-    const reportForResponse = await this.reporterService.getReportWithRelations(report_id, request.session['userId'])
+    const reportForResponse = await this.reporterService.getReportWithRelations(report_id, request.session['userId'], undefined, updateReport.report_items?.findIndex(item => item.withDeleted === true) !== -1)
     delete reportForResponse.user_id;
 
     //audit
@@ -322,10 +322,10 @@ export class ReporterController implements OnModuleInit {
       throw new NotFoundException(`Requested report file with ID ${report_file_id} not found.`);
     }
 
-    let userId = await this.reporterService.getUserId(request);
-    if (reportFile.report.user_id !== userId) {
-      throw new ForbiddenException('You are not the owner of related report.');
-    }
+    //let userId = await this.reporterService.getUserId(request);
+    //if (reportFile.report.user_id !== userId) {
+    //  throw new ForbiddenException('You are not the owner of related report.');
+    //}
 
     const path = Reporter.getReportFilePath(reportFile);
     const file = createReadStream(path);

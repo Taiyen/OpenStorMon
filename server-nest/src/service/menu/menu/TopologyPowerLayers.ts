@@ -16,12 +16,12 @@
  * - layer -> id[] representation for fast checks
  */
 import { getDataSource } from '@xormon/config/dataSource';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import {
   TopologyRequest,
-} from '@xormon/common/pageResponse.dto';
+} from '@dto/pageResponse.dto';
 import { Request } from 'express';
 
 
@@ -155,6 +155,8 @@ async function dbGetBasicData(dbCollectorData: {
  */
 class RawMappings {
   rawMappings = {};
+  // index of added connections - checking the arrays themselves is quadratic
+  private addedConnections = new Set<string>();
 
   /**
    * init based on target template
@@ -183,6 +185,7 @@ class RawMappings {
 
   flushData() {
     this.rawMappings = {};
+    this.addedConnections.clear();
   }
 
   private checkInitNode(
@@ -203,12 +206,10 @@ class RawMappings {
     targetSubsysID
   ) {
     this.checkInitNode(sourceSubsys, targetSubsys, sourceSubsysID);
-    // following should be used only during development TODO / or do not use array
-    if (!this.rawMappings[sourceSubsys][targetSubsys][sourceSubsysID].includes(targetSubsysID)) {
+    const key = `${sourceSubsys}\0${targetSubsys}\0${sourceSubsysID}\0${targetSubsysID}`;
+    if (!this.addedConnections.has(key)) {
+      this.addedConnections.add(key);
       this.rawMappings[sourceSubsys][targetSubsys][sourceSubsysID].push(targetSubsysID);
-    }
-    else {
-      //console.log("REPETITION!");
     }
   }
 
@@ -251,6 +252,11 @@ class LayersVirtualNetworkSEA {
   // cna sees tagged VLAN ID
   // trunk sees tagged
   private VLANTagMask = {};
+  // DB data of all layers, see fetchData()
+  private data: Record<
+    'servers' | 'lpars' | 'virtualNetworks' | 'cnas' | 'virtualEthernets' | 'vswitches' | 'trunks' | 'seaItems' | 'ethItems',
+    ObjectItem[]
+  >;
   // constraints
   private serverId: string;
   private level: string;
@@ -290,36 +296,188 @@ class LayersVirtualNetworkSEA {
   }
 
   /**
+   * Loads all data the layers need at once. The layers depend on each other's results, the queries do not,
+   * so they run in parallel instead of one after another.
+   */
+  async fetchData() {
+    const serverId = this.serverId;
+    const repository = getDataSource().getRepository(ObjectItem);
+    const parents = serverId ? { parent: serverId } : undefined;
+
+    const [
+      servers,
+      lpars,
+      virtualNetworks,
+      cnas,
+      virtualEthernets,
+      vswitches,
+      trunks,
+      seaItems,
+      ethItems,
+    ] = await Promise.all([
+      repository.find({
+        where: {
+          hw_type: 'power',
+          subsystem: 'server',
+          item_id: serverId, // undefined => all servers
+        },
+      }),
+      repository.find({
+        relations: {
+          parents: {
+            _parent: true
+          },
+          properties: true,
+        },
+        where: {
+          hw_type: 'power',
+          subsystem: 'vm',
+          properties: [{
+            property_name: "PartitionType",
+          }],
+          parents,
+        },
+        withDeleted: true,
+      }),
+      repository.find({
+        where: {
+          hw_type: 'power',
+          subsystem: 'virtual_network',
+          properties: [
+            {
+              property_name: "NetworkVLANID",
+            },
+            {
+              property_name: "VswitchID",
+            },
+          ],
+          parents,
+        },
+        relations: {
+          properties: true,
+          parents: {
+            _parent: true
+          },
+        },
+        withDeleted: true,
+      }),
+      repository.find({
+        where: {
+          hw_type: 'power',
+          subsystem: 'client_network_adapter',
+          properties: [
+            {
+              property_name: relationPropertyName.VIRTUAL_SWITCH,
+            },
+            {
+              property_name: relationPropertyName.LPAR,
+            },
+            {
+              property_name: "LocationCode",
+            },
+            {
+              property_name: "VirtualSwitchID",
+            },
+            {
+              property_name: "PortVLANID",
+            },
+          ],
+          parents,
+        },
+        relations: {
+          properties: true,
+          parents: {
+            _parent: true
+          },
+        },
+        withDeleted: true,
+      }),
+      // only ids are needed
+      repository.find({
+        select: {
+          item_id: true,
+        },
+        where: {
+          hw_type: 'power',
+          subsystem: 'virtualethernet',
+          parents,
+        },
+      }),
+      repository.find({
+        where: {
+          hw_type: 'power',
+          subsystem: 'virtual_switch',
+          properties: [
+            {
+              property_name: "SwitchID",
+            },
+          ],
+          parents,
+        },
+        relations: {
+          properties: true,
+          parents: {
+            _parent: true
+          },
+        },
+        withDeleted: true,
+      }),
+      // one query for both trunk passes (bridges + trunks), each pass checks the properties it needs
+      dbGetBasicData({
+        hwType: "power",
+        subsystem: "sea_trunk",
+        parentId: serverId,
+        confSubsysTargetNames: [
+          relationPropertyName.VIOS,
+          relationPropertyName.VIRTUAL_SWITCH,
+          relationPropertyName.SEA,
+          "PortVLANID",
+          "TaggedVLANIDs",
+        ]
+      }),
+      // all SEAs, also those without adapter/location properties (they still need a name)
+      repository.find({
+        where: {
+          hw_type: 'power',
+          subsystem: 'sea_cfg',
+          parents,
+        },
+        relations: {
+          properties: true,
+        },
+      }),
+      repository.find({
+        where: {
+          hw_type: 'power',
+          subsystem: 'sea_physical',
+          properties: {
+            property_name: relationPropertyName.VIOS,
+          },
+          parents,
+        },
+        relations: {
+          properties: true,
+          parents: {
+            _parent: true
+          }
+        },
+        withDeleted: true,
+      }),
+    ]);
+
+    this.data = { servers, lpars, virtualNetworks, cnas, virtualEthernets, vswitches, trunks, seaItems, ethItems };
+  }
+
+  /**
    * [[ Server/LPAR ]] - Server/CNA - Server/vSwitch - VIOS/Trunk - VIOS/SEA - Server/REA
    *
    * TODO: filter out VIOSs
    */
   async generateLPARLayer() {
-    const serverId = this.serverId;
     const request = this.request;
 
-    let allServers = await dbGetBasicData({ hwType: "power", subsystem: "server" });
-
-    if (serverId) {
-      allServers = allServers.filter(item => item.item_id == serverId);
-    }
-
-    let allLparItems = await getDataSource().getRepository(ObjectItem).find({
-      relations: {
-        parents: {
-          _parent: true
-        },
-        properties: true,
-      },
-      where: {
-        hw_type: 'power',
-        subsystem: 'vm',
-        parents: serverId ? {
-          parent: serverId,
-        } : undefined,
-      },
-      withDeleted: true,
-    });
+    let allServers = this.data.servers;
+    let allLparItems = this.data.lpars;
 
     if (request) {
       allServers = await ACLCheck.filterObjectItemsWithRequest(request, allServers);
@@ -363,31 +521,8 @@ class LayersVirtualNetworkSEA {
    * Server/LPAR - [[ Server/CNA - Server/vSwitch ]] - VIOS/Trunk - VIOS/SEA - Server/REA
    *
    */
-  async generateVirtualNetworkLayer() {
-    const virtualNetworks: ObjectItem[] = await getDataSource().getRepository(ObjectItem).find({
-      where: {
-        hw_type: 'power',
-        subsystem: 'virtual_network',
-        properties: [
-          {
-            property_name: "NetworkVLANID",
-          },
-          {
-            property_name: "VswitchID",
-          },
-        ],
-        parents: this.serverId ? {
-          parent: this.serverId,
-        } : undefined,
-      },
-      relations: {
-        properties: true,
-        parents: {
-          _parent: true
-        },
-      },
-      withDeleted: true,
-    });
+  generateVirtualNetworkLayer() {
+    const virtualNetworks = this.data.virtualNetworks;
 
     for (const vNet of virtualNetworks) {
       const serverUUID = vNet.parents.filter(parent => parent._parent.subsystem == "server")?.[0]?._parent?.item_id;
@@ -414,47 +549,9 @@ class LayersVirtualNetworkSEA {
 
   }
 
-  async generateClientNetworkAdapterLayer() {
-
-    const cnas: ObjectItem[] = await getDataSource().getRepository(ObjectItem).find({
-      where: {
-        hw_type: 'power',
-        subsystem: 'client_network_adapter',
-        properties: [
-          {
-            property_name: relationPropertyName.VIRTUAL_SWITCH,
-          },
-          {
-            property_name: relationPropertyName.LPAR,
-          },
-          {
-            property_name: "LocationCode",
-          },
-          {
-            property_name: "VirtualSwitchID",
-          },
-          {
-            property_name: "PortVLANID",
-          },
-        ],
-        parents: this.serverId ? {
-          parent: this.serverId,
-        } : undefined,
-      },
-      relations: {
-        properties: true,
-        parents: {
-          _parent: true
-        },
-      },
-      withDeleted: true,
-    });
-
-    const virtualEthernetAdapters: ObjectItem[] = await dbGetBasicData({
-      hwType: "power",
-      subsystem: "virtualethernet",
-      parentId: this.serverId,
-    });
+  generateClientNetworkAdapterLayer() {
+    const cnas = this.data.cnas;
+    const virtualEthernetAdapters = this.data.virtualEthernets;
 
     for (const virtEth of virtualEthernetAdapters) {
       this.virtualEthernets[virtEth.item_id] = true;
@@ -500,29 +597,8 @@ class LayersVirtualNetworkSEA {
   }
 
 
-  async generateVirtualSwitchLayer() {
-
-    const vswitches = await getDataSource().getRepository(ObjectItem).find({
-      where: {
-        hw_type: 'power',
-        subsystem: 'virtual_switch',
-        properties: [
-          {
-            property_name: "SwitchID",
-          },
-        ],
-        parents: this.serverId ? {
-          parent: this.serverId,
-        } : undefined,
-      },
-      relations: {
-        properties: true,
-        parents: {
-          _parent: true
-        },
-      },
-      withDeleted: true,
-    });
+  generateVirtualSwitchLayer() {
+    const vswitches = this.data.vswitches;
 
     for (const vswitch of vswitches) {
       const serverUUID = vswitch.parents.filter(parent => parent._parent.subsystem == "server")?.[0]?._parent?.item_id;
@@ -556,18 +632,8 @@ class LayersVirtualNetworkSEA {
    * Server/LPAR - Server/CNA - Server/vSwitch - [[ VIOS/Trunk - VIOS/SEA ]] - Server/REA
    *
    */
-  async generateSEATrunkLayer() {
-    const bridges = await dbGetBasicData({
-      hwType: "power",
-      subsystem: "sea_trunk",
-      parentId: this.serverId,
-      confSubsysTargetNames: [
-        relationPropertyName.VIOS,
-        relationPropertyName.VIRTUAL_SWITCH,
-        "PortVLANID",
-        "TaggedVLANIDs",
-      ]
-    });
+  generateSEATrunkLayer() {
+    const bridges = this.data.trunks;
     for (const bridge of bridges) {
       if (!bridge.properties.filter(property => property.property_name == relationPropertyName.VIRTUAL_SWITCH).length) {
         continue;
@@ -613,17 +679,7 @@ class LayersVirtualNetworkSEA {
     }
 
 
-    const trunks = await dbGetBasicData({
-      hwType: "power",
-      subsystem: "sea_trunk",
-      parentId: this.serverId,
-      confSubsysTargetNames: [
-        relationPropertyName.SEA,
-        relationPropertyName.VIRTUAL_SWITCH,
-        relationPropertyName.VIOS,
-        "PortVLANID",
-      ]
-    });
+    const trunks = this.data.trunks;
 
     for (const trunk of trunks) {
       if (!trunk.properties.filter(property => property.property_name == relationPropertyName.VIRTUAL_SWITCH).length) {
@@ -674,26 +730,15 @@ class LayersVirtualNetworkSEA {
       this.subsystemIdNames[TRUNK][trunk.item_id] = `${this.subsystemIdNames[TRUNK][trunk.item_id]} (${PVID})`;
     }
 
-    const seaItems = await dbGetBasicData({
-      hwType: "power",
-      subsystem: "sea_cfg",
-      parentId: this.serverId,
-      confSubsysTargetNames: [
-        relationPropertyName.ETHERNET_ADAPTER,
-        "LocationCode",
-      ]
-    });
-    // TODO: fox workaround -> modify select
-    const seaItemsAll = await dbGetBasicData({
-      hwType: "power",
-      subsystem: "sea_cfg",
-      parentId: this.serverId,
-    });
+    for (const seaItem of this.data.seaItems) {
+      if (!this.subsystemIdNames[SEA][seaItem.item_id]) {
+        continue;
+      }
 
-    for (const seaItem of seaItems) {
-      if (this.subsystemIdNames[SEA][seaItem.item_id]) {
-        this.subsystemIdNames[SEA][seaItem.item_id] = seaItem.alias ? seaItem.alias : seaItem.label;
+      this.subsystemIdNames[SEA][seaItem.item_id] = seaItem.alias ? seaItem.alias : seaItem.label;
 
+      // adapter mapping only for SEAs having the adapter or location property
+      if (seaItem.properties.some(property => [relationPropertyName.ETHERNET_ADAPTER, "LocationCode"].includes(property.property_name))) {
         const ethernetAdapterId = seaItem.properties.filter(property => property.property_name == relationPropertyName.ETHERNET_ADAPTER)[0]?.property_value;
         // NOTE: 1:1 - might need rework (eg HA)
         this.rawMappings.addBothsidedSubsysConnections(SEA, ETHERNET_ADAPTER, seaItem.item_id, ethernetAdapterId);
@@ -701,26 +746,13 @@ class LayersVirtualNetworkSEA {
         this.subsystemIdNames[ETHERNET_ADAPTER][ethernetAdapterId] = ethernetAdapterId;
 
         this.seaLocationMap[seaItem.item_id] = seaItem.properties.filter(property => property.property_name == "LocationCode")[0]?.property_value;
-
       }
     }
 
-    for (const seaItem of seaItemsAll) {
-      if (this.subsystemIdNames[SEA][seaItem.item_id]) {
-        this.subsystemIdNames[SEA][seaItem.item_id] = seaItem.alias ? seaItem.alias : seaItem.label;
-      }
-    }
-
-    // These are LPARs! Usage is based on connectivity, getting only names
-    const viosItems = await dbGetBasicData({
-      hwType: "power",
-      subsystem: "vm",
-      parentId: this.serverId,
-    });
-
-    for (const vios of viosItems) {
-      if (this.subsystemIdNames[VIOS][vios.item_id]) {
-        this.subsystemIdNames[VIOS][vios.item_id] = vios.alias ? vios.alias : vios.label;
+    // VIOSs are LPARs, their names are already known from the LPAR layer
+    for (const viosId in this.subsystemIdNames[VIOS]) {
+      if (this.subsystemIdNames[LPAR][viosId]) {
+        this.subsystemIdNames[VIOS][viosId] = this.subsystemIdNames[LPAR][viosId];
       }
     }
 
@@ -733,27 +765,8 @@ class LayersVirtualNetworkSEA {
    * Server/LPAR - Server/CNA - Server/vSwitch - VIOS/Trunk - VIOS/SEA - [[ Server/REA ]]
    *
    */
-  async generateEthernetAdapterLayer() {
-
-    const ethItems = await getDataSource().getRepository(ObjectItem).find({
-      where: {
-        hw_type: 'power',
-        subsystem: 'sea_physical',
-        properties: {
-          property_name: relationPropertyName.VIOS,
-        },
-        parents: this.serverId ? {
-          parent: this.serverId,
-        } : undefined,
-      },
-      relations: {
-        properties: true,
-        parents: {
-          _parent: true
-        }
-      },
-      withDeleted: true,
-    });
+  generateEthernetAdapterLayer() {
+    const ethItems = this.data.ethItems;
 
     for (const ethItem of ethItems) {
       const parentServerId = ethItem.parents.filter(parent => parent._parent.subsystem == "server")?.[0]?._parent?.item_id;
@@ -798,12 +811,15 @@ export async function loadSEAData(
     request,
   );
 
+  await LayersSEA.fetchData();
+
+  // order matters, each layer uses the results of the previous ones
   await LayersSEA.generateLPARLayer();
-  await LayersSEA.generateVirtualNetworkLayer();
-  await LayersSEA.generateClientNetworkAdapterLayer();
-  await LayersSEA.generateVirtualSwitchLayer();
-  await LayersSEA.generateSEATrunkLayer();
-  await LayersSEA.generateEthernetAdapterLayer();
+  LayersSEA.generateVirtualNetworkLayer();
+  LayersSEA.generateClientNetworkAdapterLayer();
+  LayersSEA.generateVirtualSwitchLayer();
+  LayersSEA.generateSEATrunkLayer();
+  LayersSEA.generateEthernetAdapterLayer();
 
   let subsystemIdNames = LayersSEA.subsystemIdNames;
   let rawMappings = LayersSEA.rawMappings.rawMappings;

@@ -1,10 +1,10 @@
 import 'reflect-metadata';
 import * as data from "./publicApiHostcfgData";
-import { vendorsLan, vendorsSan, vendorsStorage } from "@xormon/common/constants/vendors.constants";
-import { HwTypeKey } from "@xormon/common/constants/hwTypeKey.constants";
+import { vendorsBackup, vendorsLan, vendorsSan, vendorsServerSP, vendorsStorage, vendorsTape } from "@const/vendors.constants";
+import { HwTypeKey } from "@const/hwTypeKey.constants";
 import { getDefaultValue, getEnumValues, getType, isRequired, getArrayItemType, enumTypeMetadataKey, descriptionMetadataKey, getDescription } from "@resolve/hostcfg.metadata";
-import { AbstractDBProps, AuthBaseProps, BaseDeviceProps, ExtensiveSshDeviceProps, ProtoRestDeviceProps, RestDeviceProps, SnmpDeviceProps, SnmpNetworkDeviceProps, SnmpStorageDeviceProps, TokenRestDeviceProps, TwoNodeRestDeviceProps, UniCliDeviceProps } from "@xormon/common/hostcfgs/deviceProps";
-import { HostcfgDefinition, TypeInfo } from "@xormon/common/hostCfgResponse.dto";
+import { AbstractDBProps, AuthBaseProps, BaseDeviceProps, ExtensiveSshDeviceProps, ProtoRestDeviceProps, RestDeviceProps, ServerSPDeviceProps, SnmpDeviceProps, SnmpNetworkDeviceProps, SnmpStorageDeviceProps, TokenRestDeviceProps, TruenasProps, TwoNodeRestDeviceProps, UniCliDeviceProps } from "@common/hostcfgs/deviceProps";
+import { HostcfgDefinition, TypeInfo } from "@dto/hostCfgResponse.dto";
 
 export type HwTypeVendorMap = {
     [key in HwTypeKey]?: {
@@ -22,7 +22,7 @@ export type HwTypeVendorMap = {
 export function createVendorMapFromObject(): HwTypeVendorMap {
 
     const map: HwTypeVendorMap = {};
-    const classes = [vendorsLan, vendorsSan, vendorsStorage];
+    const classes = [vendorsLan, vendorsSan, vendorsStorage, vendorsBackup, vendorsTape, vendorsServerSP];
 
     for (const _class of classes) {
         for (const [vendorKey, vendor] of Object.entries(_class)) {
@@ -47,7 +47,7 @@ export function createVendorMapFromObject(): HwTypeVendorMap {
 }
 
 export function getVendorKeys(): string[] {
-    const classes = [vendorsLan, vendorsSan, vendorsStorage];
+    const classes = [vendorsLan, vendorsSan, vendorsStorage, vendorsBackup, vendorsTape, vendorsServerSP];
     const vendors = [];
     for (const _class of classes) {
         for (const [vendorKey, vendor] of Object.entries(_class)) {
@@ -58,7 +58,7 @@ export function getVendorKeys(): string[] {
 }
 
 export function getVendorDevice(_vendor: string): string[] {
-    const classes = [vendorsLan, vendorsSan, vendorsStorage];
+    const classes = [vendorsLan, vendorsSan, vendorsStorage, vendorsBackup, vendorsTape, vendorsServerSP];
     const vendorDevices = [];
     let found = false;
     for (const _class of classes) {
@@ -118,13 +118,15 @@ const hwTypeDataMap: { [key in HwTypeKey]?: any } = {
     [HwTypeKey.COMMVAULT]: data.CommvaultProps,
     [HwTypeKey.MACROSAN]: data.MacrosanProps,
     [HwTypeKey.CEPH]: data.CephProps,
+    [HwTypeKey.CLOUDIAN]: data.CloudianProps,
     [HwTypeKey.DATACORE]: data.DatacoreProps,
     [HwTypeKey.DS5K]: RestDeviceProps,
     [HwTypeKey.DS8K]: data.Ds8kProps,
     [HwTypeKey.ECS]: data.EcsProps,
     [HwTypeKey.ETERNUS]: data.EternusProps,
     [HwTypeKey.FALCONSTOR]: data.FalconstorProps,
-    [HwTypeKey.TRUENAS]: ProtoRestDeviceProps,
+    [HwTypeKey.TRUENAS]: TruenasProps,
+    [HwTypeKey.TRUENAS_SCALE]: data.TruenascaleProps,
     [HwTypeKey.HCP]: data.HcpProps,
     [HwTypeKey.HNAS]: SnmpStorageDeviceProps,
     [HwTypeKey.HUS]: BaseDeviceProps,
@@ -154,6 +156,27 @@ const hwTypeDataMap: { [key in HwTypeKey]?: any } = {
     [HwTypeKey.OCEANSTORPACIFICNAS]: data.OceanstorProps,
     [HwTypeKey.OCEANSTORNAS]: data.OceanstorProps,
 
+    // Backup
+    [HwTypeKey.VEEAM]: data.VeeamProps,
+    [HwTypeKey.VEEAMBR]: data.VeeamBRProps,
+    [HwTypeKey.IBMTSM]: data.IbmtsmProps,
+
+    // Tape
+    [HwTypeKey.IBMTS2900]: data.TS2900Props,
+    [HwTypeKey.IBMTS3500]: data.TS3500Props,
+    [HwTypeKey.IBMTS4300]: data.TS4300Props,
+    [HwTypeKey.IBMTS4500]: data.TS4500Props,
+    [HwTypeKey.QUANTUMSCALAR]: data.QuantumScalarProps,
+
+    // Server SP
+    [HwTypeKey.HPEILO]: data.HPEiLOProps,
+    [HwTypeKey.HPEONEVIEW]: data.HPEOneViewDeviceProps,
+    [HwTypeKey.DIDRAC]: ServerSPDeviceProps,
+    [HwTypeKey.DELLOME]: data.DellOmeDeviceProps,
+    [HwTypeKey.LXCLARITY]: ServerSPDeviceProps,
+    [HwTypeKey.SUPERMICRO]: ServerSPDeviceProps,
+    [HwTypeKey.CUCSMANAGER]: ServerSPDeviceProps,
+
     // San
     [HwTypeKey.SANBRCD]: SnmpNetworkDeviceProps,
     [HwTypeKey.SANCISCO]: SnmpDeviceProps,
@@ -162,15 +185,23 @@ const hwTypeDataMap: { [key in HwTypeKey]?: any } = {
     [HwTypeKey.LANCISCO]: SnmpDeviceProps,
     [HwTypeKey.LANOTHERS]: SnmpDeviceProps,
     [HwTypeKey.FORTIGATE]: data.FortigateProps,
+    [HwTypeKey.PALOALTO]: data.PaloAltoProps,
+    [HwTypeKey.F5LOADBALANCER]: data.F5loadbalancerProps,
+    [HwTypeKey.JUNIPER]: data.JuniperProps,
+    [HwTypeKey.FIREWALLCISCO]: SnmpDeviceProps,
 
     // Container
     [HwTypeKey.KUBERNETES]: data.KubernetesProps,
     [HwTypeKey.OPENSHIFT]: data.OpenshiftProps,
+    [HwTypeKey.TANZU]: data.TanzuProps,
 
     // Cloud
     [HwTypeKey.AZURE]: data.AzureProps,
     [HwTypeKey.AWS]: data.AwsProps,
-    [HwTypeKey.GCLOUD]: data.GcloudProps
+    [HwTypeKey.GCLOUD]: data.GcloudProps,
+
+    // Tape
+    [HwTypeKey.CYBERNETICSVTL]: data.CyberneticsVtlProps
 }
 
 function isPrimitive(type: any): boolean {
@@ -261,7 +292,10 @@ export function describeMetaData(hwType?: HwTypeKey): HostcfgDefinition | Record
             delete cfgDescription.radio;
             delete cfgDescription.sourceAddress;
             delete cfgDescription.licType;
-            delete cfgDescription.type;
+            // internal BaseDeviceProps.type, keep it when the technology declares its own (oracledb, nutanix, gcloud)
+            if (!cfgDescription.type?.required) {
+                delete cfgDescription.type;
+            }
 
             if (vendorMap[hwType]) {
                 cfgDescription.device = {
@@ -295,7 +329,9 @@ export function describeMetaData(hwType?: HwTypeKey): HostcfgDefinition | Record
             delete map[key].radio;
             delete map[key].sourceAddress;
             delete map[key].licType;
-            delete map[key].type;
+            if (!map[key].type?.required) {
+                delete map[key].type;
+            }
             if (map[key].device && map[key].device.possibleValues === null) {
                 delete map[key].device;
             }

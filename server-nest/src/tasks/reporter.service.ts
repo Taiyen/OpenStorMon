@@ -1,8 +1,8 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Report as ReportEntity } from '@xormon/entity/report.entity';
-import { ReportFile } from '@xormon/entity/reportFile.entity';
+import { Report as ReportEntity } from '@entity/report.entity';
+import { ReportFile } from '@entity/reportFile.entity';
 import { MailService } from '@xormon/mail/mail.service';
 import { App } from '@xormon/service/configuration/App';
 import { logFormat } from '@xormon/service/log/Format';

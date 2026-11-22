@@ -1,56 +1,26 @@
 #!/usr/bin/env bash
 set -euo pipefail
-
 cd "$(dirname "$0")"
-
-[[ -f .env ]] || {
-  echo "ERROR: .env is missing." >&2
-  exit 1
-}
-
+command -v curl >/dev/null
 set -a
 source ./.env
 set +a
-
-docker compose --env-file .env -f compose.yml config --quiet
-docker image inspect openstormon:2.3.21-osm.1 \
-  --format '{{range .Config.Env}}{{println .}}{{end}}' | \
-  grep -qx 'OPENSTORMON_DISTRIBUTION=independent'
-docker compose --env-file .env -f compose.yml exec -T timescaledb \
-  pg_isready -U "$DB_USERNAME" -d postgres
-
-available_version=$(docker compose --env-file .env -f compose.yml exec -T timescaledb \
-  psql -At -U "$DB_USERNAME" -d postgres -c \
-  "select default_version from pg_available_extensions where name='timescaledb';")
-[[ "$available_version" == "2.29.2" ]] || {
-  echo "ERROR: expected TimescaleDB 2.29.2, got $available_version" >&2
-  exit 1
-}
-
-postgres_major=$(docker compose --env-file .env -f compose.yml exec -T timescaledb \
-  psql -At -U "$DB_USERNAME" -d postgres -c \
-  "show server_version_num;" | cut -c1-2)
-[[ "$postgres_major" == "16" ]] || {
-  echo "ERROR: expected PostgreSQL major 16, got $postgres_major" >&2
-  exit 1
-}
-
-timescale_license=$(docker compose --env-file .env -f compose.yml exec -T timescaledb \
-  psql -At -U "$DB_USERNAME" -d postgres -c \
-  "show timescaledb.license;")
-[[ "$timescale_license" == "timescale" ]] || {
-  echo "ERROR: expected TimescaleDB community feature set, got $timescale_license" >&2
-  exit 1
-}
-
-docker compose --env-file .env -f compose.yml ps
-
-if command -v curl >/dev/null 2>&1; then
-  curl --insecure --fail --silent --show-error \
-    --max-time 20 "https://127.0.0.1:${APP_PORT}/" >/dev/null
-  echo "HTTPS check: passed"
-else
-  echo "HTTPS check skipped: curl is not installed"
-fi
-
-echo "OpenStorMon selector, PostgreSQL, and TimescaleDB checks: passed"
+compose=(docker compose --env-file .env -f compose.yml)
+container=$("${compose[@]}" ps -q openstormon)
+[[ -n "$container" ]]
+expected_image=$(docker image inspect openstormon:2.4.30-osm.1 --format '{{.Id}}')
+[[ $(docker inspect "$container" --format '{{.Image}}') == "$expected_image" ]]
+[[ $(docker inspect "$container" --format '{{.HostConfig.Privileged}}') == false ]]
+expected_uid=${XORMON_UID:-1001}
+[[ $expected_uid =~ ^[1-9][0-9]*$ ]]
+proc=$("${compose[@]}" exec -T openstormon sh -c 'ps -eo uid,args')
+awk -v uid="$expected_uid" '$1==uid && /node .*dist\/process-manager\/index\.js/ { found=1 } END { exit !found }' <<< "$proc"
+db=("${compose[@]}" exec -T timescaledb psql -XAt -v ON_ERROR_STOP=1 -U "$DB_USERNAME" -d "$DB_DATABASE")
+[[ $("${db[@]}" -c "select extversion from pg_extension where extname='timescaledb'") == 2.29.2 ]]
+[[ $("${db[@]}" -c "select current_setting('server_version_num')::int / 10000") == 16 ]]
+[[ $("${db[@]}" -c 'show timescaledb.license') == timescale ]]
+url=${OPENSTORMON_VERIFY_URL:-https://127.0.0.1:${APP_PORT}/}
+curl_opts=(--fail --silent --show-error --max-time 20)
+if [[ ${OPENSTORMON_VERIFY_INSECURE:-0} == 1 ]]; then curl_opts+=(--insecure); fi
+curl "${curl_opts[@]}" "$url" >/dev/null
+echo 'Running image, non-root process, database extension and HTTPS checks passed.'

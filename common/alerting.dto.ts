@@ -1,4 +1,4 @@
-import { ALERT_CONST, ALERT_ITEM_TYPE, ALERT_LEVEL, AlertType, DETECTION_MODE, PREDICTIVE_MODEL } from '@const/alerting.constants';
+import { ALERT_CONST, ALERT_ITEM_TYPE, ALERT_LEVEL, AlertType, DETECTION_MODE, CustomIp, PREDICTIVE_MODEL } from '@const/alerting.constants';
 import { IMetric, OverlimitItem } from './architecture.dto';
 import { BasicResponseDTO } from './basicResponse.dto';
 import { ItemGroup, ItemGroupWithLabels } from './customGroup.dto';
@@ -39,6 +39,7 @@ export class CreateAlertGroupBaseDTO<T extends SaveAlertBase> extends ItemGroup 
   disabled: boolean;
   group_id?: number; // user group id
   excludeSubnets?: string[];
+  custom_ips?: CustomIp[];
   alertType: AlertType;
 }
 
@@ -81,6 +82,7 @@ export class AlertGroupFullAlert extends ItemGroupWithLabels implements IAlertGr
     name: string;
   };
   excludeSubnets?: string[];
+  custom_ips?: CustomIp[];
 }
 
 export class CreatePredictiveAlertGroupDTO extends CreateAlertGroupBaseDTO<SavePredictiveAlert> {

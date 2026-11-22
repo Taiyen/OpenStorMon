@@ -1,7 +1,7 @@
 import { RuleType } from '../common/aclResponse.dto';
 import { Entity, Column, PrimaryGeneratedColumn, ManyToOne, JoinColumn } from 'typeorm';
 import { Group } from './group.entity';
-import { RULE_TYPE } from '@xormon/common/constants/aclResponse.constants';
+import { RULE_TYPE } from '@const/aclResponse.constants';
 import { ObjectItem } from './objectItem.entity';
 import { HwType } from './hwType.entity';
 import { Subsystem } from './subsystem.entity';

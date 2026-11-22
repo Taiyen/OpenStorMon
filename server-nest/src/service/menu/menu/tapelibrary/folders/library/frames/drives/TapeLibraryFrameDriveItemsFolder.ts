@@ -1,4 +1,4 @@
-import { MenuLink, MenuItem } from '@xormon/common/menuResponse.dto';
+import { MenuLink, MenuItem } from '@dto/menuResponse.dto';
 import { TapeLibrarySubsystemFolder } from '../../../../base/TapeLibrarySubsystemFolder';
 import { TapeLibraryRepository } from '../../../../repositories/TapeLibraryRepository';
 import { Request } from 'express';

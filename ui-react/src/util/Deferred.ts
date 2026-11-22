@@ -43,10 +43,11 @@ export class Deferred<T> {
           resolve(value);
           return value;
         }
-        this.reject = (reason?: string) => {
+        this.reject = (reason?: unknown) => {
           this.accessed = true;
           this._status = DEFERRED_STATUS.rejected;
-          reject(reason != null ? new Error(reason) : undefined);
+          // keep real errors intact so callers can still inspect e.g. an axios status
+          reject(reason instanceof Error ? reason : reason != null ? new Error(String(reason)) : undefined);
         }
       });
       // promise throws error if resolved without then
