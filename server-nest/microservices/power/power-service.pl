@@ -67,7 +67,7 @@ while ($client = $service->accept()) {
         my $data = "";
         $client->recv($data, 2048);
 
-        my $decoded = from_json($data);
+        my $decoded = decode_json($data);
         my $cfg = $decoded->{'data'};
         $cfg->{'task'} = $decoded->{'task'};
         $cfg->{'jwt'} = $decoded->{'jwt'};
@@ -343,10 +343,14 @@ sub api2json {
     my %server_uuid_label = (); # solution of: VIOS endpoint once returned connecting server name instead of UUID
 
     my $subsystem = 'server';
+
     for my $server (@{$servers}){
 
         my $server_uid = $server->{'Metadata'}{'Atom'}{'AtomID'} ? $server->{'Metadata'}{'Atom'}{'AtomID'} : undef;
         my $server_name = $server->{'SystemName'}{'content'} ? $server->{'SystemName'}{'content'} : undef;
+
+        my $server_serial = $server->{'MachineTypeModelSerialNumber'}{'SerialNumber'}{'content'};
+        $power->{'map_server_uuid_serial'}{$server_uid} = $server_serial;
 
         $server_uuid_label{$server_uid} = $server_name;
 
@@ -387,11 +391,14 @@ sub api2json {
     # Architecture: LPARs
     #
     my $lpars = $power->getLpars();
+
     $subsystem = 'vm';
     for (my $i=0; $i<$power->lpar_multiplicator(); $i++){
         for my $lpar (@{$lpars}){
+
             my $lpar_uid = $lpar->{'PartitionUUID'}{'content'};
             my $lpar_label = $lpar->{'PartitionName'}{'content'} ? $lpar->{'PartitionName'}{'content'} : $lpar_uid;
+            my $lpar_id = $lpar->{'PartitionID'}{'content'};
 
             $power->{'logger'}->debug("Working (init) for lpar $lpar_label ($lpar_uid)");
 
@@ -415,7 +422,8 @@ sub api2json {
                 "hw_type"       => $hw_type,
                 "subsystem"     => $subsystem,
                 "parents"       => [ $server_uid ],
-                "hostcfg_id"    => $data->{'hostcfg_id'}
+                "hostcfg_id"    => $data->{'hostcfg_id'},
+                "mapping_value" => "$power->{'map_server_uuid_serial'}{$server_uid}_$lpar_id"
             );
             push(@{$power->{'architecture_lpar'}}, \%lpar_arch);
 
@@ -452,6 +460,7 @@ sub api2json {
     for my $vios (@{$vioses}){
         my $vios_uid = $vios->{'PartitionUUID'}{'content'};
         my $vios_label = $vios->{'PartitionName'}{'content'} ? $vios->{'PartitionName'}{'content'} : $vios_uid;
+        my $vios_id = $vios->{'PartitionID'}{'content'};
 
         $power->{'logger'}->debug("Working (init) for vios $vios_label ($vios_uid)");
 
@@ -496,7 +505,8 @@ sub api2json {
             "hw_type"       => $hw_type,
             "subsystem"     => $subsystem,
             "parents"       => [ $server_uid ],
-            "hostcfg_id"    => $data->{'hostcfg_id'}
+            "hostcfg_id"    => $data->{'hostcfg_id'},
+            "mapping_value" => "$power->{'map_server_uuid_serial'}{$server_uid}_$vios_id"
         );
         push(@{$power->{'architecture_vios'}}, \%vios_arch);
     }

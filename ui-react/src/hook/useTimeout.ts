@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 const useTimeout = (timeout?: number, shouldRun = true): boolean => {
   const [reload, setReload] = useState(false);
-  const timer = useRef<number>();
+  const timer = useRef<number>(undefined);
 
   useEffect(() => {
     if (timer.current)

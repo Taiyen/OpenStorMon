@@ -4,7 +4,7 @@ import { LdapCertificate } from "@dto/ldap.dto";
 import { Popconfirm } from "antd";
 import axios, { AxiosError } from "axios";
 import { FC, useEffect, useState } from "react";
-import { GridScope } from "src/component/grid/Grid";
+import { XmTableScope } from "src/component/table/XmTable";
 import { Log } from "src/service/log.service";
 
 interface Props {
@@ -16,7 +16,7 @@ interface Props {
 const LdapCertTable: FC<Props> = (props) => {
   const { dataCrt, loading, getData } = props;
 
-  const [gs] = useState(() => new GridScope<LdapCertificate>());
+  const [tscope] = useState(() => new XmTableScope<LdapCertificate>());
 
   useEffect(() => {
     void getData();
@@ -35,20 +35,14 @@ const LdapCertTable: FC<Props> = (props) => {
   };
 
   return (
-    <gs.Grid
+    <tscope.XmTable
       dataSource={dataCrt}
       loading={loading}
       pagination={false}
       rowKey={(record) => record.ldap_certificate_id}
     >
-      {/* <gs.Col
-        title='LDAP Name'
-        dataIndex='ldap_label'
-        sorter={(a, b) => GLOB.naturalSort(a.ldap_label, b.ldap_label)}
-        filter={{ field: ["ldap_label"] }}
-      /> */}
-      <gs.Col title='Certificate file' dataIndex='path' filter={{ field: ["path"] }} />
-      <gs.Col
+      <tscope.Col title='Certificate file' dataIndex='path' filter={{ field: ["path"] }} />
+      <tscope.Col
         title='Delete'
         align='center'
         minWidth={50}
@@ -82,7 +76,7 @@ const LdapCertTable: FC<Props> = (props) => {
           ) : null
         }
       />
-    </gs.Grid>
+    </tscope.XmTable>
   );
 };
 

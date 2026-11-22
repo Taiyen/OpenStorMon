@@ -12,6 +12,7 @@ use Digest::MD5 qw(md5 md5_hex);
 use File::Copy;
 use Date::Parse;
 use Storable;
+use CPAN::Version;
 
 use Time::HiRes qw( gettimeofday );
 
@@ -92,6 +93,7 @@ my $linux_arch_conf        = "$TMPDIR/LINUX_ARCH_CONF";    # is global
 
 my $print_as400_perf_data;
 my $print_solaris_data;
+my $cpu_not_number_data_0 = 0;
 
 # microservice port
 my $port     = defined $ENV{"PORT"} ? $ENV{"PORT"} + 0 : 8163;
@@ -132,8 +134,10 @@ Xormon::log("Fork limit: $forkLimit");
 
 my $client;
 
-my $xormon_address;
-my $xormon_token;
+my $xormon_address = "127.0.0.1";
+my $xormon_token   = defined $ENV{"XORMON_TOKEN"} && $ENV{"XORMON_TOKEN"} ne ""
+  ? $ENV{"XORMON_TOKEN"}
+  : undef;
 my $address;
 
 ### definitions
@@ -277,8 +281,10 @@ while ( $client = $server->accept() ) {
   }
   else {
     # token from xormon server
+    # only override the seeded token when one was actually sent, otherwise a
+    # payload without a jwt key would clobber the environment token
     $xormon_address = $client->peerhost();
-    $xormon_token   = $decoded->{jwt};
+    $xormon_token   = $decoded->{jwt} if defined $decoded->{jwt};
     Xormon::log("Server data updated");
 
     #if (defined $decoded->{task} && $decoded->{task} eq "metrics") {
@@ -344,6 +350,7 @@ while ( $client = $server->accept() ) {
       #( $data, my $perf_line ) = split "\n", $data;
       #chomp $data;
       $data = substr( $data, 0, 3 );
+      my $actprogsize = -s "$pwd/linux-service.pl";
 
       if ( isdigit($data) == 0 ) {
         $data =~ s/([^A-Za-z0-9\+-_])/sprintf("%%%02X",ord($1))/seg;    # to make it readable in logs
@@ -361,7 +368,7 @@ while ( $client = $server->accept() ) {
       if ( $data > 5 && $data < 6 ) {    # AS400 (5.0)
                                          # Xormon::log("Connection from $client_address:$client_port exit for not supported protocol (AS400) ,$data,");
                                          # Xormon::error("Connection from $client_address:$client_port exit for not supported protocol (AS400) ,$data,");
-        Xormon::log("Connection from $client_address:$client_port  protocol (AS400) ,$data,");
+        Xormon::log("Connection from $client_address:$client_port  protocol (AS400) ,$data, ($actprogsize)");
         $print_as400_perf_data = -f "$TMPDIR/print_as400_perf_data";
         $general_type = "as400";
 
@@ -370,7 +377,7 @@ while ( $client = $server->accept() ) {
         chomp($prot_version);
         $prot_version = substr( $prot_version, 0, 3 );
         print $client "$prot_version\n";    # return the protocol
-        Xormon::log("Return protocol: $client_address:$client_port protocol:$prot_version,");
+        #Xormon::log("Return protocol: $client_address:$client_port protocol:$prot_version,");
 
         #if ($client_address eq "10.22.33.105") {
         # $client->shutdown(SHUT_WR);
@@ -378,7 +385,7 @@ while ( $client = $server->accept() ) {
         #}
       }
 
-      my $actprogsize = -s "$pwd/linux-service.pl";
+      #my $actprogsize = -s "$pwd/linux-service.pl";
 
       # $client_address / $client_port were captured at accept() above
       # (PROXY-aware) and inherited through fork — don't refetch peerhost
@@ -417,7 +424,7 @@ while ( $client = $server->accept() ) {
 
       if ( $data >= 6 ) {    # WIN agent (6.3)
         print $client "$data\n";    # return the protocol
-        Xormon::log("Return protocol: $client_address:$client_port protocol:$data,");
+        # Xormon::log("Return protocol: $client_address:$client_port protocol:$data,");
       }
       if ( defined $perf_line and $perf_line ne "" ) {
         Xormon::log( "ATT imm line : $client_address:$client_port protocol:$data," . substr( $perf_line, 0, 90 ) . "," . substr( $perf_line, -10 ) . "," );
@@ -729,7 +736,14 @@ while ( $client = $server->accept() ) {
       # get previous architecture if any
       if ( -f $file_to_save_snd ) {
         move $file_to_save_snd, $file_to_save_tmp;
-        $hashref = Storable::retrieve("$file_to_save_tmp");
+        #$hashref = Storable::retrieve("$file_to_save_tmp");
+        eval {
+          $hashref = Storable::retrieve($file_to_save_tmp);
+        };
+        if ($@ or !$hashref) {
+          Xormon::error("$@ Corrupted storable file $file_to_save_tmp will be deleted");
+          unlink $file_to_save_tmp;
+        }
       }
       @architecture = @$hashref if $hashref;
 
@@ -805,10 +819,18 @@ while ( $client = $server->accept() ) {
           my $minutes = 6;
           $mtime = ( stat($job_perf_file) )[9] if -f $job_perf_file;
           if ( $mtime && ( time - $mtime > ( $minutes * 60 ) ) ) {
-            my $hashref = Storable::retrieve("$job_perf_file");
+            #my $hashref = Storable::retrieve("$job_perf_file");
+            my $hashref = "";
+            eval {
+              $hashref = Storable::retrieve($job_perf_file);
+            };
+            if ($@ or !$hashref) {
+              Xormon::error("$@ Corrupted storable file $job_perf_file will be deleted");
+              unlink $job_perf_file;
+            }
 
-            # print Dumper ("481",\$perf{"linux"}{"job"});
-            $perf{"linux"}{"job"} = $$hashref;
+# print Dumper ("481",\$perf{"linux"}{"job"});
+            $perf{"linux"}{"job"} = $$hashref if $hashref;
 
             # print Dumper ("483",\$perf{"linux"}{"job"});
             unlink $job_perf_file;
@@ -844,25 +866,46 @@ while ( $client = $server->accept() ) {
         # print "\@metrics @metrics\n";
 
         # following line must have same items as file from /entity - Linux
-        my $server_line = "cpu_idle;cpu_sys;cpu_usr;cpu_wait;cpu_util;received_bytes;send_bytes;mem_total;mem2;mem_free;mem4;mem_used;mem_fs_cache;mem_util;cpu_physical;pgs1;pgs2;pgs3;pgs4;load_avrg;logical_processors;blocked_processes;blocked_raw;blocked_direct;read_iops;read_data;read_latency;write_iops;write_data;write_latency;st_cpu;ame_compres;ame_deficit;ame_ratio;cpu_core;san_received_bytes;san_send_bytes;phys_processors;hit_percent;ioh_percent;miss_percent;l2hit_percent;l2miss_percent;l2miss_pref;load_avrg_perc;psi_cpu_full;psi_cpu_some;psi_io_full;psi_io_some;psi_memory_full;psi_memory_some;";
+        my $server_line = ";cpu_idle;cpu_sys;cpu_usr;cpu_wait;cpu_util;received_bytes;send_bytes;mem_total;mem2;mem_free;mem4;mem_used;mem_fs_cache;mem_util;cpu_physical;pgs1;pgs2;pgs3;pgs4;load_avrg;logical_processors;blocked_processes;blocked_raw;blocked_direct;read_iops;read_data;read_latency;write_iops;write_data;write_latency;st_cpu;ame_compres;ame_deficit;ame_ratio;cpu_core;san_received_bytes;san_send_bytes;phys_processors;hit_percent;ioh_percent;miss_percent;l2hit_percent;l2miss_percent;l2miss_pref;load_avrg_perc;psi_cpu_full;psi_cpu_some;psi_io_full;psi_io_some;psi_memory_full;psi_memory_some;";
 
-        my $head_line = "uuid;time;$server_line\n";
+        my $head_line = "uuid;time" . $server_line . "\n";
         my $head_ng_uuid = "$ng_uuid;";
         my $csv_line_all = "";
+        my $print_metric_item = 1;
+        # Xormon::error ("858 $ng_uuid, @sorted_time\n"); 
         foreach my $key_time (@sorted_time) {
           my $act_data_line = $server_line;
           $csv_line_all .= "$key_time";
           foreach my $metric_item (@metrics) {
-            $act_data_line =~ s/$metric_item/$perf{'linux'}{'server'}{$ng_uuid}{$key_time}{$metric_item}/;
+            if (exists $perf{'linux'}{'server'}{$ng_uuid}{$key_time}{$metric_item} and defined $perf{'linux'}{'server'}{$ng_uuid}{$key_time}{$metric_item}) {
+              if ($metric_item eq "received_bytes") {
+                my $rec_byt = int($perf{'linux'}{'server'}{$ng_uuid}{$key_time}{$metric_item});
+                $act_data_line =~ s/;$metric_item;/;$rec_byt;/;
+              }
+              else {
+                $act_data_line =~ s/;$metric_item;/;$perf{'linux'}{'server'}{$ng_uuid}{$key_time}{$metric_item};/;
+              }
+            }
+            else {
+              if ($print_metric_item) {
+                print "867 not defined $metric_item and maybe more\n";
+                $print_metric_item = 0;
+              }
+            }
             # print "----- 782 \$metric_item $metric_item ".$perf{'linux'}{'server'}{$ng_uuid}{$key_time}{$metric_item}."\n";
+            # print "865 $key_time, $metric_item,\n";
+            # print "866 $act_data_line\n";
           }
           # print "------- 784 $act_data_line\n";
           $act_data_line =~ s/[a-z]//g;
           $act_data_line =~ s/_//g;
-          $csv_line_all .= ";$act_data_line|";
+          $csv_line_all .= "$act_data_line|";
         }
         $csv_line_all =~ s/\|$//;
+        # followind 2 lines just for debugging
         # print "\n \$csv_line_all $csv_line_all\n";
+        # Xormon::error( "\n \$csv_line_all $csv_line_all\n");
+
 
         #my $rc = $xormon->saveCSV($csv_line_all,"linux","server");
         #print "785 - - - \$rc $rc\n";
@@ -872,7 +915,7 @@ while ( $client = $server->accept() ) {
             close($PERF_FILE);
           }
           else {
-            error( "Can't re-open $csv_perf_file: $!" . __FILE__ . ":" . __LINE__ );
+            Xormon::error( "Can't re-open $csv_perf_file: $!" . __FILE__ . ":" . __LINE__ );
           }
         }
         else {
@@ -881,7 +924,7 @@ while ( $client = $server->accept() ) {
             close($PERF_FILE);
           }
           else {
-            error( "Can't open $csv_perf_file: $!" . __FILE__ . ":" . __LINE__ );
+            Xormon::error( "Can't open $csv_perf_file: $!" . __FILE__ . ":" . __LINE__ );
           }
         }
         #print "@key server $client_address\n";
@@ -927,7 +970,7 @@ while ( $client = $server->accept() ) {
               close($PERF_FILE);
             }
             else {
-              error( "Can't re-open $csv_perf_file: $!" . __FILE__ . ":" . __LINE__ );
+              Xormon::error( "Can't re-open $csv_perf_file: $!" . __FILE__ . ":" . __LINE__ );
             }
           }
           else {
@@ -1493,9 +1536,19 @@ while ( $client = $server->accept() ) {
           my $file = "$linux_arch_conf/" . $_;
 
           # Xormon::log("361 \$file is $file");
-          my $hashref = Storable::retrieve("$file") || Xormon::log("Cant read file $file\n") && next;
+          # my $hashref = Storable::retrieve("$file") || Xormon::log("Cant read file $file\n") && next;
+          my $hashref = "";
+          if (-f $file) {
+            eval {
+              $hashref = Storable::retrieve($file);
+            };
+            if ($@ or !$hashref) {
+              Xormon::error("$@ Corrupted storable file $file will be deleted");
+              unlink $file;
+            }
+          }
           unlink $file;
-          @architecture = ( @architecture, @$hashref );
+          @architecture = ( @architecture, @$hashref ) if $hashref;
         }
 
         #save architecture
@@ -1553,7 +1606,7 @@ while ( $client = $server->accept() ) {
           $s_file =~ s/storable\.//;
           my $file = "$linux_arch_conf/" . $s_file;
 
-           Xormon::log("441 \$file is $file");
+          # Xormon::log("441 \$file is $file");
           my $hashref1 = Xormon::read_json("$file") || Xormon::log("Cant read file $file\n") && unlink $file && next;
           if (! (unlink $file)) {
             Xormon::error("line 547: file $file cannot be removed");
@@ -1600,6 +1653,31 @@ while ( $client = $server->accept() ) {
           }
           else {
             print "---- configuration from $files_count files sent in $time_taken secs\n";
+          }
+        }
+
+        # send multipath health status, files are kept and resent in every cycle to keep HS fresh
+        # (the agent sends multipath data only once per hour), files older than 2 hours are removed
+        my @multipath_hs = ();
+        foreach my $hs_file ( grep( /^hs_multipath_.*\.json$/, @all_send_files ) ) {
+          my $file     = "$linux_arch_conf/$hs_file";
+          my $hs_mtime = ( stat($file) )[9];
+          if ( !defined $hs_mtime || time - $hs_mtime > 7200 ) {
+            unlink $file;
+            next;
+          }
+          my $hs = Xormon::read_json($file);
+          if ( ref($hs) eq "HASH" && $hs->{item_id} && $hs->{status} ) {
+            push( @multipath_hs, $hs );
+          }
+        }
+        if (@multipath_hs) {
+          my $rc = $xormon->saveStatus( \@multipath_hs );
+          if ( $rc ne "201" ) {
+            Xormon::error("Multipath health status from $client_address not saved: \$rc $rc");
+          }
+          else {
+            print "---- multipath health status of " . scalar(@multipath_hs) . " servers sent\n";
           }
         }
 
@@ -2169,7 +2247,8 @@ sub process_line() {
 
   # test NMON & refuse it
   # LINUX-RedHat:vm-jindra:0:1718920803:Fri Jun 21 00:00:03 2024 version 6.11-0::300::N:mem:::3865497.6
-  if ( defined $confs[10] && $confs[10] eq "N" ) {
+  # UX-Solaris (Solaris NMON) is accepted and processed by solaris()
+  if ( defined $confs[10] && $confs[10] eq "N" && $type ne "UX-Solaris" ) {
     $nmon_lines++;
     return $confs[3];
   }
@@ -2192,7 +2271,7 @@ sub process_line() {
     return &store_data_63( $xormon, \$line );
   }
   elsif ( $type =~ /Solaris|SOLARIS/ ) {
-    return &solaris( $xormon, $line, $ip_address );
+    return &solaris( $xormon, $line, $ip_address, $type );
   }
   elsif ($using_compress && ($line =~ /^compressed:string:follows/)) {
     $line =~ s/^compressed:string:follows://;
@@ -2221,7 +2300,7 @@ sub process_line() {
 
       # test NMON & refuse it
       # LINUX-RedHat:vm-jindra:0:1718920803:Fri Jun 21 00:00:03 2024 version 6.11-0::300::N:mem:::3865497.6
-      if ( defined $confs[10] && $confs[10] eq "N" ) {
+      if ( defined $confs[10] && $confs[10] eq "N" && $type ne "UX-Solaris" ) {
         $return_value = $confs[3];
       }
       if ( $type eq "Linux" ) {
@@ -2277,6 +2356,7 @@ sub solaris {
   my $xormon     = shift;
   my $line       = shift;
   my $ip_address = shift;
+  my $type       = shift;
   #my %perf;
   #my %conf;
   #my @architecture;
@@ -2337,7 +2417,7 @@ sub solaris {
   if ( $type_of_ldom eq "no_ldom" ) {
     $uuid = "Solaris_" . "$id" . "_osagent";
   }
-  elsif ($id eq "-" && $type_of_ldom ne "zone") { # when Solaris does not provide uuid info
+  elsif (($id eq "-" || $id eq "") && $type_of_ldom ne "zone") { # when Solaris does not provide uuid info (UX-Solaris has none at all)
     my $hash_key = Xormon::create_hash_key("Solaris".$ldom_name); $hash_key = lc($hash_key);
     $id          = $hash_key;
     $uuid = "Solaris_" . "$id" . "_osagent";
@@ -2352,11 +2432,17 @@ sub solaris {
     $uuid = "Solaris_" . $id;
   }
 
-  my @metrics = split( ':', $parts[1] );
-  shift @metrics;
-  shift @metrics;
-  shift @metrics;
-  shift @metrics;    # so start with the first atom info most probably with 'mem'
+  my @metrics = ();
+  if ( defined $parts[1] ) {
+    @metrics = split( ':', $parts[1] );
+    shift @metrics;
+    shift @metrics;
+    shift @metrics;
+    shift @metrics;    # so start with the first atom info most probably with 'mem'
+  }
+  elsif ( $parts[0] =~ /^.*?:N:(.*)$/ ) {    # UX-Solaris (NMON) has no '|', atoms follow the 'N' flag
+    @metrics = split( ':', $1 );
+  }
 
   # CPU and MEM from CDOM (this data is only provided by the CDOM)
   # CDOM provided data about LDOMs too
@@ -2383,7 +2469,7 @@ sub solaris {
   if ($type_of_ldom =~ /cdom|ldom/ && defined $host_id){
     $conf{$uuid}{host_id} = $host_id;
   }
-  my $mapping_zone = $xormon->solarisZoneMapping($host_id, $ldom_name);
+  my $mapping_zone = ( defined $host_id && $host_id ne "" ) ? $xormon->solarisZoneMapping($host_id, $ldom_name) : {};    # UX-Solaris has no host_id
 
   $conf{$uuid}{ip_address} = $ip_address;
   #print "====================MAPPING ZONE from $host_id, $ldom_name, $type_of_ldom========================\n";
@@ -2858,7 +2944,21 @@ sub solaris {
 
   # Solaris zones
   # total/9303b6f8-fcfe-438a-8ab3-98cfff840ff3:U:8388608:0.54:6.83:3210549:38.27:27.88:0.00:
-  (@index_arr) = grep { $metrics[$_] =~ /(.*)\// } ( 0 .. @metrics - 1 );
+  # standalone (no_ldom) Solaris10 zones don't have LDOM UUID info, so the agent sends
+  # "zone_name:host_id:..." (no "/") instead of "zone_name/uuid:...", e.g.:
+  # global:421c0e10-51e1-9e80-8ff7-bcf219d259de::0:8.3:0.5::::
+  # FS mountpoint/pool fields also contain "/", which can be misdetected as an
+  # untagged zone record if the field count drifts onto a %9==0 boundary -- exclude
+  # anything that belongs to an FS record first.
+  my %claimed_zone_idx = ();
+  for my $fs_idx ( grep { $metrics[$_] eq 'FS' } ( 0 .. @metrics - 1 ) ) {
+    next if $fs_idx % 9 > 0;    # skip possible coincidence
+    $claimed_zone_idx{$_} = 1 for ( $fs_idx .. $fs_idx + 8 );
+  }
+  (@index_arr) = grep {
+    !$claimed_zone_idx{$_} &&
+    ( $metrics[$_] =~ /(.*)\// || ( $type_of_ldom eq "no_ldom" && defined $metrics[$_+1] && $metrics[$_+1] eq $id ) )
+  } ( 0 .. @metrics - 1 );
   foreach my $index (@index_arr) {
     if ( $index % 9 > 0 ) {    # skip possible coincidence
       next;
@@ -2875,7 +2975,7 @@ sub solaris {
       $zone_metric = "zone";
     }
     my ($zone_name) = split( "/", $metrics[ $index + 0 ] );
-    #print "$type_of_ldom,$ldom_name,$metrics[$index+0],$metrics[$index+1],$metrics[$index+2]\n";
+    #print "$type,$zone_name,$ldom_name,$metrics[$index+0],$metrics[$index+1],$metrics[$index+2],$metrics[$index+3],$metrics[$index+4],$metrics[$index+5],$metrics[$index+6],$metrics[$index+7],$metrics[$index+8]\n";
     # architecture;
     my $zone_uuid = "Solaris_" . "$id" . "_$zone_name";
     my %zone_arch = (
@@ -2886,26 +2986,89 @@ sub solaris {
       "parents"   => [$uuid]
     );
     push( @architecture, \%zone_arch );
+    $conf{$zone_uuid}{SOLARIS_TYPE} = $type;    # "Solaris10" or "Solaris11"
     my $total_memory      = "";
     my $used_memory       = "";
     my $cpu_used_in_cores = "";
     my $cpu_used_in_perc  = "";
     my $net_used_in_perc  = "";
-    if ( Xormon::isdigit( $metrics[ $index + 2 ] ) and Xormon::isdigit( $metrics[ $index + 3 ] ) and Xormon::isdigit( $metrics[ $index + 4 ] ) and Xormon::isdigit( $metrics[ $index + 4 ] ) and Xormon::isdigit( $metrics[ $index + 5 ] ) and Xormon::isdigit( $metrics[ $index + 6 ] ) and Xormon::isdigit( $metrics[ $index + 7 ] ) ) {
-      if ( $metrics[ $index + 8 ] eq "U" ) {
-        $metrics[ $index + 8 ] = "";
+    if ( $metrics[ $index + 8 ] eq "U" ) {
+      $metrics[ $index + 8 ] = "";
+    }
+    my @zone_missing = ();
+    if ( $type_of_ldom eq "no_ldom" ) {
+      # standalone Solaris10 zone report (no "/" in the name field, see detection above):
+      # index+3=zone_id, index+4=memory%, index+5=cpu% -- everything else is unavailable
+      if ( Xormon::isdigit( $metrics[ $index + 5 ] ) ) {
+        $perf{'solaris'}{$zone_metric}{$zone_uuid}{$time}{'cpu_used_in_perc'} = $metrics[ $index + 5 ];
       }
-      $perf{'solaris'}{$zone_metric}{$zone_uuid}{$time}{'total_memory'}             = Xormon::returnBytes( $metrics[ $index + 2 ], "KB" );
-      $perf{'solaris'}{$zone_metric}{$zone_uuid}{$time}{'used_memory'}              = Xormon::returnBytes( $metrics[ $index + 5 ], "KB" );
-      $perf{'solaris'}{$zone_metric}{$zone_uuid}{$time}{'cpu_used_in_cores'}        = $metrics[ $index + 3 ];
-      $perf{'solaris'}{$zone_metric}{$zone_uuid}{$time}{'cpu_used_in_perc'}         = $metrics[ $index + 4 ];
-      $perf{'solaris'}{$zone_metric}{$zone_uuid}{$time}{'net_used_in_perc'}         = $metrics[ $index + 8 ];
-      $perf{'solaris'}{$zone_metric}{$zone_uuid}{$time}{'memory_used_in_perc'}      = $metrics[ $index + 6 ];
-      $perf{'solaris'}{$zone_metric}{$zone_uuid}{$time}{'virt_memory_used_in_perc'} = $metrics[ $index + 7 ];
+      else {
+        push( @zone_missing, "cpu_used_in_perc" );
+      }
+      if ( Xormon::isdigit( $metrics[ $index + 4 ] ) ) {
+        $perf{'solaris'}{$zone_metric}{$zone_uuid}{$time}{'memory_used_in_perc'} = $metrics[ $index + 4 ];
+      }
+      else {
+        push( @zone_missing, "memory_used_in_perc" );
+      }
+    }
+    elsif ( $type eq "Solaris10" ) {
+      # Solaris10 zones only report cpu% and memory%, shifted one position earlier than Solaris11
+      if ( Xormon::isdigit( $metrics[ $index + 4 ] ) ) {
+        $perf{'solaris'}{$zone_metric}{$zone_uuid}{$time}{'cpu_used_in_perc'} = $metrics[ $index + 4 ];
+      }
+      else {
+        push( @zone_missing, "cpu_used_in_perc" );
+      }
+      if ( Xormon::isdigit( $metrics[ $index + 5 ] ) ) {
+        $perf{'solaris'}{$zone_metric}{$zone_uuid}{$time}{'memory_used_in_perc'} = $metrics[ $index + 5 ];
+      }
+      else {
+        push( @zone_missing, "memory_used_in_perc" );
+      }
     }
     else {
-      Xormon::error("Solaris $uuid($ldom_name) $time agent zone($zone_name) not number data  $metrics[$index+2] $metrics[$index+3] $metrics[$index+4] $metrics[$index+5] $metrics[$index+6] $metrics[$index+7] $metrics[$index+8]");
+      if ( Xormon::isdigit( $metrics[ $index + 2 ] ) ) {
+        $perf{'solaris'}{$zone_metric}{$zone_uuid}{$time}{'total_memory'} = Xormon::returnBytes( $metrics[ $index + 2 ], "KB" );
+      }
+      else {
+        push( @zone_missing, "total_memory" );
+      }
+      if ( Xormon::isdigit( $metrics[ $index + 3 ] ) ) {
+        $perf{'solaris'}{$zone_metric}{$zone_uuid}{$time}{'cpu_used_in_cores'} = $metrics[ $index + 3 ];
+      }
+      else {
+        push( @zone_missing, "cpu_used_in_cores" );
+      }
+      if ( Xormon::isdigit( $metrics[ $index + 4 ] ) ) {
+        $perf{'solaris'}{$zone_metric}{$zone_uuid}{$time}{'cpu_used_in_perc'} = $metrics[ $index + 4 ];
+      }
+      else {
+        push( @zone_missing, "cpu_used_in_perc" );
+      }
+      if ( Xormon::isdigit( $metrics[ $index + 5 ] ) ) {
+        $perf{'solaris'}{$zone_metric}{$zone_uuid}{$time}{'used_memory'} = Xormon::returnBytes( $metrics[ $index + 5 ], "KB" );
+      }
+      else {
+        push( @zone_missing, "used_memory" );
+      }
+      if ( Xormon::isdigit( $metrics[ $index + 6 ] ) ) {
+        $perf{'solaris'}{$zone_metric}{$zone_uuid}{$time}{'memory_used_in_perc'} = $metrics[ $index + 6 ];
+      }
+      else {
+        push( @zone_missing, "memory_used_in_perc" );
+      }
+      if ( Xormon::isdigit( $metrics[ $index + 7 ] ) ) {
+        $perf{'solaris'}{$zone_metric}{$zone_uuid}{$time}{'virt_memory_used_in_perc'} = $metrics[ $index + 7 ];
+      }
+      else {
+        push( @zone_missing, "virt_memory_used_in_perc" );
+      }
+      $perf{'solaris'}{$zone_metric}{$zone_uuid}{$time}{'net_used_in_perc'} = $metrics[ $index + 8 ];
     }
+    #if (@zone_missing) {
+    #  Xormon::error( "Solaris $uuid($ldom_name) $time agent zone($zone_name) not number data for: " . join( ",", @zone_missing ) . " ($metrics[$index+2] $metrics[$index+3] $metrics[$index+4] $metrics[$index+5] $metrics[$index+6] $metrics[$index+7] $metrics[$index+8])" );
+    #}
   }
 
   # Solaris multipath
@@ -2940,6 +3103,36 @@ sub solaris {
     $conf{"$uuid"}{PATHSOL} = encode_json( \%multi_sol );
 
     #print Dumper \%conf;
+  }
+
+
+  # Solaris err log from /var/adm/messages
+  # Jul  8 23:21:46 sol10 mount[2567]: [ID 801593 user.error] 192.168.188.1: : RPC: Rpcbind failure - RPC: Timed out
+  # solaris_err:Jul  8 14:34:34:sol10:mount[2567]:user.error:192.168.188.1=====double-colon===== =====double-colon===== RPC=====double-colon===== Rpcbind failure - RPC=====double-colon===== Timed out:
+  my @solaris_log_data = ();
+  (@index_arr) = grep { $metrics[$_] eq 'sol_err' } ( 0 .. $#metrics );  # get all indexes
+  foreach my $index (@index_arr) {
+    if ( $index % 9 > 0 ) {  # skip possible coincidence
+      Xormon::log("skip coincidence $index $metrics[$index+0],$metrics[$index+1],$metrics[$index+2],$metrics[$index+3],$metrics[$index+4]");
+      next;
+    }
+    if ( defined $metrics[$index+1] && $metrics[$index+1] ne '' && defined $metrics[$index+2] && $metrics[$index+2] ne '') {
+      my $time_message = $metrics[$index+1];
+      my $message_sys  = $metrics[$index+2];
+      my $severity     = $metrics[$index+3];
+      $message_sys     =~ s/=====double-colon=====/\:/g;
+
+      push @solaris_log_data, {
+        "item_id"   => $uuid,
+        "time"      => $time_message,
+        "message"   => $message_sys,
+        "severity"  => $severity,
+      };
+    }
+  }
+  if (@solaris_log_data) {
+    #print Dumper @solaris_log_data;
+    $xormon->saveLog(\@solaris_log_data);
   }
 
   # FS:/var:rpool/ROOT/be-name/var:133.88:2.95:87.67:4:::
@@ -3137,6 +3330,8 @@ sub linux() {
   if ($first_mapping) {
     $first_mapping = 0;
     $mapping       = $xormon->linuxAgentMapping($id);
+    # if you want to see 1st line
+    # print "3208 $line\n";
 
     # sometimes it is neccessary to try big endian uuid format
     if ( !defined $mapping->{item_id} ) {
@@ -3218,7 +3413,10 @@ sub linux() {
       $conf{"$ng_uuid"}{"cpu_count"} = $metrics[$index+1];
     }
     else {
-      Xormon::error("Linux $uuid $time agent cpu not number data $metrics[$index+0] $metrics[$index+1]");
+      if ($cpu_not_number_data_0 == 0) {
+        Xormon::error("Linux $uuid $time agent cpu not number data $metrics[$index+0] $metrics[$index+1]");
+        $cpu_not_number_data_0++;
+      }
     }
     chomp $metrics[$index+8] if defined $metrics[$index+8];
     # CPU info to configuration (for overview)
@@ -3246,6 +3444,13 @@ sub linux() {
     if (defined $metrics[ $index + 8 ] && $metrics[ $index + 8 ] ne '') {
       if ($metrics[$index + 8] eq '1') { next } # sometimes return "1"
       $conf{$ng_uuid}{"hypervisor_vendor"} = $metrics[ $index + 8 ];
+    }
+  }
+
+  (@index_arr) = grep { $metrics[$_] eq 'virtualization' } ( 0 .. @metrics - 1 );
+  foreach my $index (@index_arr) {
+    if (defined $metrics[ $index + 1 ] && $metrics[ $index + 1 ] ne '') {
+      $conf{$ng_uuid}{"virtualization"} = $metrics[ $index + 1 ];
     }
   }
 
@@ -3453,11 +3658,19 @@ sub linux() {
 
     # print "1347 test if file $linux_perf_file\n";
     if ( -f $linux_perf_file and (-s $linux_perf_file > 0)) {
-      my $hashref_job = Storable::retrieve("$linux_perf_file");
+      # my $hashref = Storable::retrieve("$linux_perf_file");
+      my $hashref = "";
+      eval {
+        $hashref = Storable::retrieve($linux_perf_file);
+      };
+      if ($@ or !$hashref) {
+        Xormon::error("$@ Corrupted storable file $linux_perf_file will be deleted");
+        unlink $linux_perf_file;
+      }
       unlink "$linux_perf_file" or Xormon::error("cannot remove \$linux_perf_file $linux_perf_file");
 
-      # print Dumper ("1349",$hashref_job);
-      $perf{"linux"}{"job"} = $$hashref_job;
+# print Dumper ("1349",$hashref_job);
+      $perf{"linux"}{"job"} = $$hashref if $hashref;
     }
   }
 
@@ -3964,6 +4177,40 @@ sub linux() {
       #   error( "Cannot save $file_to_save: " . __FILE__ . ":" . __LINE__ );
       # }
     }
+  }
+
+  # MULTIPATH
+  # path_lin:compellent-demo02 (36000d3100377ce000000000000000011) dm-3 COMPELNT:size=100G ...:policy=.../:paths.../:OK:::
+  my %multi_lin = ();
+  (@index_arr) = grep { $metrics[$_] eq 'path_lin' } ( 0 .. @metrics - 1 );    # get all indexes
+  foreach my $index (@index_arr) {
+    if ( $index % 9 > 0 ) {                                                    # skip possible coincidence
+      Xormon::log("skip coincidence \$index $index $metrics[$index+0],$metrics[$index+1],$metrics[$index+2],$metrics[$index+3],$metrics[$index+4]");
+      next;
+    }
+    my ( $alias, $wwid ) = split( /\(/, $metrics[ $index + 1 ] );
+    $metrics[ $index + 4 ] =~ s/=====double-colon=====/\:/g;
+    $wwid                  =~ s/\(//g;
+    $wwid                  =~ s/\)//g;
+    $multi_lin{$index} = {
+      'wwid'       => $wwid,
+      'alias'      => $alias,
+      'attributes' => $metrics[ $index + 2 ],
+      # newer agents send path groups with their paths in the paths field and leave the policy field empty,
+      # older agents send all policy lines (ending with "/") separately from all paths
+      'paths'      => ( $metrics[ $index + 3 ] eq '' ? $metrics[ $index + 4 ] : "$metrics[$index+3]$metrics[$index+4]" )
+    };
+    # older agents don't send this field yet - only set it when a newer agent provides it
+    if ( defined $metrics[ $index + 5 ] && $metrics[ $index + 5 ] ne '' ) {
+      $multi_lin{$index}{'status'} = $metrics[ $index + 5 ];
+    }
+  }
+  if (%multi_lin) {
+    $conf{"$ng_uuid"}{MULTILIN} = encode_json( \%multi_lin );
+    save_multipath_hs( $ng_uuid, \%multi_lin, {} );
+  }
+  else {
+    save_no_multipath_hs( $ng_uuid, $conf{$ng_uuid}{version} );
   }
 
   #Linux syslog - dmesg
@@ -4742,6 +4989,12 @@ sub power() {
         "mem2"         => Xormon::returnBytes( $metrics[ $index + 6 ], "kiB" ),
         "mem_util"     => (($metrics[$index + 4] - $metrics[ $index + 8 ]) / $metrics[$index + 3]) * 100
       );
+
+      # "pin" (mem2/Pinned) is only reported by AIX agents - Linux/VIOS agents
+      # send -1 as "not available", so plain isdigit is not enough here
+      if ( Xormon::isdigit( $metrics[ $index + 6 ] ) and $metrics[ $index + 6 ] >= 0 ) {
+        $conf{$uuid}{'has_pinned'} = 1;
+      } else {$conf{$uuid}{'has_pinned'} = 0}
     }
     else {
       Xormon::error("$serial $uuid $time agent mem not number data $metrics[$index+3] $metrics[$index+4] $metrics[$index+5] $metrics[$index+6] $metrics[$index+7]");
@@ -4872,6 +5125,13 @@ sub power() {
     }
   }
 
+  (@index_arr) = grep { $metrics[$_] eq 'virtualization' } ( 0 .. @metrics - 1 );
+  foreach my $index (@index_arr) {
+    if (defined $metrics[ $index + 1 ] && $metrics[ $index + 1 ] ne '') {
+      $conf{$uuid}{"virtualization"} = $metrics[ $index + 1 ];
+    }
+  }
+
   # queue_cpu_aix
   #  "DS:load:GAUGE:$no_time:0:U"
   #  "DS:virtual_p:GAUGE:$no_time:0:U"
@@ -4977,10 +5237,19 @@ sub power() {
 
     # print "2792 test if file $linux_perf_file\n";
     if ( -f $linux_perf_file and (-s $linux_perf_file > 0)) {
-      my $hashref = Storable::retrieve("$linux_perf_file");
+      # my $hashref = Storable::retrieve("$linux_perf_file");
+      my $hashref = "";
+      eval {
+        $hashref = Storable::retrieve($linux_perf_file);
+      };
+      if ($@ or !$hashref) {
+        Xormon::error("$@ Corrupted storable file $linux_perf_file will be deleted");
+        unlink $linux_perf_file;
+      }
+      unlink "$linux_perf_file" or Xormon::error("cannot remove \$linux_perf_file $linux_perf_file");
 
-      # print Dumper ("2796",$hashref);
-      $perf{"linux"}{"job"} = $$hashref;
+      # print Dumper ("1349",$hashref_job);
+      $perf{"linux"}{"job"} = $$hashref if $hashref;
     }
   }
 
@@ -5195,14 +5464,24 @@ sub power() {
       'wwid'       => $wwid,
       'alias'      => $alias,
       'attributes' => $metrics[ $index + 2 ],
-      'paths'      => "$metrics[$index+3] , $metrics[$index+4]"
+      # newer agents send path groups with their paths in the paths field and leave the policy field empty,
+      # older agents send all policy lines (ending with "/") separately from all paths
+      'paths'      => ( $metrics[ $index + 3 ] eq '' ? $metrics[ $index + 4 ] : "$metrics[$index+3]$metrics[$index+4]" )
     };
+    # older agents don't send this field yet - only set it when a newer agent provides it
+    if ( defined $metrics[ $index + 5 ] && $metrics[ $index + 5 ] ne '' ) {
+      $multi_lin{$index}{'status'} = $metrics[ $index + 5 ];
+    }
   }
   if (%multi_lin) {
     $conf{"$uuid"}{MULTILIN} = encode_json( \%multi_lin );
 
     #print Dumper \%multi_lin;
 
+  }
+  # multipath health status (AIX lsdisk and/or Linux on Power path_lin), only when this message carries multipath data
+  if ( %lsdisk || %multi_lin ) {
+    save_multipath_hs( $uuid, \%multi_lin, \%lsdisk );
   }
 
   # AIX option - volume grouping FS
@@ -6315,6 +6594,91 @@ sub docker() {
   }
 }
 
+# Multipath HS of one server 
+# the file is sent (and resent) in the periodic send block, the agent sends multipath data only once per 20min
+sub save_multipath_hs {
+  my $item_id   = shift;
+  my $multi_lin = shift;    # parsed path_lin atoms
+  my $lsdisk    = shift;    # parsed lsdisk atoms
+
+  my %hs_status = ( 'ok' => 'ok', 'warning' => 'warning', 'critical' => 'error' );
+
+  # status per disk, older agents do not send the status field -> skip these disks
+  my %disks = ();
+  foreach my $disk ( values %{$multi_lin} ) {
+    next unless defined $disk->{status} && exists $hs_status{ lc( $disk->{status} ) };
+    my $alias = defined $disk->{alias} ? $disk->{alias} : '';
+    $alias =~ s/=====double-colon=====/\:/g;
+    $alias =~ s/^\s+|\s+$//g;
+    $alias = $disk->{wwid} if $alias eq '' && defined $disk->{wwid};
+    $disks{$alias} = $hs_status{ lc( $disk->{status} ) };
+  }
+  foreach my $disk ( values %{$lsdisk} ) {
+    next unless defined $disk->{status} && exists $hs_status{ lc( $disk->{status} ) };
+    my $label = defined $disk->{label} ? $disk->{label} : '';
+    $label =~ s/=====double-colon=====/\:/g;
+    $disks{$label} = $hs_status{ lc( $disk->{status} ) };    # all paths of one hdisk have the same status
+  }
+
+  ( my $file_id = $item_id ) =~ s/[^A-Za-z0-9_.-]/_/g;
+  my $hs_file = "$linux_arch_conf/hs_multipath_$file_id.json";
+
+  if ( !%disks ) {
+    unlink $hs_file if -f $hs_file;    # never send fake ok
+    return 0;
+  }
+
+  my @error   = sort grep { $disks{$_} eq 'error' } keys %disks;
+  my @warning = sort grep { $disks{$_} eq 'warning' } keys %disks;
+  my $status  = @error ? 'error' : @warning ? 'warning' : 'ok';
+  my $data    = "";
+  if ( $status eq 'ok' ) {
+    $data = "Multipath: all " . scalar( keys %disks ) . " disks OK";
+  }
+  else {
+    my @parts = ();
+    push( @parts, "Critical: " . join( ", ", @error ) )   if @error;
+    push( @parts, "Warning: " . join( ", ", @warning ) ) if @warning;
+    $data = "Multipath: " . join( "; ", @parts );
+  }
+
+  my %hs = ( 'item_id' => $item_id, 'type' => 'health', 'status' => $status, 'data' => $data );
+  if ( !Xormon::save_as_json( $hs_file, \%hs ) ) {
+    Xormon::error( "Cannot save multipath health status to $hs_file " . __FILE__ . ":" . __LINE__ );
+    return 0;
+  }
+
+  return 1;
+}
+
+# Multipath HS "ok" for a Linux server without multipath
+# agents 8.50-0+ send multipath status, so no path_lin from them means no multipath devices,
+# path_lin comes only once per 20min, so a file with real multipath data is kept until it expires (2h) in the send block
+sub save_no_multipath_hs {
+  my $item_id = shift;
+  my $version = shift;
+
+  my $no_multipath_data = "Multipath: no multipath devices";
+
+  return 0 unless defined $version && $version =~ /^(\d+)\.(\d+)/ && ( $1 > 8 || ( $1 == 8 && $2 >= 50 ) );
+
+  ( my $file_id = $item_id ) =~ s/[^A-Za-z0-9_.-]/_/g;
+  my $hs_file = "$linux_arch_conf/hs_multipath_$file_id.json";
+
+  if ( -f $hs_file ) {
+    my $hs = Xormon::read_json($hs_file);
+    return 0 if ref($hs) eq "HASH" && ( !defined $hs->{data} || $hs->{data} ne $no_multipath_data );    # real multipath data
+  }
+
+  my %hs = ( 'item_id' => $item_id, 'type' => 'health', 'status' => 'ok', 'data' => $no_multipath_data );
+  if ( !Xormon::save_as_json( $hs_file, \%hs ) ) {
+    Xormon::error( "Cannot save multipath health status to $hs_file " . __FILE__ . ":" . __LINE__ );
+    return 0;
+  }
+
+  return 1;
+}
+
 sub isdigit {
   my $digit = shift;
   my $text  = shift;
@@ -6435,20 +6799,10 @@ sub as400 {
   if ($print_as400_perf_data) {
     Xormon::log( "3350 \$line $line\n");
   }
-  my $subs = substr $line, 0, 150;
-  print "3028 \$subs $subs\n" if ($print_as400_perf_data);
 
   my @atoms   = split( ':', $line );
   my @confs   = @atoms[ 0 .. 10 ];
   my @metrics = @atoms[ 11 .. $#atoms ];
-
-  # uuid
-  #    my $id = $confs[0]."_".$confs[2];
-  #    if (!$id) {
-  #        $id = $confs[1];
-  #    }
-  #    my $uuid = "as400_" . $id;
-  #    Xormon::log( "201 \$uuid $uuid from $ip_address\n");
 
   # label
   my $label = $confs[1];
@@ -6456,15 +6810,13 @@ sub as400 {
   # time
   my $time = $confs[3];
 
-  # for some trouble with unix time -> convert human time to unix
-  ( $time, undef ) = split( " ", $confs[6] );
-  $time = "$confs[4]:$confs[5]:$time";
-  $time = str2time($time);
-
   my $serial = substr( $confs[0], 9, 7 );
   if ($first_mapping) {
     $first_mapping = 0;
     $mapping       = $xormon->powerAgentMapping( $serial, $label, $lpar_id );
+    my $subs = substr $line, 0, 150;
+    print "6760 my time ".time()." \$subs $subs\n"; # if ($print_as400_perf_data);
+    # $subs 9105-42A*7891C81:ACC01PRD:1:1790730691:Sep 30 2026 05:11:31.180 version 1.1.7:2099-01-01::::S0200INFO:::SI.....
   }
   if ( $ip_address !~ /^127/ ) {    # do not test localhost as it is internal monitoring
     if ( !defined $mapping->{item_id} ) {
@@ -6500,20 +6852,59 @@ sub as400 {
   print Dumper ("2039",\%counter_data) if %counter_data and $print_as400_perf_data;
 
   # conf data
-  # 6th and 7th atom is :34.440 version 1.1.8.2024-07-27:2024-07-27:
+  # there are 2 types of incoming data from older or newer agents
+  # 6th and 7th atom is
+  # :22.290 version 1.1.9d2099-01-01:2099-01-01::::LTCPa
+  # :34.440 version 1.1.8.2024-07-27:2024-07-27:
+  # :31.180 version 1.1.7:2099-01-01:
+  # :32.720 version 1.0.0::::
   #
-  my @split1  = split( / version /, $confs[6] );
-  my $version = substr( $split1[1], 0, 6 );
-  if ( defined $version ) {
+  # for some trouble with unix time -> convert human time to unix for version under 1.1.9d
+  # or always take unix time for new IBMi agent starting 1.1.9d
+  # ( $time, undef ) = split( " ", $confs[6] );
+  # $time = "$confs[4]:$confs[5]:$time";
+  # $time = str2time($time);
+  #
+  # do it for every line of communication cus the time can change - communication can last more seconds
+  # but analyze version only for 1st line
+
+  if (! exists $conf{$uuid}) { # apparently 1st line
+    (undef, my $version, undef)  = split( / version /, $confs[6] );
+    if (length($version) > 5) {
+      $version = substr ($version, 0, -10);
+    }
+    $version = "none" if (! defined $version) or $version eq "";
     $conf{$uuid}{version} = $version;
     if ( defined $confs[7] ) {
       $conf{$uuid}{version_date} = $confs[7];
     }
     else {
-      $conf{$uuid}{version_date} = substr( $split1[1], 6, 10 );
+      #$conf{$uuid}{version_date} = substr( $confs[6], 6, 10 );
+      $conf{$uuid}{version_date} = "none";
+    }
+    $conf{$uuid}{ip_address} = $ip_address;
+    my $new_version = "1.1.9d";
+    # CPAN::Version->vcmp returns values as well as operator <=>
+    if (CPAN::Version->vcmp($version, $new_version) < 0) {
+      # older version
+      ( $time, undef ) = split( " ", $confs[6] );
+      $time = "$confs[4]:$confs[5]:$time";
+      $time = str2time($time);
+      print "6819 older version $version time is set for $time\n"; 
     }
   }
-  $conf{$uuid}{ip_address} = $ip_address;
+  # $conf{$uuid}{ip_address} = $ip_address;
+
+  my $version = $conf{$uuid}{version};
+  my $new_version = "1.1.9d";
+  # CPAN::Version->vcmp returns values as well as operator <=>
+  if (CPAN::Version->vcmp($version, $new_version) < 0) {
+    # older version
+    ( $time, undef ) = split( " ", $confs[6] );
+    $time = "$confs[4]:$confs[5]:$time";
+    $time = str2time($time);
+    # print "6819 older version $version time is set for $time\n"; 
+  }
 
   # server
   my %server = ();
@@ -6572,7 +6963,7 @@ sub as400 {
 
   my (@index_asplat) = grep { $metrics[$_] eq "LTCParm1" } ( 0 .. @metrics - 1 );
 
-  print "178 LTCParm1 \@index_asplat @index_asplat\n" if (scalar @index_asplat);
+  #print "178 LTCParm1 \@index_asplat @index_asplat\n" if (scalar @index_asplat);
   my %asplat = ();
 
   foreach my $index (@index_asplat) {
@@ -6594,7 +6985,7 @@ sub as400 {
   my $last_agent_asplat_data_file = "$TMPDIR/" . "$uuid" . "_ASP.storable";
   if (%asplat) {
     if ( Storable::store \%asplat, "$last_agent_asplat_data_file" ) {
-      print "2119 data stored to $last_agent_asplat_data_file\n";
+     # print "2119 data stored to $last_agent_asplat_data_file\n";
     }
     else {
       print "2122 data NOT stored to $last_agent_asplat_data_file\n";
@@ -6602,8 +6993,21 @@ sub as400 {
   }
 
   if ( !%asplat ) {
-    my $hashref = Storable::retrieve($last_agent_asplat_data_file) if -f $last_agent_asplat_data_file;
-    %asplat = %{$hashref} if defined $hashref;
+    #my $hashref = Storable::retrieve($last_agent_asplat_data_file) if -f $last_agent_asplat_data_file;
+    #%asplat = %{$hashref} if defined $hashref;
+    if (-f $last_agent_asplat_data_file and (-s $last_agent_asplat_data_file > 0)) {
+      my $hashref = "";
+      eval {
+        $hashref = Storable::retrieve($last_agent_asplat_data_file);
+      };
+      if ($@) {
+        chomp $@;
+        Xormon::error("$@, corrupted file $last_agent_asplat_data_file will be deleted");
+        unlink $last_agent_asplat_data_file;
+      }
+      unlink ($last_agent_counter_data_file) or Xormon::error("Cannot delete the file $last_agent_counter_data_file");
+      %asplat = %{$hashref} if $hashref;
+    }
 
     #print "last \%asplat_data\n";
     #print Dumper \%asplat_data;
@@ -6943,11 +7347,11 @@ sub as400 {
         $job_perf{diskIO_total}   = 0 if $job_perf{diskIO_total} < 0;
       }
       else {
-        print "2431 probably longer interval actual: $time last " . $counter_data{$uuid_job}{time} . " for AS400 job $uuid_job\n";
+        #print "2431 probably longer interval actual: $time last " . $counter_data{$uuid_job}{time} . " for AS400 job $uuid_job\n";
       }
     }
     else {
-      print "2435 probably 1st write to AS400 job $uuid_job\n";
+      #print "2435 probably 1st write to AS400 job $uuid_job\n";
     }
 
     # save for next run

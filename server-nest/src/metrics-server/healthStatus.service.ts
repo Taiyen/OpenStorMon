@@ -2,9 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { HealthStatus, Status, StatusType } from '@xormon/entity/healthStatus.entity';
-import { HealthStatusHistory } from '@xormon/entity/healthStatusHistory.entity';
-import { HostcfgStatus } from '@xormon/entity/hostcfgStatus.entity';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HealthStatusHistory } from '@entity/healthStatusHistory.entity';
+import { HostcfgStatus } from '@entity/hostcfgStatus.entity';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { ObjectItem } from '@xormon/entity/objectItem.entity';
 import { SanPortAlertMode } from '@xormon/common/settings.dto';
 import { Settings } from '@xormon/service/configuration/Settings';
@@ -151,7 +151,7 @@ export class HealthStatusService {
             parent: IsNull()
           },
         subsystem: hostcfgStatus.hwType === "power" ? "server" : undefined,
-        hostcfg_relations:{
+        hostcfg_relations: {
           hostcfg_id: hostcfgStatus.hostcfg_id
         }
       }

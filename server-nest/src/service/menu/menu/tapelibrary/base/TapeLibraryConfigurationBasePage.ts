@@ -2,12 +2,13 @@ import { TapeLibrarySectionPage } from './TapeLibrarySectionPage';
 import { TapeLibraryMenuType } from '../constants/types';
 import { TapeLibraryRepository } from '../repositories/TapeLibraryRepository';
 import { Request } from 'express';
-import { Box, Tab, TextBox } from '@xormon/common/pageResponse.dto';
-import { BOX_TYPE, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { Box, Tab, TextBox } from '@dto/pageResponse.dto';
+import { BOX_TYPE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 import { Table } from '@xormon/service/menu/menu/Table';
 import { TapeLibraryConfigurationHelper } from '../helpers/TapeLibraryConfigurationHelper';
 import { EthernetPortsConfigurationHelper, EthernetPortsTableConfig } from '../helpers/EthernetPortsConfigurationHelper';
+import { Color } from '@const/color.constants';
 
 /**
  * Base class for tape library configuration pages
@@ -442,13 +443,13 @@ export abstract class TapeLibraryConfigurationBasePage extends TapeLibrarySectio
     }
 
     if (utilization < 50) {
-      return '#d4edda'; // Light green - low utilization
+      return Color.tape.utilization.low; // Light green - low utilization
     } else if (utilization < 80) {
-      return '#fff3cd'; // Light yellow - medium utilization
+      return Color.tape.utilization.medium; // Light yellow - medium utilization
     } else if (utilization < 95) {
-      return '#f8d7da'; // Light red - high utilization
+      return Color.tape.utilization.high; // Light red - high utilization
     } else {
-      return '#f5c6cb'; // Dark red - critical utilization
+      return Color.tape.utilization.critical; // Dark red - critical utilization
     }
   }
 
@@ -457,18 +458,18 @@ export abstract class TapeLibraryConfigurationBasePage extends TapeLibrarySectio
    */
   protected getStateColor(state: string): string | undefined {
     const stateColors = {
-      'ok': '#d4edda',
-      'good': '#d4edda',
-      'online': '#d4edda',
-      'ready': '#d4edda',
-      'normal': '#d4edda',
-      'warning': '#fff3cd',
-      'degraded': '#fff3cd',
-      'error': '#f8d7da',
-      'critical': '#f8d7da',
-      'offline': '#f8d7da',
-      'failed': '#f8d7da',
-      'unknown': '#e2e3e5'
+      'ok': Color.tape.state.ok,
+      'good': Color.tape.state.good,
+      'online': Color.tape.state.online,
+      'ready': Color.tape.state.ready,
+      'normal': Color.tape.state.normal,
+      'warning': Color.tape.state.warning,
+      'degraded': Color.tape.state.degraded,
+      'error': Color.tape.state.error,
+      'critical': Color.tape.state.critical,
+      'offline': Color.tape.state.offline,
+      'failed': Color.tape.state.failed,
+      'unknown': Color.tape.state.unknown
     };
 
     return stateColors[state.toLowerCase()] || stateColors['unknown'];

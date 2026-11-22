@@ -1,10 +1,10 @@
-import { BOX_TYPE, CHART_TYPE } from '@xormon/common/constants/pageResponse.constants';
-import { MenuLink } from '@xormon/common/menuResponse.dto';
-import { ChartType, FourGraphBox, Metric, Page, Tab } from '@xormon/common/pageResponse.dto';
+import { MenuLink } from '@dto/menuResponse.dto';
+import { Page } from '@dto/pageResponse.dto';
 import { Color } from '@const/color.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants';import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
 import { StorPage, StorSubsystemFolder } from './Stor';
+import { MPDefault, TabFactory } from './TabFactory';
 
 export class PowerflexSystemioPage extends StorPage {
   title: string = 'System IO';
@@ -19,58 +19,24 @@ export class PowerflexSystemioPage extends StorPage {
   async getPage() {
     let title = 'System IO';
 
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.POWERFLEX, 'system', [this.itemId]);
     if (this.itemId) {
 
-      tabs.push({
-        title: 'Total',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'read_io')
-                .getGraph(CHART_TYPE.line, false, 1, Color.metric.iops.read),
-              new PowerflexMetrics.Metric('system', 'write_io')
-                .getGraph(CHART_TYPE.line, false, -1, Color.metric.iops.write)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
+      tabFactory.addTab('Total', [
+        { metric: 'read_io', color: Color.metric.iops.read, order: 1, default: MPDefault.LINE },
+        { metric: 'write_io', color: Color.metric.iops.write, order: -1, default: MPDefault.LINE },
+      ]);
 
-      tabs.push({
-        title: 'Read',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'read_io')
-                .getGraph(CHART_TYPE.area, false, 0, Color.metric.primary)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
+      tabFactory.addTab('Read', [
+        { metric: 'read_io', color: Color.metric.primary, default: MPDefault.AREA },
+      ]);
 
-      tabs.push({
-        title: 'Write',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'write_io')
-                .getGraph(CHART_TYPE.area, false, 0, Color.metric.primary)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
+      tabFactory.addTab('Write', [
+        { metric: 'write_io', color: Color.metric.primary, default: MPDefault.AREA },
+      ]);
     }
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -88,58 +54,24 @@ export class PowerflexSystemdataPage extends StorPage {
   async getPage() {
     let title = 'System Data';
 
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.POWERFLEX, 'system', [this.itemId]);
     if (this.itemId) {
 
-      tabs.push({
-        title: 'Total',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'read')
-                .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.throughput.read),
-              new PowerflexMetrics.Metric('system', 'write')
-                .getGraph(CHART_TYPE.line, false, -1, Color.metric.data.throughput.write)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
+      tabFactory.addTab('Total', [
+        { metric: 'read', color: Color.metric.data.throughput.read, order: 1, default: MPDefault.LINE },
+        { metric: 'write', color: Color.metric.data.throughput.write, order: -1, default: MPDefault.LINE },
+      ]);
 
-      tabs.push({
-        title: 'Read',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'read')
-                .getGraph(CHART_TYPE.area, false, 0, Color.metric.primary)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
+      tabFactory.addTab('Read', [
+        { metric: 'read', color: Color.metric.primary, default: MPDefault.AREA },
+      ]);
 
-      tabs.push({
-        title: 'Write',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'write')
-                .getGraph(CHART_TYPE.area, false, 0, Color.metric.primary)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
+      tabFactory.addTab('Write', [
+        { metric: 'write', color: Color.metric.primary, default: MPDefault.AREA },
+      ]);
     }
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -157,58 +89,24 @@ export class PowerflexSystemlatencyPage extends StorPage {
   async getPage() {
     let title = 'System Latency';
 
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.POWERFLEX, 'system', [this.itemId]);
     if (this.itemId) {
 
-      tabs.push({
-        title: 'Total',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'resp_t_r')
-                .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.latency.read),
-              new PowerflexMetrics.Metric('system', 'resp_t_w')
-                .getGraph(CHART_TYPE.line, false, -1, Color.metric.data.latency.write)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
+      tabFactory.addTab('Total', [
+        { metric: 'resp_t_r', color: Color.metric.data.latency.read, order: 1, default: MPDefault.LINE },
+        { metric: 'resp_t_w', color: Color.metric.data.latency.write, order: -1, default: MPDefault.LINE },
+      ]);
 
-      tabs.push({
-        title: 'Read',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'resp_t_r')
-                .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
+      tabFactory.addTab('Read', [
+        { metric: 'resp_t_r', color: Color.metric.primary, default: MPDefault.LINE },
+      ]);
 
-      tabs.push({
-        title: 'Write',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'resp_t_w')
-                .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
+      tabFactory.addTab('Write', [
+        { metric: 'resp_t_w', color: Color.metric.primary, default: MPDefault.LINE },
+      ]);
     }
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -226,26 +124,15 @@ export class PowerflexSystemcachePage extends StorPage {
   async getPage() {
     let title = 'System Cache';
 
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.POWERFLEX, 'system', [this.itemId]);
     if (this.itemId) {
 
-      tabs.push({
-        title: 'Cache Read hit',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'r_cache_hit')
-                .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
+      tabFactory.addTab('Cache Read hit', [
+        { metric: 'r_cache_hit', color: Color.metric.primary, default: MPDefault.LINE },
+      ]);
     }
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -263,124 +150,42 @@ export class PowerflexSystemreplicationPage extends StorPage {
   async getPage() {
     let title = 'System Replication';
 
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.POWERFLEX, 'system', [this.itemId]);
     if (this.itemId) {
 
+      tabFactory.addTab('Total', [
+        { metric: 'replication_in', color: Color.metric.read, default: MPDefault.LINE },
+        { metric: 'replication_out', color: Color.metric.write, order: 1, default: MPDefault.LINE },
+      ]);
 
-      tabs.push({
-        title: 'Total',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'replication_in')
-                .getGraph(CHART_TYPE.line, false, 0, Color.metric.read),
-              new PowerflexMetrics.Metric('system', 'replication_out')
-                .getGraph(CHART_TYPE.line, false, 1, Color.metric.write)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
+      tabFactory.addTab('RX', [
+        { metric: 'replication_in', color: Color.metric.primary, default: MPDefault.AREA },
+      ]);
 
+      tabFactory.addTab('TX', [
+        { metric: 'replication_out', color: Color.metric.primary, default: MPDefault.AREA },
+      ]);
 
-      tabs.push({
-        title: 'RX',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'replication_in')
-                .getGraph(CHART_TYPE.area, false, 0, Color.metric.primary)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
+      tabFactory.addTab('Apply latency', [
+        { metric: 'replication_app_resp_t', color: Color.metric.primary, default: MPDefault.LINE },
+      ]);
 
-      tabs.push({
-        title: 'TX',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'replication_out')
-                .getGraph(CHART_TYPE.area, false, 0, Color.metric.primary)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
+      tabFactory.addTab('RX latency', [
+        { metric: 'replication_in_resp_t', color: Color.metric.primary, default: MPDefault.LINE },
+      ]);
 
-      tabs.push({
-        title: 'Apply latency',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'replication_app_resp_t')
-                .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
+      tabFactory.addTab('TX latency', [
+        { metric: 'replication_out_resp_t', color: Color.metric.primary, default: MPDefault.LINE },
+      ]);
 
-      tabs.push({
-        title: 'RX latency',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'replication_in_resp_t')
-                .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
-
-      tabs.push({
-        title: 'TX latency',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'replication_out_resp_t')
-                .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
-
-
-      tabs.push({
-        title: 'Journal capacity',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'replication_journal_used')
-                .getGraph(CHART_TYPE.area, false, 1, Color.metric.primary),
-              new PowerflexMetrics.Metric('system', 'replication_journal_total')
-                .getGraph(CHART_TYPE.line, false, 1, Color.metric.total),
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
+      tabFactory.addTab('Journal capacity', [
+        { metric: 'replication_journal_used', color: Color.metric.primary, order: 1, default: MPDefault.AREA },
+        { metric: 'replication_journal_total', color: Color.metric.total, order: 1, default: MPDefault.LINE },
+      ]);
 
     }
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -399,97 +204,34 @@ export class PowerflexSystemcapacityPage extends StorPage {
   async getPage() {
     let title = 'System Capacity';
 
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.POWERFLEX, 'system', [this.itemId]);
     if (this.itemId) {
 
-      tabs.push({
-        title: 'LAN used',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'capacity_used')
-                .getGraph(CHART_TYPE.area, false, 0, Color.metric.used)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
+      tabFactory.addTab('LAN used', [
+        { metric: 'capacity_used', color: Color.metric.used, default: MPDefault.AREA },
+      ]);
 
+      tabFactory.addTab('LAN capacity', [
+        { metric: 'capacity_used', color: Color.metric.used, order: 0, stacked: true, default: MPDefault.AREA },
+        { metric: 'capacity_free', color: Color.metric.free, order: 1, stacked: true, default: MPDefault.AREA },
+      ]);
 
-      tabs.push({
-        title: 'LAN capacity',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'capacity_used')
-                .getGraph(CHART_TYPE.area, true, 0, Color.metric.used),
-              new PowerflexMetrics.Metric('system', 'capacity_free')
-                .getGraph(CHART_TYPE.area, true, 1, Color.metric.free)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
+      tabFactory.addTab('Net used %', [
+        { metric: 'capacity_used_percent', color: Color.metric.used, default: MPDefault.LINE },
+      ]);
 
+      tabFactory.addTab('Raw used', [
+        { metric: 'raw_capacity_used', color: Color.metric.used, default: MPDefault.AREA },
+      ]);
 
-      tabs.push({
-        title: 'Net used %',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'capacity_used_percent')
-                .getGraph(CHART_TYPE.line, false, 0, Color.metric.used)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
-
-
-      tabs.push({
-        title: 'Raw used',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'raw_capacity_used')
-                .getGraph(CHART_TYPE.area, false, 0, Color.metric.used)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
-
-
-      tabs.push({
-        title: 'Raw capacity',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'raw_capacity_used')
-                .getGraph(CHART_TYPE.area, true, 0, Color.metric.used),
-              new PowerflexMetrics.Metric('system', 'raw_capacity_free')
-                .getGraph(CHART_TYPE.area, true, 1, Color.metric.free)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
-
-
+      tabFactory.addTab('Raw capacity', [
+        { metric: 'raw_capacity_used', color: Color.metric.used, order: 0, stacked: true, default: MPDefault.AREA },
+        { metric: 'raw_capacity_free', color: Color.metric.free, order: 1, stacked: true, default: MPDefault.AREA },
+      ]);
 
     }
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -510,42 +252,20 @@ export class PowerflexSystemrebuildPage extends StorPage {
   async getPage() {
     let title = 'System Rebuild';
 
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.POWERFLEX, 'system', [this.itemId]);
     if (this.itemId) {
 
-      tabs.push({
-        title: 'Rebuild rate',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'rebuild_rate')
-                .getGraph(CHART_TYPE.area, false, 0, Color.metric.primary)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
+      tabFactory.addTab('Rebuild rate', [
+        { metric: 'rebuild_rate', color: Color.metric.primary, default: MPDefault.AREA },
+      ]);
 
-      tabs.push({
-        title: 'Rebuild pending',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'rebuild_pending')
-                .getGraph(CHART_TYPE.area, false, 0, Color.metric.primary)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
+      tabFactory.addTab('Rebuild pending', [
+        { metric: 'rebuild_pending', color: Color.metric.primary, default: MPDefault.AREA },
+      ]);
 
     }
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -563,43 +283,20 @@ export class PowerflexSystemrebalancePage extends StorPage {
   async getPage() {
     let title = 'System Rebalance';
 
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.POWERFLEX, 'system', [this.itemId]);
     if (this.itemId) {
 
-      tabs.push({
-        title: 'Rebalance rate',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'rebalance_rate')
-                .getGraph(CHART_TYPE.area, false, 0, Color.metric.primary)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
+      tabFactory.addTab('Rebalance rate', [
+        { metric: 'rebalance_rate', color: Color.metric.primary, default: MPDefault.AREA },
+      ]);
 
-
-      tabs.push({
-        title: 'Rebalance pending',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new PowerflexMetrics.Metric('system', 'rebalance_pending')
-                .getGraph(CHART_TYPE.area, false, 0, Color.metric.primary)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox
-        ],
-      });
+      tabFactory.addTab('Rebalance pending', [
+        { metric: 'rebalance_pending', color: Color.metric.primary, default: MPDefault.AREA },
+      ]);
 
     }
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -688,24 +385,4 @@ export class PowerflexSystemFolder extends StorSubsystemFolder {
 
     return menuItems;
   }
-}
-
-export class PowerflexMetrics {
-  static Metric = class extends Metric {
-    constructor(subsystem: string, metric: string) {
-      super();
-      this.metric = metric;
-      const definition = MetricsWrapper.getMetric(ClassKey.STORAGE, HwTypeKey.POWERFLEX, subsystem, metric);
-      if (definition) {
-        Object.assign(this, definition);
-      }
-    }
-    getGraph(type: ChartType, stacked?: boolean, order?: number, color?: string) {
-      this.type = type;
-      this.stacked = stacked ? stacked : false;
-      this.order = order ? order : 0;
-      this.color = color ? color : undefined;
-      return this;
-    }
-  };
 }

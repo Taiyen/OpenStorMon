@@ -341,7 +341,7 @@ export class Vega {
                     "opacity": 0.4,
                     "type": "area",
                     "clip": true,
-                    "color": "#85C5A6",
+                    "color": Color.reporter.vega.highlight,
                     "align": "right",
                     "baseline": "bottom",
                     "dx": -2,
@@ -379,7 +379,7 @@ export class Vega {
                 "mark": {
                     "type": "line",
                     "clip": true,
-                    "color": "#85C5A6",
+                    "color": Color.reporter.vega.highlight,
                     "align": "right",
                     "baseline": "bottom",
                     "dx": -2,
@@ -392,7 +392,7 @@ export class Vega {
     }
 
 
-    static makeImgVegaData(values: { data: TimeDataPoint[], prediction: TimeDataPoint[]; }, metricSpecification: Partial<IMetric>, itemLabels: { uuid: string, label: string, metric?: string, internalId?: string; }[], stacked: boolean, max: number, width: number, height?: number, alertLimit?: number, includeLegend?: boolean, graphTitle?: string, alertingOptions?: { legendTitle: string, limitText: string, daysToThreshold?: string; }): object {
+    static makeImgVegaData(values: { data: TimeDataPoint[], prediction: TimeDataPoint[]; }, metricSpecification: Partial<IMetric>, itemLabels: { uuid: string, label: string, metric?: string, internalId?: string; }[], stacked: boolean, max: number, width: number, height?: number, alertLimit?: number, includeLegend?: boolean, graphTitle?: string, alertingOptions?: { legendTitle?: string, limitText?: string, daysToThreshold?: string; }): object {
         const min = 0; //Y axis placement should always be zeroed, until we decide to add negative values/multimetric graphs
         const schema = Vega.makeVegaSchemaBase(width, height);
         if (!alertingOptions){
@@ -460,7 +460,7 @@ export class Vega {
             anomalyLayer.encoding.y = schema.layer[0].encoding.y;
             schema.layer.push(anomalyLayer as any);
             schema.layer[0].encoding.color.scale.domain.push("Anomaly");
-            schema.layer[0].encoding.color.scale.range[schema.layer[0].encoding.color.scale.domain.length-1] = "#85C5A6";
+            schema.layer[0].encoding.color.scale.range[schema.layer[0].encoding.color.scale.domain.length-1] = Color.reporter.vega.highlight;
         }
 
         if (values.prediction.length) {
@@ -471,20 +471,20 @@ export class Vega {
             predictionLayer.encoding.x.timeUnit = "utcyearmonthdatehoursminutes";
             schema.layer.push(predictionLayer as any);
             schema.layer[0].encoding.color.scale.domain.push("Prediction");
-            schema.layer[0].encoding.color.scale.range[schema.layer[0].encoding.color.scale.domain.length - 1] = "#85C5A6";
+            schema.layer[0].encoding.color.scale.range[schema.layer[0].encoding.color.scale.domain.length - 1] = Color.reporter.vega.highlight;
         }
 
         if (alertingOptions?.daysToThreshold) {
             schema.layer.push(Vega.makeAlertDaysToThresholdLine(alertingOptions.daysToThreshold) as any);
             schema.layer[0].encoding.color.scale.domain.push(`Days to Threshold`);
-            schema.layer[0].encoding.color.scale.range[schema.layer[0].encoding.color.scale.domain.length - 1] = "#000";
+            schema.layer[0].encoding.color.scale.range[schema.layer[0].encoding.color.scale.domain.length - 1] = Color.palette.black;
         }
 
         if (alertLimit !== undefined) {
             schema.layer.push(Vega.makeAlertLimitLine(alertLimit) as any);
             schema.layer[0].encoding.x.axis.labelAngle = -25;
             schema.layer[0].encoding.color.scale.domain.push(`${alertingOptions && alertingOptions.limitText ? alertingOptions.limitText : "Limit"}`);
-            schema.layer[0].encoding.color.scale.range[schema.layer[0].encoding.color.scale.domain.length-1] = "#000";
+            schema.layer[0].encoding.color.scale.range[schema.layer[0].encoding.color.scale.domain.length-1] = Color.palette.black;
         }
 
         return schema;

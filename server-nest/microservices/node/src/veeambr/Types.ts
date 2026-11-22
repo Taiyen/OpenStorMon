@@ -285,31 +285,6 @@ export interface VeeamBRJobState {
   isStorageSnapshot?: boolean; // Whether job uses storage snapshots
 }
 
-// Session from /sessions endpoint
-export interface VeeamBRSession {
-  id: string;
-  name?: string;
-  sessionType?: string;
-  state?: string;
-  result?: {
-    result?: string;
-    message?: string;
-  };
-  progress?: number;
-  creationTime?: string;
-  endTime?: string;
-  usn?: number;
-  parentSessionId?: string;
-  jobId?: string;
-  // Statistics fields from session details
-  transferredData?: number;
-  statistics?: {
-    transferredData?: number;
-    processedObjects?: number;
-    totalObjects?: number;
-  };
-}
-
 // Repository from /backupInfrastructure/repositories endpoint (Swagger RepositoryModel)
 export interface VeeamBRRepository {
   id: string;
@@ -460,7 +435,6 @@ export interface VeeamBRBackupObject {
 export interface VeeamBRCollectedData {
   jobs?: VeeamBRJob[];
   jobStates?: VeeamBRJobState[];
-  sessions?: VeeamBRSession[];
   repositories?: VeeamBRRepository[];
   repositoryStates?: VeeamBRRepositoryState[];
   scaleOutRepositories?: VeeamBRScaleOutRepository[];

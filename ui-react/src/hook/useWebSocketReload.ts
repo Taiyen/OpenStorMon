@@ -1,81 +1,79 @@
-import { WebsocketGrafanaData, WebsocketLicenseData, WebsocketLLMData, WebsocketMessage, WebsocketReloadData } from "@dto/websocketMessage.dto";
+import { WebsocketMessage, WebsocketReloadData, WS_NS_RELOAD } from "@dto/websocketMessage.dto";
 import { useEffect, useState } from "react";
 import useWebSocketSingleton from "./useWebSocketSingleton";
 
-const WS_RELOAD_URL = '/websocket/reload';
-
-function isReload(ws: WebsocketMessage): ws is WebsocketMessage<WebsocketReloadData> {
-  return ws?.event && ws.event === 'reload';
+/** `resync` marks a reload the client synthesised after a reconnect, not someone else's change. */
+export interface ReloadMessage {
+  event: 'reload';
+  data: WebsocketReloadData & { resync?: boolean; };
 }
 
-function isLicense(ws: WebsocketMessage): ws is WebsocketMessage<WebsocketLicenseData> {
-  return ws?.event && ws.event === 'license';
+function isReload(ws: WebsocketMessage): ws is WebsocketMessage<'reload'> {
+  return ws?.event === 'reload';
 }
 
-function isGrafana(ws: WebsocketMessage): ws is WebsocketMessage<WebsocketGrafanaData> {
-  return ws?.event && ws.event === 'grafana';
+function isLicense(ws: WebsocketMessage): ws is WebsocketMessage<'license'> {
+  return ws?.event === 'license';
 }
 
-function isLLM(ws: WebsocketMessage): ws is WebsocketMessage<WebsocketLLMData> {
-  return ws?.event && ws.event === 'llm';
+function isGrafana(ws: WebsocketMessage): ws is WebsocketMessage<'grafana'> {
+  return ws?.event === 'grafana';
+}
+
+function isLLM(ws: WebsocketMessage): ws is WebsocketMessage<'llm'> {
+  return ws?.event === 'llm';
 }
 
 export const useWebSocketGrafana = () => {
-  const [data, setData] = useState<boolean>();
-  const reload = useWebSocketSingleton(WS_RELOAD_URL);
-
-  useEffect(() => {
-    if (isGrafana(reload))
-      setData(reload.data.active);
-  }, [reload]);
-
-  return data;
+  const { lastByEvent } = useWebSocketSingleton(WS_NS_RELOAD);
+  const grafana = lastByEvent.grafana;
+  return isGrafana(grafana) ? grafana.data.active : undefined;
 }
 
 export const useWebSocketLLM = () => {
-  const [data, setData] = useState<boolean>();
-  const reload = useWebSocketSingleton(WS_RELOAD_URL);
-
-  useEffect(() => {
-    if (isLLM(reload))
-      setData(reload.data.active);
-  }, [reload]);
-
-  return data;
+  const { lastByEvent } = useWebSocketSingleton(WS_NS_RELOAD);
+  const llm = lastByEvent.llm;
+  return isLLM(llm) ? llm.data.active : undefined;
 }
 
 export const useWebSocketLicense = () => {
-  const [data, setData] = useState<WebsocketMessage<WebsocketLicenseData>>();
-  const reload = useWebSocketSingleton(WS_RELOAD_URL);
-
-  useEffect(() => {
-    if (isLicense(reload))
-      setData(reload);
-  }, [reload]);
-
-  return data;
+  const { lastByEvent } = useWebSocketSingleton(WS_NS_RELOAD);
+  const license = lastByEvent.license;
+  return isLicense(license) ? license : undefined;
 }
 
 export const useWebSocketReload = (reloadType: WebsocketReloadData['type']) => {
-  const [data, setData] = useState<WebsocketMessage<WebsocketReloadData>>();
-  const reload = useWebSocketSingleton(WS_RELOAD_URL);
+  const [data, setData] = useState<ReloadMessage>();
+  const { message: reload, reconnects } = useWebSocketSingleton(WS_NS_RELOAD);
 
   useEffect(() => {
     if (isReload(reload) && reload.data.type === reloadType)
       setData(reload);
   }, [reload, reloadType]);
+
+  useEffect(() => {
+    // 'session' means the server is going down and logs the user out — never synthesise it
+    if (reconnects && reloadType !== 'session')
+      setData({ event: 'reload', data: { type: reloadType, resync: true } });
+  }, [reconnects, reloadType]);
 
   return data;
 }
 
 export const useWebSocketReloadGetRandomNumberOnReload = (reloadType: WebsocketReloadData['type']) => {
   const [data, setData] = useState<number>();
-  const reload = useWebSocketSingleton(WS_RELOAD_URL);
+  const { message: reload, reconnects } = useWebSocketSingleton(WS_NS_RELOAD);
 
   useEffect(() => {
     if (isReload(reload) && reload.data.type === reloadType)
       setData(Math.random() * 1000);
   }, [reload, reloadType]);
+
+  // reloads sent while the socket was down never arrived, refresh in case one was missed
+  useEffect(() => {
+    if (reconnects)
+      setData(Math.random() * 1000);
+  }, [reconnects]);
 
   return data;
 }

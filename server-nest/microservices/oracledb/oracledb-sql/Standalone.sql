@@ -1,3 +1,7 @@
+-- doc: ../README.md#sqlplus-session-settings
+SET FEEDBACK OFF
+ALTER SESSION SET NLS_NUMERIC_CHARACTERS = '.,';
+SET NUMWIDTH 40
 SET LIN 999
 SET MARKUP CSV ON DELIMITER |
 
@@ -79,6 +83,8 @@ order by a.inst_id,a.name;
 prompt ##
 prompt Tablespace info
 
+-- doc: ../README.md#capacity-metrics
+
 SELECT
   ts.ts_name "name",
   ts.ts_name "name",
@@ -86,7 +92,8 @@ SELECT
   ts.file_name "file_name",
   ts.allocated_size "allocated_size",
   ts.file_size "size",
-  ts.max_size "max_size"
+  ts.max_size "max_size",
+  ts.file_type "file_type"
 FROM (
   SELECT
     b.tablespace_name AS ts_name,
@@ -95,7 +102,8 @@ FROM (
     round(b.bytes) - round(NVL(a.bytes, 0)) AS allocated_size,
     round(b.bytes) AS file_size,
     CASE WHEN b.autoextensible = 'YES' THEN round(b.maxbytes)
-         ELSE round(b.bytes) END AS max_size
+         ELSE round(b.bytes) END AS max_size,
+    'DATA' AS file_type
   FROM (SELECT file_id, SUM(bytes) bytes FROM dba_free_space GROUP BY file_id) a
   RIGHT JOIN dba_data_files b ON a.file_id = b.file_id
   UNION ALL
@@ -106,10 +114,26 @@ FROM (
     round(b.bytes) - round(NVL(a.bytes, 0)),
     round(b.bytes),
     CASE WHEN b.autoextensible = 'YES' THEN round(b.maxbytes)
-         ELSE round(b.bytes) END
+         ELSE round(b.bytes) END,
+    'TEMP'
   FROM (SELECT tablespace_name, SUM(free_space) bytes FROM dba_temp_free_space GROUP BY tablespace_name) a
   RIGHT JOIN dba_temp_files b ON a.tablespace_name = b.tablespace_name
 ) ts;
+
+prompt ##
+prompt Capacity
+
+-- doc: ../README.md#capacity-metrics, ../README.md#capacity-stack
+
+SELECT 'Capacity' "Capacity",
+       (SELECT NVL(SUM(bytes), 0) FROM v$log) "log_capacity",
+       (SELECT NVL(SUM(bytes), 0) FROM dba_temp_files) "temp_files",
+       (SELECT NVL(SUM(block_size * file_size_blks), 0) FROM v$controlfile) "control_files",
+       (SELECT NVL(SUM(space_limit), 0) FROM v$recovery_file_dest) "recoverysize",
+       (SELECT NVL(SUM(space_used), 0) FROM v$recovery_file_dest) "recoveryused"
+  FROM dual;
+
+
 
 prompt ##
 prompt Alert History
@@ -159,37 +183,67 @@ FROM   v$logfile lf
        JOIN v$log l ON l.group# = lf.group#
 ORDER BY l.thread#,lf.group#, lf.member;
 
-
-
-/*
 prompt ##
-prompt Registry info
+prompt ASM diskgroups
 
-select  comp_name,
-        version,
-        status,
-        modified "DATE"
-  from dba_registry;
-
-prompt ##
-prompt Update RDBMS info
-select  to_char(action_time,'yyyy-mm-dd') "DATE",
-        action,
-        namespace,
-        version,id,
-        comments
-  from  sys.registry$history
-  order by action_time;
+-- doc: ../README.md#asm-diskgroup-metrics, ../README.md#asm-diskgroup-status
+select  g.name                                   "Diskgroup",
+        g.name                                   "name",
+        nvl(g.state, 'UNKNOWN')                  "state",
+        nvl(g.type, 'UNKNOWN')                   "type",
+        nvl(g.offline_disks, 0)                  "offline_disks",
+        nvl(g.total_mb, 0) * 1048576             "capacity_total",
+        nvl(g.free_mb, 0) * 1048576              "capacity_free",
+        (nvl(g.total_mb, 0) - nvl(g.free_mb, 0)) * 1048576 "capacity_used",
+        case when nvl(g.total_mb, 0) > 0
+             then round((g.total_mb - nvl(g.free_mb, 0)) / g.total_mb * 100, 2)
+             else 0 end                          "capacity_percent",
+        nvl(g.usable_file_mb, 0) * 1048576       "usable_file",
+        nvl(g.required_mirror_free_mb, 0) * 1048576 "required_mirror_free"
+  from  v$asm_diskgroup_stat g
+order by 1;
 
 prompt ##
-prompt PlaceholderTab
-select  to_char(action_time,'yyyy-mm-dd') "DATE",
-        patch_id,
-        version,
-        action,
-        status,
-        description
-  from  sys.REGISTRY$SQLPATCH
-  order by action_time;
-*/
+prompt ASM disks
+
+-- doc: ../README.md#asm-disk-metrics, ../README.md#asm-disk-status, ../README.md#asm-gv-aggregate
+select  g.name || '/' || d.name                  "Disk",
+        d.name                                   "name",
+        g.name                                   "diskgroup",
+        nvl(min(d.path), 'UNKNOWN')              "path",
+        listagg(i.instance_name || '=' || nvl(d.path, 'UNKNOWN'), ';')
+          within group (order by i.instance_name) "paths",
+        nvl(max(d.failgroup), 'UNKNOWN')         "failgroup",
+        nvl(max(d.mode_status), 'UNKNOWN')       "mode_status",
+        nvl(max(d.state), 'UNKNOWN')             "state",
+        nvl(max(d.header_status), 'UNKNOWN')     "header_status",
+        nvl(max(d.redundancy), 'UNKNOWN')        "redundancy",
+        nvl(max(d.total_mb), 0) * 1048576        "capacity_total",
+        nvl(max(d.free_mb), 0) * 1048576         "capacity_free",
+        (nvl(max(d.total_mb), 0) - nvl(max(d.free_mb), 0)) * 1048576 "capacity_used",
+        case when nvl(max(d.total_mb), 0) > 0
+             then round((max(d.total_mb) - nvl(max(d.free_mb), 0)) / max(d.total_mb) * 100, 2)
+             else 0 end                          "capacity_percent",
+        nvl(sum(d.reads), 0)                     "read",
+        nvl(sum(d.writes), 0)                    "write",
+        nvl(sum(d.bytes_read), 0)                "bytes_read",
+        nvl(sum(d.bytes_written), 0)             "bytes_written",
+        round(nvl(sum(d.read_time), 0) / 100, 6) "read_time",
+        round(nvl(sum(d.write_time), 0) / 100, 6) "write_time",
+        nvl(sum(d.hot_reads), 0)                 "hot_read",
+        nvl(sum(d.hot_writes), 0)                "hot_write",
+        nvl(sum(d.hot_bytes_read), 0)            "hot_bytes_read",
+        nvl(sum(d.hot_bytes_written), 0)         "hot_bytes_written",
+        nvl(sum(d.cold_reads), 0)                "cold_read",
+        nvl(sum(d.cold_writes), 0)               "cold_write",
+        nvl(sum(d.cold_bytes_read), 0)           "cold_bytes_read",
+        nvl(sum(d.cold_bytes_written), 0)        "cold_bytes_written",
+        nvl(sum(d.read_errs), 0)                 "read_errs",
+        nvl(sum(d.write_errs), 0)                "write_errs"
+  from  gv$asm_disk_stat d
+        join gv$asm_diskgroup_stat g on g.inst_id = d.inst_id and g.group_number = d.group_number
+        join gv$instance i on i.inst_id = d.inst_id
+ group by g.name, d.name
+order by 1;
+
 exit;

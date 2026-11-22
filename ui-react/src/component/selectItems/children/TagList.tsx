@@ -24,7 +24,7 @@ function TagList({ formItemName = ['tags'] }: Props) {
   const invalidBaseProps = invalidHwProps({ cls, hw_type, subsystem });
   const [showPreview, contextHolder] = usePreviewModal();
   const items = formItemName.includes('exclude') ? getValue<RuleGroup['exclude']['tags']>(['exclude', 'tags']) : getValue<RuleGroup['tags']>('tags');
-  const init = useRef<() => void>();
+  const init = useRef<() => void>(undefined);
   const { preview, additionalPayload } = useContext(AdditionalApiPropsContext);
 
   useEffect(() => {
@@ -121,8 +121,8 @@ function TagList({ formItemName = ['tags'] }: Props) {
                 </span>
                 <Button
                   size='small'
-                  className={readonly || invalidBaseProps || items.length < 2 ? 'xm-disabled-delete' : 'hover-danger'}
-                  disabled={readonly || invalidBaseProps || items.length < 2}
+                  className={readonly || invalidBaseProps || tagsItems.length < 2 ? 'xm-disabled-delete' : 'hover-danger'}
+                  disabled={readonly || invalidBaseProps || tagsItems.length < 2}
                   type='link'
                   title='Remove tag'
                   icon={<DeleteOutlined onClick={handleRemove(remove, name)} />}

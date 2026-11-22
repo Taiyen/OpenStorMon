@@ -43,6 +43,16 @@ sub new {
         $cluster_name_map = { %{$service_data->{cluster_name_map}} };
     }
 
+    # Load host network counters from the previous run (host_uuid -> {ts,tx,rx}).
+    # The counters are cumulative, so a rate can only be derived by differencing
+    # against the previous collection.
+    my $host_net_counters = {};
+    if (defined $service_data->{host_net_counters}
+        && ref($service_data->{host_net_counters}) eq 'HASH')
+    {
+        $host_net_counters = { %{$service_data->{host_net_counters}} };
+    }
+
     # Load pool_uuid_map from service_data (maps cluster_uuid -> resolved pool item_id)
     # Confirmed pools are persisted here so we don't query the backend every run
     my $pool_uuid_map = {};
@@ -77,6 +87,7 @@ sub new {
 
         # Shared state
         architecture  => [],
+        arch_by_id    => {},
         conf          => {},
         perf          => {},
         saved_ids     => {},
@@ -87,6 +98,7 @@ sub new {
         vm_uuids      => [],
         vm_info       => {},
         vdisk_v4_info => {},
+        perf_watermark => {},
         cluster_ssd_capacity => {},
         cluster_io_timeseries => {},    # IO time-series cache for pool v4 derivation
 
@@ -95,6 +107,15 @@ sub new {
 
         # Cluster UUID -> resolved storage pool UUID (persisted across runs)
         pool_uuid_map => $pool_uuid_map,
+
+        # Previous run's host network counters, and the snapshot to persist
+        host_net_counters      => $host_net_counters,
+        host_net_counters_next => {},
+
+        # Working copy of service_data; mutated in memory and written once at
+        # the end of the run by flush_service_data
+        service_data       => { %{$service_data} },
+        service_data_dirty => 0,
         pool_uuid_map_dirty => 0,
 
         # UUID resolver for cross-version UUID normalization
@@ -158,7 +179,38 @@ sub add_architecture {
     };
 
     push(@{$self->{architecture}}, $arch_entry);
+    $self->{arch_by_id}{$item_id} = $arch_entry;
     $self->{saved_ids}{$item_id} = 1;
+
+    return;
+}
+
+# Attach a network interface to an item's architecture entry.
+#
+# This is the structured home for MAC/IP: the metrics-server turns it into
+# item_interfaces (with the interface name and the id of the interface's own
+# item) plus item_ips and the item_interface_ips pairing -- none of which a
+# comma-joined mac_address property can express. Same shape the linux and
+# kubernetes collectors emit.
+#
+# Callable after the item was added, so a processor that discovers the NICs
+# later (host NICs are a separate v4 endpoint) can still fill them in.
+sub add_item_interface {
+    my ($self, $item_id, $interface) = @_;
+
+    $item_id = $self->resolve_uuid($item_id);
+
+    my $entry = $self->{arch_by_id}{$item_id};
+    return unless defined $entry;
+
+    # mac is the conflict key on the backend side, so an interface without one
+    # cannot be stored
+    return unless defined $interface->{mac};
+
+    $interface->{item_id} = $item_id;
+    $interface->{ips} = $interface->{ips} // [];
+
+    push(@{$entry->{interfaces}}, $interface);
 
     return;
 }
@@ -389,16 +441,15 @@ sub save_conf {
     return;
 }
 
-# Update service data
+# Stage a service_data key. Kept in memory so the run performs one write at the
+# end (flush_service_data) rather than a full GET + PUT of the whole blob per
+# key -- which also means a failed read can no longer wipe the keys it did not
+# happen to be carrying.
 sub update_service_data {
     my ($self, $key, $value, $force) = @_;
 
-    if (!defined $self->{xormon}) {
-        return;
-    }
-
     $force = $force // 0;
-    my $service_data = $self->{xormon}->getData();
+    my $service_data = $self->{service_data};
 
     my $should_update = $force
         || !defined $service_data->{$key}
@@ -406,10 +457,52 @@ sub update_service_data {
             && Scalar::Util::looks_like_number($value)
             && $service_data->{$key} < $value);
 
-    if ($should_update) {
-        $service_data->{$key} = $value;
-        $self->{xormon}->saveData($service_data);
+    return unless $should_update;
+
+    $service_data->{$key} = $value;
+    $self->{service_data_dirty} = 1;
+
+    return;
+}
+
+# Record how far the performance data of one entity type is really complete.
+#
+# The collector used to advance its stored timestamp to the end of the window
+# whatever happened, so a request lost to a 429 left a permanent hole: the next
+# cycle started after the data it had just missed. The watermark is the oldest
+# point we can prove we have data up to -- for each entity either the newest
+# sample we stored, or, when its request failed, the start of the window we
+# asked for. The smallest of those wins, because one stored timestamp covers
+# every entity of the type. Entities that answered without samples (powered
+# off, nothing to report) put no constraint on it.
+sub note_perf_watermark {
+    my ($self, $entity, $timestamp) = @_;
+
+    return if !defined $timestamp;
+
+    my $current = $self->{perf_watermark}{$entity};
+    if (!defined $current || $timestamp < $current) {
+        $self->{perf_watermark}{$entity} = $timestamp;
     }
+
+    return;
+}
+
+# Watermark of an entity type, or undef when nothing reported one.
+sub get_perf_watermark {
+    my ($self, $entity) = @_;
+    return $self->{perf_watermark}{$entity};
+}
+
+# Persist everything staged this run, once.
+sub flush_service_data {
+    my ($self) = @_;
+
+    return unless $self->{service_data_dirty};
+    return unless defined $self->{xormon};
+
+    $self->{xormon}->saveData($self->{service_data});
+    $self->{service_data_dirty} = 0;
 
     return;
 }

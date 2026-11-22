@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { MicroserviceData } from "@xormon/entity/microserviceData.entity";
+import { MicroserviceData } from "@entity/microserviceData.entity";
 import { Repository } from "typeorm";
 
 @Injectable()

@@ -7,11 +7,11 @@ import {
 } from '@dto/alerting.dto';
 import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import { DateUtil } from "@dto/util/DateUtil";
-import { Button, notification, Popconfirm, Tooltip, Typography } from 'antd';
+import { Button, Popconfirm, Tooltip, Typography } from 'antd';
 import axios, { AxiosError } from 'axios';
 import dayjs from 'dayjs';
 import { FC, useContext, useEffect, useState } from 'react';
-import { GridScope } from 'src/component/grid/Grid';
+import { XmTableScope } from 'src/component/table/XmTable';
 import { API_URL } from 'src/data/Api';
 import { Log } from 'src/service/log.service';
 import { postApi } from 'src/util/apiCalls';
@@ -35,40 +35,22 @@ const IntegrationsTable: FC = () => {
     groupOptions,
   } = useContext(IntegrationsContext);
 
-  const [api, contextHolder] = notification.useNotification();
-
   useEffect(() => {
     void getIntegrationsApi();
   }, [getIntegrationsApi]);
 
-  const [gs] = useState(() => new GridScope<ISaveAlertingIntegration | AlertingIntegration>());
+  const [tscope] = useState(() => new XmTableScope<ISaveAlertingIntegration | AlertingIntegration>());
 
   const testIntegrationApi = async (id: string) => {
     setIsLoadingData(true);
     try {
       const response = await postApi<AlertingIntegrationTestResponse>(`${API_URL.ALERTING_INTEGRATIONS}${id}/test`);
       if (response.data.data.success === 'ok') {
-        api.success({
-          title: 'Test Integration',
-          description: response.data.data.message,
-          duration: 3,
-          placement: "top"
-        });
+        Log.success(response.data.data.message);
       } else if (response.data.data.success === 'warning') {
-        api.warning({
-          title: 'Test Integration Problem',
-          description: response.data.data.message,
-          duration: 5,
-          placement: "top",
-        });
+        Log.warn(response.data.data.message, 5);
       } else {
-        api.error({
-          title: 'Test Integration Failed',
-          description: response.data.data.message,
-          duration: 5,
-          placement: "top",
-
-        });
+        Log.error(response.data.data.message);
       }
     } catch (error) {
       const axiosError = error as AxiosError<BasicResponseDTO>;
@@ -136,96 +118,93 @@ const IntegrationsTable: FC = () => {
   };
 
   return (
-    <>
-      {contextHolder}
-      <gs.Grid
-        dataSource={dataIntegrations}
-        loading={isLoadingData}
-        rowKey='alerting_integration_id'
-        topOffset={150}
-      >
-        <gs.Col title='Label'
-          dataIndex='label'
-          minWidth={150}
-          filter={{ field: ['label'] }}
-          sorter={(a, b) => GLOB.naturalSort(a?.label, b?.label)}
-          defaultSortOrder="ascend"
-        />
-        <gs.Col
-          title='Endpoint'
-          dataIndex='url'
-          minWidth={200}
-          filter={{ field: ['url'] }}
-          render={(text) => <Text>{TextUtil.trimEnd(text, 64)}</Text>}
-        />
-        <gs.Col
-          title='Group Shared'
-          minWidth={130}
-          align='center'
-          filter={{ field: ['group_id'] }}
-          onFilter={(value, record, isCaseSensitive, isRegex) =>
-            TextUtil.matchFilter((groupOptions.find(o => o.value === record.group_id)?.label as string) ?? '', value.toString(), isCaseSensitive, isRegex)
-          }
-          render={(_, record) => (groupOptions.find(o => o.value === record.group_id)?.label as string) ?? '—'}
-          sorter={(a, b) => GLOB.naturalSort(
-            (groupOptions.find(o => o.value === a.group_id)?.label as string) ?? '',
-            (groupOptions.find(o => o.value === b.group_id)?.label as string) ?? ''
-          )}
-        />
-        <gs.Col
-          title='Actions'
-          key='actions'
-          minWidth={70}
-          align='center'
-          render={(_, record: AlertingIntegration) => (
-            <>
-              <Button
-                type='text'
-                icon={
-                  <Tooltip title='Clone integration'>
-                    <CopyOutlined />
-                  </Tooltip>
-                }
-                onClick={() => cloneIntegration(record)}
-              />
+    <tscope.XmTable
+      dataSource={dataIntegrations}
+      loading={isLoadingData}
+      rowKey='alerting_integration_id'
+      fillHeight
+    >
+      <tscope.Col title='Label'
+        dataIndex='label'
+        minWidth={150}
+        filter={{ field: ['label'] }}
+        sorter={(a, b) => GLOB.naturalSort(a?.label, b?.label)}
+        defaultSortOrder="ascend"
+      />
+      <tscope.Col
+        title='Endpoint'
+        dataIndex='url'
+        minWidth={200}
+        filter={{ field: ['url'] }}
+        render={(text) => <Text>{TextUtil.trimEnd(text, 64)}</Text>}
+      />
+      <tscope.Col
+        title='Group Shared'
+        minWidth={130}
+        align='center'
+        filter={{ field: ['group_id'] }}
+        onFilter={(value, record, isCaseSensitive, isRegex) =>
+          TextUtil.matchFilter((groupOptions.find(o => o.value === record.group_id)?.label as string) ?? '', value.toString(), isCaseSensitive, isRegex)
+        }
+        render={(_, record) => (groupOptions.find(o => o.value === record.group_id)?.label as string) ?? '—'}
+        sorter={(a, b) => GLOB.naturalSort(
+          (groupOptions.find(o => o.value === a.group_id)?.label as string) ?? '',
+          (groupOptions.find(o => o.value === b.group_id)?.label as string) ?? ''
+        )}
+      />
+      <tscope.Col
+        title='Actions'
+        key='actions'
+        minWidth={70}
+        align='center'
+        render={(_, record: AlertingIntegration) => (
+          <>
+            <Button
+              type='text'
+              icon={
+                <Tooltip title='Clone integration'>
+                  <CopyOutlined />
+                </Tooltip>
+              }
+              onClick={() => cloneIntegration(record)}
+            />
 
+            <Button
+              type='text'
+              icon={
+                <Tooltip title='Edit integration'>
+                  <EditOutlined />
+                </Tooltip>
+              }
+              onClick={() => editIntegration(record)}
+            />
+            <Button
+              type='text'
+              icon={
+                <Tooltip title='Send test integration'>
+                  <PlayCircleOutlined />
+                </Tooltip>
+              }
+              onClick={() => testAlertingIntegration(record)}
+            />
+            <Popconfirm
+              title={`Delete integration ${record.label} ?`}
+              onConfirm={() => deleteIntegration(record)}
+            >
               <Button
                 type='text'
+                className='hover-danger'
                 icon={
-                  <Tooltip title='Edit integration'>
-                    <EditOutlined />
+                  <Tooltip title='Delete integration'>
+                    <DeleteOutlined />
                   </Tooltip>
                 }
-                onClick={() => editIntegration(record)}
               />
-              <Button
-                type='text'
-                icon={
-                  <Tooltip title='Send test integration'>
-                    <PlayCircleOutlined />
-                  </Tooltip>
-                }
-                onClick={() => testAlertingIntegration(record)}
-              />
-              <Popconfirm
-                title={`Delete integration ${record.label} ?`}
-                onConfirm={() => deleteIntegration(record)}
-              >
-                <Button
-                  type='text'
-                  className='hover-danger'
-                  icon={
-                    <Tooltip title='Delete integration'>
-                      <DeleteOutlined />
-                    </Tooltip>
-                  }
-                />
-              </Popconfirm>
-            </>
-          )}
-        />
-      </gs.Grid>
-    </>
+            </Popconfirm>
+          </>
+        )}
+      />
+    </tscope.XmTable>
   );
 };
 

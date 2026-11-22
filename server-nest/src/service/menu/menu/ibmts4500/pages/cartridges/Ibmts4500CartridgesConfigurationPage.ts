@@ -1,7 +1,7 @@
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 import { AbstractCartridgesConfigurationPage } from '../../../tapelibrary/base/AbstractCartridgesConfigurationPage';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { Tab, Box } from '@xormon/common/pageResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { Tab, Box } from '@dto/pageResponse.dto';
 import { TABLE_STYLE_CLASS } from "@const/pageResponse.constants";
 import { Table } from '@xormon/service/menu/menu/Table';
 import { Request } from 'express';

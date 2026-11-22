@@ -7,6 +7,7 @@ use FindBin;
 use lib "$FindBin::Bin/"; # use lib in this folder
 use lib '../../../perl-modules';
 use OVirt;
+use OVirtRest;
 use Xormon qw(VrDump);;
 use File::Temp qw(tempfile);
 use File::Copy;
@@ -63,11 +64,18 @@ while( $client = $server->accept() ) {
     #   }
     # }
 
-    # read up to 2048 characters from the connected client
+    # Read the request. A single fixed recv(2048) silently truncated larger
+    # hostcfg payloads; from_json() then died before the task was even logged
+    # and the backend only saw a timeout. Use a large buffer and guard the parse.
     my $data = "";
-    $client->recv($data, 2048);
+    $client->recv($data, 65536);
 
-    my $decoded = from_json($data);
+    my $decoded = eval { decode_json($data) };
+    if ( !$decoded || ref($decoded) ne 'HASH' ) {
+      Xormon::log("ERROR: cannot parse task payload (" . length($data) . " bytes): " . ( $@ || 'not a hash' ));
+      eval { $client->send('{"error":"cannot parse request payload"}'); $client->shutdown(SHUT_WR); };
+      exit();
+    }
     my $cfg = $decoded->{data};
 
     Xormon::log("Received task: " . $decoded->{task});
@@ -148,6 +156,25 @@ my %config = ( timestamp => $act_timestamp );
 my %perf;
 my %data;
 
+# Populated from the REST API when API credentials are configured (see
+# collect_rest_luns). storage_domain_id/vm_id -> [wwn,...]; storage_domain_id
+# -> [serial,...].
+my %lun_wwns_sd;
+my %lun_wwns_vm;
+my %lun_serials_sd;
+
+# Host storage seen through the REST API (collect_rest_luns). host_uuid -> ...
+my %host_wwns;      # [wwn,...] of every LUN the host sees (FC + iSCSI)
+my %host_domains;   # { storage_domain_id => 1 } of the domains those LUNs back
+my %host_rest;      # { spm => ..., initiator => ..., lun_count, lun_paths_min }
+
+# Listing a host's LUNs makes the engine query VDSM on that host, so it is not
+# done every collection cycle; the timestamp of the last run lives in the
+# service data. Storage rarely changes under a host — SPM and the initiator,
+# which come from the single /hosts call, are still refreshed every cycle.
+use constant HOST_STORAGE_INTERVAL => 1800;
+my $host_storage_last = 0;
+
 my %service_data_out = {};
 
 my $host_port;
@@ -156,6 +183,117 @@ my $password;
 my $userid;
 my $dbh;
 my $dsn;
+
+# Fetch LUN/WWID topology from the oVirt REST API and populate %lun_wwns_sd /
+# %lun_wwns_disk. Gated on API credentials being configured; entirely
+# best-effort so a REST failure never breaks the DWH-based collection.
+sub collect_rest_luns {
+  my $hostcfg = shift;
+
+  my $api_user = $hostcfg->{apiUsername};
+  my $api_pass = $hostcfg->{apiPassword};
+  unless ( defined $api_user && length $api_user && defined $api_pass && length $api_pass ) {
+    Xormon::log("oVirt REST: API credentials not configured — skipping LUN/WWID topology enrichment");
+    return;
+  }
+
+  my $api_host = ( defined $hostcfg->{apiHost} && length $hostcfg->{apiHost} ) ? $hostcfg->{apiHost} : $hostcfg->{host};
+  my $api_port = ( defined $hostcfg->{apiPort} && length $hostcfg->{apiPort} ) ? $hostcfg->{apiPort} : 443;
+
+  eval {
+    my $rest = OVirtRest->new(
+      host => $api_host, port => $api_port, user => $api_user, pass => $api_pass,
+      hostcfg_id => $hostcfg->{hostcfg_id}    # keeps the last request/response per endpoint
+    );
+    if ( $rest->login ) {
+      my $s = $rest->collect_storage;
+      %lun_wwns_sd    = %{ $s->{sd_wwns} };
+      %lun_serials_sd = %{ $s->{sd_serials} };
+
+      # Direct-LUN disks are not in the DWH; map them to their VM (only makes
+      # REST calls when direct-LUN disks actually exist).
+      if ( %{ $s->{direct_lun} } ) {
+        my @vm_ids = keys %{ $conf{'vm'} };
+        %lun_wwns_vm = %{ $rest->vm_direct_lun_wwns( \@vm_ids, $s->{direct_lun} ) };
+      }
+
+      collect_rest_host_storage($rest);
+
+      Xormon::log( "oVirt REST: LUN WWIDs for " . ( scalar keys %lun_wwns_sd )
+          . " storage domain(s), " . ( scalar keys %lun_wwns_vm ) . " VM(s) with direct-LUN, "
+          . ( scalar keys %host_wwns ) . " host(s)" );
+    }
+    else {
+      Xormon::log( "oVirt REST: login failed (" . ( $rest->{error} // '' ) . ") — skipping LUN/WWID enrichment" );
+    }
+    1;
+  } or do {
+    Xormon::log( "oVirt REST: LUN/WWID enrichment error (non-fatal): " . ( $@ || 'unknown' ) );
+  };
+}
+
+# Per-host storage: SPM role, iSCSI initiator and the LUNs the host actually
+# sees. The LUN WWID is the same match key as on a storage domain, so the host
+# links to the array volume without needing an HBA WWPN (the API has none) —
+# this mirrors the Proxmox node, which also carries the WWNs of the disks it
+# sees. Each LUN says whether it backs a storage domain or a direct-LUN disk.
+#
+# /hosts/{id}/storage makes the engine query VDSM on the host, so it is called
+# only for hosts in status 'up' and only for hosts the DWH knows.
+sub collect_rest_host_storage {
+  my $rest = shift;
+
+  my $now = time;
+  my $due = ( $now - $host_storage_last >= HOST_STORAGE_INTERVAL );
+  Xormon::log( "oVirt REST: host LUN list last refreshed "
+      . ( $host_storage_last ? int( ( $now - $host_storage_last ) / 60 ) . " min ago" : "never" )
+      . ( $due ? " — refreshing" : " — keeping previous mapping this cycle" ) );
+
+  my %host_by_name;
+  foreach my $host_uuid ( keys( %{ $conf{'host'} } ) ) {
+    my $name = $conf{host}{$host_uuid}{host_name};
+    $host_by_name{$name} = $host_uuid if defined $name && length $name;
+  }
+
+  foreach my $h ( @{ $rest->collect_hosts } ) {
+    # REST host ids equal the DWH host_id; fall back to the name just in case
+    my $host_uuid =
+        ( defined $h->{id} && exists $conf{host}{ $h->{id} } ) ? $h->{id}
+      : ( defined $h->{name} )                                 ? $host_by_name{ $h->{name} }
+      :                                                          undef;
+    next unless defined $host_uuid;
+
+    $host_rest{$host_uuid} = {
+      spm       => $h->{spm},
+      initiator => $h->{initiator},
+    };
+
+    next unless $due;
+    unless ( lc( $h->{status} // '' ) eq 'up' ) {
+      Xormon::log("oVirt REST: host $h->{name} is '$h->{status}' — skipping its LUN list");
+      next;
+    }
+
+    my %wwns;
+    my $paths_min;
+    foreach my $lun ( @{ $rest->host_luns( $h->{id} ) } ) {
+      $wwns{ $lun->{wwn} } = 1;
+      $host_domains{$host_uuid}{ $lun->{domain} } = 1
+        if defined $lun->{domain} && length $lun->{domain};
+      if ( defined $lun->{paths} && $lun->{paths} =~ /^\d+$/ ) {
+        $paths_min = $lun->{paths} if !defined $paths_min || $lun->{paths} < $paths_min;
+      }
+    }
+
+    $host_wwns{$host_uuid} = [ sort keys %wwns ] if %wwns;
+    $host_rest{$host_uuid}{lun_count}     = scalar keys %wwns;
+    $host_rest{$host_uuid}{lun_paths_min} = $paths_min if defined $paths_min;
+  }
+
+  # Relations and mappings are never pruned by the backend, so a skipped cycle
+  # keeps the previous host <-> LUN picture rather than dropping it.
+  $service_data_out{'last_host_storage'} = $due ? $now : $host_storage_last;
+}
 
 sub db2csv {
   my $xormon = shift;
@@ -205,6 +343,9 @@ sub db2csv {
 
   my $service_data = $xormon->getData();
   my $last_update = ( defined $service_data->{last_perf_timestamp} ) ? $service_data->{last_perf_timestamp} : time() - 1200;
+  $host_storage_last = $service_data->{last_host_storage} || 0;
+  # carried over even when the REST enrichment does not run at all
+  $service_data_out{'last_host_storage'} = $host_storage_last;
 
   $conf{db_hostname} = $host_ip;
   $conf{db_time} = $db_time;
@@ -257,6 +398,10 @@ sub db2csv {
   $dbh->disconnect();
 
   ##############################################
+
+  # Enrich block storage domains / direct-LUN disks with storage-array WWNs
+  # (REST API; the DWH has no LUN data). Best-effort — never blocks the DB collect.
+  collect_rest_luns($hostcfg);
 
   my @architecture = @{prepare_arch($hostcfg)};
   $xormon->saveArchitecture(\@architecture);
@@ -367,6 +512,31 @@ sub prepare_arch {
   }
   Xormon::log("create arch: cluster rows fetch: $rows_fetch") if( $DEBUG >= 1 );
 
+  # storage domain — emitted before hosts and VMs on purpose: Xormon::save
+  # Architecture POSTs the payload in chunks and each chunk saves its items
+  # before its relations, so a host/VM referencing a domain from a later chunk
+  # would hit the item_relations FK (validate_arch reorders as a safety net)
+  $rows_fetch = 0;
+  foreach my $storage_domain_uuid ( keys(%{$conf{'storage_domain'}}) ) {
+    $rows_fetch++;
+    my $parent_datacenter = defined($storage_domain_uuid) ? $conf{storage_domain}{$storage_domain_uuid}{datacenter_id} : undef;
+    my @parents;
+    push(@parents, $parent_datacenter) if( defined($parent_datacenter) && exists($conf{datacenter}{$parent_datacenter}) );
+    my %storage_domain_arch = (
+      "item_id"    => $storage_domain_uuid,
+      "label"      => $conf{storage_domain}{$storage_domain_uuid}{storage_domain_name},
+      "hw_type"    => "ovirt",
+      "subsystem"  => "storage_domain",
+      "parents"    => \@parents,
+      "hostcfg_id" => $cfg->{'hostcfg_id'}
+    );
+    # storage-array WWN(s) of this block domain's LUN(s) → cross-tech topology
+    $storage_domain_arch{'target_wwns'} = $lun_wwns_sd{$storage_domain_uuid}
+      if exists $lun_wwns_sd{$storage_domain_uuid};
+    push(@architecture, \%storage_domain_arch);
+  }
+  Xormon::log("create arch: storage domain rows fetch: $rows_fetch") if( $DEBUG >= 1 );
+
   # host
   $rows_fetch = 0;
   foreach my $host_uuid ( keys(%{$conf{'host'}}) ) {
@@ -376,6 +546,9 @@ sub prepare_arch {
     my @parents;
     push(@parents, $parent_datacenter) if( defined($parent_datacenter) && exists($conf{datacenter}{$parent_datacenter}) );
     push(@parents, $parent_cluster) if( defined($parent_cluster) && exists($conf{cluster}{$parent_cluster}) );
+    # storage domains whose LUNs this host sees — the domain is the parent, the
+    # same direction VMware uses for datastore -> ESXi
+    push(@parents, grep { exists $conf{storage_domain}{$_} } sort keys %{ $host_domains{$host_uuid} || {} });
     my %host_arch = (
       "item_id"    => $host_uuid,
       "label"      => $conf{host}{$host_uuid}{host_name},
@@ -384,6 +557,9 @@ sub prepare_arch {
       "parents"    => \@parents,
       "hostcfg_id" => $cfg->{'hostcfg_id'}
     );
+    # WWNs of every LUN the host sees (domain-backed and direct-LUN alike) —
+    # source-side mapping, like the Proxmox node
+    $host_arch{'wwns'} = $host_wwns{$host_uuid} if exists $host_wwns{$host_uuid};
     push(@architecture, \%host_arch);
   }
   Xormon::log("create arch: host rows fetch: $rows_fetch") if( $DEBUG >= 1 );
@@ -411,6 +587,19 @@ sub prepare_arch {
   }
   Xormon::log("create arch: host nic rows fetch: $rows_fetch") if( $DEBUG >= 1 );
 
+  # VM <-> storage domain. The DWH links the two only through the VM's disks;
+  # collapse that into a direct relation so a VM carries the storage domain(s)
+  # its disks live on (mirrors the VMware datastore -> VM edge, which the
+  # "VM - Storage" topology relies on). Purely DWH based — no REST needed.
+  my %vm_storage_domains;    # vm_uuid => { storage_domain_uuid => 1 }
+  foreach my $disk_uuid ( keys(%{$conf{'disk'}}) ) {
+    my $disk_vm = $conf{vm_devices}{$disk_uuid}{vm_id};
+    my $disk_sd = $conf{disk}{$disk_uuid}{storage_domain_id};
+    next unless( defined($disk_vm) && defined($disk_sd) );
+    next unless( exists($conf{vm}{$disk_vm}) && exists($conf{storage_domain}{$disk_sd}) );
+    $vm_storage_domains{$disk_vm}{$disk_sd} = 1;
+  }
+
   # vm
   $rows_fetch = 0;
   foreach my $vm_uuid ( keys(%{$conf{'vm'}}) ) {
@@ -422,14 +611,23 @@ sub prepare_arch {
     push(@parents, $parent_datacenter) if( defined($parent_datacenter) && exists($conf{datacenter}{$parent_datacenter}) );
     push(@parents, $parent_cluster) if( defined($parent_cluster) && exists($conf{cluster}{$parent_cluster}) );
     push(@parents, $parent_host) if( defined($parent_host) && exists($conf{host}{$parent_host}) );
+    my @vm_sds = sort keys %{ $vm_storage_domains{$vm_uuid} || {} };
+    push(@parents, @vm_sds);
     my %vm_arch = (
       "item_id"    => $vm_uuid,
       "label"      => $conf{vm}{$vm_uuid}{vm_name},
       "hw_type"    => "ovirt",
       "subsystem"  => "vm",
       "parents"    => \@parents,
-      "hostcfg_id" => $cfg->{'hostcfg_id'}
+      "hostcfg_id" => $cfg->{'hostcfg_id'},
+      "mapping_value" => Xormon::rfc4122_to_smbios_uuid($conf{vm}{$vm_uuid}{uuid})
     );
+    # direct-LUN (raw device mapping) storage-array WWN(s) → cross-tech topology.
+    # Only RDM WWNs belong on the VM — storage the VM uses through a storage
+    # domain is reachable via the VM → storage_domain relation above (the domain
+    # carries its own target_wwns), which keeps the two cases distinguishable.
+    $vm_arch{'target_wwns'} = $lun_wwns_vm{$vm_uuid}
+      if exists $lun_wwns_vm{$vm_uuid};
     push(@architecture, \%vm_arch);
   }
   Xormon::log("create arch: vm rows fetch: $rows_fetch") if( $DEBUG >= 1 );
@@ -459,25 +657,6 @@ sub prepare_arch {
   }
   Xormon::log("create arch: vm nic rows fetch: $rows_fetch") if( $DEBUG >= 1 );
 
-  # storage domain
-  $rows_fetch = 0;
-  foreach my $storage_domain_uuid ( keys(%{$conf{'storage_domain'}}) ) {
-    $rows_fetch++;
-    my $parent_datacenter = defined($storage_domain_uuid) ? $conf{storage_domain}{$storage_domain_uuid}{datacenter_id} : undef;
-    my @parents;
-    push(@parents, $parent_datacenter) if( defined($parent_datacenter) && exists($conf{datacenter}{$parent_datacenter}) );
-    my %storage_domain_arch = (
-      "item_id"    => $storage_domain_uuid,
-      "label"      => $conf{storage_domain}{$storage_domain_uuid}{storage_domain_name},
-      "hw_type"    => "ovirt",
-      "subsystem"  => "storage_domain",
-      "parents"    => \@parents,
-      "hostcfg_id" => $cfg->{'hostcfg_id'}
-    );
-    push(@architecture, \%storage_domain_arch);
-  }
-  Xormon::log("create arch: storage domain rows fetch: $rows_fetch") if( $DEBUG >= 1 );
-
   # disk
   $rows_fetch = 0;
   foreach my $disk_uuid ( keys(%{$conf{'disk'}}) ) {
@@ -505,7 +684,98 @@ sub prepare_arch {
   }
   Xormon::log("create arch: disk rows fetch: $rows_fetch") if( $DEBUG >= 1 );
 
-  return \@architecture;
+  return validate_arch( \@architecture );
+}
+
+# Last line of defence for the architecture payload. Xormon::saveArchitecture
+# POSTs it in chunks of 250 and each chunk stores its items before its
+# relations, so a parent is only safe when it is in the same chunk *or an
+# earlier one* — position in the array matters, not just presence. Three ways
+# that can break, each fatal for a whole relation batch, not just one row:
+#
+#   * an item with an empty item_id — the backend skips it (configuration
+#     .controller.ts) while relations pointing at it survive, so the FK fails.
+#     The DWH does produce empty uuids; prepare_config guards against them too.
+#   * a parent id no item was emitted for — an FK violation for the same reason.
+#   * a parent emitted *after* its child — fine in a single chunk, an FK
+#     violation as soon as the payload is split between them.
+#
+# So this drops the first two and topologically orders the rest (stable: the
+# emit order above is kept wherever it already satisfies the constraint).
+# Duplicate parents are collapsed as well: the relation upsert conflicts on
+# (parent, child) and the same pair twice in one request kills the save.
+sub validate_arch {
+  my $architecture = shift;
+
+  my %emitted = map { $_->{item_id} => 1 }
+    grep { defined $_->{item_id} && length $_->{item_id} } @$architecture;
+
+  my @checked;
+  my $dropped_items = 0;
+  my %dropped_parents;
+  my $dropped_dupes = 0;
+
+  foreach my $arch (@$architecture) {
+    unless ( defined $arch->{item_id} && length $arch->{item_id} ) {
+      $dropped_items++;
+      next;
+    }
+
+    my %seen;
+    my @parents;
+    foreach my $parent ( @{ $arch->{parents} || [] } ) {
+      unless ( defined $parent && length $parent && exists $emitted{$parent} ) {
+        $dropped_parents{ $arch->{subsystem} }++;
+        next;
+      }
+      $dropped_dupes++, next if $seen{$parent}++;
+      push @parents, $parent;
+    }
+
+    $arch->{parents} = \@parents;
+    push @checked, $arch;
+  }
+
+  Xormon::log("create arch: dropped $dropped_items item(s) with an empty item_id")
+    if $dropped_items;
+  Xormon::log("create arch: dropped $dropped_dupes duplicate parent reference(s)")
+    if $dropped_dupes;
+  foreach my $subsystem ( sort keys %dropped_parents ) {
+    Xormon::log( "create arch: dropped $dropped_parents{$subsystem} $subsystem parent reference(s) "
+        . "pointing outside the architecture" );
+  }
+
+  # stable topological order: an item waits until all of its parents are placed
+  my @ordered;
+  my %placed;
+  my @pending  = @checked;
+  my $deferred_total = 0;
+  while (@pending) {
+    my @deferred;
+    my $progress = 0;
+    foreach my $arch (@pending) {
+      if ( grep { !$placed{$_} } @{ $arch->{parents} } ) {
+        push @deferred, $arch;
+        next;
+      }
+      push @ordered, $arch;
+      $placed{ $arch->{item_id} } = 1;
+      $progress++;
+    }
+    $deferred_total += scalar @deferred;
+    unless ($progress) {
+      # a parent loop would spin forever; ship the rest as they are and shout
+      Xormon::log( "create arch: cannot order " . scalar(@deferred)
+          . " item(s) by their parents (cycle?) — keeping the original order" );
+      push @ordered, @deferred;
+      last;
+    }
+    @pending = @deferred;
+  }
+  Xormon::log("create arch: reordered $deferred_total item(s) to keep parents ahead of children")
+    if $deferred_total;
+
+  return \@ordered;
 }
 
 sub prepare_config {
@@ -543,6 +813,17 @@ sub prepare_config {
         $config{$uuid}{threads_per_core} = $conf{$subsystem}{$uuid}{threads_per_core};
         $config{$uuid}{hardware_product_name} = $conf{$subsystem}{$uuid}{hardware_product_name};
         $config{$uuid}{hardware_serial_number} = $conf{$subsystem}{$uuid}{hardware_serial_number};
+        # REST-only (see collect_rest_host_storage); absent without API credentials
+        if ( exists $host_rest{$uuid} ) {
+          $config{$uuid}{spm} = $host_rest{$uuid}{spm}
+            if defined $host_rest{$uuid}{spm};
+          $config{$uuid}{iscsi_initiator} = $host_rest{$uuid}{initiator}
+            if defined $host_rest{$uuid}{initiator};
+          $config{$uuid}{lun_count} = $host_rest{$uuid}{lun_count}
+            if defined $host_rest{$uuid}{lun_count};
+          $config{$uuid}{lun_paths_min} = $host_rest{$uuid}{lun_paths_min}
+            if defined $host_rest{$uuid}{lun_paths_min};
+        }
       }
     }
     Xormon::log("prepare config: $subsystem rows fetch: $rows_fetch") if( $DEBUG >= 1 );
@@ -560,6 +841,18 @@ sub prepare_config {
       $config{$uuid}{vm_type} = $conf{$subsystem}{$uuid}{vm_type};
       $config{$uuid}{power_state} = $conf{vm_running_on_host}{$uuid}{power_state};
       $config{$uuid}{status} = $conf{vm_running_on_host}{$uuid}{status};
+      $config{$uuid}{high_availability} = $conf{$subsystem}{$uuid}{high_availability} ? 'Yes' : 'No';
+      $config{$uuid}{stateless} = $conf{$subsystem}{$uuid}{stateless} ? 'Yes' : 'No';
+      $config{$uuid}{template_name} = $conf{$subsystem}{$uuid}{template_name};
+      $config{$uuid}{time_zone} = $conf{$subsystem}{$uuid}{time_zone};
+      $config{$uuid}{vm_pool_name} = $conf{$subsystem}{$uuid}{vm_pool_name}
+        if defined $conf{$subsystem}{$uuid}{vm_pool_name};
+      # primary IP: first IPv4 in the space-separated vm_ip list, else first token
+      my $vm_ip_raw = $conf{vm_running_on_host}{$uuid}{vm_ip};
+      if ( defined $vm_ip_raw && length $vm_ip_raw ) {
+        my ($ipv4) = ( $vm_ip_raw =~ /(\d{1,3}(?:\.\d{1,3}){3})/ );
+        $config{$uuid}{ip_address} = defined $ipv4 ? $ipv4 : ( split /\s+/, $vm_ip_raw )[0];
+      }
     }
     Xormon::log("prepare config: $subsystem rows fetch: $rows_fetch") if( $DEBUG >= 1 );
   }
@@ -572,6 +865,12 @@ sub prepare_config {
       $config{$uuid}{free_disk_size} = $conf{$subsystem . '_size'}{$uuid}{available_disk_size_gb} * ( 1024 ** 3 );
       $config{$uuid}{used_disk_size} = $conf{$subsystem . '_size'}{$uuid}{used_disk_size_gb} * ( 1024 ** 3 );
       $config{$uuid}{total_disk_size} = $config{$uuid}{free_disk_size} + $config{$uuid}{used_disk_size};
+      # storage domain type + storage backend type (already fetched from DWH)
+      $config{$uuid}{storage_domain_type} = $conf{$subsystem}{$uuid}{storage_domain_type};
+      $config{$uuid}{storage_type}        = $conf{$subsystem}{$uuid}{storage_type};
+      # storage-array LUN serial(s) from REST, when available
+      $config{$uuid}{lun_serial} = join( ', ', @{ $lun_serials_sd{$uuid} } )
+        if exists $lun_serials_sd{$uuid};
     }
     Xormon::log("prepare config: $subsystem rows fetch: $rows_fetch") if( $DEBUG >= 1 );
   }
@@ -583,6 +882,9 @@ sub prepare_config {
       $rows_fetch++;
       $config{$uuid}{vm_disk_size} = $conf{$subsystem}{$uuid}{vm_disk_size_mb} * ( 10 ** 6 );
       # $config{$uuid}{vm_disk_used} from perf data
+      $config{$uuid}{vm_disk_format} = $conf{$subsystem}{$uuid}{vm_disk_format}
+        if defined $conf{$subsystem}{$uuid}{vm_disk_format};
+      $config{$uuid}{is_shared} = $conf{$subsystem}{$uuid}{is_shared} ? 'Yes' : 'No';
     }
     Xormon::log("prepare config: $subsystem rows fetch: $rows_fetch") if( $DEBUG >= 1 );
   }
@@ -652,6 +954,7 @@ sub prepare_perf {
         $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{free_mem} = $free_mem;
         $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{ksm_mem} = $ksm_mem;
         $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{used_swap} = $used_swap;
+        $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{active_vms} = $row[12] if defined $row[12];
       }
     }
     Xormon::log("prepare perf: $subsystem rows fetch: $rows_fetch") if( $DEBUG >= 1 );
@@ -671,6 +974,8 @@ sub prepare_perf {
       my @perf_data = @{$data{$subsystem}{$uuid}};
       my $received_diff;
       my $transmitted_diff;
+      my $rx_drop_diff;
+      my $tx_drop_diff;
 
       foreach my $data_row ( @perf_data ) {
         my @row = @{$data_row};
@@ -682,13 +987,25 @@ sub prepare_perf {
           my $network_transmitted = $row[3] / 60 - $transmitted_diff if defined $row[3];
           $received_diff = $row[2] / 60;
           $transmitted_diff = $row[3] / 60;
+          # dropped packets are cumulative counters -> per-second delta (like bytes)
+          my $network_received_dropped = defined $row[6] ? $row[6] / 60 - ( $rx_drop_diff // 0 ) : undef;
+          my $network_transmitted_dropped = defined $row[7] ? $row[7] / 60 - ( $tx_drop_diff // 0 ) : undef;
+          $rx_drop_diff = defined( $row[6] ) ? $row[6] / 60 : 0;
+          $tx_drop_diff = defined( $row[7] ) ? $row[7] / 60 : 0;
 
           $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_received} = $network_received;
           $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_transmitted} = $network_transmitted;
+          # utilization % (gauge, taken directly)
+          $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_received_percent} = $row[4];
+          $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_transmitted_percent} = $row[5];
+          $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_received_dropped} = $network_received_dropped;
+          $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_transmitted_dropped} = $network_transmitted_dropped;
         }
         else {
-          $received_diff = $row[2] / 60;
-          $transmitted_diff = $row[3] / 60;
+          $received_diff = ( $row[2] // 0 ) / 60;
+          $transmitted_diff = ( $row[3] // 0 ) / 60;
+          $rx_drop_diff = ( $row[6] // 0 ) / 60;
+          $tx_drop_diff = ( $row[7] // 0 ) / 60;
         }
       }
     }
@@ -769,6 +1086,8 @@ sub prepare_perf {
       my @perf_data = @{$data{$subsystem}{$uuid}};
       my $received_diff;
       my $transmitted_diff;
+      my $rx_drop_diff;
+      my $tx_drop_diff;
 
       foreach my $data_row ( @perf_data ) {
         my @row = @{$data_row};
@@ -780,13 +1099,25 @@ sub prepare_perf {
           my $network_transmitted = $row[3] / 60 - $transmitted_diff if defined $row[3];
           $received_diff = defined($row[2]) ? $row[2] / 60 : 0;
           $transmitted_diff = defined($row[3]) ? $row[3] / 60 : 0;
+          # dropped packets are cumulative counters -> per-second delta (like bytes)
+          my $network_received_dropped = defined $row[6] ? $row[6] / 60 - ( $rx_drop_diff // 0 ) : undef;
+          my $network_transmitted_dropped = defined $row[7] ? $row[7] / 60 - ( $tx_drop_diff // 0 ) : undef;
+          $rx_drop_diff = defined( $row[6] ) ? $row[6] / 60 : 0;
+          $tx_drop_diff = defined( $row[7] ) ? $row[7] / 60 : 0;
 
           $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_received} = $network_received;
           $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_transmitted} = $network_transmitted;
+          # utilization % (gauge, taken directly)
+          $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_received_percent} = $row[4];
+          $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_transmitted_percent} = $row[5];
+          $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_received_dropped} = $network_received_dropped;
+          $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_transmitted_dropped} = $network_transmitted_dropped;
         }
         else {
           $received_diff = ($row[2] // 0) / 60;
           $transmitted_diff = ($row[3] // 0) / 60;
+          $rx_drop_diff = ($row[6] // 0) / 60;
+          $tx_drop_diff = ($row[7] // 0) / 60;
         }
       }
     }
@@ -916,7 +1247,7 @@ sub perf2csv {
   if( $subsys eq 'host' ) {
     my $subsystem = 'host';
     my $rows_fetch = 0;
-    $data_out .= "uuid;time;cpu_utilization_percent;cpu_utilization_cores;user_cpu_utilization_percent;system_cpu_utilization_percent;ksm_cpu_utilization_percent;cpu_load;total_vms_vcpus;cpu_cores;mem_percent;used_mem;free_mem;ksm_mem;used_swap\n";
+    $data_out .= "uuid;time;cpu_utilization_percent;cpu_utilization_cores;user_cpu_utilization_percent;system_cpu_utilization_percent;ksm_cpu_utilization_percent;cpu_load;total_vms_vcpus;cpu_cores;mem_percent;used_mem;free_mem;ksm_mem;used_swap;active_vms\n";
     foreach my $timestamp ( sort keys %{$perf{$subsystem}{'perf'}} ) {
       foreach my $uuid ( sort keys %{$perf{$subsystem}{'perf'}{$timestamp}} ) {
         $rows_fetch++;
@@ -933,8 +1264,9 @@ sub perf2csv {
         my $free_mem = defined $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{free_mem} ? $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{free_mem} : "";
         my $ksm_mem = defined $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{ksm_mem} ? $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{ksm_mem} : "";
         my $used_swap = defined $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{used_swap} ? $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{used_swap} : "";
+        my $active_vms = defined $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{active_vms} ? $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{active_vms} : "";
 
-        $data_out .= "$uuid;$timestamp;$cpu_utilization_percent;$cpu_utilization_cores;$user_cpu_utilization_percent;$system_cpu_utilization_percent;$ksm_cpu_utilization_percent;$cpu_load;$total_vms_vcpus;$cpu_cores;$mem_percent;$used_mem;$free_mem;$ksm_mem;$used_swap\n";
+        $data_out .= "$uuid;$timestamp;$cpu_utilization_percent;$cpu_utilization_cores;$user_cpu_utilization_percent;$system_cpu_utilization_percent;$ksm_cpu_utilization_percent;$cpu_load;$total_vms_vcpus;$cpu_cores;$mem_percent;$used_mem;$free_mem;$ksm_mem;$used_swap;$active_vms\n";
       }
       $last_update = $timestamp;
     }
@@ -943,14 +1275,18 @@ sub perf2csv {
   elsif( $subsys eq 'host_nic' ) {
     my $subsystem = 'host_nic';
     my $rows_fetch = 0;
-    $data_out .= "uuid;time;network_received;network_transmitted\n";
+    $data_out .= "uuid;time;network_received;network_transmitted;network_received_percent;network_transmitted_percent;network_received_dropped;network_transmitted_dropped\n";
     foreach my $timestamp ( sort keys %{$perf{$subsystem}{'perf'}} ) {
       foreach my $uuid ( sort keys %{$perf{$subsystem}{'perf'}{$timestamp}} ) {
         $rows_fetch++;
         my $network_received = defined $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_received} ? $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_received} : "";
         my $network_transmitted = defined $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_transmitted} ? $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_transmitted} : "";
+        my $network_received_percent = defined $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_received_percent} ? $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_received_percent} : "";
+        my $network_transmitted_percent = defined $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_transmitted_percent} ? $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_transmitted_percent} : "";
+        my $network_received_dropped = defined $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_received_dropped} ? $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_received_dropped} : "";
+        my $network_transmitted_dropped = defined $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_transmitted_dropped} ? $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_transmitted_dropped} : "";
 
-        $data_out .= "$uuid;$timestamp;$network_received;$network_transmitted\n";
+        $data_out .= "$uuid;$timestamp;$network_received;$network_transmitted;$network_received_percent;$network_transmitted_percent;$network_received_dropped;$network_transmitted_dropped\n";
       }
       $last_update = $timestamp;
     }
@@ -983,14 +1319,18 @@ sub perf2csv {
   elsif( $subsys eq 'vm_nic' ) {
     my $subsystem = 'vm_nic';
     my $rows_fetch = 0;
-    $data_out .= "uuid;time;network_received;network_transmitted\n";
+    $data_out .= "uuid;time;network_received;network_transmitted;network_received_percent;network_transmitted_percent;network_received_dropped;network_transmitted_dropped\n";
     foreach my $timestamp ( sort keys %{$perf{$subsystem}{'perf'}} ) {
       foreach my $uuid ( sort keys %{$perf{$subsystem}{'perf'}{$timestamp}} ) {
         $rows_fetch++;
         my $network_received = defined $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_received} ? $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_received} : "";
         my $network_transmitted = defined $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_transmitted} ? $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_transmitted} : "";
+        my $network_received_percent = defined $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_received_percent} ? $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_received_percent} : "";
+        my $network_transmitted_percent = defined $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_transmitted_percent} ? $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_transmitted_percent} : "";
+        my $network_received_dropped = defined $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_received_dropped} ? $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_received_dropped} : "";
+        my $network_transmitted_dropped = defined $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_transmitted_dropped} ? $perf{$subsystem}{'perf'}{$timestamp}{$uuid}{network_transmitted_dropped} : "";
 
-        $data_out .= "$uuid;$timestamp;$network_received;$network_transmitted\n";
+        $data_out .= "$uuid;$timestamp;$network_received;$network_transmitted;$network_received_percent;$network_transmitted_percent;$network_received_dropped;$network_transmitted_dropped\n";
       }
       $last_update = $timestamp;
     }
@@ -1167,6 +1507,42 @@ sub apitest {
   else {
     push(@rows, "ERROR: failed to read from database ($err).");
     $test->addSection("DB data test", 0, \@rows);
+  }
+
+  # Optional REST API check — only when API credentials are configured. The
+  # REST API (used for LUN/WWID storage topology) is independent of the DWH DB.
+  my $api_user = $data->{apiUsername};
+  my $api_pass = $data->{apiPassword};
+  if ( defined $api_user && length $api_user && defined $api_pass && length $api_pass ) {
+    my $api_host = ( defined $data->{apiHost} && length $data->{apiHost} ) ? $data->{apiHost} : $host_ip;
+    my $api_port = ( defined $data->{apiPort} && length $data->{apiPort} ) ? $data->{apiPort} : 443;
+
+    my ( $api_code, $api_text ) = Xormon::conntest_tcp( $api_host, $api_port );
+    $test->addSection( "REST API network connection ($api_host:$api_port)", $api_code, $api_text );
+
+    if ( $api_code != 0 ) {
+      my @api_rows;
+      my $ok = 0;
+      eval {
+        # short timeout: the whole connection test must finish within the
+        # backend's 30s budget, so never let the SSO login hang on it.
+        my $rest = OVirtRest->new(
+          host => $api_host, port => $api_port, user => $api_user, pass => $api_pass, timeout => 8,
+          hostcfg_id => $data->{hostcfg_id}
+        );
+        if ( $rest->login ) {
+          push( @api_rows, "REST API login OK (SSO token obtained)." );
+          $ok = 1;
+        }
+        else {
+          push( @api_rows, "ERROR: REST API login failed: " . ( $rest->{error} // 'unknown' ) );
+        }
+        1;
+      } or do {
+        push( @api_rows, "ERROR: REST API test error: " . ( $@ || 'unknown' ) );
+      };
+      $test->addSection( "REST API login", $ok, \@api_rows );
+    }
   }
 
   return $test->stop();

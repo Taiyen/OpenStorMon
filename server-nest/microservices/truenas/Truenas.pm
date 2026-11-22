@@ -13,6 +13,7 @@ use XormonLogger; # for this microservice
 use Api;
 
 use Test;
+use Time::Piece;
 use JSON;
 use Time::Piece;
 use POSIX qw(strftime);
@@ -45,6 +46,7 @@ my $act_time;
 my $DEBUG;
 my $truenas_version;
 my %iscsi_zvol_map;
+my %zvol_naa;
 my $listOfMetrics = listOfMetrics();
 my $listOfMetrics250 = listOfMetricsVer250();
 
@@ -119,6 +121,10 @@ sub collect {
         collect_pool();
         collect_port();
         collect_alert();
+        collect_cert();
+        collect_service();
+        collect_share();
+        collect_volume();
         $logger->info("Configuration data collected");
         collec_perf();
         $logger->info("Performance data collected");
@@ -159,21 +165,6 @@ sub collec_perf {
                     fetch_reporting_data($arc_graph, $start, $end);
                 }
             }
-        }
-
-        # Fallback: if extended ARC/L2ARC metrics weren't collected from reporting API
-        # (e.g., due to 422 errors from Pydantic whitelist), try reading from procfs
-        my $cache_uuid = get_UUID('cache', 'cache');
-        my $has_extended_arc = 0;
-        foreach my $perf_time (keys %{$data{'PERF'}{'cache'}{$cache_uuid} // {}}) {
-            if (defined $data{'PERF'}{'cache'}{$cache_uuid}{$perf_time}{'cache_demand_data_hit'}) {
-                $has_extended_arc = 1;
-                last;
-            }
-        }
-        if (!$has_extended_arc) {
-            $logger->debug("Extended ARC/L2ARC metrics not available from reporting API, trying /proc/spl/kstat/zfs/arcstats");
-            fetch_arcstats_from_proc();
         }
     }
     else {
@@ -234,6 +225,12 @@ sub agregate_perf_pool {
                 $data{'PERF'}{'pool'}{$pool_uuid}{$perf_time}{'capacity_free'} = $data{'CONF'}{'pool'}{$pool_uuid}{'capacity_free'};
                 $data{'PERF'}{'pool'}{$pool_uuid}{$perf_time}{'capacity_used'} = $data{'CONF'}{'pool'}{$pool_uuid}{'capacity_used'};
                 $data{'PERF'}{'pool'}{$pool_uuid}{$perf_time}{'capacity_used_percent'} = ($data{'PERF'}{'pool'}{$pool_uuid}{$perf_time}{'capacity_used'} / $data{'PERF'}{'pool'}{$pool_uuid}{$perf_time}{'capacity_total'}) * 100;
+                # pool-wide compression / snapshot (from the root dataset, via CONF) share the capacity row
+                if (defined $data{'CONF'}{'pool'}{$pool_uuid}{'compression_ratio'}) {
+                    $data{'PERF'}{'pool'}{$pool_uuid}{$perf_time}{'compression_ratio'} = $data{'CONF'}{'pool'}{$pool_uuid}{'compression_ratio'};
+                    $data{'PERF'}{'pool'}{$pool_uuid}{$perf_time}{'compression_saving'} = $data{'CONF'}{'pool'}{$pool_uuid}{'compression_saving'};
+                }
+                $data{'PERF'}{'pool'}{$pool_uuid}{$perf_time}{'snapshot_capacity_used'} = $data{'CONF'}{'pool'}{$pool_uuid}{'snapshot_capacity_used'} if defined $data{'CONF'}{'pool'}{$pool_uuid}{'snapshot_capacity_used'};
                 $data{'PERF'}{'pool'}{$pool_uuid}{$perf_time}{'block_size_b'} = calculate_block_size($data{'PERF'}{'pool'}{$pool_uuid}{$perf_time}{'io_rate_b'}, $data{'PERF'}{'pool'}{$pool_uuid}{$perf_time}{'data_rate_b'}) // 0;
                 $data{'PERF'}{'pool'}{$pool_uuid}{$perf_time}{'block_size_r_b'} = calculate_block_size($data{'PERF'}{'pool'}{$pool_uuid}{$perf_time}{'read_io_b'}, $data{'PERF'}{'pool'}{$pool_uuid}{$perf_time}{'read_b'} // 0);
                 $data{'PERF'}{'pool'}{$pool_uuid}{$perf_time}{'block_size_w_b'} = calculate_block_size($data{'PERF'}{'pool'}{$pool_uuid}{$perf_time}{'write_io_b'}, $data{'PERF'}{'pool'}{$pool_uuid}{$perf_time}{'write_b'} // 0);
@@ -288,189 +285,22 @@ sub agregate_iscsi {
 
 sub agregate_iscsi_from_drives {
     # On TrueNAS SCALE >= 24.10 (netdata backend), /reporting/graphs only has physical disk
-    # metrics (sdb, sdc...) - no zvol or iSCSI data. The previous approach of mapping
-    # zvol paths (e.g. "zvol/zPOOL/vol-name") to physical disk names
-    # (e.g. "PHYK514100DL240A_5c8d6b70006d2f71") cannot work because these are
-    # fundamentally different identifiers.
+    # metrics (sdb, sdc...) - no zvol or iSCSI data, so per-target iSCSI performance cannot
+    # be derived from the reporting API.
     #
-    # Strategy: Try SCST sysfs probe first, then fall back gracefully.
+    # Reading SCST counters from /sys/kernel/scst_tgt through the filesystem.get API is not
+    # an option: that endpoint is a job with a download pipe and middlewared never closes the
+    # reading end of that pipe, so every single call leaks a file descriptor on the appliance
+    # until middlewared dies with "Too many open files". On top of that the response is a raw
+    # octet-stream, which this JSON-only REST client cannot consume anyway.
 
-    if (%iscsi_zvol_map) {
-        $logger->debug("iSCSI zvol mappings found: " . scalar(keys %iscsi_zvol_map) . " entries");
-        foreach my $zvol_disk (keys %iscsi_zvol_map) {
-            $logger->debug("  zvol: $zvol_disk -> target UUID: $iscsi_zvol_map{$zvol_disk}");
-        }
+    return unless %iscsi_zvol_map;
+
+    $logger->debug("iSCSI zvol mappings found: " . scalar(keys %iscsi_zvol_map) . " entries");
+    foreach my $zvol_disk (keys %iscsi_zvol_map) {
+        $logger->debug("  zvol: $zvol_disk -> target UUID: $iscsi_zvol_map{$zvol_disk}");
     }
-
-    # Try to collect iSCSI perf data from SCST sysfs
-    my $scst_ok = collect_iscsi_perf_from_scst();
-
-    if (!$scst_ok && %iscsi_zvol_map) {
-        $logger->info("WARN: iSCSI extents exist but no performance data source available - "
-            . "SCST sysfs not accessible and reporting API has no iSCSI metrics on netdata backend");
-    }
-}
-
-sub read_scst_stat {
-    my $path = shift;
-    # Read a single SCST sysfs stat file (contains a single number)
-    my $content = read_remote_file($path);
-    return undef unless defined $content;
-    $content =~ s/^\s+|\s+$//g;
-    return $content if $content =~ /^\d+$/;
-    return undef;
-}
-
-sub collect_iscsi_perf_from_scst {
-    # Collect iSCSI performance data from SCST sysfs via filesystem.get API
-    # SCST exposes per-session IO counters:
-    #   /sys/kernel/scst_tgt/targets/iscsi/<iqn>/sessions/<initiator>/
-    #     read_cmd_count, read_io_count_kb, write_cmd_count, write_io_count_kb
-
-    # Step 1: Quick check - can we read from SCST sysfs at all?
-    my $test_content = read_remote_file('/sys/kernel/scst_tgt/version');
-    if (!defined($test_content)) {
-        $logger->debug("SCST sysfs not available via filesystem.get - iSCSI performance data cannot be collected");
-        return 0;
-    }
-    $logger->debug("SCST sysfs accessible via filesystem.get (version: " . ($test_content =~ s/\s+//gr) . ")");
-
-    # Step 2: List iSCSI targets via filesystem/listdir
-    my $targets_dir = $api_client->post('/filesystem/listdir', { path => '/sys/kernel/scst_tgt/targets/iscsi' });
-    if (!$targets_dir || ref($targets_dir->{'result'}) ne 'ARRAY' || !@{$targets_dir->{'result'}}) {
-        $logger->debug("SCST iSCSI targets directory not readable or empty");
-        return 0;
-    }
-
-    my @iscsi_targets;
-    foreach my $entry (@{$targets_dir->{'result'}}) {
-        next unless ($entry->{'type'} // '') eq 'DIRECTORY';
-        my $name = $entry->{'name'} // '';
-        next if $name eq '.' || $name eq '..' || $name eq 'mgmt' || $name eq 'enabled';
-        push @iscsi_targets, $name;
-    }
-
-    if (!@iscsi_targets) {
-        $logger->debug("No SCST iSCSI targets found");
-        return 0;
-    }
-    $logger->debug("SCST iSCSI targets found: " . scalar(@iscsi_targets));
-
-    # Step 3: Take two snapshots of session stats for rate calculation
-    my %snap1;
-    my $time1 = time();
-
-    foreach my $tgt_iqn (@iscsi_targets) {
-        my $sessions_dir = $api_client->post('/filesystem/listdir',
-            { path => "/sys/kernel/scst_tgt/targets/iscsi/$tgt_iqn/sessions" });
-        next if !$sessions_dir || ref($sessions_dir->{'result'}) ne 'ARRAY';
-
-        foreach my $sess_entry (@{$sessions_dir->{'result'}}) {
-            next unless ($sess_entry->{'type'} // '') eq 'DIRECTORY';
-            my $sess_name = $sess_entry->{'name'} // '';
-            next if $sess_name eq '.' || $sess_name eq '..';
-
-            my $base = "/sys/kernel/scst_tgt/targets/iscsi/$tgt_iqn/sessions/$sess_name";
-            $snap1{$tgt_iqn}{$sess_name} = {
-                read_cmd   => read_scst_stat("$base/read_cmd_count") // 0,
-                read_kb    => read_scst_stat("$base/read_io_count_kb") // 0,
-                write_cmd  => read_scst_stat("$base/write_cmd_count") // 0,
-                write_kb   => read_scst_stat("$base/write_io_count_kb") // 0,
-            };
-        }
-    }
-
-    my $session_count = 0;
-    foreach my $tgt (keys %snap1) { $session_count += scalar(keys %{$snap1{$tgt}}); }
-
-    if ($session_count == 0) {
-        $logger->debug("No active SCST iSCSI sessions found");
-        return 0;
-    }
-    $logger->debug("SCST snapshot 1: $session_count active sessions across " . scalar(@iscsi_targets) . " targets");
-
-    # Wait for delta
-    sleep(2);
-
-    # Second snapshot
-    my %snap2;
-    my $time2 = time();
-    my $interval = $time2 - $time1;
-    $interval = 1 if $interval < 1;
-
-    foreach my $tgt_iqn (keys %snap1) {
-        foreach my $sess_name (keys %{$snap1{$tgt_iqn}}) {
-            my $base = "/sys/kernel/scst_tgt/targets/iscsi/$tgt_iqn/sessions/$sess_name";
-            $snap2{$tgt_iqn}{$sess_name} = {
-                read_cmd   => read_scst_stat("$base/read_cmd_count") // 0,
-                read_kb    => read_scst_stat("$base/read_io_count_kb") // 0,
-                write_cmd  => read_scst_stat("$base/write_cmd_count") // 0,
-                write_kb   => read_scst_stat("$base/write_io_count_kb") // 0,
-            };
-        }
-    }
-
-    # Step 4: Calculate rates per target and map to our iSCSI UUIDs
-    # We need to map SCST target IQN -> our iscsi target UUID
-    # SCST IQN format: iqn.2005-10.org.freenas.ctl:<target_name>
-    # Our target UUID is based on target name from /iscsi/target API
-
-    my $perf_time = $time2;
-
-    foreach my $tgt_iqn (@iscsi_targets) {
-        # Extract target name from IQN (last part after colon)
-        my $tgt_name;
-        if ($tgt_iqn =~ /:([^:]+)$/) {
-            $tgt_name = $1;
-        } else {
-            $tgt_name = $tgt_iqn;
-        }
-
-        # Find matching target UUID from our config
-        my $target_uuid;
-        foreach my $uuid (keys %{$data{'CONF'}{'iscsi'} // {}}) {
-            my $conf_name = $data{'CONF'}{'iscsi'}{$uuid}{'name'} // '';
-            if ($conf_name eq $tgt_name) {
-                $target_uuid = $uuid;
-                last;
-            }
-        }
-
-        if (!$target_uuid) {
-            $logger->debug("SCST target $tgt_iqn ($tgt_name) - no matching iSCSI config found, skipping");
-            next;
-        }
-
-        # Aggregate all sessions for this target
-        my ($total_read_io, $total_read_kb, $total_write_io, $total_write_kb) = (0, 0, 0, 0);
-
-        foreach my $sess_name (keys %{$snap1{$tgt_iqn} // {}}) {
-            my $s1 = $snap1{$tgt_iqn}{$sess_name};
-            my $s2 = $snap2{$tgt_iqn}{$sess_name} // $s1;
-
-            $total_read_io  += ($s2->{'read_cmd'}  - $s1->{'read_cmd'});
-            $total_read_kb  += ($s2->{'read_kb'}   - $s1->{'read_kb'});
-            $total_write_io += ($s2->{'write_cmd'}  - $s1->{'write_cmd'});
-            $total_write_kb += ($s2->{'write_kb'}   - $s1->{'write_kb'});
-        }
-
-        # Convert to rates (per second) and bytes
-        my $read_io_rate  = $total_read_io / $interval;
-        my $write_io_rate = $total_write_io / $interval;
-        my $read_rate     = ($total_read_kb * 1024) / $interval;   # KB -> bytes/sec
-        my $write_rate    = ($total_write_kb * 1024) / $interval;  # KB -> bytes/sec
-
-        $data{'PERF'}{'iscsi'}{$target_uuid}{$perf_time}{'read'}     = $read_rate;
-        $data{'PERF'}{'iscsi'}{$target_uuid}{$perf_time}{'write'}    = $write_rate;
-        $data{'PERF'}{'iscsi'}{$target_uuid}{$perf_time}{'read_io'}  = $read_io_rate;
-        $data{'PERF'}{'iscsi'}{$target_uuid}{$perf_time}{'write_io'} = $write_io_rate;
-
-        my $sess_count = scalar(keys %{$snap1{$tgt_iqn} // {}});
-        $logger->debug("SCST iSCSI target $tgt_name: read=${read_rate}B/s write=${write_rate}B/s " .
-            "read_io=${read_io_rate}/s write_io=${write_io_rate}/s (${sess_count} sessions, interval: ${interval}s)");
-    }
-
-    return 1;
+    $logger->info("WARN: iSCSI extents exist but the reporting API provides no iSCSI metrics on the netdata backend");
 }
 
 sub agregate_port {
@@ -496,6 +326,20 @@ sub agregate_memory {
             }
             else {
                 $memory_data->{'memory_used_percent'} = 0;
+            }
+            # memory_other (labeled "Reserved" in the UI) = physmem minus the accounted FreeBSD
+            # page queues. The VM page allocator never manages 100% of physmem (kernel image,
+            # boot-time / reserved pages), so the queues sum a few % short; this bucket closes
+            # the Memory-graph stack-vs-total gap.
+            if (defined($memory_total)) {
+                my $accounted = ($memory_data->{'memory_free'} // 0)
+                    + ($memory_data->{'memory_wired'} // 0)
+                    + ($memory_data->{'memory_active'} // 0)
+                    + ($memory_data->{'memory_inactive'} // 0)
+                    + ($memory_data->{'memory_cache'} // 0)
+                    + ($memory_data->{'memory_laundry'} // 0);
+                my $other = $memory_total - $accounted;
+                $memory_data->{'memory_other'} = $other > 0 ? $other : 0;
             }
         }
     }
@@ -524,13 +368,25 @@ sub agregate_system {
 }
 
 sub agregate_device {
+    # Latency is a rate, not a volume - summing it over the pools gives a meaningless number.
+    # Weight each pool's latency by its matching IO rate, the same way agregate_perf_pool
+    # weights drive latency inside a pool.
+    my %io_metric = ('resp_t_b' => 'io_rate_b', 'resp_t_w_b' => 'write_io_b', 'resp_t_r_b' => 'read_io_b');
+    my %resp_t_data = ();
+
     $logger->debug("Aggregating device-level perf from " . scalar(keys %{$data{'PERF'}{'pool'} // {}}) . " pools");
     # agregate pool data
     foreach my $pool_uuid (keys(%{$data{'PERF'}{pool}})) {
         foreach my $perf_time (keys(%{$data{'PERF'}{pool}{$pool_uuid}})) {
             foreach my $metric_name (keys(%{$data{'PERF'}{pool}{$pool_uuid}{$perf_time}})) {
                 my $new_metric_name = $metric_name =~ s/_b$//r;
-                if ($new_metric_name ne 'capacity_used_percent' and index($new_metric_name, "block_size") != 0) {
+                if (exists $io_metric{$metric_name}) {
+                    push(@{$resp_t_data{$perf_time}{$metric_name}}, {
+                        'value' => $data{'PERF'}{pool}{$pool_uuid}{$perf_time}{$metric_name},
+                        'count' => $data{'PERF'}{pool}{$pool_uuid}{$perf_time}{ $io_metric{$metric_name} }
+                    });
+                }
+                elsif ($new_metric_name ne 'capacity_used_percent' and index($new_metric_name, "block_size") != 0) {
                     $data{'PERF'}{device}{ $cfg->{'hostcfg_id'} }{$perf_time}{$new_metric_name} += $data{'PERF'}{pool}{$pool_uuid}{$perf_time}{$metric_name} // 0;
                 }
             }
@@ -540,6 +396,13 @@ sub agregate_device {
         }
     }
 
+    # the weighted average needs every pool of that timestamp collected first, hence a second pass
+    foreach my $perf_time (keys %resp_t_data) {
+        foreach my $metric_name (keys %{$resp_t_data{$perf_time}}) {
+            my $new_metric_name = $metric_name =~ s/_b$//r;
+            $data{'PERF'}{device}{ $cfg->{'hostcfg_id'} }{$perf_time}{$new_metric_name} = Xormon::calculate_weighted_avg($resp_t_data{$perf_time}{$metric_name}) // 0;
+        }
+    }
 }
 
 sub get_version_number {
@@ -609,6 +472,7 @@ sub collect_cache {
 
 sub collect_iscsi {
     %iscsi_zvol_map = ();
+    %zvol_naa = ();
 
     # Fetch iSCSI targets
     my $targets_ref = $api_client->get('/iscsi/target');
@@ -647,6 +511,13 @@ sub collect_iscsi {
     my %extent_by_id;
     foreach my $ext (@extents) {
         $extent_by_id{ $ext->{'id'} } = $ext;
+        # zvol path (e.g. "zvol/pool/vol") -> normalized extent NAA WWN, for volume<->VM topology
+        if (($ext->{'disk'} // '') =~ m{^zvol/(.+)$}) {
+            my $naa = lc($ext->{'naa'} // '');
+            $naa =~ s/^0x//;
+            $naa =~ s/^naa\.?//;
+            $zvol_naa{$1} = $naa if $naa;
+        }
     }
 
     # Build portal lookup: portal_id -> listen addresses
@@ -980,168 +851,6 @@ sub collect_alert {
         $data{'CONF'}{'device'}{ $cfg->{'hostcfg_id'} }{'events'} = JSON::to_json($data{'ALERT'});
     }
 
-}
-
-sub read_remote_file {
-    my $path = shift;
-    # Use TrueNAS filesystem.get API to read file contents (works for /proc/, /sys/ virtual filesystems)
-    # The API returns base64-encoded content, we need to decode it
-    my $ref = $api_client->post('/filesystem/get', $path);
-    if ($api_client->get_status_code() == 200 && $ref && defined($ref->{'result'})) {
-        # filesystem.get returns the file content directly
-        return $ref->{'result'};
-    }
-    # Fallback: try job-based download approach
-    # filesystem.get for newer TrueNAS may return content in response body
-    if ($api_client->get_status_code() == 200 && $ref) {
-        # Response might be the raw content string
-        return $ref if !ref($ref);
-    }
-    return undef;
-}
-
-sub read_remote_file_raw {
-    my $path = shift;
-    # Alternative: use filesystem.stat to check if file exists, then get content
-    # Try direct GET request with the path as parameter
-    my $ref = $api_client->post('/filesystem/get', $path);
-    my $status = $api_client->get_status_code();
-    if ($status && $status < 400) {
-        # The response content is the file data
-        return $ref;
-    }
-    return undef;
-}
-
-sub parse_arcstats {
-    my $content = shift;
-    # Parse /proc/spl/kstat/zfs/arcstats format:
-    #   name                            type data
-    #   hits                            4    12345678
-    #   misses                          4    1234567
-    my %stats;
-    return \%stats unless $content;
-    foreach my $line (split(/\n/, $content)) {
-        $line =~ s/^\s+|\s+$//g;
-        next if $line =~ /^name\s+type\s+data/; # header
-        next if $line =~ /^\d+\s+\d+\s+/;       # first line (module version)
-        if ($line =~ /^(\S+)\s+\d+\s+(\d+)$/) {
-            $stats{$1} = $2;
-        }
-    }
-    return \%stats;
-}
-
-sub fetch_arcstats_from_proc {
-    # Read ZFS ARC statistics directly from /proc/spl/kstat/zfs/arcstats
-    # This bypasses the broken /reporting/get_data endpoint for extended ARC metrics
-    # Returns: 1 if successful, 0 if not available
-
-    my $cache_uuid = get_UUID('cache', 'cache');
-
-    # Take first snapshot
-    my $content1 = read_remote_file('/proc/spl/kstat/zfs/arcstats');
-    if (!$content1) {
-        $logger->debug("Cannot read /proc/spl/kstat/zfs/arcstats via filesystem.get API");
-        return 0;
-    }
-    my $time1 = time();
-    my $stats1 = parse_arcstats($content1);
-
-    if (!$stats1 || !defined($stats1->{'hits'})) {
-        $logger->debug("Failed to parse arcstats content");
-        return 0;
-    }
-    $logger->debug("arcstats snapshot 1 collected: " . scalar(keys %{$stats1}) . " counters");
-    Xormon::keepLastResponse({ result => $content1 }, 'truenas', $cfg->{'hostcfg_id'}, 'api-proc-arcstats');
-
-    # Wait briefly for a meaningful delta (2 seconds)
-    sleep(2);
-
-    # Take second snapshot
-    my $content2 = read_remote_file('/proc/spl/kstat/zfs/arcstats');
-    if (!$content2) {
-        $logger->debug("Cannot read second arcstats snapshot");
-        return 0;
-    }
-    my $time2 = time();
-    my $stats2 = parse_arcstats($content2);
-    my $interval = $time2 - $time1;
-    $interval = 1 if $interval < 1;
-
-    # Calculate rates (per second) from cumulative counters
-    my $perf_time = $time2;
-
-    # ARC demand data hit/miss rates
-    my $demand_data_hits_1 = $stats1->{'demand_data_hits'} // 0;
-    my $demand_data_hits_2 = $stats2->{'demand_data_hits'} // 0;
-    my $demand_data_misses_1 = $stats1->{'demand_data_misses'} // 0;
-    my $demand_data_misses_2 = $stats2->{'demand_data_misses'} // 0;
-
-    my $demand_data_hits_rate = ($demand_data_hits_2 - $demand_data_hits_1) / $interval;
-    my $demand_data_misses_rate = ($demand_data_misses_2 - $demand_data_misses_1) / $interval;
-    my $demand_data_total_rate = $demand_data_hits_rate + $demand_data_misses_rate;
-    my $demand_data_hit_pct = $demand_data_total_rate > 0 ? ($demand_data_hits_rate / $demand_data_total_rate) * 100 : 0;
-
-    # ARC overall demand accesses
-    my $demand_hits_1 = $stats1->{'demand_hits'} // (($stats1->{'demand_data_hits'} // 0) + ($stats1->{'demand_metadata_hits'} // 0));
-    my $demand_hits_2 = $stats2->{'demand_hits'} // (($stats2->{'demand_data_hits'} // 0) + ($stats2->{'demand_metadata_hits'} // 0));
-    my $demand_misses_1 = $stats1->{'demand_misses'} // (($stats1->{'demand_data_misses'} // 0) + ($stats1->{'demand_metadata_misses'} // 0));
-    my $demand_misses_2 = $stats2->{'demand_misses'} // (($stats2->{'demand_data_misses'} // 0) + ($stats2->{'demand_metadata_misses'} // 0));
-
-    my $demand_accesses_hit_rate = ($demand_hits_2 - $demand_hits_1) / $interval;
-    my $demand_accesses_miss_rate = ($demand_misses_2 - $demand_misses_1) / $interval;
-
-    # L2ARC metrics
-    my $l2_hits_1 = $stats1->{'l2_hits'} // 0;
-    my $l2_hits_2 = $stats2->{'l2_hits'} // 0;
-    my $l2_misses_1 = $stats1->{'l2_misses'} // 0;
-    my $l2_misses_2 = $stats2->{'l2_misses'} // 0;
-
-    my $l2_hits_rate = ($l2_hits_2 - $l2_hits_1) / $interval;
-    my $l2_misses_rate = ($l2_misses_2 - $l2_misses_1) / $interval;
-    my $l2_total_rate = $l2_hits_rate + $l2_misses_rate;
-    my $l2_hit_pct = $l2_total_rate > 0 ? ($l2_hits_rate / $l2_total_rate) * 100 : 0;
-
-    my $l2_read_bytes_1 = $stats1->{'l2_read_bytes'} // 0;
-    my $l2_read_bytes_2 = $stats2->{'l2_read_bytes'} // 0;
-    my $l2_write_bytes_1 = $stats1->{'l2_write_bytes'} // 0;
-    my $l2_write_bytes_2 = $stats2->{'l2_write_bytes'} // 0;
-
-    my $l2_read_rate = ($l2_read_bytes_2 - $l2_read_bytes_1) / $interval;
-    my $l2_write_rate = ($l2_write_bytes_2 - $l2_write_bytes_1) / $interval;
-
-    # L2ARC size (instantaneous, not a rate)
-    my $l2_size = $stats2->{'l2_size'} // 0;
-
-    # Store into PERF cache data - using same metric names as listOfMetricsVer250
-    $data{'PERF'}{'cache'}{$cache_uuid}{$perf_time}{'cache_demand_accesses_hit'} = $demand_accesses_hit_rate;
-    $data{'PERF'}{'cache'}{$cache_uuid}{$perf_time}{'cache_demand_accesses_miss'} = $demand_accesses_miss_rate;
-    $data{'PERF'}{'cache'}{$cache_uuid}{$perf_time}{'cache_demand_data_hit'} = $demand_data_hits_rate;
-    $data{'PERF'}{'cache'}{$cache_uuid}{$perf_time}{'cache_demand_data_miss'} = $demand_data_misses_rate;
-    $data{'PERF'}{'cache'}{$cache_uuid}{$perf_time}{'cache_demand_data_hit_pct'} = $demand_data_hit_pct;
-    $data{'PERF'}{'cache'}{$cache_uuid}{$perf_time}{'cache_demand_data_misses_per_sec'} = $demand_data_misses_rate;
-    $data{'PERF'}{'cache'}{$cache_uuid}{$perf_time}{'cache_l2_hits_per_sec'} = $l2_hits_rate;
-    $data{'PERF'}{'cache'}{$cache_uuid}{$perf_time}{'cache_l2_misses_per_sec'} = $l2_misses_rate;
-    $data{'PERF'}{'cache'}{$cache_uuid}{$perf_time}{'cache_l2_hit_ratio'} = $l2_hit_pct;
-    $data{'PERF'}{'cache'}{$cache_uuid}{$perf_time}{'cache_l2_read'} = $l2_read_rate;
-    $data{'PERF'}{'cache'}{$cache_uuid}{$perf_time}{'cache_l2_write'} = $l2_write_rate;
-
-    # Also store ARC size if not already populated from reporting API
-    if (!defined($data{'PERF'}{'cache'}{$cache_uuid}{$perf_time}{'cache_size'})) {
-        $data{'PERF'}{'cache'}{$cache_uuid}{$perf_time}{'cache_size'} = $stats2->{'size'} // 0;
-    }
-
-    # Overall ARC hit ratio from cumulative counters
-    my $total_hits = $stats2->{'hits'} // 0;
-    my $total_misses = $stats2->{'misses'} // 0;
-    my $total_accesses = $total_hits + $total_misses;
-    if ($total_accesses > 0) {
-        $data{'PERF'}{'cache'}{$cache_uuid}{$perf_time}{'cache_hit_ratio'} = ($total_hits / $total_accesses) * 100;
-    }
-
-    $logger->debug("ARC/L2ARC stats collected from /proc/spl/kstat/zfs/arcstats (interval: ${interval}s)");
-    return 1;
 }
 
 sub fetch_available_metrics() {
@@ -1567,6 +1276,147 @@ sub metrics {
 
 }
 
+# Soonest certificate expiry -> device config (next-expiry date + days remaining), for alerting.
+sub collect_cert {
+    my $api_data_ref = $api_client->get('/certificate');
+    return if ref($api_data_ref->{'result'}) ne 'ARRAY';
+    my $soonest;
+    foreach my $c (@{ $api_data_ref->{'result'} }) {
+        next if !$c->{'until'};
+        my $ts = eval { Time::Piece->strptime($c->{'until'}, "%a %b %d %H:%M:%S %Y")->epoch };
+        next if !defined($ts);
+        $soonest = $ts if !defined($soonest) || $ts < $soonest;
+    }
+    return if !defined($soonest);
+    my $dev = $cfg->{'hostcfg_id'};
+    $data{'CONF'}{'device'}{$dev}{'cert_next_expiry'}   = strftime("%Y-%m-%d %H:%M:%S", localtime($soonest));
+    $data{'CONF'}{'device'}{$dev}{'cert_expiring_soon'} = int(($soonest - time()) / 86400);
+}
+
+# System services -> per-service config item (name, running state, autostart).
+sub collect_service {
+    my $api_data_ref = $api_client->get('/service');
+    return if ref($api_data_ref->{'result'}) ne 'ARRAY';
+    foreach my $svc (@{ $api_data_ref->{'result'} }) {
+        my $name = $svc->{'service'};
+        next if !defined($name);
+        my $uuid = get_UUID('service', $name);
+        $data{'CONF'}{'service'}{$uuid}{'name'}    = $name;
+        $data{'CONF'}{'service'}{$uuid}{'id'}      = defined($svc->{'id'}) ? $svc->{'id'} : $name;
+        $data{'CONF'}{'service'}{$uuid}{'status'}  = (($svc->{'state'} // '') eq 'RUNNING') ? 'Running' : 'Stopped';
+        $data{'CONF'}{'service'}{$uuid}{'enabled'} = $svc->{'enable'} ? 'Yes' : 'No';
+    }
+}
+
+# SMB + NFS shares -> per-share config item (name, type, path, enabled).
+sub collect_share {
+    my $smb_ref = $api_client->get('/sharing/smb');
+    if (ref($smb_ref->{'result'}) eq 'ARRAY') {
+        foreach my $s (@{ $smb_ref->{'result'} }) {
+            my $name = $s->{'name'} || $s->{'path'} || ('smb-' . ($s->{'id'} // ''));
+            my $uuid = get_UUID('share', 'smb:' . $name);
+            $data{'CONF'}{'share'}{$uuid}{'name'}    = $name;
+            $data{'CONF'}{'share'}{$uuid}{'id'}      = $s->{'id'};
+            $data{'CONF'}{'share'}{$uuid}{'type'}    = 'SMB';
+            $data{'CONF'}{'share'}{$uuid}{'path'}    = $s->{'path'};
+            $data{'CONF'}{'share'}{$uuid}{'enabled'} = (defined($s->{'enabled'}) && !$s->{'enabled'}) ? 'No' : 'Yes';
+        }
+    }
+    my $nfs_ref = $api_client->get('/sharing/nfs');
+    if (ref($nfs_ref->{'result'}) eq 'ARRAY') {
+        foreach my $s (@{ $nfs_ref->{'result'} }) {
+            my $path = (ref($s->{'paths'}) eq 'ARRAY') ? join(', ', @{ $s->{'paths'} }) : ($s->{'path'} // '');
+            my $name = $path || ('nfs-' . ($s->{'id'} // ''));
+            my $uuid = get_UUID('share', 'nfs:' . $name);
+            $data{'CONF'}{'share'}{$uuid}{'name'}    = $name;
+            $data{'CONF'}{'share'}{$uuid}{'id'}      = $s->{'id'};
+            $data{'CONF'}{'share'}{$uuid}{'type'}    = 'NFS';
+            $data{'CONF'}{'share'}{$uuid}{'path'}    = $path;
+            $data{'CONF'}{'share'}{$uuid}{'enabled'} = (defined($s->{'enabled'}) && !$s->{'enabled'}) ? 'No' : 'Yes';
+        }
+    }
+}
+
+# Normalize a dataset numeric field: Core returns plain values; some builds wrap in {parsed,rawvalue}.
+sub _ds_num {
+    my $v = shift;
+    return undef if !defined($v);
+    if (ref($v) eq 'HASH') { $v = defined($v->{'parsed'}) ? $v->{'parsed'} : $v->{'rawvalue'}; }
+    return undef if !defined($v);
+    return ($v =~ /^-?[\d.]+$/) ? $v + 0 : undef;
+}
+
+# Datasets + zvols -> per-volume capacity/compression/snapshot; pool-wide figures onto the pool.
+sub collect_volume {
+    my $api_data_ref = $api_client->get('/pool/dataset');
+    return if ref($api_data_ref->{'result'}) ne 'ARRAY';
+
+    my %pool_by_name;
+    foreach my $puid (keys %{ $data{'CONF'}{'pool'} // {} }) {
+        my $pn = $data{'CONF'}{'pool'}{$puid}{'name'};
+        $pool_by_name{$pn} = $puid if defined($pn);
+    }
+
+    my $t = $perf_data_end;
+    foreach my $ds (@{ $api_data_ref->{'result'} }) {
+        my $name = $ds->{'name'};
+        next if !defined($name);
+        my $used  = _ds_num($ds->{'used'});
+        my $avail = _ds_num($ds->{'available'});
+        my $snap  = _ds_num($ds->{'usedbysnapshots'});
+        my $ratio = _ds_num($ds->{'compressratio'});
+        my $pool_name = (split(m{/}, $name))[0];
+
+        # The root dataset (name == pool name) IS the pool: fold pool-wide compression /
+        # snapshot onto the pool and create no dataset item for it.
+        my $root_pool = $pool_by_name{$name};
+        if (defined($root_pool)) {
+            # Pool-wide compression / snapshot belong to the pool. Store them in CONF so
+            # agregate_perf_pool stamps them onto the SAME perf rows as capacity/IO. A
+            # standalone $perf_data_end row would carry NULL capacity and break the
+            # last-value capacity lookup (empty Capacity page).
+            if (defined($ratio)) {
+                $data{'CONF'}{'pool'}{$root_pool}{'compression_ratio'} = $ratio;
+                $data{'CONF'}{'pool'}{$root_pool}{'compression_saving'} = (defined($used) && $ratio > 1) ? $used * ($ratio - 1) : 0;
+            }
+            $data{'CONF'}{'pool'}{$root_pool}{'snapshot_capacity_used'} = $snap if defined($snap);
+            next;
+        }
+
+        # Split by ZFS type: zvols are block volumes (iSCSI LUNs), filesystem datasets are
+        # filesystems (SMB/NFS shares) — two distinct subsystems, parent = the pool.
+        my $is_zvol = (($ds->{'type'} // '') eq 'VOLUME');
+        my $sub = $is_zvol ? 'volume' : 'filesystem';
+        my $uuid = get_UUID($sub, $name);
+        $data{'CONF'}{$sub}{$uuid}{'name'} = $name;
+        $data{'CONF'}{$sub}{$uuid}{'id'}   = defined($ds->{'id'}) ? $ds->{'id'} : $name;
+        $data{'CONF'}{$sub}{$uuid}{'type'} = $is_zvol ? 'Volume' : 'Filesystem';
+        $data{'CONF'}{$sub}{$uuid}{'pool'} = $pool_name;
+        my $parent_pool = $pool_by_name{$pool_name};
+        $data{'CONF'}{$sub}{$uuid}{'pools'} = [ $parent_pool ] if defined($parent_pool);
+        # zvol backing an iSCSI extent -> extent NAA WWN (volume<->VM topology)
+        if ($is_zvol) {
+            my $lun = $zvol_naa{$name};
+            $data{'CONF'}{$sub}{$uuid}{'lun_id'} = $lun if $lun;
+        }
+
+        $data{'PERF'}{$sub}{$uuid}{$t}{'capacity_used'} = $used if defined($used);
+        if (defined($avail)) {
+            $data{'PERF'}{$sub}{$uuid}{$t}{'capacity_free'} = $avail;
+            if (defined($used)) {
+                my $total = $used + $avail;
+                $data{'PERF'}{$sub}{$uuid}{$t}{'capacity_total'} = $total;
+                $data{'PERF'}{$sub}{$uuid}{$t}{'capacity_used_percent'} = $total ? ($used / $total) * 100 : 0;
+            }
+        }
+        if (defined($ratio)) {
+            $data{'PERF'}{$sub}{$uuid}{$t}{'compression_ratio'} = $ratio;
+            $data{'PERF'}{$sub}{$uuid}{$t}{'compression_saving'} = (defined($used) && $ratio > 1) ? $used * ($ratio - 1) : 0;
+        }
+        $data{'PERF'}{$sub}{$uuid}{$t}{'snapshot_capacity_used'} = $snap if defined($snap);
+    }
+}
+
 sub gen_architecture {
     my %arch = (
         "hw_type"    => 'truenas',
@@ -1578,7 +1428,7 @@ sub gen_architecture {
     );
     push(@{$data{'architecture'}}, \%arch);
 
-    my @subsystem = ('system', 'device', 'port', 'cpu', 'memory', 'pool', 'drive', 'iscsi', 'cache',);
+    my @subsystem = ('system', 'device', 'port', 'cpu', 'memory', 'pool', 'volume', 'filesystem', 'drive', 'iscsi', 'cache', 'share', 'service',);
 
     for my $subsystem_name (@subsystem) {
         if ($subsystem_name ne 'device') {
@@ -1603,7 +1453,7 @@ sub gen_architecture {
                 if (defined($item_ref->{'lun_id'})) {
                     $arch_item{'wwn'} = $item_ref->{'lun_id'};
                 }
-                if ($subsystem_name eq 'drive') {
+                if ($subsystem_name eq 'drive' || $subsystem_name eq 'volume' || $subsystem_name eq 'filesystem') {
                     foreach my $pool_uuid (@{$item_ref->{'pools'}}) {
                         if (defined($pool_uuid)) {
                             push(@{$arch_item{'parents'}}, $pool_uuid);

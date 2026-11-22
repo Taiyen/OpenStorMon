@@ -21,7 +21,7 @@ import {
 } from '@dto/architecture.dto';
 import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import { Form } from 'antd';
-import axios, { AxiosError } from 'axios';
+import axios, { AxiosError, AxiosResponse } from 'axios';
 import dayjs, { Dayjs } from "dayjs";
 import {
   Dispatch,
@@ -29,11 +29,13 @@ import {
   SetStateAction,
   useContext,
   useEffect,
+  useMemo,
   useState
 } from 'react';
 import { XmModal } from "src/component/modal/XmModal";
 import { defaultRule } from 'src/component/selectItems/XmRule';
 import { EnableItemId, RuleGroup } from 'src/component/selectItems/XmRuleList';
+import { useLatestRequest } from 'src/hook/useLatestRequest';
 import { postApi } from 'src/util/apiCalls';
 import { Log } from '../../../../../service/log.service';
 import { UnitHelper, UnitOption } from "../../../../../util/UnitHelper";
@@ -46,7 +48,6 @@ import {
   styleKeys,
 } from '../../interface/constants';
 import {
-  IMetricsConverted,
   IStyleValue,
   IUpdateReportItem,
   OptionsHwtypes,
@@ -93,6 +94,10 @@ interface Props {
   setIsNewItem: Dispatch<SetStateAction<boolean>>;
 }
 
+// antd registers rule.parents.intersection, so an untouched parents filter is a truthy empty object
+const hasParentsFilter = (parents: RuleGroup['parents']): boolean =>
+  !!parents && (!!parents.items || !!parents.regex || !!parents.tags);
+
 const ReporterItemsForm: FC<Props> = ({
   isModalItems,
   setIsModalItems,
@@ -119,6 +124,7 @@ const ReporterItemsForm: FC<Props> = ({
   const customTablesValue = Form.useWatch<string>(NAMEPATH_ITEMS_FORM.custom_table, formItems);
   const decorationValue = Form.useWatch<string>(NAMEPATH_ITEMS_FORM.decoration, formItems);
   const ruleValues = Form.useWatch<RuleGroup>(NAMEPATH_ITEMS_FORM.rule, formItems);
+  const withDeletedValue = Form.useWatch<boolean>(NAMEPATH_ITEMS_FORM.withDeleted, formItems);
   const ruleItem = Form.useWatch<EnableItemId[]>(NAMEPATH_ITEMS_FORM.ruleItems, formItems);
   const ruleRegex = Form.useWatch<string[]>(NAMEPATH_ITEMS_FORM.ruleRegex, formItems);
   const ruleTags = Form.useWatch<string[]>(NAMEPATH_ITEMS_FORM.ruleTags, formItems);
@@ -129,7 +135,6 @@ const ReporterItemsForm: FC<Props> = ({
   const [itemsOptions, setItemsOptions] = useState<Item[]>();
   const [optionsMetrics, setOptionsMetrics] = useState<IMetric[]>([]);
   const [optionsGroupedMetrics, setOptionsGroupedMetrics] = useState<GroupedMetrics>({});
-  const [optionsMetricsConverted, setOptionsMetricsConverted] = useState<IMetricsConverted[]>([]);
 
   const [optionsCustomTables, setOptionsCustomTables] = useState<CustomTableDefinition[]>([]);
   const [optionsProperties, setOptionsProperties] = useState<UnitOption<Property>[]>([]);
@@ -152,12 +157,12 @@ const ReporterItemsForm: FC<Props> = ({
   const underlineWatch = formItems.getFieldValue(NAMEPATH_ITEMS_FORM.styleUnderline);
 
   //STATES LOADERS
-  const [isLoadingHWtype, setIsLoadingHWtype] = useState(false);
-  const [isLoadingSubsystem, setIsLoadingSubsystem] = useState(false);
+  const [requestSubsystems, isLoadingSubsystem] = useLatestRequest<AxiosResponse<ResponseOptions<OptionsSubsystem>>>();
+  const [requestHwTypes, isLoadingHWtype] = useLatestRequest<AxiosResponse<ResponseOptions<OptionsHwtypes>>>();
+  const [requestCustomTables, isLoadingCustomTablesData] = useLatestRequest<AxiosResponse<CustomTableResponseDTO>>();
+  const [requestCustomTableProps, isLoadingCustomTablesProperties] = useLatestRequest<AxiosResponse<PropsResponseDTO>>();
   const [isLoadingMetrics, setIsLoadingMetrics] = useState(false);
   const [isLoadingProperties, setIsLoadingProperties] = useState(false);
-  const [isLoadingCustomTablesData, setIsLoadingCustomTablesData] = useState(false);
-  const [isLoadingCustomTablesProperties, setIsLoadingCustomTablesProperties] = useState(false);
 
   const isHwTypeInvisible =
     classValue === OPTIONS_CLASS.storage ||
@@ -209,27 +214,14 @@ const ReporterItemsForm: FC<Props> = ({
   const isMaxItemsVisible =
     formatValue === REPORT_ITEM_FORMAT.graph || typeValue === REPORT_ITEM_TYPE.overview || typeValue === REPORT_ITEM_TYPE.top;
 
-  useEffect(() => {
-    const metricToOptionExporter = (item: IMetric) => ({
-      ...item,
-      label: (
-        <div>
-          {item.label}
-          {getParentsLabelExportMetric(
-            item?.defaultPrefix ? item?.defaultPrefix + item?.shortcut : item?.shortcut
-          )}
-        </div>
-      ),
-    });
-    const getParentsLabelExportMetric = (prefixLabel: string) => (
-      <span className='xm-item-option-detail'>{prefixLabel}</span>
-    );
-    setOptionsMetricsConverted(optionsMetrics.map(metricToOptionExporter));
-  }, [optionsMetrics]);
+  const optionsMetricsConverted = useMemo(
+    () => optionsMetrics.map(UnitHelper.metric2detailOption),
+    [optionsMetrics]
+  );
 
   useEffect(() => {
     loadFromRule();
-  }, [ruleValues]);
+  }, [ruleValues, withDeletedValue]);
 
   useEffect(() => {
     let tmpValue: boolean;
@@ -390,22 +382,14 @@ const ReporterItemsForm: FC<Props> = ({
 
   useEffect(() => {
     async function fetchSubsystemOptions() {
-      setIsLoadingSubsystem(true);
-      try {
-        const type = setTypeValueForSubsystem();
-        const URL =
-          classValue === OPTIONS_CLASS.storage || classValue === OPTIONS_CLASS.san
-            ? `/api/architecture/v1/subsystems?class=${classValue}&type=${type}&active=true&tool=reporter`
-            : `/api/architecture/v1/hw_types/${hwTypeValue}/subsystems?type=${type}&tool=reporter`;
-        const response = await getItemsFormAPI<ResponseOptions<OptionsSubsystem>>(URL);
-        setOptionsSubsystem(response.data.data);
-      } catch (error) {
-        const axiosError = error as AxiosError<BasicResponseDTO>;
-        console.error(axiosError);
-        Log.error(axiosError.response.data.message, axiosError);
-      } finally {
-        setIsLoadingSubsystem(false);
-      }
+      const type = setTypeValueForSubsystem();
+      const URL =
+        classValue === OPTIONS_CLASS.storage || classValue === OPTIONS_CLASS.san
+          ? `/api/architecture/v1/subsystems?class=${classValue}&type=${type}&active=true&tool=reporter`
+          : `/api/architecture/v1/hw_types/${hwTypeValue}/subsystems?type=${type}&tool=reporter`;
+      const response = await requestSubsystems(signal => getItemsFormAPI<ResponseOptions<OptionsSubsystem>>(
+        URL, { signal }));
+      if (response) setOptionsSubsystem(response.data.data);
     }
 
     if (
@@ -416,24 +400,14 @@ const ReporterItemsForm: FC<Props> = ({
     ) {
       void fetchSubsystemOptions();
     }
-  }, [typeValue, classValue, hwTypeValue]);
+  }, [typeValue, classValue, hwTypeValue, requestSubsystems]);
 
   // Loading HW Types options
   useEffect(() => {
     async function fetchHwtypesOptions() {
-      setIsLoadingHWtype(true);
-      try {
-        const response = await getItemsFormAPI<ResponseOptions<OptionsHwtypes>>(
-          `${REPORTS_API.HW_TYPES}?active=true&class=${classValue}&type=${typeValue}`
-        );
-        setOptionsHwtypes(response.data.data);
-      } catch (error) {
-        const axiosError = error as AxiosError<BasicResponseDTO>;
-        console.error(axiosError);
-        Log.error(axiosError.response.data.message, axiosError);
-      } finally {
-        setIsLoadingHWtype(false);
-      }
+      const response = await requestHwTypes(signal => getItemsFormAPI<ResponseOptions<OptionsHwtypes>>(
+        `${REPORTS_API.HW_TYPES}?active=true&class=${classValue}&type=${typeValue}`, { signal }));
+      if (response) setOptionsHwtypes(response.data.data);
     }
 
     if (
@@ -445,7 +419,7 @@ const ReporterItemsForm: FC<Props> = ({
     ) {
       void fetchHwtypesOptions();
     }
-  }, [typeValue, classValue]);
+  }, [typeValue, classValue, requestHwTypes]);
 
   // Set class for custom_group
   useEffect(() => {
@@ -456,49 +430,31 @@ const ReporterItemsForm: FC<Props> = ({
 
   useEffect(() => {
     async function fetchCustomTableOptions() {
-      setIsLoadingCustomTablesData(true);
-      try {
-        const response = await postApi<CustomTableResponseDTO, CustomTablesConfigurationRequest>(
-          '/api/configuration/v1/customtables',
-          { class: classValue, hw_type: hwTypeValue, subsystem: subsystemValue }
-        );
-        const { data } = response.data;
-        setOptionsCustomTables(data);
-      } catch (error) {
-        const axiosError = error as AxiosError<BasicResponseDTO>;
-        console.error(axiosError);
-        Log.error(axiosError.response.data.message, axiosError);
-      } finally {
-        setIsLoadingCustomTablesData(false);
-      }
+      const response = await requestCustomTables(signal => postApi<CustomTableResponseDTO, CustomTablesConfigurationRequest>(
+        '/api/configuration/v1/customtables',
+        { class: classValue, hw_type: hwTypeValue, subsystem: subsystemValue },
+        { signal }
+      ));
+      if (response) setOptionsCustomTables(response.data.data);
     }
     if (typeValue === REPORT_ITEM_TYPE.custom_table && subsystemValue) {
       void fetchCustomTableOptions();
     }
-  }, [subsystemValue, classValue, hwTypeValue, typeValue]);
+  }, [subsystemValue, classValue, hwTypeValue, typeValue, requestCustomTables]);
 
   useEffect(() => {
     async function fetchCustomTablePropertiesOptions() {
-      setIsLoadingCustomTablesProperties(true);
-      try {
-        const response = await postApi<PropsResponseDTO, CustomTablesConfigurationRequest>(
-          `/api/configuration/v1/customtables/${customTableValue}/properties`,
-          { class: classValue, hw_type: hwTypeValue, subsystem: subsystemValue }
-        );
-        const { data } = response.data;
-        setOptionsCustomTablesProperties(data);
-      } catch (error) {
-        const axiosError = error as AxiosError<BasicResponseDTO>;
-        console.error(axiosError);
-        Log.error(axiosError.response.data.message, axiosError);
-      } finally {
-        setIsLoadingCustomTablesProperties(false);
-      }
+      const response = await requestCustomTableProps(signal => postApi<PropsResponseDTO, CustomTablesConfigurationRequest>(
+        `/api/configuration/v1/customtables/${customTableValue}/properties`,
+        { class: classValue, hw_type: hwTypeValue, subsystem: subsystemValue },
+        { signal }
+      ));
+      if (response) setOptionsCustomTablesProperties(response.data.data);
     }
     if (typeValue === REPORT_ITEM_TYPE.custom_table && customTableValue) {
       void fetchCustomTablePropertiesOptions();
     }
-  }, [customTableValue, classValue, hwTypeValue, subsystemValue, typeValue]);
+  }, [customTableValue, classValue, hwTypeValue, subsystemValue, typeValue, requestCustomTableProps]);
 
   useEffect(() => {
     async function fetchMetricPropertiesOptions() {
@@ -508,6 +464,7 @@ const ReporterItemsForm: FC<Props> = ({
             class: classValue,
             hw_type: hwTypeValue,
             subsystem: subsystemValue,
+            withDeleted: withDeletedValue,
             item_ids: ruleValues?.items?.map((obj) => obj.item_id),
             regex: ruleValues?.regex,
             tags: ruleValues?.tags?.map((obj) => obj.tag_id),
@@ -576,7 +533,7 @@ const ReporterItemsForm: FC<Props> = ({
         void getItemOptions();
       }
     }
-  }, [isPropertiesVisible, customGroupValue, ruleValues]);
+  }, [isPropertiesVisible, customGroupValue, ruleValues, withDeletedValue]);
 
   function loadFromRule() {
     if (ruleValues === undefined) {
@@ -617,6 +574,7 @@ const ReporterItemsForm: FC<Props> = ({
       class: classValue,
       hw_type: hwTypeValue,
       subsystem: subsystemValue,
+      withDeleted: withDeletedValue,
       item_ids: ruleValues?.items?.map((obj) => obj.item_id),
       regex: ruleValues?.regex,
       tags: ruleValues?.tags?.map((obj) => obj.tag_id),
@@ -651,7 +609,7 @@ const ReporterItemsForm: FC<Props> = ({
       items: rule?.items
         ? itemsOptions.filter((obj) => ruleItemsId.includes(obj.item_id))
         : undefined,
-      parents: rule?.parents
+      parents: hasParentsFilter(rule?.parents)
         ? {
           intersection: rule.parents.intersection,
           item_ids: rule.parents.items?.map(obj => obj.item_id),

@@ -22,7 +22,7 @@ export const SearchHelpTooltip: FC = () => (
     <br />
     4) <strong>Storage Filters:</strong> Volume ID (e.g.
     &apos;6005076300808AE5100000000000001A&apos;), Health Status (e.g. &apos;OK&apos;,
-    &apos;Warning&apos;, &apos;Error&apos;, &apos;Unknown&apos;)
+    &apos;Warning&apos;, &apos;Error&apos;, &apos;Unknown&apos;, &apos;Ignored&apos;)
     <br />
     5) <strong>Tags:</strong> Select one or multiple tags from dropdown list
     <br />

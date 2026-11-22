@@ -7,6 +7,7 @@ import { Subsystem } from './subsystem.entity';
 import { CustomGroup } from './customGroup.entity';
 import { MicroserviceVariables } from './microserviceVariables.entity';
 import { Export } from './export.entity';
+import { OtelExportSelection } from './otelExportSelection.entity';
 import { AlertingGroup } from './alertingGroup.entity';
 import { ReportItem } from './reportItem.entity';
 import { ItemPropertyChangeFilterRule } from './itemPropertyChangeFilterRule.entity';
@@ -66,4 +67,7 @@ export class HwType {
 
   @OneToMany(() => GroupFolder, (groupFolder) => groupFolder._hw_type)
   group_folders?: GroupFolder[];
+
+  @OneToMany(() => OtelExportSelection, (selection) => selection._hw_type)
+  otel_selections?: OtelExportSelection[];
 }

@@ -1,12 +1,13 @@
 import { DeleteOutlined, UploadOutlined } from "@ant-design/icons";
 import { ArrayResponseDTO } from "@dto/basicResponse.dto";
 import { SettingKey, SettingsItem } from "@dto/settings.dto";
-import { Button, Card, Checkbox, Col, Form, FormProps, Input, List, Popconfirm, Row, Space, Tooltip, Typography, Upload, UploadProps } from "antd";
+import { Button, Card, Checkbox, Col, Flex, Form, FormProps, Input, Popconfirm, Row, Space, Tooltip, Typography, Upload, UploadProps } from "antd";
 import { useForm } from "antd/es/form/Form";
 import { RcFile } from "antd/es/upload";
 import { FC, useEffect, useState } from "react";
 import { XmHelp } from "src/component/help/XmHelp";
 import { XmInputPassword } from "src/component/inputPassword/XmInputPassword";
+import { XmListy } from "src/component/list/XmListy";
 import { XmSpinner } from "src/component/spinner/XmSpinner";
 import { API_URL } from "src/data/Api";
 import { BasicFormProps } from "src/data/props";
@@ -25,12 +26,18 @@ const keys = SettingKey.SSO;
 function test() {
   //Open a child window for user interaction
   const popup = (window.open('', '', 'height=600,width=500,scrollbars=1'));
-  popup.document.write('Authorizing...');
+  if (!popup) {
+    Log.error('Could not open popup window. Please allow popups for this site.');
+    return;
+  }
+  popup.document.body.textContent = 'Authorizing...';
   //Start the SSO login sequence using the request URL
   popup.location = GLOB.SERVER_URL + API_URL.OIDC + '/redirectTest';
 }
 
-export const SsoOptions: FC = props => {
+export const SsoOptions: FC = () => {
+  // react compiler cannot track form.isFieldsTouched()/getFieldsError()
+  'use no memo';
   const [data, setData] = useState<SettingsItem>();
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
@@ -135,7 +142,9 @@ export const SsoOptions: FC = props => {
 
         <Tooltip
           title={<div>
-            Secret code from authorization server for this client
+            Secret code from authorization server for this client<br />
+            When present, the auth method is POST.<br />
+            You may need to set the method explicitly at the Authorization Server for some IdPs.
           </div>}
         >
           <Form.Item label="Client secret" name={keys.get('CLIENT_SECRET')} rules={[{ whitespace: true }]}>
@@ -206,24 +215,22 @@ export const SsoOptions: FC = props => {
           </Button>
         </Upload>
 
-        <List
-          bordered
-          loading={isLoading}
-          dataSource={certs}
-          header="Certificate list"
-          renderItem={item => (
-            <List.Item
-              key={item}
-              actions={[<Popconfirm key="list-sso-crt-remove"
+        <XmListy<string>
+          cardProps={{ type: "inner", title: "Certificate list" }}
+          items={certs}
+          rowKey={item => item}
+          itemRender={item => (
+            <Flex align="center" justify="space-between" gap="small">
+              <span style={{ minWidth: 0 }}>{item}</span>
+              <Popconfirm
                 title={<span>Are you sure to remove certificate <strong>{item}</strong>?</span>}
-                okText="Delete" onConfirm={() => removeCrt(item)}>
+                okText="Delete" onConfirm={() => removeCrt(item)}
+              >
                 <Button className="hover-danger" type="text" title="Remove CRT">
                   <DeleteOutlined />
                 </Button>
-              </Popconfirm>]}
-            >
-              {item}
-            </List.Item>
+              </Popconfirm>
+            </Flex>
           )}
         />
 

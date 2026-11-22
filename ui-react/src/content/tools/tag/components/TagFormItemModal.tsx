@@ -1,18 +1,33 @@
 import { Class, Item, ItemGroupPreview, ItemsResponseDTO, LabelsResponseDTO, Subsystem, SubsystemsResponseDTO } from '@dto/architecture.dto';
 import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import { ItemGroupWithLabels } from '@dto/customGroup.dto';
-import { Button, Form, Space } from 'antd';
+import { Button, Form, Radio, RadioChangeEvent, Space } from 'antd';
 import axios, { AxiosError, AxiosResponse } from 'axios';
 import { Dispatch, FC, SetStateAction, useContext, useEffect, useState } from 'react';
 import { XmModal } from "src/component/modal/XmModal";
 import { XmSelect } from 'src/component/select/XmSelect';
-import XmRule, { defaultRule } from 'src/component/selectItems/XmRule';
+import XmRule, { defaultRule, FilterModeType, formatRuleDataForApi } from 'src/component/selectItems/XmRule';
 import { RuleGroup } from 'src/component/selectItems/XmRuleList';
+import { useAbortController } from 'src/hook/useAbortController';
+import { useLatestGet } from 'src/hook/useLatestRequest';
 import { Log } from 'src/service/log.service';
 import { postApi } from 'src/util/apiCalls';
 import XmPreviewRuleForm from '../../../../component/previewRuleForm/XmPreviewRuleForm';
 import { getClasses } from '../../alerting/alertingService';
 import { TagContext } from '../context/tagContext';
+import { buildDynamicRuleBody, mergeStaticItems } from '../helpers/functions';
+
+type SaveAs = 'dynamic' | 'static';
+
+const SAVE_AS_OPTIONS: { label: string; value: SaveAs }[] = [
+  { label: 'Dynamic rule', value: 'dynamic' },
+  { label: 'Static items', value: 'static' },
+];
+
+const SAVE_AS_HELP: Record<SaveAs, string> = {
+  dynamic: 'The rule is stored and re-evaluated on every read. Newly added matching items appear under this tag automatically.',
+  static: 'The currently matching items are pinned once. New matching items will not be added later.',
+};
 
 interface OptionsHwtypesResponseDTO extends BasicResponseDTO {
   data: OptionsHwtypes[];
@@ -42,7 +57,12 @@ const layout = {
 
 
 const TagFormItemModal: FC<Props> = ({ isModalOpen, setIsModalOpen }) => {
-  const { setItemsData, setWasEditTag } = useContext(TagContext);
+  // xmRule resets form data on change
+  'use no memo';
+  const { setItemsData, setWasEditTag, setPendingRules } = useContext(TagContext);
+  const [ruleMode, setRuleMode] = useState<FilterModeType>('items');
+  const [saveAs, setSaveAs] = useState<SaveAs>('dynamic');
+  const isDynamicSave = ruleMode === 'regex' && saveAs === 'dynamic';
 
   const [form] = Form.useForm<ItemsForm>();
 
@@ -57,10 +77,11 @@ const TagFormItemModal: FC<Props> = ({ isModalOpen, setIsModalOpen }) => {
   const [classOptions, setClassOptions] = useState<Class[]>([]);
   const [isLoadingClasses, setIsLoadingClasses] = useState(false);
   const [hwTypeOptions, setHwTypeOptions] = useState<OptionsHwtypes[]>([]);
-  const [isLoadingHyTypes, setIsLoadingHyTypes] = useState(false);
   const [subsystemOptions, setSubsystemOptions] = useState<Subsystem[]>([]);
-  const [isLoadingSubsystem, setIsLoadingSubsystem] = useState(false);
   const [isLoadingForm, setIsLoadingForm] = useState(false);
+  const { signal: classesSignal } = useAbortController();
+  const [requestHwTypes, isLoadingHyTypes] = useLatestGet<OptionsHwtypesResponseDTO>();
+  const [requestSubsystems, isLoadingSubsystem] = useLatestGet<SubsystemsResponseDTO>();
 
   useEffect(() => {
     void getDataClasses();
@@ -69,10 +90,11 @@ const TagFormItemModal: FC<Props> = ({ isModalOpen, setIsModalOpen }) => {
   const getDataClasses = async () => {
     setIsLoadingClasses(true);
     try {
-      const response = await getClasses();
+      const response = await getClasses({ signal: classesSignal });
       const { data } = response.data;
       setClassOptions(data);
     } catch (error) {
+      if (axios.isCancel(error)) return;
       const axiosError = error as AxiosError<BasicResponseDTO>;
       Log.error(axiosError.response?.data?.message ?? axiosError.message, axiosError);
     } finally {
@@ -81,52 +103,25 @@ const TagFormItemModal: FC<Props> = ({ isModalOpen, setIsModalOpen }) => {
   };
 
   const getDataHwTypes = async (value: string) => {
-    try {
-      if (isHwType(value)) {
-        setIsLoadingHyTypes(true);
-        const response = await axios.get<OptionsHwtypesResponseDTO>(
-          `/api/architecture/v1/hw_types?active=true&class=${value}`
-        );
-        const { data } = response.data;
-        setHwTypeOptions(data);
-      } else {
-        setIsLoadingSubsystem(true);
-        const response = await axios.get<SubsystemsResponseDTO>(
-          `/api/architecture/v1/subsystems?class=${value}&type=tags&active=true`
-        );
-        const { data } = response.data;
-        setSubsystemOptions(data);
-      }
-    } catch (error) {
-      const axiosError = error as AxiosError<BasicResponseDTO>;
-      Log.error(axiosError.response?.data?.message ?? axiosError.message, axiosError);
-    } finally {
-      setIsLoadingHyTypes(false);
-      setIsLoadingSubsystem(false);
+    if (isHwType(value)) {
+      const hwTypes = await requestHwTypes(`/api/architecture/v1/hw_types?active=true&class=${value}&managed=true`);
+      if (hwTypes) setHwTypeOptions(hwTypes);
+    } else {
+      const subsystems = await requestSubsystems(`/api/architecture/v1/subsystems?class=${value}&type=tags&active=true`);
+      if (subsystems) setSubsystemOptions(subsystems);
     }
   };
 
   const getDataSubsystem = async (value: string) => {
-    try {
-      setIsLoadingSubsystem(true);
-      const response = await axios.get<SubsystemsResponseDTO>(
-        `/api/architecture/v1/hw_types/${value}/subsystems?type=tags`
-      );
-      const { data } = response.data;
-      setSubsystemOptions(data);
-    } catch (error) {
-      const axiosError = error as AxiosError<BasicResponseDTO>;
-      Log.error(axiosError.response?.data?.message ?? axiosError.message, axiosError);
-    } finally {
-      setIsLoadingSubsystem(false);
-    }
+    const subsystems = await requestSubsystems(`/api/architecture/v1/hw_types/${value}/subsystems?type=tags`);
+    if (subsystems) setSubsystemOptions(subsystems);
   };
 
   const handleClasses = (value: string) => {
     form.setFieldsValue({
       hw_type: undefined,
       subsystem: undefined,
-      ...defaultRule,
+      rule: defaultRule,
     });
     void getDataHwTypes(value);
   };
@@ -134,14 +129,12 @@ const TagFormItemModal: FC<Props> = ({ isModalOpen, setIsModalOpen }) => {
   const handleHwType = (value: string) => {
     form.setFieldsValue({
       subsystem: undefined,
-      ...defaultRule,
+      rule: defaultRule,
     });
     void getDataSubsystem(value);
   };
   const handleSubsystem = () => {
-    form.setFieldsValue({
-      ...defaultRule,
-    });
+    form.setFieldValue('rule', defaultRule);
   };
 
   useEffect(() => {
@@ -157,6 +150,7 @@ const TagFormItemModal: FC<Props> = ({ isModalOpen, setIsModalOpen }) => {
       subsystem: undefined,
       rule: defaultRule,
     });
+    setSaveAs('dynamic');
   }, [isModalOpen]);
 
   const handleCloseModal = () => {
@@ -178,22 +172,30 @@ const TagFormItemModal: FC<Props> = ({ isModalOpen, setIsModalOpen }) => {
     }
   };
 
-  const filterDuplicates = (
-    arr: Item[]
-  ) => {
-    const uniqueIds = new Set();
-    return arr.filter((obj) => {
-      if (uniqueIds.has(obj.item_id)) {
-        return false;
-      } else {
-        uniqueIds.add(obj.item_id);
-        return true;
-      }
+
+  const addPendingRule = (values: ItemsForm) => {
+    const body = buildDynamicRuleBody({
+      cls: values.class,
+      hw_type: isHwType(values.class) ? values.hw_type : undefined,
+      subsystem: values.subsystem,
+      rule: formatRuleDataForApi(values.rule),
     });
+    if (!body) {
+      Log.error('Please enter at least one regular expression');
+      return;
+    }
+    const labeledItems = [...(values.rule.parents?.items ?? []), ...(values.rule.exclude?.items ?? [])].filter((item) => item.label);
+    const itemLabels = Object.fromEntries(labeledItems.map((item) => [item.item_id, item.label]));
+    setPendingRules((prev) => [...prev, { key: crypto.randomUUID(), body, itemLabels }]);
+    setWasEditTag(true);
+    setIsModalOpen(false);
   };
 
-
   const handleSubmit = async (values: ItemsForm) => {
+    if (isDynamicSave) {
+      addPendingRule(values);
+      return;
+    }
     setIsLoadingForm(true);
 
     try {
@@ -240,7 +242,7 @@ const TagFormItemModal: FC<Props> = ({ isModalOpen, setIsModalOpen }) => {
             };
           });
 
-        setItemsData((prevData) => filterDuplicates([...prevData, ...newAliases]));
+        setItemsData((prevData) => mergeStaticItems(prevData, newAliases));
       }
 
       if (values?.rule?.regex) {
@@ -280,7 +282,7 @@ const TagFormItemModal: FC<Props> = ({ isModalOpen, setIsModalOpen }) => {
           _hw_type: hwTypeLabel ? { label: hwTypeLabel } : undefined,
         }));
 
-        setItemsData((prevData) => filterDuplicates([...prevData, ...newAliases]));
+        setItemsData((prevData) => mergeStaticItems(prevData, newAliases));
       }
 
       setWasEditTag(true);
@@ -362,8 +364,19 @@ const TagFormItemModal: FC<Props> = ({ isModalOpen, setIsModalOpen }) => {
             ignoreReadonly
           />
         </Form.Item>
-        <XmRule cls={classValue} hw_type={form.getFieldValue('hw_type')} subsystem={form.getFieldValue('subsystem')} noTagMode mountPoint={['rule']} />
+        <XmRule cls={form.getFieldValue('class')} hw_type={form.getFieldValue('hw_type')} subsystem={form.getFieldValue('subsystem')} noTagMode mountPoint={['rule']} onModeChange={setRuleMode} />
         <XmPreviewRuleForm />
+        {ruleMode === 'regex' && (
+          <Form.Item {...layout} label='Save as' extra={SAVE_AS_HELP[saveAs]}>
+            <Radio.Group
+              options={SAVE_AS_OPTIONS}
+              optionType='button'
+              size='small'
+              value={saveAs}
+              onChange={(e: RadioChangeEvent) => setSaveAs(e.target.value as SaveAs)}
+            />
+          </Form.Item>
+        )}
         <Form.Item style={{ display: 'flex', justifyContent: 'end', marginBottom: 0 }}>
           <Space size={10}>
             <Button

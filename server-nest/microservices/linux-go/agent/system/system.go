@@ -25,7 +25,7 @@ type SystemInterface interface {
 	GetEnvironmentVariable(key string) string
 
 	// Collector methods
-	Collect() (model.EntityMetricsCollection, []model.Architecture, model.ConfigurationMetricsCollection, []model.SyslogEntry, error) //TODO: THIS IS UTTERLY DISGUSTING, CHANGE THE FUCKING SYSLOG LATER, STUPID DESIGN!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+	Collect() (model.EntityMetricsCollection, []model.Architecture, model.ConfigurationMetricsCollection, []model.SyslogEntry, []model.ProcessSnapshot, error) //TODO: THIS IS UTTERLY DISGUSTING, CHANGE THE FUCKING SYSLOG LATER, STUPID DESIGN!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 	InitCollectorManager()
 
 	GetParentArchitecture() model.Architecture
@@ -125,12 +125,25 @@ func (l *LinuxSystemAdapter) GetMappingInformation() bool {
 	return l.linuxSys.GetMappingInformation()
 }
 
-// BuildMappingRequest builds the Linux-specific mapping lookup. The server
-// resolves Linux agents by UUID alone, so only AgentId+HwType are populated.
+// BuildMappingRequest builds the Linux-specific mapping lookup. Linux on
+// Power (identified via /proc/ppc64/lparcfg) is mapped the same way as AIX:
+// by HMC-managed frame serial + partition name + LPAR id. Every other Linux
+// host resolves primarily by UUID, with CloudInstanceId only used as a
+// fallback when that lookup finds nothing (see LinuxServiceServer.GetAgentMappingInfo).
 func (l *LinuxSystemAdapter) BuildMappingRequest() *pb.MappingRequest {
+	if id, ok := l.linuxSys.GetPowerIdentity(); ok {
+		return &pb.MappingRequest{
+			AgentId:      l.linuxSys.UUID,
+			HwType:       "power",
+			ServerSerial: id.Serial,
+			VmLabel:      id.PartName,
+			LparId:       id.LparID,
+		}
+	}
 	return &pb.MappingRequest{
-		AgentId: l.linuxSys.UUID,
-		HwType:  "linux",
+		AgentId:         l.linuxSys.UUID,
+		HwType:          "linux",
+		CloudInstanceId: l.linuxSys.GetCloudInstanceId(),
 	}
 }
 
@@ -152,12 +165,13 @@ func (l *LinuxSystemAdapter) InitCollectorManager() {
 	l.collectorManager.RegisterConfigurationCollector(linux.NewLinuxProcessCollector(uuid, l.linuxSys.GetAgentConfig().ProcessCollectionConfig))
 	l.collectorManager.RegisterConfigurationCollector(linux.NewLinuxNetworkCollector(uuid, *l.linuxSys.GetAgentConfig().NetworkConfig))
 	l.collectorManager.RegisterConfigurationCollector(linux.NewLinuxBaseconfCollector(uuid))
-	l.collectorManager.RegisterConfigurationCollector(linux.NewLinuxMultipathCollector(uuid))
+	l.collectorManager.RegisterConfigurationCollector(linux.NewLinuxMultipathCollector(uuid, l.linuxSys))
 	l.collectorManager.RegisterConfigurationCollector(linux.NewLinuxMemoryPagingCollector(uuid))
 	l.collectorManager.RegisterConfigurationCollector(linux.NewLinuxPgsDeviceCollector(uuid))
 	l.collectorManager.RegisterConfigurationCollector(linux.NewLinuxFilesystemCollector(uuid))
-	l.collectorManager.RegisterConfigurationCollector(linux.NewLinuxLVMCollector(uuid))
+	l.collectorManager.RegisterConfigurationCollector(linux.NewLinuxLVMCollector(uuid, l.linuxSys))
 	l.collectorManager.RegisterConfigurationCollector(linux.NewLinuxIOStatCollector(uuid))
+	l.collectorManager.RegisterConfigurationCollector(linux.NewLinuxSANCollector(uuid, l.linuxSys))
 	l.collectorManager.RegisterConfigurationCollector(linux.NewLinuxPressureCollector(uuid))
 	zfsStep := 0
 	if cfg := l.linuxSys.GetAgentConfig().ZFSConfig; cfg != nil {
@@ -172,6 +186,9 @@ func (l *LinuxSystemAdapter) InitCollectorManager() {
 	l.collectorManager.RegisterCollector(linux.NewLinuxNFSCollector(uuid))
 
 	l.collectorManager.NewSysLogCollector(uuid)
+
+	psCfg := l.linuxSys.GetAgentConfig().PsConfig
+	l.collectorManager.SetPsCollector(linux.NewLinuxPsCollector(uuid, psCfg, l.linuxSys.GetAgentConfig().SelfMonitoring))
 }
 
 func (l *LinuxSystemAdapter) GetOSName() string {
@@ -206,6 +223,58 @@ func (a *AIXSystemAdapter) SetConfig(cfg config.AgentConfig) {
 
 func (a *AIXSystemAdapter) InitCollectorManager() {
 	a.collectorManager = collector.NewCollectorManager(a.aixSys.UUID)
+	a.logger = logger.GetLogger("application")
+	uuid := a.aixSys.UUID
+
+	a.collectorManager.RegisterConfigurationCollector(aix.NewAIXBaseconfCollector(uuid, a.aixSys))
+	a.collectorManager.RegisterConfigurationCollector(aix.NewAIXFilesystemCollector(uuid))
+	a.collectorManager.RegisterConfigurationCollector(aix.NewAIXLVMCollector(uuid, a.aixSys))
+	a.collectorManager.RegisterConfigurationCollector(aix.NewAIXMultipathCollector(uuid, a.aixSys))
+
+	a.collectorManager.RegisterCollector(aix.NewAIXCPUCollector(uuid))
+	a.collectorManager.RegisterCollector(aix.NewAIXMemoryCollector(uuid))
+	a.collectorManager.RegisterCollector(aix.NewAIXPagingCollector(uuid))
+
+	sanCfg := config.AIXSANConfig{}
+	lanCfg := config.AIXLANConfig{}
+	errlogCfg := config.AIXErrLogConfig{}
+	if aixCfg := a.aixSys.GetAgentConfig().AIXConfig; aixCfg != nil {
+		if aixCfg.SAN != nil {
+			sanCfg = *aixCfg.SAN
+		}
+		if aixCfg.LAN != nil {
+			lanCfg = *aixCfg.LAN
+		}
+		if aixCfg.ErrLog != nil {
+			errlogCfg = *aixCfg.ErrLog
+		}
+	}
+
+	a.collectorManager.RegisterConfigurationCollector(aix.NewAIXSEACollector(uuid))
+	a.collectorManager.RegisterConfigurationCollector(aix.NewAIXSANCollector(uuid, sanCfg, a.aixSys))
+	a.collectorManager.RegisterConfigurationCollector(aix.NewAIXLANCollector(uuid, lanCfg))
+	a.collectorManager.RegisterConfigurationCollector(aix.NewAIXJobCollector(uuid, a.aixSys.GetAgentConfig().ProcessCollectionConfig))
+
+	a.collectorManager.SetSyslogCollector(aix.NewAIXErrLogCollector(uuid, errlogCfg))
+
+	if psCfg := a.aixSys.GetAgentConfig().PsConfig; psCfg != nil {
+		a.collectorManager.SetPsCollector(aix.NewAIXPsCollector(uuid, psCfg, a.aixSys.GetAgentConfig().SelfMonitoring))
+	}
+}
+
+func (a *AIXSystemAdapter) BuildMappingRequest() *pb.MappingRequest {
+	id := a.aixSys.GetIdentity()
+	return &pb.MappingRequest{
+		AgentId:      a.aixSys.UUID,
+		HwType:       "power",
+		ServerSerial: id.Serial,
+		VmLabel:      id.PartName,
+		LparId:       id.LparID,
+	}
+}
+
+func (a *AIXSystemAdapter) GetMappingInformation() bool {
+	return a.aixSys.GetMappingInformation()
 }
 
 func (a *AIXSystemAdapter) GetOSName() string {
@@ -232,10 +301,10 @@ func NewSystem(config config.AgentConfig) SystemInterface {
 		return &LinuxSystemAdapter{linuxSys: linux.NewLinuxSystem(config)}
 	case "darwin":
 		return &LinuxSystemAdapter{linuxSys: linux.NewLinuxSystem(config)}
-	/*case "windows":
-		return &WindowsSystemAdapter{windowsSys: windows.NewWindowsSystem(config)}
 	case "aix":
-		return &AIXSystemAdapter{aixSys: aix.NewAIXSystem(config)}*/
+		return &AIXSystemAdapter{aixSys: aix.NewAIXSystem(config)}
+	/*case "windows":
+	return &WindowsSystemAdapter{windowsSys: windows.NewWindowsSystem(config)}*/
 	default:
 		// Default to Linux for Unix-like systems
 		return &LinuxSystemAdapter{linuxSys: linux.NewLinuxSystem(config)}
@@ -257,20 +326,24 @@ func (l *LinuxSystemAdapter) GetParentArchitecture() model.Architecture {
 		"linux",
 	)
 
+	if wwns := l.linuxSys.GetWWNs(); len(wwns) > 0 {
+		arch.SetWWNs(wwns)
+	}
+
 	return arch
 }
 
 // Collect gathers all metrics from this Linux system
-func (l *LinuxSystemAdapter) Collect() (model.EntityMetricsCollection, []model.Architecture, model.ConfigurationMetricsCollection, []model.SyslogEntry, error) {
+func (l *LinuxSystemAdapter) Collect() (model.EntityMetricsCollection, []model.Architecture, model.ConfigurationMetricsCollection, []model.SyslogEntry, []model.ProcessSnapshot, error) {
 
-	collection, architectures, confs, sysLogEntries, err := l.collectorManager.CollectAll()
+	collection, architectures, confs, sysLogEntries, processSnapshots, err := l.collectorManager.CollectAll()
 	architectures = append(architectures, l.GetParentArchitecture())
 	if err != nil {
 		l.logger.Error("Error collecting metrics: %v", err)
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 
-	return collection, architectures, confs, sysLogEntries, nil
+	return collection, architectures, confs, sysLogEntries, processSnapshots, nil
 }
 
 func (w *WindowsSystemAdapter) GetParentArchitecture() model.Architecture {
@@ -293,22 +366,37 @@ func (w *WindowsSystemAdapter) Collect() (model.MetricsCollection, []model.Archi
 }
 
 func (a *AIXSystemAdapter) GetParentArchitecture() model.Architecture {
-	return model.NewBasicArchitecture(
+	label, err := a.ExecuteCommand("uname -n")
+	if err != nil || label == "" {
+		label = "aix-host"
+	}
+	arch := model.NewBasicArchitecture(
 		a.aixSys.UUID,
-		"aix-host",
+		label,
 		"linux",
 		"server",
 		"aix",
 	)
+
+	if wwns := a.aixSys.GetWWNs(); len(wwns) > 0 {
+		arch.SetWWNs(wwns)
+	}
+
+	return arch
 }
 
 // Collect gathers all metrics from this AIX system
-func (a *AIXSystemAdapter) Collect() (model.MetricsCollection, []model.Architecture, error) {
-	collection := model.NewMetricsCollection()
+func (a *AIXSystemAdapter) Collect() (model.EntityMetricsCollection, []model.Architecture, model.ConfigurationMetricsCollection, []model.SyslogEntry, []model.ProcessSnapshot, error) {
+	collection, architectures, confs, sysLogEntries, processSnapshots, err := a.collectorManager.CollectAll()
+	architectures = append(architectures, a.GetParentArchitecture())
+	if err != nil {
+		if a.logger != nil {
+			a.logger.Error("Error collecting metrics: %v", err)
+		}
+		return nil, nil, nil, nil, nil, err
+	}
 
-	// Collect system-wide metrics
-
-	return collection, nil, nil
+	return collection, architectures, confs, sysLogEntries, processSnapshots, nil
 }
 
 type systemMetricsResult struct {

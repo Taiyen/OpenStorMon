@@ -13,7 +13,7 @@ interface Option {
 }
 
 export const TagSelect: FC<BaseSelectProps & {
-  selectRef: RefObject<RefSelectProps>;
+  selectRef: RefObject<RefSelectProps | null>;
   value: string | null;
   onChange: (val: string) => void;
   options: Option[];
@@ -37,8 +37,8 @@ export const TagSelect: FC<BaseSelectProps & {
 );
 
 export const TagCategorySelects: FC<BaseSelectProps & {
-  tagCategorySelectRef: RefObject<RefSelectProps>;
-  categoryTagSelectRef: RefObject<RefSelectProps>;
+  tagCategorySelectRef: RefObject<RefSelectProps | null>;
+  categoryTagSelectRef: RefObject<RefSelectProps | null>;
   selectedTagCategory: string | null;
   selectedCategoryTag: string | null;
   onCategoryChange: (val: string) => void;
@@ -93,8 +93,8 @@ export const TagCategorySelects: FC<BaseSelectProps & {
   );
 
 export const TechnologySelects: FC<BaseSelectProps & {
-  technologySelectRef: RefObject<RefSelectProps>;
-  subsystemSelectRef: RefObject<RefSelectProps>;
+  technologySelectRef: RefObject<RefSelectProps | null>;
+  subsystemSelectRef: RefObject<RefSelectProps | null>;
   selectedTechnology: string | null;
   selectedSubsystem: string | null;
   onTechnologyChange: (val: string) => void;
@@ -149,7 +149,7 @@ export const TechnologySelects: FC<BaseSelectProps & {
   );
 
 export const HealthStatusSelect: FC<BaseSelectProps & {
-  healthStatusSelectRef: RefObject<RefSelectProps>;
+  healthStatusSelectRef: RefObject<RefSelectProps | null>;
   value: string | null;
   onChange: (val: string) => void;
   options: Option[];

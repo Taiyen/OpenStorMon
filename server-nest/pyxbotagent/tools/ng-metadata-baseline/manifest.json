@@ -1,0 +1,376 @@
+{
+  "tool": {
+    "path": "server-nest/pyxbotagent/tools/audit_ng_metadata.py",
+    "sha256": "b59b4fe967128edd79ec2015c8f6dd2a5dbfb3b4503919dc327408cf64ccd9be"
+  },
+  "generatedAt": "2026-09-28T22:36:04.701531+00:00",
+  "gitHead": "0cfc8ee4208206e4e7c3b7a24e9352e05b16a126",
+  "arguments": [
+    "--gate",
+    "--baseline",
+    "/home/xormon/projects/nextgen/server-nest/pyxbotagent/tools/ng-metadata-baseline/findings.csv",
+    "--out-dir",
+    "/tmp/claude-1000/-home-xormon-projects-nextgen/786384c5-fffc-41f4-bac5-397e297feedc/scratchpad/g5",
+    "--write-baseline",
+    "--reason-file",
+    "/tmp/claude-1000/-home-xormon-projects-nextgen/786384c5-fffc-41f4-bac5-397e297feedc/scratchpad/rewrite-reason.md"
+  ],
+  "mode": "extractors run",
+  "inputs": {
+    "activeCsv": null,
+    "clientCatalog": null,
+    "pilotEvidence": {
+      "path": "server-nest/pyxbotagent/tools/audit_ng_metadata_pilot_ts4500.json",
+      "sha256": "f063d020fe9bee7720d2c723e807e3551f92118a31153e073e3af4f983325c80"
+    },
+    "ngSources": {
+      "labelsCombinedSha256": "cd2a448387aa4fa717b3ffc3af2f1927f7dfa256b4d7e7ea4e2cf737cca9df39",
+      "labelsSourceFileCount": 1021,
+      "ngBuiltAt": "2026-09-28T22:06:54.714Z",
+      "entityFiles": 738,
+      "entityTables": 738,
+      "entityFailures": 0,
+      "views": 0,
+      "viewsSkipped": 0,
+      "viewOccurrences": 0,
+      "viewOccurrencesUnresolved": 0
+    },
+    "api": {
+      "base": null,
+      "scopes": [],
+      "calls": []
+    }
+  },
+  "extractors": {
+    "server-nest/pyxbotagent/tools/read-ng-definitions.js": "b5decabfa68ef8873b8674fab905d20a1ac8a7556665a2f4305faae712340ca2",
+    "server-nest/pyxbotagent/tools/extract-product-metric-views.js": null,
+    "server-nest/pyxbotagent/tools/product-view-sources.js": null,
+    "server-nest/pyxbotagent/tools/inventory-product-views.js": null
+  },
+  "extractorExtensions": {
+    "server-nest/pyxbotagent/tools/read-ng-definitions.js": "reads NG's build (MetadataRegistry, MetricsWrapper class trees, entity schema registry) and writes the labels and schemas layouts; adds per metric `unitState`, `derivedFrom`, `valueType`, `rollup` and to the registry `withheldByScope`, `unreadKinds`, `metricFields`, `allowedValuesField`"
+  },
+  "stages": {
+    "labels": {
+      "state": "ok",
+      "command": [
+        "node",
+        "server-nest/pyxbotagent/tools/read-ng-definitions.js",
+        "--dist",
+        "server-nest/dist",
+        "--labels",
+        "/tmp/claude-1000/-home-xormon-projects-nextgen/786384c5-fffc-41f4-bac5-397e297feedc/scratchpad/g5/extract/labels/ng-labels.raw.json",
+        "--schemas",
+        "/tmp/claude-1000/-home-xormon-projects-nextgen/786384c5-fffc-41f4-bac5-397e297feedc/scratchpad/g5/extract/ng-metric-schemas.json"
+      ],
+      "exitCode": 0,
+      "stderrTail": "[read-ng-definitions] 858 kinds (0 not read), 7887 published metrics, 738 tables (0 entity file(s) failed), 16 NG warning(s), 1.2 s",
+      "outputs": {
+        "ng-labels.raw.json": {
+          "path": "/tmp/claude-1000/-home-xormon-projects-nextgen/786384c5-fffc-41f4-bac5-397e297feedc/scratchpad/g5/extract/labels/ng-labels.raw.json",
+          "sha256": "b836c2d733d00be9551eb737c769a8fba07e777c3985969370ff250abe2ba0db",
+          "bytes": 3949002
+        }
+      },
+      "notes": [
+        "[read-ng-definitions] 858 kinds (0 not read), 7887 published metrics, 738 tables (0 entity file(s) failed), 16 NG warning(s), 1.2 s",
+        "read from NG's build server-nest/dist, built 2026-09-28T22:06:54.714Z",
+        "16 NG warning(s) while loading, e.g. [getMetricsFromPages] error: storage datacore node single tab r_cache_hit not found"
+      ]
+    },
+    "schemas": {
+      "state": "ok",
+      "command": [
+        "node",
+        "server-nest/pyxbotagent/tools/read-ng-definitions.js",
+        "--dist",
+        "server-nest/dist",
+        "--labels",
+        "/tmp/claude-1000/-home-xormon-projects-nextgen/786384c5-fffc-41f4-bac5-397e297feedc/scratchpad/g5/extract/labels/ng-labels.raw.json",
+        "--schemas",
+        "/tmp/claude-1000/-home-xormon-projects-nextgen/786384c5-fffc-41f4-bac5-397e297feedc/scratchpad/g5/extract/ng-metric-schemas.json"
+      ],
+      "exitCode": 0,
+      "stderrTail": "[read-ng-definitions] 858 kinds (0 not read), 7887 published metrics, 738 tables (0 entity file(s) failed), 16 NG warning(s), 1.2 s",
+      "outputs": {
+        "ng-metric-schemas.json": {
+          "path": "/tmp/claude-1000/-home-xormon-projects-nextgen/786384c5-fffc-41f4-bac5-397e297feedc/scratchpad/g5/extract/ng-metric-schemas.json",
+          "sha256": "feca037387bbbb8e38d5073e3e345d496c29efae7c1a342fd18e1e2d8c941088",
+          "bytes": 1176346
+        }
+      },
+      "notes": [
+        "[read-ng-definitions] 858 kinds (0 not read), 7887 published metrics, 738 tables (0 entity file(s) failed), 16 NG warning(s), 1.2 s"
+      ]
+    },
+    "views": {
+      "state": "unavailable",
+      "command": null,
+      "exitCode": null,
+      "stderrTail": "",
+      "outputs": {},
+      "notes": [
+        "graph usage not checked: the view extractor scripts are not here (extract-product-metric-views.js, product-view-sources.js, inventory-product-views.js)"
+      ]
+    },
+    "view_occurrences": {
+      "state": "unavailable",
+      "command": null,
+      "exitCode": null,
+      "stderrTail": "",
+      "outputs": {},
+      "notes": [
+        "graph usage not checked: the view extractor scripts are not here (extract-product-metric-views.js, product-view-sources.js, inventory-product-views.js)"
+      ]
+    },
+    "api": {
+      "state": "skipped",
+      "command": null,
+      "exitCode": null,
+      "stderrTail": "",
+      "outputs": {},
+      "notes": [
+        "no --api-scopes given"
+      ]
+    }
+  },
+  "incomplete": [
+    {
+      "part": "stage views",
+      "reason": "graph usage not checked: the view extractor scripts are not here (extract-product-metric-views.js, product-view-sources.js, inventory-product-views.js)",
+      "effect": "graphs are not checked against definitions; the other checks ran"
+    },
+    {
+      "part": "stage view_occurrences",
+      "reason": "graph usage not checked: the view extractor scripts are not here (extract-product-metric-views.js, product-view-sources.js, inventory-product-views.js)",
+      "effect": "graphs are not checked against definitions; the other checks ran"
+    },
+    {
+      "part": "stage api",
+      "reason": "no --api-scopes given",
+      "effect": "not compared"
+    },
+    {
+      "part": "metric tables",
+      "reason": "6 table(s) whose name maps to no declared platform: metrics_application_task, metrics_database_hw_type, metrics_database_schema, metrics_database_subsystem, metrics_database_table, metrics_random_data",
+      "effect": "treated as internal or test tables; their columns are not counted as missing definitions"
+    },
+    {
+      "part": "collector code",
+      "reason": "the audit reads no collector code except the hand-read pilot evidence",
+      "effect": "units and meanings of stored values are verified only for the pilot"
+    },
+    {
+      "part": "public API",
+      "reason": "not queried",
+      "effect": "no api_source_mismatch checks"
+    },
+    {
+      "part": "client listing",
+      "reason": "no --active-csv given",
+      "effect": "no stale_client_listing checks against a CSV"
+    }
+  ],
+  "counts": {
+    "inventoryRows": 15124,
+    "inventoryMetrics": 9377,
+    "inventoryProperties": 5747,
+    "findings": 3218,
+    "byProblem": {
+      "ambiguous_label": 306,
+      "datatype_mismatch": 6,
+      "extraction_error": 6,
+      "label_conflict": 276,
+      "label_meaning_mismatch": 4,
+      "missing_definition": 1069,
+      "missing_enum_values": 8,
+      "missing_label": 2,
+      "missing_precision": 970,
+      "missing_scope_label": 7,
+      "unit_conflict": 16,
+      "unknown_unit": 37,
+      "unpublished_definition": 312,
+      "unverified_calculation": 75,
+      "wrong_kind": 124
+    },
+    "byStatus": {
+      "evidence_stale": 10,
+      "exception_candidate": 27,
+      "info": 6,
+      "needs_evidence": 202,
+      "open": 2973
+    },
+    "pilot": {
+      "device": {
+        "missing_definition": 9,
+        "missing_precision": 7,
+        "unit_conflict": 8,
+        "unverified_calculation": 16
+      },
+      "drive": {
+        "datatype_mismatch": 1,
+        "label_meaning_mismatch": 4,
+        "missing_definition": 10,
+        "missing_enum_values": 2,
+        "missing_precision": 3,
+        "unit_conflict": 8,
+        "unverified_calculation": 19
+      },
+      "library": {
+        "wrong_kind": 4
+      }
+    }
+  },
+  "problemClasses": {
+    "missing_definition": "a stored column, a drawn graph member or a child graph key has no metric definition in its kind",
+    "missing_label": "a definition or property without any label",
+    "unknown_unit": "a metric definition without a unit, or with a unit NG's unit table does not know",
+    "unit_conflict": "two statements of the same key in the same kind disagree on unit or type, or the stored value's unit disagrees with the definition",
+    "wrong_kind": "a key defined on one kind whose values are stored on another kind",
+    "datatype_mismatch": "a non-numeric column in a metrics table, or a text value offered as a metric",
+    "unpublished_definition": "a definition NG states on a page but does not return from its metric list",
+    "unverified_calculation": "a published value whose source is not a stored column, or whose computation is not proven",
+    "stale_client_listing": "a client listing (CSV export, client catalog) that disagrees with the current NG source",
+    "missing_precision": "a published metric without Default Precision (NG falls back to 0 decimals)",
+    "missing_enum_values": "a value with a closed set of states whose allowed values NG does not state",
+    "missing_scope_label": "a class, platform or kind without a label",
+    "label_conflict": "the same key in the same kind is named differently by two NG statements",
+    "ambiguous_label": "two published metrics of one kind share the short label the public API returns",
+    "undeclared_derivation": "a published `_max` companion whose relation to its base column the definition does not state",
+    "label_meaning_mismatch": "the label says something other than what the collector stores",
+    "api_source_mismatch": "the public API of the audited installation disagrees with the current source",
+    "extraction_error": "a source that could not be read completely; checks that need it were not run"
+  },
+  "outputs": {
+    "inventory.csv": {
+      "path": "/tmp/claude-1000/-home-xormon-projects-nextgen/786384c5-fffc-41f4-bac5-397e297feedc/scratchpad/g5/inventory.csv",
+      "sha256": "4197f57b951a5c53564702d70b68d002bb728b2446e10aa518185c4ff91f958c"
+    },
+    "findings.csv": {
+      "path": "/tmp/claude-1000/-home-xormon-projects-nextgen/786384c5-fffc-41f4-bac5-397e297feedc/scratchpad/g5/findings.csv",
+      "sha256": "db10eeeca2860b9bcffc277791cd371ba7e9f99aa9a8d5e5b91e5c4b9177fab6"
+    },
+    "summary.md": {
+      "path": "/tmp/claude-1000/-home-xormon-projects-nextgen/786384c5-fffc-41f4-bac5-397e297feedc/scratchpad/g5/summary.md",
+      "sha256": "7acf6004b5aabe168d3b45b19edab7bd2c9537babb24badc488875a585116cfb"
+    }
+  },
+  "pilotChecks": [
+    {
+      "id": "ts4500-capacity-bytes",
+      "targets": {
+        "device": [
+          "capacity_total",
+          "capacity_compressed_total"
+        ],
+        "logicallibrary": [
+          "capacity_total",
+          "capacity_compressed_total"
+        ]
+      },
+      "result": "consistent",
+      "detail": "The collector stores bytes (native and compressed cartridge capacity); the definition uses metricTypes.capacity with unit bytes and a tebi display prefix.",
+      "evidence": [
+        "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DeviceHandler.ts:241",
+        "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500LogicalLibraryHandler.ts:210",
+        "server-nest/src/service/metrics/Definitions.ts:64"
+      ]
+    },
+    {
+      "id": "ts4500-uncorected-error-key",
+      "targets": {
+        "drive": [
+          "uncorected_error",
+          "uncorected_error_max"
+        ]
+      },
+      "result": "consistent (key kept)",
+      "detail": "The key is misspelled but it is the stable identifier and must not be renamed; the collector fills it from errorsUncorrected and the label 'Uncorrected Errors' matches the drive property of the same report.",
+      "evidence": [
+        "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DriveHandler.ts:247",
+        "server-nest/src/service/metrics/class/SubsystemConfigBuilder.ts:304 (was 303)",
+        "server-nest/src/service/metrics/class/Tape.ts:663 (was 599)"
+      ]
+    },
+    {
+      "id": "ts4500-logical-library-drive-counts",
+      "targets": {
+        "logicallibrary": [
+          "drives_total",
+          "drives_with_cartridge"
+        ]
+      },
+      "result": "consistent",
+      "detail": "Counted from the drives assigned to the logical library and those holding a cartridge; defined as counts with 0 decimals.",
+      "evidence": [
+        "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500LogicalLibraryHandler.ts:176",
+        "server-nest/src/service/metrics/class/SubsystemConfigBuilder.ts:169"
+      ]
+    },
+    {
+      "id": "ts4500-drive-has-cartridge",
+      "targets": {
+        "drive": [
+          "drive_has_cartridge"
+        ]
+      },
+      "result": "consistent",
+      "detail": "1 when a volser is loaded, else 0; defined as a count with 0 decimals.",
+      "evidence": [
+        "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DriveHandler.ts:220",
+        "server-nest/src/service/metrics/class/SubsystemConfigBuilder.ts:176"
+      ]
+    },
+    {
+      "id": "ts4500-compression-ratio",
+      "targets": {
+        "device": [
+          "compression_ratio",
+          "compression_ratio_max"
+        ],
+        "drive": [
+          "compression_ratio",
+          "compression_ratio_max"
+        ]
+      },
+      "result": "consistent",
+      "detail": "Host-written data divided by data written to cartridges, stored as a ratio; the definition unit is ratio.",
+      "evidence": [
+        "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DeviceHandler.ts:278",
+        "server-nest/microservices/node/src/ibmts4500/configuration/handlers/TS4500DriveHandler.ts:252"
+      ]
+    },
+    {
+      "id": "ts4500-device-graphs-read-drives",
+      "targets": {
+        "device": [
+          "read_max",
+          "write_max",
+          "compressed_data_write_max",
+          "compression_ratio_max"
+        ]
+      },
+      "result": "consistent (kept apart)",
+      "detail": "The device overview has four 'Drives ...' graphs that draw the drive kind's values (childSubsystem drive); the same keys are also the device's own, stored in the device table. The audit keeps the two apart.",
+      "evidence": [
+        "server-nest/src/service/metrics/class/Tape.ts:483 (was 425)",
+        "server-nest/src/service/metrics/class/Tape.ts:483 (was 458)"
+      ]
+    }
+  ],
+  "gate": {
+    "baseline": "server-nest/pyxbotagent/tools/ng-metadata-baseline/findings.csv",
+    "baselineFound": true,
+    "baselineFindings": 4269,
+    "passed": false,
+    "newBlocking": 5,
+    "newReported": 89,
+    "gone": 1130,
+    "stagesNotRead": [],
+    "extractionErrors": {
+      "run": 6,
+      "baseline": 20
+    }
+  },
+  "durationSeconds": 3.5
+}

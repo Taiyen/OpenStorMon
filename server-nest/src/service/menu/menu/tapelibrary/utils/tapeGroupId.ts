@@ -6,7 +6,7 @@
 import { Request } from 'express';
 import { In } from 'typeorm';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ServerGroup } from '@xormon/entity/serverGroup.entity';
+import { ServerGroup } from '@entity/serverGroup.entity';
 import { User } from '@xormon/service/users/User';
 
 /** Appends `&group_id=` when group context is present (no-op when undefined). */

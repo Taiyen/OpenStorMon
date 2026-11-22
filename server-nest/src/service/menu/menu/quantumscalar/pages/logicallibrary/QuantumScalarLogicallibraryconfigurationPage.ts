@@ -1,10 +1,10 @@
 import { TapeLibraryConfigurationBasePage } from '../../../tapelibrary/base/TapeLibraryConfigurationBasePage';
 import { TapeLibraryMenuType } from '../../../tapelibrary/constants/types';
-import { Tab, Box, TextBox } from '@xormon/common/pageResponse.dto';
-import { Table } from '../../../Table';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
+import { Table } from '@menu/menu/Table';
 import { Request } from 'express';
-import { BOX_TYPE, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { BOX_TYPE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { QuantumScalarPartitionDataLoader } from '../../data-loaders/QuantumScalarPartitionDataLoader';
 import { TapeSubsystemConfigurationHelper } from '../../../tapelibrary/helpers/TapeSubsystemConfigurationHelper';
 

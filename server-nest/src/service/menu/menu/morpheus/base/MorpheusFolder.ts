@@ -1,5 +1,5 @@
 import { AbstractFolder } from '../../AbstractMenu';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { MorpheusRepository } from '../repositories/MorpheusRepository';
 import { Request } from 'express';
 

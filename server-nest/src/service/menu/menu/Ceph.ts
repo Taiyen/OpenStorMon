@@ -1,9 +1,9 @@
-import { Page, Tab, TextBox } from '@xormon/common/pageResponse.dto';
+import { Page, Tab, TextBox } from '@dto/pageResponse.dto';
 import { getDataSource } from "@xormon/config/dataSource";
 import { StorConfigurationPage } from "./Stor";
-import { BOX_TYPE, TEXT_STYLE_CLASS } from "@xormon/common/constants/pageResponse.constants";
+import { BOX_TYPE, TEXT_STYLE_CLASS } from "@const/pageResponse.constants";
 import { Table } from "./Table";
-import { ItemProperty } from "@xormon/entity/itemProperty.entity";
+import { ItemProperty } from "@entity/itemProperty.entity";
 import { URL } from './URL';
 
 function makeHeader(text): TextBox {

@@ -2,13 +2,16 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
+
+const maxBindParams = 65535
 
 // PerfBatchSnapshot holds a detached copy of the buffer for lock-free flushing.
 type PerfBatchSnapshot struct {
@@ -167,12 +170,7 @@ func (pbi *PostgresqlBatchInserter) FlushSnapshot(snapshot any) error {
 		secondTableColumns = append([]string{"time", "item_id"}, secondTableColumns...)
 
 		//insert first table
-		copyCount1, err := conn.Conn().CopyFrom(
-			context.Background(),
-			pgx.Identifier{"metrics", pbi.tableName},
-			firstTableColumns,
-			pgx.CopyFromRows(s.items),
-		)
+		copyCount1, err := copyOrInsertIgnoringConflicts(conn.Conn(), pbi.tableName, firstTableColumns, s.items)
 		if err != nil {
 			fmt.Println("Error occurred while copying data to first table:", err)
 			return fmt.Errorf("failed to copy data to first table: %v", err)
@@ -180,24 +178,14 @@ func (pbi *PostgresqlBatchInserter) FlushSnapshot(snapshot any) error {
 		fmt.Printf("Inserted %d rows into %s\n", copyCount1, pbi.tableName)
 
 		//insert second table
-		copyCount2, err := conn.Conn().CopyFrom(
-			context.Background(),
-			pgx.Identifier{"metrics", pbi.secondTableDef.TableName},
-			secondTableColumns,
-			pgx.CopyFromRows(s.secondTableItems),
-		)
+		copyCount2, err := copyOrInsertIgnoringConflicts(conn.Conn(), pbi.secondTableDef.TableName, secondTableColumns, s.secondTableItems)
 		if err != nil {
 			fmt.Println("Error occurred while copying data to second table:", err)
 			return fmt.Errorf("failed to copy data to second table: %v", err)
 		}
 		fmt.Printf("Inserted %d rows into %s\n", copyCount2, pbi.secondTableDef.TableName)
 	} else {
-		copyCount, err := conn.Conn().CopyFrom(
-			context.Background(),
-			pgx.Identifier{"metrics", pbi.tableName},
-			pbi.BuildCopyFromColumns(),
-			pgx.CopyFromRows(s.items),
-		)
+		copyCount, err := copyOrInsertIgnoringConflicts(conn.Conn(), pbi.tableName, pbi.BuildCopyFromColumns(), s.items)
 		fmt.Println("CopyFrom completed with count:", copyCount, "error:", err)
 		if err != nil {
 			return fmt.Errorf("failed to copy data to database: %v", err)
@@ -208,54 +196,118 @@ func (pbi *PostgresqlBatchInserter) FlushSnapshot(snapshot any) error {
 	return nil
 }
 
+func copyOrInsertIgnoringConflicts(conn *pgx.Conn, table string, columns []string, rows [][]interface{}) (int64, error) {
+	count, err := conn.CopyFrom(context.Background(), pgx.Identifier{"metrics", table}, columns, pgx.CopyFromRows(rows))
+	if err == nil || !isUniqueViolation(err) {
+		return count, err
+	}
+	fmt.Printf("WARNING: COPY into %s hit a duplicate (time,item_id) already in the table, retrying with ON CONFLICT DO NOTHING: %v\n", table, err)
+	inserted, err := insertIgnoringConflicts(conn, table, columns, rows)
+	if err != nil {
+		return inserted, err
+	}
+	fmt.Printf("WARNING: skipped %d row(s) already present in %s\n", int64(len(rows))-inserted, table)
+	return inserted, nil
+}
+
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}
+
+func insertIgnoringConflicts(conn *pgx.Conn, table string, columns []string, rows [][]interface{}) (int64, error) {
+	if len(rows) == 0 || len(columns) == 0 {
+		return 0, nil
+	}
+	quotedColumns := make([]string, len(columns))
+	for i, c := range columns {
+		quotedColumns[i] = pgx.Identifier{c}.Sanitize()
+	}
+	prefix := fmt.Sprintf("INSERT INTO %s (%s) VALUES ", pgx.Identifier{"metrics", table}.Sanitize(), strings.Join(quotedColumns, ", "))
+	chunkSize := maxBindParams / len(columns)
+
+	var inserted int64
+	for start := 0; start < len(rows); start += chunkSize {
+		chunk := rows[start:min(start+chunkSize, len(rows))]
+		args := make([]interface{}, 0, len(chunk)*len(columns))
+		var sb strings.Builder
+		sb.WriteString(prefix)
+		for i, row := range chunk {
+			if len(row) != len(columns) {
+				return inserted, fmt.Errorf("row has %d values, expected %d columns for %s", len(row), len(columns), table)
+			}
+			if i > 0 {
+				sb.WriteString(", ")
+			}
+			sb.WriteByte('(')
+			for j, v := range row {
+				if j > 0 {
+					sb.WriteString(", ")
+				}
+				args = append(args, v)
+				fmt.Fprintf(&sb, "$%d", len(args))
+			}
+			sb.WriteByte(')')
+		}
+		sb.WriteString(" ON CONFLICT DO NOTHING")
+
+		tag, err := conn.Exec(context.Background(), sb.String(), args...)
+		if err != nil {
+			return inserted, err
+		}
+		inserted += tag.RowsAffected()
+	}
+	return inserted, nil
+}
+
 func (pbi *PostgresqlBatchInserter) OnErrorFileFallback(err error) error {
 
 	//TODO: implement for second table as well
 
 	return err
-	if pbi.items == nil || len(pbi.items) == 0 {
-		return fmt.Errorf("No rows to write to fallback file: %s_error_perf_%s.csv", pbi.subsystemType, pbi.subsystemType)
-	}
+	// if pbi.items == nil || len(pbi.items) == 0 {
+	// 	return fmt.Errorf("No rows to write to fallback file: %s_error_perf_%s.csv", pbi.subsystemType, pbi.subsystemType)
+	// }
 
-	//dump rows to csv file as fallback
-	tmstmp := time.Now().Unix()
-	fallbackFileName := fmt.Sprintf("%d_error_perf_%s.csv", tmstmp, pbi.subsystemType)
-	fallbackErrorFileName := fmt.Sprintf("%d_error_perf_%s.err", tmstmp, pbi.subsystemType)
-	fmt.Println("Creating fallback files:", fallbackFileName, fallbackErrorFileName)
+	// //dump rows to csv file as fallback
+	// tmstmp := time.Now().Unix()
+	// fallbackFileName := fmt.Sprintf("%d_error_perf_%s.csv", tmstmp, pbi.subsystemType)
+	// fallbackErrorFileName := fmt.Sprintf("%d_error_perf_%s.err", tmstmp, pbi.subsystemType)
+	// fmt.Println("Creating fallback files:", fallbackFileName, fallbackErrorFileName)
 
-	//create csv file
-	csvFile, err := os.Create(fallbackFileName)
-	if err != nil {
-		return fmt.Errorf("failed to create fallback CSV file: %v", err)
-	}
-	defer csvFile.Close()
+	// //create csv file
+	// csvFile, err := os.Create(fallbackFileName)
+	// if err != nil {
+	// 	return fmt.Errorf("failed to create fallback CSV file: %v", err)
+	// }
+	// defer csvFile.Close()
 
-	//write headers
-	csvFile.WriteString(strings.Join(pbi.headers, ";") + "\n")
+	// //write headers
+	// csvFile.WriteString(strings.Join(pbi.headers, ";") + "\n")
 
-	//write rows
-	for _, row := range pbi.items {
-		strRow := make([]string, len(row))
-		for i, val := range row {
-			if val == nil {
-				strRow[i] = "NULL"
-			} else {
-				strRow[i] = fmt.Sprintf("%v", val)
-			}
-		}
-		csvFile.WriteString(strings.Join(strRow, ";") + "\n")
-	}
+	// //write rows
+	// for _, row := range pbi.items {
+	// 	strRow := make([]string, len(row))
+	// 	for i, val := range row {
+	// 		if val == nil {
+	// 			strRow[i] = "NULL"
+	// 		} else {
+	// 			strRow[i] = fmt.Sprintf("%v", val)
+	// 		}
+	// 	}
+	// 	csvFile.WriteString(strings.Join(strRow, ";") + "\n")
+	// }
 
-	//create error file
-	errFile, err := os.Create(fallbackErrorFileName)
-	if err != nil {
-		return fmt.Errorf("failed to create fallback error file: %v", err)
-	}
-	defer errFile.Close()
+	// //create error file
+	// errFile, err := os.Create(fallbackErrorFileName)
+	// if err != nil {
+	// 	return fmt.Errorf("failed to create fallback error file: %v", err)
+	// }
+	// defer errFile.Close()
 
-	errFile.WriteString(fmt.Sprintf("Error during database insertion: %v\n", err))
+	// errFile.WriteString(fmt.Sprintf("Error during database insertion: %v\n", err))
 
-	return nil
+	// return nil
 }
 
 func (pbi *PostgresqlBatchInserter) BuildCopyFromColumns() []string {

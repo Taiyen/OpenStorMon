@@ -1,9 +1,9 @@
 import { CommvaultPage } from './CommvaultPage';
-import { Tab, Box, TextBox } from '@xormon/common/pageResponse.dto';
-import { BOX_TYPE, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
+import { BOX_TYPE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
 import { Request } from 'express';
 import { TabFactory } from '../../TabFactory';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { ClassKey } from '@const/class.constants';
 import { getMetricSetForSubsystem, MetricGraphConfig } from '../config/metrics';
 import { Table } from '../../Table';
 import { SUBSYSTEM_TO_METRIC_SET } from '../config/metrics';
@@ -322,17 +322,12 @@ export class CommvaultItemPage extends CommvaultPage {
               tabConfig.title,
               metricObj,
               (metricConfig as any).overrideInterval,
-              tabConfig.title,
-              undefined,
-              false  // aggregated = false for individual items
+              { label: tabConfig.title }  // aggregated = false for individual items
             );
           } else {
             tabFactory.addTab(
               tabConfig.title,
               metricObj,
-              undefined,
-              undefined,
-              false  // aggregated = false for individual items
             );
           }
         } else {
@@ -361,17 +356,12 @@ export class CommvaultItemPage extends CommvaultPage {
               tabConfig.title,
               metrics,
               customInterval,
-              tabConfig.title,
-              undefined,
-              false  // aggregated = false for individual items
+              { label: tabConfig.title }  // aggregated = false for individual items
             );
           } else {
             tabFactory.addTab(
               tabConfig.title,
               metrics,
-              undefined,
-              undefined,
-              false  // aggregated = false for individual items
             );
           }
         }

@@ -112,13 +112,13 @@ func (c *LinuxFilesystemCollector) Collect() (model.ConfigurationMetricsCollecti
 
 	dfCmd, err := getDFCommand()
 	if err != nil {
-		c.logger.Error("Error getting df command: %w", err)
+		c.logger.Error("Error getting df command: %v", err)
 		return configuration, collection, architectures, err
 	}
 
 	output, err := utils.ExecuteCmdCommand(dfCmd)
 	if err != nil {
-		c.logger.Error("Failed to execute df command: %w", err)
+		c.logger.Error("Failed to execute df command: %v", err)
 		return configuration, collection, architectures, err
 	}
 

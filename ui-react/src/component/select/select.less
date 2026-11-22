@@ -1,11 +1,10 @@
-body .xm-select-dropdown {
-  scrollbar-color: var(--xm-color-scroll) transparent;
+body .xm-select-readonly .ant-select-item {
+  background-color: var(--xm-bg-color-light);
 }
 
 // Prevent select from growing taller when the label is a block-level element or tags wrap
 .xm-select.ant-select-single,
 .xm-select.ant-select-multiple {
-  --ant-select-option-selected-color: var(--xm-color-secondary);
   overflow: hidden;
 }
 
@@ -26,14 +25,20 @@ body .xm-select-dropdown {
 //   }
 // }
 
-body .xm-grid td .xm-tags-read-only-select {
+// Only the search input stays visible while typing
+.xm-tags-read-only-select-searching .ant-select-content-item:not(.ant-select-content-item-suffix) {
+  display: none;
+}
+
+body .xm-table .ant-table-cell .xm-tags-read-only-select {
+
   // antd6 renamed the multiple-select tag container .ant-select-selection-overflow → .ant-select-content
   .ant-select-content {
     flex-wrap: nowrap;
   }
 }
 
-.xm-grid-wrapper {
+.xm-table-wrapper {
   .ant-table-cell {
     .ant-select {
       .ant-select-content {

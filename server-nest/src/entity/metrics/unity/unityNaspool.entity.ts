@@ -14,6 +14,9 @@ export const unityNaspool = createSchema({
     capacity_total: {},
     capacity_free: {},
     capacity_used: {},
+    resp_t: {},
+    resp_t_r: {},
+    resp_t_w: {},
   },
-  tmpColumns: { avg: [0, 7] },
+  tmpColumns: { avg: [3, 7] },
 });

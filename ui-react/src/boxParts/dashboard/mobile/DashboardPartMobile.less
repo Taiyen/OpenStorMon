@@ -10,15 +10,15 @@
     width: 100%;
 
     >.label {
-      background-color: var(--xm-color-tertiary);
-      color: var(--ant-color-text-dark);
+      background-color: var(--xm-dashboard-header-bg-color);
+      color: var(--xm-dahsboard-header-color);
       font-weight: bold;
       padding: 0 0.5em;
     }
 
     >.items {
       min-height: 50px;
-      background-color: var(--xm-bg-color-base);
+      background-color: var(--xm-dashboard-body-bg-color);
       display: flex;
       flex-direction: column;
 
@@ -28,7 +28,7 @@
         flex-direction: column;
         gap: 0.5em;
         padding: 0.5em;
-        height: 250px;
+        height: 200px;
 
         .header {
           position: relative;
@@ -41,14 +41,26 @@
           }
         }
 
-        .xm-table-flex-col {
-          overflow: scroll;
+        .xm-table-with-toolbar {
+          flex: 1 1 auto;
+          min-height: 0;
+        }
+
+        .xm-graph {
+          height: 100%;
         }
       }
 
       .table {
+        height: 250px;
+      }
+
+      >.graph:has(.xm-graph + .xm-graph) {
         height: auto;
-        max-height: 250px;
+
+        .xm-graph {
+          height: 200px;
+        }
       }
     }
   }

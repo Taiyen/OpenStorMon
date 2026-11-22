@@ -1,9 +1,10 @@
-import { GroupFolder } from '@xormon/entity/groupFolder.entity';
-import { ServerGroup } from '@xormon/entity/serverGroup.entity';
+import { GroupFolder } from '@entity/groupFolder.entity';
+import { ServerGroup } from '@entity/serverGroup.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { CreateGroupFolder } from '@xormon/common/storageGroups.dto';
+import { In, Repository } from 'typeorm';
+import { CreateGroupFolder } from '@dto/storageGroups.dto';
 
 @Injectable()
 export class FolderGroupService {
@@ -110,13 +111,26 @@ export class FolderGroupService {
   }
 
   async deleteFolder(folder_id: string): Promise<void> {
-
-    //need to cascade delete all folders children and all storage groups in this folder
     const folder = await this.getFolder(folder_id);
     if (!folder) {
       throw new Error('Folder not found');
     }
-    await this.folderGroupsRepository.delete({ group_folder_id: folder_id });
+
+    const descendants = await this.folderGroupsRepository.manager.getTreeRepository(GroupFolder).findDescendants(folder);
+    const folderIds = descendants.map((descendant) => descendant.group_folder_id);
+
+    await this.folderGroupsRepository.manager.transaction(async (manager) => {
+      const serverGroups = await manager.getRepository(ServerGroup).find({
+        select: { server_group_id: true },
+        where: { group_folder_id: In(folderIds) }
+      });
+      const serverGroupIds = serverGroups.map((serverGroup) => serverGroup.server_group_id);
+      if (serverGroupIds.length) {
+        await manager.getRepository(ObjectItem).delete({ item_id: In(serverGroupIds) });
+        await manager.getRepository(ServerGroup).delete({ server_group_id: In(serverGroupIds) });
+      }
+      await manager.getRepository(GroupFolder).delete({ group_folder_id: folder_id });
+    });
   }
 
 }

@@ -1,7 +1,7 @@
 import { Tag } from "antd";
 import { createRef, useLayoutEffect, useRef, useState } from "react";
 import { GLOB } from "src/util/Glob";
-import { TableTooltip } from "../grid/Grid";
+import { TableTooltip } from "../table/XmTable";
 import './TagList.less';
 
 const refsInitHolder = (tags: string[]) => {

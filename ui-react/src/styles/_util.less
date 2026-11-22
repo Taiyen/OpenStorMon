@@ -1,6 +1,25 @@
+// icons that recede until needed, e.g. the PDF export and the summary dashboard button in the page corner;
+// the second selector outranks antd's `.ant-btn .ant-btn-icon > svg { color: inherit }`
+.xm-icon-muted,
+.ant-btn .ant-btn-icon>.xm-icon-muted {
+  color: var(--xm-color-text);
+  opacity: 0.4;
+
+  html.xm-dark & {
+    opacity: 0.7;
+  }
+}
+
+// a muted icon comes forward once the cursor reaches its button
+.ant-btn:not(:disabled):not(.ant-btn-disabled):hover .ant-btn-icon>.xm-icon-muted {
+  opacity: 0.9;
+}
+
 html>body div,
 div#root {
-  .hover-info:hover {
+
+  // disabled controls must not hint at an action they cannot take
+  .hover-info:not(:disabled):not(.ant-btn-disabled):hover {
     color: var(--xm-color-info);
 
     * {
@@ -8,7 +27,7 @@ div#root {
     }
   }
 
-  .hover-danger {
+  .hover-danger:not(:disabled):not(.ant-btn-disabled) {
 
     &:hover,
     &:focus,
@@ -21,7 +40,7 @@ div#root {
     }
   }
 
-  .hover-success {
+  .hover-success:not(:disabled):not(.ant-btn-disabled) {
 
     &:hover,
     &:focus,
@@ -34,7 +53,7 @@ div#root {
     }
   }
 
-  .hover-warning {
+  .hover-warning:not(:disabled):not(.ant-btn-disabled) {
 
     &:hover,
     &:focus,
@@ -79,7 +98,7 @@ div#root {
   .text-center {
     text-align: center;
 
-    .xm-grid {
+    .xm-table {
       // Default text align, specific alignments are handled elsewhere
       text-align: left;
     }

@@ -1,15 +1,16 @@
-import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE, UNIT_PREFIX } from '@xormon/common/constants/pageResponse.constants';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { MenuFolder, MenuItem, MenuLink, Newable } from '@xormon/common/menuResponse.dto';
-import { ChartType, FourGraphBox, HtmlTextBox, Metric, MetricAggregate, Page, SunburstBox, SunburstItem, Tab, TextBox } from '@xormon/common/pageResponse.dto';
+import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE, UNIT_PREFIX } from '@const/pageResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
+import { MenuFolder, MenuItem, MenuLink, Newable } from '@dto/menuResponse.dto';
+import { ChartType, FourGraphBox, GraphTableProperty, HtmlTextBox, Metric, MetricAggregate, Page, SunburstBox, SunburstItem, Tab, TextBox } from '@dto/pageResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { User } from '@xormon/service/users/User';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import { Item } from '@xormon/service/configuration/Item';
 import { Color } from '@const/color.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants'; import { Metric as MetricService } from '@xormon/service/metrics/Metric';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
 import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { Request } from 'express';
 import { In } from 'typeorm';
@@ -20,42 +21,17 @@ import { Overview } from './Overview';
 import { Table } from './Table';
 import { Top } from './Top';
 import { URL } from './URL';
-import { ConfigurationTable } from './ConfigurationTable';
-import { Prediction } from '@xormon/service/metrics/Prediction';
-import { ConfigurationDetection } from '@xormon/service/configuration/ConfigurationDetection';
 import { GraphBuilder } from './GraphBuilder';
+import { ConfigurationTable } from './ConfigurationTable';
+import { ConfigurationDetection } from '@xormon/service/configuration/ConfigurationDetection';
 import { AbstractFolder, AbstractPage } from './AbstractMenu';
 import { Summary } from './Summary';
 import { CustomTop } from './CustomTop';
 import { LogWrapper } from './LogWrapper';
 import { Advisor, errorNoAvailablePerfData } from './Advisor';
 import { CapacityTableBuilder } from "./CapacityTableBuilder";
-
-// metrics anad graph new variant
-export class XenserverMetrics2 {
-  static Metric = class extends Metric {
-    constructor(subsystem: string, metric: string) {
-      super();
-      this.metric = metric;
-      const definition = MetricsWrapper.getMetric(ClassKey.VIRTUALIZATION, HwTypeKey.XENSERVER, subsystem, metric);
-      if (definition) {
-        this.unit = definition.unit;
-        this.unitLabel = definition.unitLabel;
-        this.shortcut = definition.shortcut;
-        this.label = definition.label;
-        this.defaultPrecision = definition.defaultPrecision ? definition.defaultPrecision : undefined;
-        this.defaultPrefix = definition.defaultPrefix ? definition.defaultPrefix : undefined;
-      }
-    }
-    getGraph(type: ChartType, stacked?: boolean, order?: number, color?: string) {
-      this.type = type;
-      this.stacked = stacked ? stacked : false;
-      this.order = order ? order : 0;
-      this.color = color ? color : undefined;
-      return this;
-    }
-  };
-}
+import { Topology } from "./Topology";
+import { TabFactory } from "./TabFactory";
 
 // menu folders
 export class XenserverFolder extends AbstractFolder {
@@ -91,8 +67,10 @@ export class XenserverRootFolder extends AbstractFolder {
     menuItems.push(new MenuLink('Heatmap', this.hwType + '/heatmap', 'heatmap'));
     menuItems.push(new MenuLink('Configuration', this.hwType + '/configuration', 'configuration'));
     menuItems.push(new MenuLink('Capacity', this.hwType + '/global-capacity', 'capacity'));
+    menuItems.push(new MenuLink('Topology', this.hwType + '/topology', 'topology'));
     //menuItems.push(new MenuLink('Health Status', this.hwType + '/health-status', 'health-status'));
     menuItems.push(new MenuLink('VM TOP', this.hwType + '/top', 'top'));
+    menuItems.push(new MenuLink('Performance View', this.hwType + '/vm-performance', 'vm-performance'));
     menuItems.push(new MenuFolder('Totals', this.hwType + '/totals', this.hwType, 'totals', null, XenserverTotalsFolder));
 
 
@@ -165,7 +143,7 @@ export class XenserverConfigurationPage extends XenserverPage {
     vms = await ACLCheck.filterObjectItemsWithRequest(this.request, vms);
 
     const vmTable = new ConfigurationTable(vms.map(vm => vm.item_id),
-      ['power_state', 'ip_address', 'memory_actual', 'vcpu_number', 'vcpu_at_startup', 'vcpu_max', 'os'],
+      ['power_state_vm', 'ip_address', 'memory_actual', 'vcpu_number', 'vcpu_at_startup', 'vcpu_max', 'os'],
       ['pool', 'host']
     );
     vmTable.setAcl(this.request);
@@ -229,7 +207,8 @@ export class XenserverConfigurationPage extends XenserverPage {
         .addHeader({ value: 'Shared' })
         .addHeader({ value: 'Physical Usage', unit: UNIT.bytes, prefix: UNIT_PREFIX.gibi, number: true, decimal: 0 })
         .addHeader({ value: 'Physical Size', unit: UNIT.bytes, prefix: UNIT_PREFIX.gibi, number: true, decimal: 0 })
-        .addHeader({ value: 'Virtual Allocation', unit: UNIT.bytes, prefix: UNIT_PREFIX.gibi, number: true, decimal: 0 });
+        .addHeader({ value: 'Virtual Allocation', unit: UNIT.bytes, prefix: UNIT_PREFIX.gibi, number: true, decimal: 0 })
+        .addHeader({ value: 'Volume ID (SCSIid)' });
 
       for (const sr of aclFilteredStorages) {
         const props: Record<string, string> = {};
@@ -261,6 +240,7 @@ export class XenserverConfigurationPage extends XenserverPage {
           { order: 5, value: props['physical_utilisation'] ? +props['physical_utilisation'] : null },
           { order: 6, value: props['physical_size'] ? +props['physical_size'] : null },
           { order: 7, value: props['virtual_allocation'] ? +props['virtual_allocation'] : null },
+          { order: 8, value: props['scsi_id'] ?? null },
         ]);
       }
 
@@ -365,12 +345,58 @@ export class XenserverConfigurationPage extends XenserverPage {
       });
     }
 
+    // LAN
+    // LAN
+    let interfaces = await this.objectItemsRepository.find({
+      where: {
+        hw_type: 'xenserver',
+        subsystem: 'lan'
+      }
+    });
+
+    interfaces = await ACLCheck.filterObjectItemsWithRequest(this.request, interfaces);
+
+    const lanTable = new ConfigurationTable(interfaces.map(pif => pif.item_id),
+      ['mac_address', 'ip_address', 'netmask', 'gateway', 'vlan_id',
+        'nic_type', 'speed', 'duplex', 'mtu', 'management', 'attached', 'device_name'],
+      ['pool', 'host']
+    );
+    lanTable.setAcl(this.request);
+    lanTable.setItemLabel('Interface');
+    lanTable.disableItemUrl();
+    lanTable.setFilterEmpty();
+    lanTable.sortByColumn(0, 'desc', true);
+
+    tabs.push({
+      title: 'LAN',
+      content: [await lanTable.generate()]
+    });
+
     tabs.push({
       title: 'CFG Changes',
       content: [
         ConfigurationDetection.genConfigurationChangesBox('xenserver')
       ],
     });
+
+    this.page = new Page(title, tabs);
+    return this.page;
+  }
+}
+
+export class XenserverTopologyPage extends XenserverPage {
+  title: string = 'Topology';
+
+  async getPage() {
+    let title = 'Topology';
+    let tabs: Tab[] = [];
+
+    const item = this.itemId
+      ? await this.objectItemsRepository.findOneBy({ item_id: this.itemId })
+      : undefined;
+    const topologyTab = await Topology.getTopologyRequestTab(this.hwType, item?.subsystem, this.itemId);
+
+    tabs.push(topologyTab);
 
     this.page = new Page(title, tabs);
     return this.page;
@@ -768,164 +794,96 @@ export class XenserverHostPage extends XenserverPage {
     const metricsWrapper = await (new MetricsWrapper(['cpu_cores'], [this.itemId])).getLastDailyValuesFromTable();
     const maxCpu = metricsWrapper[this.itemId]?.['cpu_cores'];
 
-    tabs.push({
-      title: 'CPU',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new XenserverMetrics2.Metric('host', 'cpu_utilization_cores')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.used),
-            new XenserverMetrics2.Metric('host', 'cpu_cores')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.total),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.XENSERVER, 'host', [this.itemId]);
 
+    await tabFactory.addTabWithPredictions(
+      'CPU',
+      [
+        { metric: 'cpu_utilization_cores', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.used },
+        { metric: 'cpu_cores', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.total },
+      ],
+      [
+        { command: 'predict_cpu', frequency: '20m', interval: 'month', max: maxCpu },
+        { command: 'predict_cpu', frequency: '6h', interval: 'year', max: maxCpu },
+      ],
+    );
 
-        } as FourGraphBox,
-        await Prediction.generatePredictionBox({
-          item_id: this.itemId,
-          metric: new XenserverMetrics2.Metric('host', 'cpu_utilization_cores').getGraph(CHART_TYPE.line, false, 0, Color.palette.redDark),
-          other_metrics: [],
-          frequency: '6h',
-          command: 'predict_cpu',
-          interval: 'year',
-          max: maxCpu,
-        }),
-        await Prediction.generatePredictionBox({
-          item_id: this.itemId,
-          metric: new XenserverMetrics2.Metric('host', 'cpu_utilization_cores').getGraph(CHART_TYPE.line, false, 0, Color.palette.redDark),
-          other_metrics: [],
-          frequency: '5m',
-          command: 'predict_cpu',
-          interval: 'month',
-          max: maxCpu,
-        }),
-      ]
-    });
-    tabs.push({
-      title: 'CPU %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new XenserverMetrics2.Metric('host', 'cpu_utilization_percent')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox
-      ]
-    });
-    tabs.push({
-      title: 'VM CPU',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new XenserverMetrics2.Metric('vm', 'cpu_utilization_cores')
-              .getGraph(CHART_TYPE.area, true, 0, undefined),
-          ],
-          uuids: items,
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'VM CPU %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new XenserverMetrics2.Metric('vm', 'cpu_utilization_percent')
-              .getGraph(CHART_TYPE.area, true, 0, undefined),
-          ],
-          uuids: items,
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Memory',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            /* new XenserverMetrics2.Metric('host', 'memory_total')
-              .getGraph(CHART_TYPE.line, false, 2, Color.palette.black), */
-            new XenserverMetrics2.Metric('host', 'memory_free')
-              .getGraph(CHART_TYPE.area, true, 1, Color.metric.memory.free),
-            new XenserverMetrics2.Metric('host', 'memory_used')
-              .getGraph(CHART_TYPE.area, true, 0, Color.metric.memory.used),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('CPU %', { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-    tabs.push({
-      title: 'Memory Used %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new XenserverMetrics2.Metric('host', 'memory_used_percent')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.memory.used),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('Memory', [
+      { metric: 'memory_free', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.memory.free },
+      { metric: 'memory_used', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.memory.used },
+    ]);
 
-    tabs.push({
-      title: 'VM Memory Used',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new XenserverMetrics2.Metric('vm', 'memory_used')
-              .getGraph(CHART_TYPE.area, true, 0, undefined),
-          ],
-          uuids: items,
-          aggregated: true,
-        } as FourGraphBox,
-      ]
-    });
-    tabs.push({
-      title: 'VM Memory Free',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new XenserverMetrics2.Metric('vm', 'memory_internal_free')
-              .getGraph(CHART_TYPE.area, true, 0, undefined),
-          ],
-          uuids: items,
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'LAN',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new XenserverMetrics2.Metric('host', 'netin')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.network.throughput.read),
-            new XenserverMetrics2.Metric('host', 'netout')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.network.throughput.write),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('Memory Used %', { metric: 'memory_used_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.memory.used });
+
+    tabFactory.addTab('LAN', [
+      { metric: 'netin', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.network.throughput.read },
+      { metric: 'netout', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.network.throughput.write },
+    ]);
+
+    const vmTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.XENSERVER, 'vm', items);
+    vmTabFactory.addTab('VM CPU', { metric: 'cpu_utilization_cores', type: CHART_TYPE.area, stacked: true, order: 0 }, { setAggregated: true });
+    vmTabFactory.addTab('VM CPU %', { metric: 'cpu_utilization_percent', type: CHART_TYPE.area, stacked: true, order: 0 }, { setAggregated: true });
+    vmTabFactory.addTab('VM Memory Used', { metric: 'memory_used', type: CHART_TYPE.area, stacked: true, order: 0 }, { setAggregated: true });
+    vmTabFactory.addTab('VM Memory Free', { metric: 'memory_internal_free', type: CHART_TYPE.area, stacked: true, order: 0 }, { setAggregated: true });
+
+    const [cpuTab, cpuPercentTab, memoryTab, memoryUsedPercentTab, lanTab] = tabFactory.getTabs();
+    const [vmCpuTab, vmCpuPercentTab, vmMemoryUsedTab, vmMemoryFreeTab] = vmTabFactory.getTabs();
+    tabs.push(cpuTab, cpuPercentTab, vmCpuTab, vmCpuPercentTab, memoryTab, memoryUsedPercentTab, vmMemoryUsedTab, vmMemoryFreeTab, lanTab);
 
     this.page = new Page(title, tabs);
+    return this.page;
+  }
+}
+
+export class XenserverVmperformancePage extends XenserverPage {
+  title: string = 'Performance View';
+  withItemId: boolean = false;
+
+  protected async buildBoxIngredients(): Promise<{ itemIds: string[]; properties: GraphTableProperty[]; filterProperties: string[]; builder: GraphBuilder; }> {
+    let vms = await this.objectItemsRepository.findBy({
+      hw_type: HwTypeKey.XENSERVER,
+      subsystem: 'vm',
+    });
+
+    // ACL filter
+    if (this.request) {
+      const user = await User.getUserByRequest(this.request, true);
+      const allowedIds = await ACLCheck.filterItems(user.groups.map(group => group.group_id), vms.map(vm => vm.item_id));
+      vms = vms.filter(vm => allowedIds.includes(vm.item_id));
+    }
+
+    const vmIds = vms.map(vm => vm.item_id);
+    const poolProperty = await GraphBuilder.addParentAsProperty('Pool', vmIds, 'pool');
+    const hostProperty = await GraphBuilder.addParentAsProperty('Host', vmIds, 'host');
+
+    const filterProperties = ['Pool', 'Host'];
+    const properties = [poolProperty, hostProperty];
+
+    const builder = new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.XENSERVER, 'vm')
+      .addMetric('cpu_utilization_percent', CHART_TYPE.line, false, 0, Color.metric.cpu.used)
+      .addMetric('cpu_utilization_cores', CHART_TYPE.line, false, 1, Color.metric.cpu.total)
+      .addMetric('memory_used_percent', CHART_TYPE.line, false, 0, Color.metric.memory.used)
+      .addItems(vmIds)
+      .setAggregated()
+      .setItemLabel('VMs')
+      .addProperty(poolProperty)
+      .addProperty(hostProperty)
+      .setFilterProperties(filterProperties)
+      .addUrl();
+
+    return { itemIds: vmIds, properties, filterProperties, builder };
+  }
+
+  async getPage() {
+    const { builder } = await this.buildBoxIngredients();
+    const vmBox = await builder.generatePerformanceBox();
+
+    const tabs: Tab[] = [
+      { title: 'VM Performance', content: [vmBox] },
+    ];
+    this.page = new Page(this.title, tabs);
     return this.page;
   }
 }
@@ -951,155 +909,50 @@ export class XenserverVmPage extends XenserverPage {
     const metricsWrapper = await (new MetricsWrapper(['cpu_cores'], [this.itemId])).getLastDailyValuesFromTable();
     const maxCpu = metricsWrapper[this.itemId]?.['cpu_cores'];
 
-    tabs.push({
-      title: 'CPU',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new XenserverMetrics2.Metric('vm', 'cpu_cores')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.total),
-            new XenserverMetrics2.Metric('vm', 'cpu_utilization_cores')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.cpu.used)
-          ],
-          uuids: [this.itemId]
-        } as FourGraphBox,
-        await Prediction.generatePredictionBox({
-          item_id: this.itemId,
-          metric: new XenserverMetrics2.Metric('vm', 'cpu_utilization_cores').getGraph(CHART_TYPE.line, false, 0, Color.palette.redDark),
-          other_metrics: [],
-          frequency: '6h',
-          command: 'predict_cpu',
-          interval: 'year',
-          max: maxCpu,
-        }),
-        await Prediction.generatePredictionBox({
-          item_id: this.itemId,
-          metric: new XenserverMetrics2.Metric('vm', 'cpu_utilization_cores').getGraph(CHART_TYPE.line, false, 0, Color.palette.redDark),
-          other_metrics: [],
-          frequency: '5m',
-          command: 'predict_cpu',
-          interval: 'month',
-          max: maxCpu,
-        }),
-      ]
-    });
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.XENSERVER, 'vm', [this.itemId]);
 
-    tabs.push({
-      title: 'CPU %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new XenserverMetrics2.Metric('vm', 'cpu_utilization_percent')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.cpu.used)
-          ],
-          uuids: [this.itemId]
-        } as FourGraphBox
-      ]
-    });
-
-    tabs.push({
-      title: 'Memory',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            /* await new XenserverMetrics2.Metric('vm', 'memory')
-              .getGraph(CHART_TYPE.line, false, 2, Color.palette.black), */
-            await new XenserverMetrics2.Metric('vm', 'memory_internal_free')
-              .getGraph(CHART_TYPE.area, true, 1, Color.metric.memory.free),
-            await new XenserverMetrics2.Metric('vm', 'memory_used')
-              .getGraph(CHART_TYPE.area, true, 0, Color.metric.memory.used),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
+    await tabFactory.addTabWithPredictions(
+      'CPU',
+      [
+        { metric: 'cpu_cores', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.total },
+        { metric: 'cpu_utilization_cores', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.cpu.used },
       ],
-    });
-
-    tabs.push({
-      title: 'Memory Used %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new XenserverMetrics2.Metric('vm', 'memory_used_percent')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.memory.used)
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
+      [
+        { command: 'predict_cpu', frequency: '20m', interval: 'month', max: maxCpu },
+        { command: 'predict_cpu', frequency: '6h', interval: 'year', max: maxCpu },
       ],
-    });
+    );
 
-    tabs.push({
-      title: 'Data',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new XenserverMetrics2.Metric('vm', 'vbd_read')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.throughput.read),
-            await new XenserverMetrics2.Metric('vm', 'vbd_write')
-              .getGraph(CHART_TYPE.line, false, -1, Color.metric.data.throughput.write),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox
-      ]
-    });
+    tabFactory.addTab('CPU %', { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.cpu.used });
 
-    tabs.push({
-      title: 'IO',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new XenserverMetrics2.Metric('vm', 'vbd_iops_read')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.iops.read),
-            await new XenserverMetrics2.Metric('vm', 'vbd_iops_write')
-              .getGraph(CHART_TYPE.line, false, -1, Color.metric.iops.write),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox
-      ]
-    });
+    tabFactory.addTab('Memory', [
+      { metric: 'memory_internal_free', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.memory.free },
+      { metric: 'memory_used', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.memory.used },
+    ]);
 
-    tabs.push({
-      title: 'Latency',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new XenserverMetrics2.Metric('vm', 'vbd_read_latency')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.latency.read),
-            await new XenserverMetrics2.Metric('vm', 'vbd_write_latency')
-              .getGraph(CHART_TYPE.line, false, -1, Color.metric.data.latency.write),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox
-      ]
-    });
+    tabFactory.addTab('Memory Used %', { metric: 'memory_used_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.memory.used });
 
-    tabs.push({
-      title: 'LAN',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new XenserverMetrics2.Metric('vm', 'netin')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.network.throughput.read),
-            await new XenserverMetrics2.Metric('vm', 'netout')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.network.throughput.write),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox
-      ]
-    });
+    tabFactory.addTab('Data', [
+      { metric: 'vbd_read', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.data.throughput.read },
+      { metric: 'vbd_write', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.data.throughput.write },
+    ]);
+
+    tabFactory.addTab('IO', [
+      { metric: 'vbd_iops_read', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.iops.read },
+      { metric: 'vbd_iops_write', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.iops.write },
+    ]);
+
+    tabFactory.addTab('Latency', [
+      { metric: 'vbd_read_latency', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.data.latency.read },
+      { metric: 'vbd_write_latency', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.data.latency.write },
+    ]);
+
+    tabFactory.addTab('LAN', [
+      { metric: 'netin', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.network.throughput.read },
+      { metric: 'netout', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.network.throughput.write },
+    ]);
+
+    tabs.push(...tabFactory.getTabs());
 
     this.page = new Page(title, tabs);
     return this.page;
@@ -1123,95 +976,38 @@ export class XenserverStoragePage extends XenserverPage {
     let title = 'Storage ' + (item !== null ? item.label : this.itemId);
     let tabs: Tab[] = [];
 
-    tabs.push({
-      title: 'Data',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new XenserverMetrics2.Metric('storage', 'read')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.throughput.read),
-            new XenserverMetrics2.Metric('storage', 'write')
-              .getGraph(CHART_TYPE.line, false, -1, Color.metric.data.throughput.write)
-          ],
-          uuids: [this.itemId]
-        } as FourGraphBox
-      ]
-    });
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.XENSERVER, 'storage', [this.itemId]);
 
-    tabs.push({
-      title: 'IO',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new XenserverMetrics2.Metric('storage', 'iops_read')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.iops.read),
-            new XenserverMetrics2.Metric('storage', 'iops_write')
-              .getGraph(CHART_TYPE.line, false, -1, Color.metric.iops.write)
-          ],
-          uuids: [this.itemId]
-        } as FourGraphBox
-      ]
-    });
+    tabFactory.addTab('Data', [
+      { metric: 'read', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.data.throughput.read },
+      { metric: 'write', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.data.throughput.write },
+    ]);
 
-    tabs.push({
-      title: 'Latency',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new XenserverMetrics2.Metric('storage', 'read_latency')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.latency.read),
-            new XenserverMetrics2.Metric('storage', 'write_latency')
-              .getGraph(CHART_TYPE.line, false, -1, Color.metric.data.latency.write)
-          ],
-          uuids: [this.itemId]
-        } as FourGraphBox
-      ]
-    });
+    tabFactory.addTab('IO', [
+      { metric: 'iops_read', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.iops.read },
+      { metric: 'iops_write', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.iops.write },
+    ]);
 
-    tabs.push({
-      title: 'Capacity',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new XenserverMetrics2.Metric('storage', 'physical_capacity_used')
-              .getGraph(CHART_TYPE.area, true, 0, Color.metric.data.capacity.used),
-            new XenserverMetrics2.Metric('storage', 'physical_capacity_free')
-              .getGraph(CHART_TYPE.area, true, 1, Color.metric.data.capacity.free),
-            new XenserverMetrics2.Metric('storage', 'physical_capacity_total')
-              .getGraph(CHART_TYPE.line, false, 2, Color.palette.black)
-          ],
-          uuids: [this.itemId]
-        } as FourGraphBox
-      ]
-    });
+    tabFactory.addTab('Latency', [
+      { metric: 'read_latency', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.data.latency.read },
+      { metric: 'write_latency', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.data.latency.write },
+    ]);
 
-    tabs.push({
-      title: 'Capacity %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new XenserverMetrics2.Metric('storage', 'physical_capacity_used_percent')
-              .getGraph(CHART_TYPE.line, false, 0, Color.palette.redDark)
-          ],
-          uuids: [this.itemId]
-        } as FourGraphBox,
-        await Prediction.generatePredictionBox({
-          item_id: this.itemId,
-          metric: new XenserverMetrics2.Metric('storage', 'physical_capacity_used_percent')
-            .getGraph(CHART_TYPE.line, false, 0, Color.metric.data.capacity.used),
-          other_metrics: [],
-          frequency: '1d',
-          command: 'predict_capacity',
-          interval: 'year',
-          max: 100,
-        }),
-      ]
-    });
+    tabFactory.addTab('Capacity', [
+      { metric: 'physical_capacity_used', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.data.capacity.used },
+      { metric: 'physical_capacity_free', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.data.capacity.free },
+      { metric: 'physical_capacity_total', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.palette.black },
+    ]);
+
+    await tabFactory.addTabWithPredictions(
+      'Capacity %',
+      { metric: 'physical_capacity_used_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.palette.redDark },
+      [
+        { command: 'predict_capacity', frequency: '1d', interval: 'year', max: 100, color: Color.metric.data.capacity.used },
+      ],
+    );
+
+    tabs.push(...tabFactory.getTabs());
 
     this.page = new Page(title, tabs);
     return this.page;
@@ -1301,144 +1097,22 @@ export class XenserverPoolhosttotalsPage extends XenserverPoolTotalsPage {
 
     const ids = hosts.map(i => i.item_id);
 
-    let tabs: Tab[] = [];
     let title = 'Host Totals ' + (item !== null ? item.label : this.itemId);
 
-    // CPU
-    tabs.push({
-      title: 'CPU',
-      content: [],
-      subTabs: [
-        {
-          title: 'CPU',
-          tabId: 'host-totals-cpu',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('host', 'cpu_utilization_cores')
-                  .getGraph(CHART_TYPE.area, true, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-        {
-          title: 'CPU %',
-          tabId: 'host-totals-cpu-percent',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('host', 'cpu_utilization_percent')
-                  .getGraph(CHART_TYPE.line, false, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-      ],
-    });
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.XENSERVER, 'host', ids);
+    const opts = { setAggregated: true, skipNull: true };
 
-    // Memory
-    tabs.push({
-      title: 'Memory',
-      content: [],
-      subTabs: [
-        {
-          title: 'Used',
-          tabId: 'host-totals-memory-used',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('host', 'memory_used')
-                  .getGraph(CHART_TYPE.area, true, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-        {
-          title: 'Used %',
-          tabId: 'host-totals-memory-used-percent',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('host', 'memory_used_percent')
-                  .getGraph(CHART_TYPE.line, false, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-        {
-          title: 'Free',
-          tabId: 'host-totals-memory-free',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('host', 'memory_free')
-                  .getGraph(CHART_TYPE.area, true, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-      ],
-    });
+    tabFactory.addSubtab('CPU', 'host-totals-cpu', 'CPU', { metric: 'cpu_utilization_cores', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
+    tabFactory.addSubtab('CPU', 'host-totals-cpu-percent', 'CPU %', { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0 }, opts);
 
-    // LAN
-    tabs.push({
-      title: 'LAN',
-      content: [],
-      subTabs: [
-        {
-          title: 'In',
-          tabId: 'host-totals-lan-in',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('host', 'netin')
-                  .getGraph(CHART_TYPE.line, false, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-        {
-          title: 'Out',
-          tabId: 'host-totals-lan-out',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('host', 'netout')
-                  .getGraph(CHART_TYPE.line, false, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-      ],
-    });
+    tabFactory.addSubtab('Memory', 'host-totals-memory-used', 'Used', { metric: 'memory_used', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
+    tabFactory.addSubtab('Memory', 'host-totals-memory-used-percent', 'Used %', { metric: 'memory_used_percent', type: CHART_TYPE.line, stacked: false, order: 0 }, opts);
+    tabFactory.addSubtab('Memory', 'host-totals-memory-free', 'Free', { metric: 'memory_free', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
+
+    tabFactory.addSubtab('LAN', 'host-totals-lan-in', 'In', { metric: 'netin', type: CHART_TYPE.line, stacked: false, order: 0 }, opts);
+    tabFactory.addSubtab('LAN', 'host-totals-lan-out', 'Out', { metric: 'netout', type: CHART_TYPE.line, stacked: false, order: 0 }, opts);
+
+    const tabs = tabFactory.getTabs();
 
     this.page = new Page(title, tabs);
     return this.page;
@@ -1469,264 +1143,31 @@ export class XenserverPoolvmtotalsPage extends XenserverPoolTotalsPage {
 
     const ids = vms.map(i => i.item_id);
 
-    let tabs: Tab[] = [];
     let title = 'VM Totals ' + (item !== null ? item.label : this.itemId);
 
-    // CPU
-    tabs.push({
-      title: 'CPU',
-      content: [],
-      subTabs: [
-        {
-          title: 'CPU',
-          tabId: 'vm-totals-cpu',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('vm', 'cpu_utilization_cores')
-                  .getGraph(CHART_TYPE.area, true, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-        {
-          title: 'CPU %',
-          tabId: 'vm-totals-cpu-percent',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('vm', 'cpu_utilization_percent')
-                  .getGraph(CHART_TYPE.line, false, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-      ],
-    });
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.XENSERVER, 'vm', ids);
+    const opts = { setAggregated: true, skipNull: true };
 
-    // Memory
-    tabs.push({
-      title: 'Memory',
-      content: [],
-      subTabs: [
-        {
-          title: 'Used',
-          tabId: 'vm-totals-memory-used',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('vm', 'memory_used')
-                  .getGraph(CHART_TYPE.area, true, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-        {
-          title: 'Used %',
-          tabId: 'vm-totals-memory-used-percent',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('vm', 'memory_used_percent')
-                  .getGraph(CHART_TYPE.line, false, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-        {
-          title: 'Free',
-          tabId: 'vm-totals-memory-free',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('vm', 'memory_internal_free')
-                  .getGraph(CHART_TYPE.area, true, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-      ],
-    });
+    tabFactory.addSubtab('CPU', 'vm-totals-cpu', 'CPU', { metric: 'cpu_utilization_cores', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
+    tabFactory.addSubtab('CPU', 'vm-totals-cpu-percent', 'CPU %', { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0 }, opts);
 
-    // Data
-    tabs.push({
-      title: 'Data',
-      content: [],
-      subTabs: [
-        {
-          title: 'Read',
-          tabId: 'vm-totals-data-read',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('vm', 'vbd_read')
-                  .getGraph(CHART_TYPE.area, true, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-        {
-          title: 'Write',
-          tabId: 'vm-totals-data-write',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('vm', 'vbd_write')
-                  .getGraph(CHART_TYPE.area, true, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-      ],
-    });
+    tabFactory.addSubtab('Memory', 'vm-totals-memory-used', 'Used', { metric: 'memory_used', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
+    tabFactory.addSubtab('Memory', 'vm-totals-memory-used-percent', 'Used %', { metric: 'memory_used_percent', type: CHART_TYPE.line, stacked: false, order: 0 }, opts);
+    tabFactory.addSubtab('Memory', 'vm-totals-memory-free', 'Free', { metric: 'memory_internal_free', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
 
-    // IOPS
-    tabs.push({
-      title: 'IO',
-      content: [],
-      subTabs: [
-        {
-          title: 'Read',
-          tabId: 'vm-totals-iops-read',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('vm', 'vbd_iops_read')
-                  .getGraph(CHART_TYPE.area, false, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-        {
-          title: 'Write',
-          tabId: 'vm-totals-iops-write',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('vm', 'vbd_iops_write')
-                  .getGraph(CHART_TYPE.area, true, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-      ],
-    });
+    tabFactory.addSubtab('Data', 'vm-totals-data-read', 'Read', { metric: 'vbd_read', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
+    tabFactory.addSubtab('Data', 'vm-totals-data-write', 'Write', { metric: 'vbd_write', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
 
-    // Latency
-    tabs.push({
-      title: 'Latency',
-      content: [],
-      subTabs: [
-        {
-          title: 'Read',
-          tabId: 'vm-totals-latency-read',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('vm', 'vbd_read_latency')
-                  .getGraph(CHART_TYPE.line, false, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-        {
-          title: 'Write',
-          tabId: 'vm-totals-latency-write',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('vm', 'vbd_write_latency')
-                  .getGraph(CHART_TYPE.line, false, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-      ],
-    });
+    tabFactory.addSubtab('IO', 'vm-totals-iops-read', 'Read', { metric: 'vbd_iops_read', type: CHART_TYPE.area, stacked: false, order: 0 }, opts);
+    tabFactory.addSubtab('IO', 'vm-totals-iops-write', 'Write', { metric: 'vbd_iops_write', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
 
-    // LAN
-    tabs.push({
-      title: 'LAN',
-      content: [],
-      subTabs: [
-        {
-          title: 'In',
-          tabId: 'vm-totals-lan-in',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('vm', 'netin')
-                  .getGraph(CHART_TYPE.area, true, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-        {
-          title: 'Out',
-          tabId: 'vm-totals-lan-out',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('vm', 'netout')
-                  .getGraph(CHART_TYPE.area, true, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-      ],
-    });
+    tabFactory.addSubtab('Latency', 'vm-totals-latency-read', 'Read', { metric: 'vbd_read_latency', type: CHART_TYPE.line, stacked: false, order: 0 }, opts);
+    tabFactory.addSubtab('Latency', 'vm-totals-latency-write', 'Write', { metric: 'vbd_write_latency', type: CHART_TYPE.line, stacked: false, order: 0 }, opts);
+
+    tabFactory.addSubtab('LAN', 'vm-totals-lan-in', 'In', { metric: 'netin', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
+    tabFactory.addSubtab('LAN', 'vm-totals-lan-out', 'Out', { metric: 'netout', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
+
+    const tabs = tabFactory.getTabs();
 
     this.page = new Page(title, tabs);
     return this.page;
@@ -1757,122 +1198,21 @@ export class XenserverPoolstoragetotalsPage extends XenserverPoolTotalsPage {
 
     const ids = storages.map(i => i.item_id);
 
-    let tabs: Tab[] = [];
     let title = 'Storage Totals ' + (item !== null ? item.label : this.itemId);
 
-    // Data
-    tabs.push({
-      title: 'Data',
-      content: [],
-      subTabs: [
-        {
-          title: 'Read',
-          tabId: 'storage-totals-data-read',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('storage', 'read').getGraph(CHART_TYPE.area, true, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-        {
-          title: 'Write',
-          tabId: 'storage-totals-data-write',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('storage', 'write').getGraph(CHART_TYPE.area, true, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-      ],
-    });
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.XENSERVER, 'storage', ids);
+    const opts = { setAggregated: true, skipNull: true };
 
-    // IOPS
-    tabs.push({
-      title: 'IO',
-      content: [],
-      subTabs: [
-        {
-          title: 'Read',
-          tabId: 'storage-totals-iops-read',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('storage', 'iops_read').getGraph(CHART_TYPE.area, true, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-        {
-          title: 'Write',
-          tabId: 'storage-totals-iops-write',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('storage', 'iops_write').getGraph(CHART_TYPE.area, true, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-      ],
-    });
+    tabFactory.addSubtab('Data', 'storage-totals-data-read', 'Read', { metric: 'read', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
+    tabFactory.addSubtab('Data', 'storage-totals-data-write', 'Write', { metric: 'write', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
 
-    // Latency
-    tabs.push({
-      title: 'Latency',
-      content: [],
-      subTabs: [
-        {
-          title: 'Read',
-          tabId: 'storage-totals-latency-read',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('storage', 'read_latency').getGraph(CHART_TYPE.line, false, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-        {
-          title: 'Write',
-          tabId: 'storage-totals-latency-write',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new XenserverMetrics2.Metric('storage', 'write_latency').getGraph(CHART_TYPE.line, false, 0, undefined),
-              ],
-              uuids: ids,
-              aggregated: true,
-              skipNull: true
-            } as FourGraphBox,
-          ],
-        },
-      ],
-    });
+    tabFactory.addSubtab('IO', 'storage-totals-iops-read', 'Read', { metric: 'iops_read', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
+    tabFactory.addSubtab('IO', 'storage-totals-iops-write', 'Write', { metric: 'iops_write', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
+
+    tabFactory.addSubtab('Latency', 'storage-totals-latency-read', 'Read', { metric: 'read_latency', type: CHART_TYPE.line, stacked: false, order: 0 }, opts);
+    tabFactory.addSubtab('Latency', 'storage-totals-latency-write', 'Write', { metric: 'write_latency', type: CHART_TYPE.line, stacked: false, order: 0 }, opts);
+
+    const tabs = tabFactory.getTabs();
 
     this.page = new Page(title, tabs);
     return this.page;
@@ -1896,123 +1236,22 @@ export class XenserverTotalshostPage extends XenserverTotalsPage {
     hosts = await ACLCheck.filterObjectItemsWithRequest(this.request, hosts);
     const ids = hosts.map(i => i.item_id);
 
-    let tabs: Tab[] = [];
     let title = 'Host Totals';
 
-    // CPU
-    tabs.push({
-      title: 'CPU',
-      content: [],
-      subTabs: [
-        {
-          title: 'CPU',
-          tabId: 'totals-host-cpu',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('host', 'cpu_utilization_cores').getGraph(CHART_TYPE.area, true, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'Host',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-        {
-          title: 'CPU %',
-          tabId: 'totals-host-cpu-percent',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('host', 'cpu_utilization_percent').getGraph(CHART_TYPE.line, false, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'Host',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-      ],
-    });
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.XENSERVER, 'host', ids);
+    const opts = { setAggregated: true, skipNull: true, label: 'Host', parent: { label: 'Pool', subsystem: 'pool' } };
 
-    // Memory
-    tabs.push({
-      title: 'Memory',
-      content: [],
-      subTabs: [
-        {
-          title: 'Used',
-          tabId: 'totals-host-memory-used',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('host', 'memory_used').getGraph(CHART_TYPE.area, true, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'Host',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-        {
-          title: 'Used %',
-          tabId: 'totals-host-memory-used-percent',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('host', 'memory_used_percent').getGraph(CHART_TYPE.line, false, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'Host',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-        {
-          title: 'Free',
-          tabId: 'totals-host-memory-free',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('host', 'memory_free').getGraph(CHART_TYPE.area, true, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'Host',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-      ],
-    });
+    tabFactory.addSubtab('CPU', 'totals-host-cpu', 'CPU', { metric: 'cpu_utilization_cores', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
+    tabFactory.addSubtab('CPU', 'totals-host-cpu-percent', 'CPU %', { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0 }, opts);
 
-    // LAN
-    tabs.push({
-      title: 'LAN',
-      content: [],
-      subTabs: [
-        {
-          title: 'In',
-          tabId: 'totals-host-lan-in',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('host', 'netin').getGraph(CHART_TYPE.line, false, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'Host',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-        {
-          title: 'Out',
-          tabId: 'totals-host-lan-out',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('host', 'netout').getGraph(CHART_TYPE.line, false, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'Host',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-      ],
-    });
+    tabFactory.addSubtab('Memory', 'totals-host-memory-used', 'Used', { metric: 'memory_used', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
+    tabFactory.addSubtab('Memory', 'totals-host-memory-used-percent', 'Used %', { metric: 'memory_used_percent', type: CHART_TYPE.line, stacked: false, order: 0 }, opts);
+    tabFactory.addSubtab('Memory', 'totals-host-memory-free', 'Free', { metric: 'memory_free', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
+
+    tabFactory.addSubtab('LAN', 'totals-host-lan-in', 'In', { metric: 'netin', type: CHART_TYPE.line, stacked: false, order: 0 }, opts);
+    tabFactory.addSubtab('LAN', 'totals-host-lan-out', 'Out', { metric: 'netout', type: CHART_TYPE.line, stacked: false, order: 0 }, opts);
+
+    const tabs = tabFactory.getTabs();
 
     this.page = new Page(title, tabs);
     return this.page;
@@ -2034,225 +1273,31 @@ export class XenserverTotalsvmPage extends XenserverTotalsPage {
     vms = await ACLCheck.filterObjectItemsWithRequest(this.request, vms);
     const ids = vms.map(i => i.item_id);
 
-    let tabs: Tab[] = [];
     let title = 'VM Totals';
 
-    // CPU
-    tabs.push({
-      title: 'CPU',
-      content: [],
-      subTabs: [
-        {
-          title: 'CPU',
-          tabId: 'totals-vm-cpu',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('vm', 'cpu_utilization_cores').getGraph(CHART_TYPE.area, true, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'VM',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-        {
-          title: 'CPU %',
-          tabId: 'totals-vm-cpu-percent',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('vm', 'cpu_utilization_percent').getGraph(CHART_TYPE.line, false, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'VM',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-      ],
-    });
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.XENSERVER, 'vm', ids);
+    const opts = { setAggregated: true, skipNull: true, label: 'VM', parent: { label: 'Pool', subsystem: 'pool' } };
 
-    // Memory
-    tabs.push({
-      title: 'Memory',
-      content: [],
-      subTabs: [
-        {
-          title: 'Used',
-          tabId: 'totals-vm-memory-used',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('vm', 'memory_used').getGraph(CHART_TYPE.area, true, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'VM',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-        {
-          title: 'Used %',
-          tabId: 'totals-vm-memory-used-percent',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('vm', 'memory_used_percent').getGraph(CHART_TYPE.line, false, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'VM',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-        {
-          title: 'Free',
-          tabId: 'totals-vm-memory-free',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('vm', 'memory_internal_free').getGraph(CHART_TYPE.area, true, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'VM',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-      ],
-    });
+    tabFactory.addSubtab('CPU', 'totals-vm-cpu', 'CPU', { metric: 'cpu_utilization_cores', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
+    tabFactory.addSubtab('CPU', 'totals-vm-cpu-percent', 'CPU %', { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0 }, opts);
 
-    // Data
-    tabs.push({
-      title: 'Data',
-      content: [],
-      subTabs: [
-        {
-          title: 'Read',
-          tabId: 'totals-vm-data-read',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('vm', 'vbd_read').getGraph(CHART_TYPE.area, true, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'VM',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-        {
-          title: 'Write',
-          tabId: 'totals-vm-data-write',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('vm', 'vbd_write').getGraph(CHART_TYPE.area, true, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'VM',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-      ],
-    });
+    tabFactory.addSubtab('Memory', 'totals-vm-memory-used', 'Used', { metric: 'memory_used', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
+    tabFactory.addSubtab('Memory', 'totals-vm-memory-used-percent', 'Used %', { metric: 'memory_used_percent', type: CHART_TYPE.line, stacked: false, order: 0 }, opts);
+    tabFactory.addSubtab('Memory', 'totals-vm-memory-free', 'Free', { metric: 'memory_internal_free', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
 
-    // IOPS
-    tabs.push({
-      title: 'IO',
-      content: [],
-      subTabs: [
-        {
-          title: 'Read',
-          tabId: 'totals-vm-iops-read',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('vm', 'vbd_iops_read').getGraph(CHART_TYPE.area, false, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'VM',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-        {
-          title: 'Write',
-          tabId: 'totals-vm-iops-write',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('vm', 'vbd_iops_write').getGraph(CHART_TYPE.area, true, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'VM',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-      ],
-    });
+    tabFactory.addSubtab('Data', 'totals-vm-data-read', 'Read', { metric: 'vbd_read', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
+    tabFactory.addSubtab('Data', 'totals-vm-data-write', 'Write', { metric: 'vbd_write', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
 
-    // Latency
-    tabs.push({
-      title: 'Latency',
-      content: [],
-      subTabs: [
-        {
-          title: 'Read',
-          tabId: 'totals-vm-latency-read',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('vm', 'vbd_read_latency').getGraph(CHART_TYPE.line, false, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'VM',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-        {
-          title: 'Write',
-          tabId: 'totals-vm-latency-write',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('vm', 'vbd_write_latency').getGraph(CHART_TYPE.line, false, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'VM',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-      ],
-    });
+    tabFactory.addSubtab('IO', 'totals-vm-iops-read', 'Read', { metric: 'vbd_iops_read', type: CHART_TYPE.area, stacked: false, order: 0 }, opts);
+    tabFactory.addSubtab('IO', 'totals-vm-iops-write', 'Write', { metric: 'vbd_iops_write', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
 
-    // LAN
-    tabs.push({
-      title: 'LAN',
-      content: [],
-      subTabs: [
-        {
-          title: 'In',
-          tabId: 'totals-vm-lan-in',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('vm', 'netin').getGraph(CHART_TYPE.area, true, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'VM',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-        {
-          title: 'Out',
-          tabId: 'totals-vm-lan-out',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('vm', 'netout').getGraph(CHART_TYPE.area, true, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'VM',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-      ],
-    });
+    tabFactory.addSubtab('Latency', 'totals-vm-latency-read', 'Read', { metric: 'vbd_read_latency', type: CHART_TYPE.line, stacked: false, order: 0 }, opts);
+    tabFactory.addSubtab('Latency', 'totals-vm-latency-write', 'Write', { metric: 'vbd_write_latency', type: CHART_TYPE.line, stacked: false, order: 0 }, opts);
+
+    tabFactory.addSubtab('LAN', 'totals-vm-lan-in', 'In', { metric: 'netin', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
+    tabFactory.addSubtab('LAN', 'totals-vm-lan-out', 'Out', { metric: 'netout', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
+
+    const tabs = tabFactory.getTabs();
 
     this.page = new Page(title, tabs);
     return this.page;
@@ -2274,110 +1319,21 @@ export class XenserverTotalsstoragePage extends XenserverTotalsPage {
     storages = await ACLCheck.filterObjectItemsWithRequest(this.request, storages);
     const ids = storages.map(i => i.item_id);
 
-    let tabs: Tab[] = [];
     let title = 'Storage Totals';
 
-    // Data
-    tabs.push({
-      title: 'Data',
-      content: [],
-      subTabs: [
-        {
-          title: 'Read',
-          tabId: 'totals-storage-data-read',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('storage', 'read').getGraph(CHART_TYPE.area, true, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'Storage',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-        {
-          title: 'Write',
-          tabId: 'totals-storage-data-write',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('storage', 'write').getGraph(CHART_TYPE.area, true, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'Storage',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-      ],
-    });
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.XENSERVER, 'storage', ids);
+    const opts = { setAggregated: true, skipNull: true, label: 'Storage', parent: { label: 'Pool', subsystem: 'pool' } };
 
-    // IOPS
-    tabs.push({
-      title: 'IO',
-      content: [],
-      subTabs: [
-        {
-          title: 'Read',
-          tabId: 'totals-storage-iops-read',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('storage', 'iops_read').getGraph(CHART_TYPE.area, true, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'Storage',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-        {
-          title: 'Write',
-          tabId: 'totals-storage-iops-write',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('storage', 'iops_write').getGraph(CHART_TYPE.area, true, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'Storage',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-      ],
-    });
+    tabFactory.addSubtab('Data', 'totals-storage-data-read', 'Read', { metric: 'read', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
+    tabFactory.addSubtab('Data', 'totals-storage-data-write', 'Write', { metric: 'write', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
 
-    // Latency
-    tabs.push({
-      title: 'Latency',
-      content: [],
-      subTabs: [
-        {
-          title: 'Read',
-          tabId: 'totals-storage-latency-read',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('storage', 'read_latency').getGraph(CHART_TYPE.line, false, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'Storage',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-        {
-          title: 'Write',
-          tabId: 'totals-storage-latency-write',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new XenserverMetrics2.Metric('storage', 'write_latency').getGraph(CHART_TYPE.line, false, 0, undefined)],
-            uuids: ids,
-            aggregated: true,
-            label: 'Storage',
-            parent: { label: 'Pool', subsystem: 'pool' },
-            skipNull: true
-          } as FourGraphBox],
-        },
-      ],
-    });
+    tabFactory.addSubtab('IO', 'totals-storage-iops-read', 'Read', { metric: 'iops_read', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
+    tabFactory.addSubtab('IO', 'totals-storage-iops-write', 'Write', { metric: 'iops_write', type: CHART_TYPE.area, stacked: true, order: 0 }, opts);
+
+    tabFactory.addSubtab('Latency', 'totals-storage-latency-read', 'Read', { metric: 'read_latency', type: CHART_TYPE.line, stacked: false, order: 0 }, opts);
+    tabFactory.addSubtab('Latency', 'totals-storage-latency-write', 'Write', { metric: 'write_latency', type: CHART_TYPE.line, stacked: false, order: 0 }, opts);
+
+    const tabs = tabFactory.getTabs();
 
     this.page = new Page(title, tabs);
     return this.page;

@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpException, HttpStatus, Post, Query, Req, Res } from '@nestjs/common';
-import { BasicResponseDTO } from '@xormon/common/basicResponse.dto';
+import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import { MetricsBodyDTO } from '@xormon/dto/metricsBody.dto';
 import { AppService } from './app.service';
 import { Response } from 'express';

@@ -1,5 +1,5 @@
 body {
-  .xm-alerting.ant-tabs {
+  .xm-alerting {
     flex: 1 1 auto;
     overflow: visible;
     height: 99%;
@@ -9,13 +9,12 @@ body {
       text-decoration: inherit;
     }
 
-    .ant-tabs-content-top {
-      height: 100%;
-    }
-
     .xm-alert-history {
+      // padding, not margin: a top margin collapses onto the fixed-height tabs pane
+      padding-top: 4px;
+
       &-range {
-        margin-bottom: 0.5em;
+        margin-bottom: 4px;
 
         .ant-picker {
           margin-left: 0.5em;
@@ -36,25 +35,16 @@ body {
       }
     }
 
-    .alerting-logs {
+    .xm-alert-log {
+      margin-right: 1px;
       height: 100%;
+      display: flex;
+      flex-direction: column;
 
-      .xm-alert-log {
-        margin-right: 1px;
-        height: 100%;
-        display: flex;
-        flex-direction: column;
-
-        .xm-lazylog {
-          flex: 1 1 auto;
-        }
+      .xm-lazylog {
+        flex: 1 1 auto;
       }
     }
-
-    pre {
-      overflow: visible;
-    }
-
 
     .xm-alerting-hw-description {
       margin-top: 1em;
@@ -64,78 +54,56 @@ body {
       display: flex;
       flex-direction: column;
       align-items: flex-start;
+      // not 100%: the header below is width:100% and would push its help icon past the table
       width: fit-content;
+      max-width: 100%;
+
+      .xm-table-wrapper,
+      .ant-table-wrapper {
+        max-width: 100%;
+      }
     }
 
-  }
+    .xm-alerting-form-card {
+      max-width: 50em;
+      margin: 8px 1px;
 
-  .xm-alerting-header {
-    display: flex;
-    align-items: center;
-    margin-bottom: 1em;
-    margin-top: 0.5em;
+      .xm-alerting-form-footer {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 0.5em;
+      }
+    }
 
-    >span {
-      margin-left: .5em;
-      padding: .5em .2em;
+    .xm-alerting-buttons-header {
+      width: 100%;
       display: flex;
+      justify-content: space-between;
       align-items: center;
 
-      svg {
-        margin-right: .5em;
+      button {
+        margin-bottom: 4px;
+        margin-top: 4px;
       }
     }
   }
 
-  .xm-alerting-buttons-header {
-    width: 100%;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-
-    button {
-      margin-bottom: 4px;
-      margin-top: 4px;
-    }
+  .xm-alert-config-rule .ant-form-item-control {
+    max-width: 100%;
+    flex: 0 0 100%;
   }
 
-  .xm-alert-config-rule {
-    .ant-col-18.ant-form-item-control {
-      max-width: 100%;
-      flex: 0 0 100%;
-    }
+  .xm-alert-range-pop .ant-picker-footer {
+    display: none;
   }
 
-  .xm-alert-range-pop {
-    .ant-picker-footer {
+  // rc-picker pads the column so the last hour can scroll to the top; 24 rows need no scrolling
+  .xm-alert-hours-pop .ant-picker-time-panel-column {
+    height: auto;
+
+    &::after {
       display: none;
-    }
-
-    .ant-picker-time-panel-column {
-      height: auto;
-
-      &::after {
-        display: none;
-      }
-    }
-  }
-
-  .xm-form-list-emails {
-    max-height: 60vh;
-    overflow: auto;
-  }
-
-  .xm-select-readonly {
-    .ant-select-item {
-      background-color: var(--xm-bg-color-light);
-    }
-  }
-
-  .xm-alert-group-modal {
-    top: 1em;
-
-    .xm-form-smaller .ant-form-item {
-      flex: 1 1 auto;
     }
   }
 

@@ -1,74 +1,83 @@
 import { createDataSource, databaseConfiguration, getDataSource } from "@xormon/config/dataSource";
 import { App } from "./App";
-import { Version } from "@xormon/entity/version.entity";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
-import { ItemRelation } from "@xormon/entity/itemRelation.entity";
-import { ItemProperty } from "@xormon/entity/itemProperty.entity";
-import { Heatmap } from "@xormon/entity/heatmap.entity";
-import { MicroserviceJobStatus } from "@xormon/entity/microserviceJobsStatus.entity";
-import { Setting } from "@xormon/entity/setting.entity";
-import { Backend } from "@xormon/entity/backend.entity";
-import { HostCfg } from "@xormon/entity/hostcfg.entity";
+import { Version } from "@entity/version.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
+import { ItemRelation } from "@entity/itemRelation.entity";
+import { ItemProperty } from "@entity/itemProperty.entity";
+import { Heatmap } from "@entity/heatmap.entity";
+import { MicroserviceJobStatus } from "@entity/microserviceJobsStatus.entity";
+import { Setting } from "@entity/setting.entity";
+import { Backend } from "@entity/backend.entity";
+import { HostCfg } from "@entity/hostcfg.entity";
 import { Crypto } from './Crypto';
-import { HealthStatus } from "@xormon/entity/healthStatus.entity";
+import { HealthStatus } from "@entity/healthStatus.entity";
 import * as zlib from "zlib";
 import * as fs from "fs";
-import { Ldap } from "@xormon/entity/ldap.entity";
-import { LdapGroup } from "@xormon/entity/ldapGroup.entity";
-import { ACL } from "@xormon/entity/acl.entity";
-import { StorageMapping } from "@xormon/entity/storageMapping.entity";
-import { Audit } from "@xormon/entity/audit.entity";
+import { Ldap } from "@entity/ldap.entity";
+import { LdapGroup } from "@entity/ldapGroup.entity";
+import { ACL } from "@entity/acl.entity";
+import { StorageMapping } from "@entity/storageMapping.entity";
+import { Audit } from "@entity/audit.entity";
 import { getSelfMonitoringAgent } from "../menu/menu/Linux";
 import { Reporter } from "../reporter/Reporter";
-import { HostcfgRelation } from "@xormon/entity/hostcfgRelation.entity";
-import { StorageGroup } from "@xormon/entity/storageGroup.entity";
-import { StorageGroupDevice } from "@xormon/entity/storageGroupDevice.entity";
-import { AgentMapping } from "@xormon/entity/agentMapping.entity";
-import { CustomGroup } from "@xormon/entity/customGroup.entity";
+import { HostcfgRelation } from "@entity/hostcfgRelation.entity";
+import { StorageGroup } from "@entity/storageGroup.entity";
+import { StorageGroupDevice } from "@entity/storageGroupDevice.entity";
+import { AgentMapping } from "@entity/agentMapping.entity";
+import { CustomGroup } from "@entity/customGroup.entity";
 import { trimLogs } from "@xormon/tasks-server/log.task";
-import { TaskQueue } from "@xormon/entity/taskQueue.entity";
+import { TaskQueue } from "@entity/taskQueue.entity";
 import { initializeTransactionalContext } from "typeorm-transactional";
-import { HwEventDeviceGroup } from "@xormon/entity/deviceGroupHwAlerting.entity";
-import { HealthStatusHistory } from "@xormon/entity/healthStatusHistory.entity";
-import { MailGroup } from "@xormon/entity/mailGroup.entity";
-import { ItemGroup } from "@xormon/entity/itemGroup.entity";
-import { ItemGroupItem } from "@xormon/entity/itemGroupItem.entity";
-import { Alerting } from "@xormon/entity/alerting.entity";
-import { AlertingGroup } from "@xormon/entity/alertingGroup.entity";
-import { Top } from "@xormon/entity/top.entity";
-import { HealthStatusMirror } from "@xormon/entity/healthStatusMirror.entity";
-import { ConsistencyGroup } from "@xormon/entity/consistencyGroup.entity";
-import { HealthStatusMirrorRel } from "@xormon/entity/healthStatusMirrorRel.entity";
-import { Group } from "@xormon/entity/group.entity";
-import { GroupLdapGroup } from "@xormon/entity/groupLdapGroup.entity";
-import { TargetDestination } from "@xormon/entity/targetDestination.entity";
-import { TargetDestinationHostcfg } from "@xormon/entity/targetDestinationHostcfg.entity";
-import { GrafanaItem } from "@xormon/entity/grafanaItem.entity";
+import { HwEventDeviceGroup } from "@entity/deviceGroupHwAlerting.entity";
+import { HealthStatusHistory } from "@entity/healthStatusHistory.entity";
+import { MailGroup } from "@entity/mailGroup.entity";
+import { ItemGroup } from "@entity/itemGroup.entity";
+import { ItemGroupItem } from "@entity/itemGroupItem.entity";
+import { Alerting } from "@entity/alerting.entity";
+import { AlertingGroup } from "@entity/alertingGroup.entity";
+import { Top } from "@entity/top.entity";
+import { HealthStatusMirror } from "@entity/healthStatusMirror.entity";
+import { ConsistencyGroup } from "@entity/consistencyGroup.entity";
+import { HealthStatusMirrorRel } from "@entity/healthStatusMirrorRel.entity";
+import { Group } from "@entity/group.entity";
+import { GroupLdapGroup } from "@entity/groupLdapGroup.entity";
+import { TargetDestination } from "@entity/targetDestination.entity";
+import { TargetDestinationHostcfg } from "@entity/targetDestinationHostcfg.entity";
+import { LogRequest } from "@dto/log.dto";
+import { ClientDiagnostics } from "@dto/selftest.dto";
+import { collectServerDiagnostics, ServerDiagnostics } from "@xormon/service/selftest/serverDiagnostics";
+import { diagnosticsVerdict } from "@xormon/service/selftest/diagnosticsVerdict";
+import { GrafanaItem } from "@entity/grafanaItem.entity";
 import { RequestBuilder, RequestMethod } from "@xormon/request/request.builder";
-import { PROTO } from "@xormon/common/hostcfgs/hostcfgData.types";
+import { PROTO } from "@common/hostcfgs/hostcfgData.types";
 import { Grafana } from "../dashboard/Grafana";
 import { ApiKey } from "../public/ApiKey";
-import { Dashboard } from "@xormon/entity/dashboard.entity";
-import { Export } from "@xormon/entity/export.entity";
-import { Tag } from "@xormon/entity/tag.entity";
-import { Report } from "@xormon/entity/report.entity";
+import { Dashboard } from "@entity/dashboard.entity";
+import { Export } from "@entity/export.entity";
+import { Tag } from "@entity/tag.entity";
+import { Report } from "@entity/report.entity";
 import { IsNull, MoreThanOrEqual, Not, Raw } from "typeorm";
-import { MicroserviceVariables } from "@xormon/entity/microserviceVariables.entity";
-import { RecentlySearched } from "@xormon/entity/recentlySearched.entity";
-import { AlertingIntegration } from "@xormon/entity/alertingIntegrations.entity";
-import { ReportItem } from "@xormon/entity/reportItem.entity";
+import { MicroserviceVariables } from "@entity/microserviceVariables.entity";
+import { RecentlySearched } from "@entity/recentlySearched.entity";
+import { AlertingIntegration } from "@entity/alertingIntegrations.entity";
+import { ReportItem } from "@entity/reportItem.entity";
 import { JsonToCsvToJsonConverter } from "../confporter/jsonToCsvToJsonConvertor";
 import { promisify } from "node:util";
-import { MicroserviceData } from "@xormon/entity/microserviceData.entity";
+import { MicroserviceData } from "@entity/microserviceData.entity";
 import { PlainReportItem } from "../../common/reportItem.dto";
 import { TableGenerator } from "../metrics/TableGenerator";
-import { HwEventDeviceGroupIntegration } from "@xormon/entity/deviceGroupHwAlertingIntegration.entity";
+import { HwEventDeviceGroupIntegration } from "@entity/deviceGroupHwAlertingIntegration.entity";
 import { HwEventDeviceGroupZabbixIntegration } from "../../entity/deviceGroupHwAlertingZabbixIntegration.entity";
 import { ProxySync } from "../../entity/proxySync.entity";
 import { ServerGroup } from "../../entity/serverGroup.entity";
 import { ServerGroupItems } from "../../entity/serverGroupItems.entity";
 import { Request } from 'express';
 import { CustomTable } from "../../entity/customTable.entity";
+import { ProcessSnapshot } from "../../entity/processSnapshot.entity";
+import { ItemInterface } from "@entity/itemInterface.entity";
+import { OtelDestination } from "@entity/otelDestination.entity";
+import { OtelExportSelection } from "@entity/otelExportSelection.entity";
+import { OtelExportCursor } from "@entity/otelExportCursor.entity";
 
 async function dumpCSVWithPagination(entity, path, limit = 5000, mapFn?) {
     const primaryColumns = getDataSource().getRepository(entity).metadata.primaryColumns;
@@ -159,6 +168,8 @@ export class Dump {
     private DESTINATION_PATH = this.TMP_PATH + "/xormon-logs";
     private SQL_OUTPUT = null;
     private filesToDelete: string[] = [];
+    private clientDiagnostics?: ClientDiagnostics;
+    private serverDiagnostics?: ServerDiagnostics;
 
     private fs = require('fs');
 
@@ -286,8 +297,13 @@ export class Dump {
         for (const table of this.getTables()) {
             try {
                 const mapFns = {
-                    ldaps: (data) => this.hidePass(data),
+                    ldaps: (data) => Crypto.hidePasswords(data),
                     audits: (data) => data.map(row => { return { ...row, ip: null }; }),
+                    otel_destinations: (data: OtelDestination[]) => data.map(row => ({
+                        ...row,
+                        api_token: row.api_token ? "hidden" : row.api_token,
+                        headers: row.headers ? Object.fromEntries(Object.keys(row.headers).map(key => [key, "hidden"])) : row.headers,
+                    })),
                 };
 
                 const path = this.LOGS_PATH + "/db_" + table.tablename + ".csv";
@@ -301,10 +317,10 @@ export class Dump {
         }
 
         await this.tryDumpMultiple([{
-            label: "PM2",
+            label: "ProcessManager",
             fns: [
-                this.dumpPM2List,
-                this.dumpPM2Config,
+                this.dumpProcessManagerList,
+                this.dumpProcessManagerConfig,
             ],
         },{
             label: "Tasks & Jobs",
@@ -363,6 +379,8 @@ export class Dump {
         }
 
         if (this.request) {
+            // the browser's connection check gets its own file instead of bloating the request copy
+            const { diagnostics, ...body } = (this.request.body ?? {}) as LogRequest;
             try {
                 await this.fs.writeFileSync(this.LOGS_PATH + "/request.json", JSON.stringify({
                     method: this.request.method,
@@ -371,7 +389,7 @@ export class Dump {
                     headers: this.request.headers,
                     query: this.request.query,
                     params: this.request.params,
-                    body: this.request.body,
+                    body,
                     ip: this.request.ip,
                     hostname: this.request.hostname,
                 }, null, 2));
@@ -380,7 +398,10 @@ export class Dump {
             } catch (e) {
                 this.log("[Request]: skipped, error: " + e, true);
             }
+            this.clientDiagnostics = diagnostics;
         }
+
+        await this.tryDump({ label: "Diagnostics", fns: [this.dumpClientDiagnostics, this.dumpServerDiagnostics, this.dumpVerdict] });
 
         const tar = require('tar');
 
@@ -405,20 +426,6 @@ export class Dump {
                 console.log(error);
             }
         }
-    }
-
-    public hidePass<Type>(rows: Type[]): Type[] {
-        for (const index in rows) {
-            const row = rows[index];
-            for (const key in row) {
-                if (key === 'password' || key === 'pass') {
-                    row[key] = null;
-                } else if (key === 'token' && row[key]) {
-                    row[key] = "hidden" as any;
-                }
-            }
-        }
-        return rows;
     }
 
     public async gzip(): Promise<string> {
@@ -478,6 +485,28 @@ export class Dump {
         await trimLogs(App.LOGS_PATH, 0, msVariables.map(msVar => msVar.hw_type));
     }
 
+    private async dumpClientDiagnostics(): Promise<string | undefined> {
+        if (!this.clientDiagnostics) return;
+        const path = this.LOGS_PATH + "/client-diagnostics.json";
+        await this.fs.writeFileSync(path, JSON.stringify(this.clientDiagnostics, null, 2));
+        return path;
+    }
+
+    private async dumpServerDiagnostics(): Promise<string> {
+        const path = this.LOGS_PATH + "/server-diagnostics.json";
+        const port = process.env['APP_PORT'] ? +process.env['APP_PORT'] : 8443;
+        this.serverDiagnostics = await collectServerDiagnostics(port, this.request?.socket.remoteAddress);
+        await this.fs.writeFileSync(path, JSON.stringify(this.serverDiagnostics, null, 2));
+        return path;
+    }
+
+    private async dumpVerdict(): Promise<string | undefined> {
+        if (!this.serverDiagnostics) return;
+        const path = this.LOGS_PATH + "/diagnostics-verdict.txt";
+        await this.fs.writeFileSync(path, diagnosticsVerdict(this.serverDiagnostics, this.clientDiagnostics));
+        return path;
+    }
+
     private async dumpMigrationTable(): Promise<string> {
         const path = this.LOGS_PATH + "/db_migrations.csv";
         const data = await getDataSource().query("SELECT * FROM public.migrations");
@@ -493,7 +522,7 @@ export class Dump {
     }
     private async pgQueryStats(): Promise<string> {
         const path = this.LOGS_PATH + "/db_query_stats.csv";
-        const data = await getDataSource().query(`select pid, leader_pid, usename, wait_event_type, wait_event, (now()-query_start) as runtime, query, backend_start, xact_start, query_start, state_change from pg_stat_activity where (now()-query_start) IS NOT NULL order by runtime DESC;`);
+        const data = await getDataSource().query(`select pid, leader_pid, usename, wait_event_type, wait_event, round(extract(epoch FROM now() - query_start)) AS runtime, query, backend_start, xact_start, query_start, state_change, state from pg_stat_activity where (now()-query_start) IS NOT NULL order by runtime DESC;`);
         await this.fs.writeFileSync(path, JsonToCsvToJsonConverter.convertJsonToCsv(data));
         return path;
     }
@@ -547,10 +576,13 @@ export class Dump {
         await this.fs.writeFileSync(this.LOGS_PATH + "/alerting_integrations.json", JSON.stringify(alertingIntegrations, null, 2));
     }
 
-    private async dumpPM2Config(): Promise<string> {
-        const path = this.LOGS_PATH + "/pm2_config.json";
-        await this.fs.writeFileSync(path, JSON.stringify(require(this.ROOT_PATH + "/server-nest/production.config.js")), null, 2);
-        return path;
+    private async dumpProcessManagerConfig(): Promise<string> {
+        const stateFile = this.ROOT_PATH + "/server-nest/files/xormon-state.json";
+        const outPath = this.LOGS_PATH + "/manager_state.json";
+        if (this.fs.existsSync(stateFile)) {
+            await this.fs.copyFileSync(stateFile, outPath);
+        }
+        return outPath;
     }
 
     private async dumpLicense(): Promise<string> {
@@ -561,13 +593,17 @@ export class Dump {
         return path;
     }
 
-    private async dumpPM2List(): Promise<string> {
+    private async dumpProcessManagerList(): Promise<string> {
         const { promisify } = require('util');
         const exec = promisify(require('child_process').exec);
-        const command = await exec('npx pm2 list');
-        const path = this.LOGS_PATH + "/pm2_list.txt";
-        await this.fs.writeFileSync(path, command.stdout);
-        return path;
+        const outPath = this.LOGS_PATH + "/manager_status.txt";
+        try {
+            const result = await exec(`node ${this.ROOT_PATH}/server-nest/dist/process-manager/cli.js status`);
+            await this.fs.writeFileSync(outPath, result.stdout);
+        } catch (e: any) {
+            await this.fs.writeFileSync(outPath, String(e?.message ?? e));
+        }
+        return outPath;
     }
 
     private execStdout() {
@@ -631,6 +667,8 @@ export class Dump {
         const microservices = (await exec("ls -lR " + App.ROOT_PATH + "/server-nest/microservices" + " | grep '\\.pm\\|\\.pl\\|-service\\.ts\\|Job\\.ts' | grep -v Xormon")).split("\n");
         const perlVersion = (await exec("perl --version")).match(/[a-zA-Z]{1}\d{1,2}\.\d{1,2}\.\d{1,3}/);
         const opensslVersion = await exec("openssl version");
+        const memory_stats = await exec("free -h");
+        const homeDir = this.ROOT_PATH;
 
         let moduleVersions = await exec("dpkg --list liblwp-protocol-https-perl libcrypt-ssleay-perl libio-socket-ssl-perl libmozilla-ldap-perl");
         if (moduleVersions === "command failed") {
@@ -665,6 +703,8 @@ export class Dump {
             systemRelease: (systemRelease === "command failed" ? "unknown" : systemRelease),
             osRelease: (osRelease === "command failed" ? "unknown" : osRelease),
             filesystem: filesystem,
+            memoryStats: memory_stats.split("\n").filter(v => v !== ""),
+            homeDir: homeDir,
             microservices: microservices,
             node: process.version.match(/^v(\d+\.\d+)/)[1],
             user: os.userInfo().username,
@@ -931,7 +971,7 @@ export class Dump {
                 hw_type: 'timescaledb',
                 subsystem: 'db',
                 data: {
-                    metrics: ['numbackends', 'deadlocks_max', 'size'],
+                    metrics: ['numbackends', 'deadlocks_max', 'tempbytes', 'totalfailures', 'deadtuples', 'vacuumsrunning', 'invalidindexes', 'checksumfailures', 'size'],
                     item_ids: ["selfmonitdb"],
                     stacked: false,
                     interval: interval
@@ -959,9 +999,98 @@ export class Dump {
                 hw_type: 'timescaledb',
                 subsystem: 'db',
                 data: {
+                    metrics: ['diskused', 'diskfree'],
+                    item_ids: ["selfmonitdb"],
+                    stacked: true,
+                    interval: interval,
+                    maxItems: 100
+                }
+            },
+            {
+                item_index: i++,
+                format: 'graph',
+                type: 'multi_metric',
+                class: 'pdf_export',
+                hw_type: 'timescaledb',
+                subsystem: 'db',
+                data: {
                     metrics: ['relation', 'extend', 'page', 'tuple', 'object', 'userlock'],
                     item_ids: ["selfmonitdb"],
                     stacked: false,
+                    interval: interval
+                }
+            },
+            {
+                item_index: i++,
+                format: 'graph',
+                type: 'multi_metric',
+                class: 'pdf_export',
+                hw_type: 'timescaledb',
+                subsystem: 'db',
+                data: {
+                    metrics: ['active', 'idle', 'idleintransaction'],
+                    item_ids: ["selfmonitdb"],
+                    stacked: true,
+                    interval: interval,
+                    maxItems: 100
+                }
+            },
+            {
+                item_index: i++,
+                format: 'graph',
+                type: 'multi_metric',
+                class: 'pdf_export',
+                hw_type: 'timescaledb',
+                subsystem: 'db',
+                data: {
+                    metrics: ['sessions', 'sessionsabandoned', 'sessionsfatal', 'sessionskilled'],
+                    item_ids: ["selfmonitdb"],
+                    stacked: true,
+                    interval: interval,
+                    maxItems: 100
+                }
+            },
+            {
+                item_index: i++,
+                format: 'graph',
+                type: 'multi_metric',
+                class: 'pdf_export',
+                hw_type: 'timescaledb',
+                subsystem: 'db',
+                data: {
+                    metrics: ['checkpointwritetime', 'checkpointsynctime'],
+                    item_ids: ["selfmonitdb"],
+                    stacked: true,
+                    interval: interval,
+                    maxItems: 100
+                }
+            },
+            {
+                item_index: i++,
+                format: 'graph',
+                type: 'multi_metric',
+                class: 'pdf_export',
+                hw_type: 'timescaledb',
+                subsystem: 'db',
+                data: {
+                    metrics: ['maxqueryage_max', 'maxtxnage_max', 'maxidletxnage_max'],
+                    item_ids: ["selfmonitdb"],
+                    stacked: true,
+                    interval: interval,
+                    maxItems: 100
+                }
+            },
+            {
+                item_index: i++,
+                format: 'graph',
+                type: 'multi_metric',
+                class: 'pdf_export',
+                hw_type: 'timescaledb',
+                subsystem: 'db',
+                data: {
+                    metrics: ['failedjobs', 'runningjobs'],
+                    item_ids: ["selfmonitdb"],
+                    stacked: true,
                     interval: interval
                 }
             },
@@ -1306,6 +1435,26 @@ export class Dump {
                 "entity": CustomTable,
                 "tablename": "custom_table"
             },
+            {
+                "entity": ProcessSnapshot,
+                "tablename": "process_snapshots"
+            },
+            {
+                "entity": ItemInterface,
+                "tablename": "item_interfaces"
+            },
+            {
+                "entity": OtelDestination,
+                "tablename": "otel_destinations"
+            },
+            {
+                "entity": OtelExportSelection,
+                "tablename": "otel_export_selections"
+            },
+            {
+                "entity": OtelExportCursor,
+                "tablename": "otel_export_cursors"
+            }
         ];
         if (this.compact) {
             return tables.filter(t => !Dump.COMPACT_EXCLUDED_TABLES.has(t.tablename));

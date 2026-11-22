@@ -1,6 +1,6 @@
 import { BasicResponseDTO } from "@dto/basicResponse.dto";
 import { Item, ItemsResponseDTO, ServerGroup, ServerGroupDTO, ServerGroupResponseDTO, ServerGroupsResponseDTO } from "@dto/serverGroup.dto";
-import axios from "axios";
+import axios, { AxiosRequestConfig } from "axios";
 import { API_URL } from "src/data/Api";
 import { postApi, putApi } from "src/util/apiCalls";
 
@@ -14,14 +14,9 @@ export const getLinuxItemsApi = async (hw_type?: string, _class?: string): Promi
   }
 }
 
-export const getServerGroupsApi = async (hw_types?: string, _class?: string): Promise<ServerGroup[]> => {
-  try {
-    const response = await axios.get<ServerGroupsResponseDTO>(`${API_URL.SERVER_GROUPS}/?hw_types=${(hw_types || "")}${(_class ? "&class=" + _class : "")}`);
-    return response.data.data;
-  } catch (error) {
-    console.log(error);
-    throw error;
-  }
+export const getServerGroupsApi = async (hw_types?: string, _class?: string, config?: AxiosRequestConfig): Promise<ServerGroup[]> => {
+  const response = await axios.get<ServerGroupsResponseDTO>(`${API_URL.SERVER_GROUPS}/?hw_types=${(hw_types || "")}${(_class ? "&class=" + _class : "")}`, config);
+  return response.data.data;
 }
 
 export const postServerGroupApi = async (server_group: ServerGroupDTO): Promise<ServerGroup> => {

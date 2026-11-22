@@ -29,20 +29,20 @@ import {
   ItemsResponseDTO, ItemsSearchResponseDTO, Labels,
   LabelsResponseDTO, MetricsResponseDTO, RegexPreviewDTO, Subsystem,
   SubsystemsResponseDTO,
-} from '@xormon/common/architecture.dto';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+} from '@dto/architecture.dto';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { ObjectItemToArchItem, addRootParent } from '../metrics/Definitions';
 import { MetricsWrapper } from '../metrics/MetricsWrapper';
 import { Architecture } from './Architecture';
 import { ArchitectureService } from './architecture.service';
 
-import { Alias } from '@xormon/common/alias.dto';
+import { Alias } from '@dto/alias.dto';
 import { ArchitectureInterceptor } from '@xormon/interceptor/architecture.interceptor';
 import { UserModifyGuard } from '@xormon/guard/userModify.guard';
 import { ItemGroupWrapper } from '../custom_group/ItemGroupWrapper';
 import { ItemRegexWrapper } from './ItemRegexWrapper';
 import { AliasService } from './alias.service';
-import { BasicResponseDTO } from '@xormon/common/basicResponse.dto';
+import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import { XormonException } from '@xormon/exception/xormon.exception';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { getDataSource } from '@xormon/config/dataSource';
@@ -51,16 +51,17 @@ import { getLinuxExcludedIds } from '../menu/menu/Linux';
 import { User } from '../users/User';
 import { Request } from 'express';
 import { ACLCheck } from '../acl/ACLCheck';
-import { DeviceGroupObjectItemsDTO } from '@xormon/common/deviceGroupHwAlerting.dto';
-import { ClassKey } from '@xormon/common/constants/class.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { DeviceGroupObjectItemsDTO } from '@dto/deviceGroupHwAlerting.dto';
+import { ClassKey } from '@const/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { exclude } from '../configuration/Item';
 import { AgentMappingInterceptor } from '@xormon/interceptor/agentMapping.interceptor';
 import { MenuAccessInterceptor } from '@xormon/interceptor/menuAccess.interceptor';
 import { Audit } from '@xormon/service/configuration/Audit';
-import { auditEventId } from '@xormon/entity/auditEvent.entity';
+import { auditEventId } from '@entity/auditEvent.entity';
 import { request } from 'node:http';
 import { AdminGuard } from '@xormon/guard/admin.guard';
+import { DeviceManagerGuard } from '@xormon/guard/deviceManager.guard';
 
 @ApiTags('Architecture')
 @ApiBearerAuth()
@@ -95,7 +96,7 @@ export class ArchitectureController {
     @Query('class') className?: string,
     @Query('type') type?: string,
     @Query('skip_acl') skip_acl = false,
-    @Query('admin_groups') admin_groups = false, // for ArchitectureInterceptor
+    @Query('managed') managed = false, // for ArchitectureInterceptor
   ): Promise<HwTypesResponseDTO> {
 
     const hwTypes = className
@@ -596,7 +597,7 @@ export class ArchitectureController {
 
     if (regex.linuxExclude) {
       const excludeIds = await getLinuxExcludedIds();
-      items = items.filter((item => !excludeIds.includes(item.item_id)));
+      items = items.filter((item => !excludeIds.includes(item.item_id) && !item.item_id.startsWith('nohmc_')));
     }
 
     return {
@@ -634,7 +635,7 @@ export class ArchitectureController {
 
   @Get('v1/aliases')
   @UseInterceptors(ArchitectureInterceptor)
-  @UseGuards(AdminGuard)
+  @UseGuards(DeviceManagerGuard)
   async getAliases(): Promise<ItemAliasesResponseDTO> {
     return {
       statusCode: HttpStatus.OK,
@@ -652,9 +653,13 @@ export class ArchitectureController {
   @Post('v1/aliases')
   @HttpCode(201)
   @UseInterceptors(ArchitectureInterceptor)
-  @UseGuards(AdminGuard)
+  @UseGuards(DeviceManagerGuard)
   async saveAliases(@Req() request, @Body() aliases: Alias[]): Promise<ItemsResponseDTO> {
-    const user = await User.getUserByRequest(request);
+    const user = await User.getUserByRequest(request, true);
+
+    const rated = await ACLCheck.rate(user.groups.map(group => group.group_id), aliases, true);
+    aliases = rated.granted;
+
     let oldAlias;
     if (aliases.length === 1) {
       const aliasObj = await this.aliasService.getAliasByObjectItemId(aliases[0].item_id)
@@ -687,7 +692,7 @@ export class ArchitectureController {
   @Post('v1/aliases/import')
   @HttpCode(201)
   @UseInterceptors(FileInterceptor('file'))
-  @UseGuards(AdminGuard)
+  @UseGuards(DeviceManagerGuard)
   async importAliases(
     @Req() request,
     @UploadedFile(
@@ -745,7 +750,7 @@ export class ArchitectureController {
   /** export aliases */
   @Get('v1/aliases/export')
   @HttpCode(200)
-  @UseGuards(AdminGuard)
+  @UseGuards(DeviceManagerGuard)
   async exportAliases(@Query("ids") item_ids?: string): Promise<string> {
     const aliases = Architecture.sortByLabel(
       await this.aliasService.getItemsWithAlias(item_ids ? item_ids.split(",") : undefined)
@@ -761,7 +766,7 @@ export class ArchitectureController {
   /** delete all aliases */
   @Delete('v1/alias/')
   @HttpCode(201)
-  @UseGuards(AdminGuard)
+  @UseGuards(DeviceManagerGuard)
   async deleteAliases(@Req() request): Promise<BasicResponseDTO> {
     const user = await User.getUserByRequest(request);
     try {
@@ -779,7 +784,7 @@ export class ArchitectureController {
   // delete multiple aliases
   @Delete('v1/alias/multiple')
   @HttpCode(200)
-  @UseGuards(AdminGuard)
+  @UseGuards(DeviceManagerGuard)
   async deleteMultipleAliases(
     @Req() request: Request,
     @Body() itemIds: string[],
@@ -808,9 +813,12 @@ export class ArchitectureController {
   /** delete alias */
   @Delete('v1/alias/:item_id')
   @HttpCode(201)
-  @UseGuards(AdminGuard)
+  @UseGuards(DeviceManagerGuard)
   async deleteAlias(@Req() request, @Param('item_id') itemId: string): Promise<BasicResponseDTO> {
-    const user = await User.getUserByRequest(request);
+    const user = await User.getUserByRequest(request, true);
+    if ((await ACLCheck.filter(user.groups.map(group => group.group_id), [{ item_id: itemId }], undefined, true)).length === 0) {
+      throw new XormonException("User not manager of target item", HttpStatus.FORBIDDEN);
+    }
     const aliasToDelete = (await this.aliasService.getAliasByObjectItemId(itemId)).alias;
     if (await this.aliasService.deleteAlias(itemId)) {
       Audit.log(request, auditEventId.ALIAS_DELETE, aliasToDelete, user.user_id);
@@ -829,7 +837,7 @@ export class ArchitectureController {
   async itemGroupMetrics(@Body() itemGroupMetricRequest: ItemGroupMetricRequest, @Query('type') type?: 'alerting' | 'customGroup' | 'exporter' | 'reporter' | 'alertingPing'): Promise<MetricsResponseDTO> {
     return {
       statusCode: HttpStatus.OK,
-      data: await ItemGroupWrapper.getMetricsByData(itemGroupMetricRequest, itemGroupMetricRequest.subsystem, itemGroupMetricRequest.hw_type, itemGroupMetricRequest.class, type),
+      data: await ItemGroupWrapper.getMetricsByData(itemGroupMetricRequest, itemGroupMetricRequest.subsystem, itemGroupMetricRequest.hw_type, itemGroupMetricRequest.class, type, itemGroupMetricRequest.withDeleted),
     };
   }
 
@@ -877,7 +885,7 @@ export class ArchitectureController {
     let items: Item[] = [];
     // let objectItems: Item[] = await ItemGroupWrapper.getItemsByData(preview, preview.subsystem, preview.hw_type, preview.class ? preview.class : 'storage');
 
-    let objectItems: Item[] = await ItemGroupWrapper.getItemsByData(preview, preview.subsystem, preview.hw_type, preview.class);
+    let objectItems: Item[] = await ItemGroupWrapper.getItemsByData(preview, preview.subsystem, preview.hw_type, preview.class, undefined, preview.withDeleted);
 
     if (objectItems.length === 0) {
       return {
@@ -909,6 +917,7 @@ export class ArchitectureController {
           label: item.label,
           subsystem: item.subsystem,
           parents: parents[item.item_id] ? parents[item.item_id] : [],
+          deleted: item.deleted ? item.deleted : undefined
         });
       }
     } else if (withRootParent) {
@@ -921,7 +930,8 @@ export class ArchitectureController {
           item_id: In(objectItems.map((obj) => {
             return obj.item_id;
           }))
-        }
+        },
+        withDeleted: preview.withDeleted ? preview.withDeleted : undefined
       });
       items = addRootParent(
         ObjectItemToArchItem(oItems)
@@ -932,7 +942,8 @@ export class ArchitectureController {
         return {
           item_id: item.item_id,
           label: item.label,
-          subsystem: item.subsystem
+          subsystem: item.subsystem,
+          deleted: item.deleted ? item.deleted : undefined
         }
       });
     }
@@ -942,7 +953,7 @@ export class ArchitectureController {
       for (const id of await getLinuxExcludedIds()) {
         idMap[id] = id;
       }
-      items = items.filter(i => !idMap[i.item_id])
+      items = items.filter(i => !idMap[i.item_id] && !i.item_id.startsWith('nohmc_'))
     }
 
     return {

@@ -1,29 +1,18 @@
 import { MIRROR_COLORS, SeverityValues } from "@const/healthStatusMirror.constants";
 import { SnapshotDTO, SnapshotResponseDTO } from "@dto/snapshot.dto";
 import { groupBy, map, pick } from "lodash-es";
-import { ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { ImArrowRight } from "react-icons/im";
-import { GridScope } from "src/component/grid/Grid";
-import { ColProps, IGridEntry } from "src/component/grid/gridTypes";
 import { XmLink } from "src/component/link/XmLink";
+import { ColProps, XmTableEntry } from "src/component/table/tableTypes";
+import { XmTableScope } from "src/component/table/XmTable";
 import { useAbortController } from "src/hook/useAbortController";
 import { getApi } from "src/util/apiCalls";
 import { GLOB } from "src/util/Glob";
-import { TextUtil } from "src/util/TextUtil";
 import "../mirror/MirrorPart.less";
 
 const snapshotApiURL = "/api/health_status_mirror/v1/snapshots";
 
-function getMinWidth(data: SnapshotDTO[]) {
-
-  let largestText = "";
-  for (const val of data) {
-    if (val.storage_name && val.storage_name.length > largestText.length) {
-      largestText = val.storage_name;
-    }
-  }
-  return TextUtil.measureText(largestText as ReactNode, 'min-content') + GridScope.TH_PADDING_WIDTH * 8;
-}
 
 function groupData(data: SnapshotDTO[], fields: string[]) {
   const d = groupBy(data, d => JSON.stringify(pick(d, fields)));
@@ -94,7 +83,7 @@ const SnapshotPart = ({ box: { snapshots } }: SnapshotProps) => {
   const [snapshotData, setSnapshotData] = useState<SnapshotDTO[]>([]);
   const [oldSnapshotData, setOldSnapshotData] = useState<SnapshotDTO[]>([]);
   const { signal } = useAbortController();
-  const [gs] = useState(() => new GridScope<SnapshotDTO>());
+  const [tscope] = useState(() => new XmTableScope<SnapshotDTO>());
   const [consistencyGroupSorted, setConsistencyGroupSorted] = useState(true);
   const [sortInfo, setSortInfo] = useState({ type: undefined, order: undefined });
   const [oldSortInfo, setOldSortInfo] = useState<SortInfo>({ type: undefined, order: undefined });
@@ -102,7 +91,7 @@ const SnapshotPart = ({ box: { snapshots } }: SnapshotProps) => {
 
   const [expandedRowKeys, setExpandedRowKeys] = useState(snapshotData.map(({ storage_name }) => storage_name));
 
-  const columns: ColProps<SnapshotDTO & IGridEntry>[] = [
+  const columns: ColProps<SnapshotDTO & XmTableEntry>[] = [
     {
       title: 'Storage',
       dataIndex: 'storage_name',
@@ -114,7 +103,8 @@ const SnapshotPart = ({ box: { snapshots } }: SnapshotProps) => {
       render: (val, record) => {
         return record.s_device_url ? <XmLink to={GLOB.menuService.getRouteLink(record.s_device_url)}>{val}</XmLink> : <span>{val}</span>;
       },
-      sortOrder: sortInfo.type === "storage_name" ? sortInfo.order : undefined
+      sortOrder: sortInfo.type === "storage_name" ? sortInfo.order : undefined,
+      minWidth: 150
     },
     {
       title: 'Name',
@@ -273,7 +263,7 @@ const SnapshotPart = ({ box: { snapshots } }: SnapshotProps) => {
   useEffect(() => {
     if (sortInfo.type !== undefined) {
 
-      const columns: ColProps<SnapshotDTO & IGridEntry>[] = [
+      const columns: ColProps<SnapshotDTO & XmTableEntry>[] = [
         {
           title: 'Storage',
           dataIndex: 'storage_name',
@@ -286,7 +276,7 @@ const SnapshotPart = ({ box: { snapshots } }: SnapshotProps) => {
             return record.s_device_url ? <XmLink to={GLOB.menuService.getRouteLink(record.s_device_url)}>{val}</XmLink> : <span>{val}</span>;
           },
           sortOrder: sortInfo.type === "storage_name" ? sortInfo.order : undefined,
-          minWidth: consistencyGroupSorted ? getMinWidth(oldSnapshotData) : 150,
+          minWidth: 150,
         },
 
         {
@@ -417,19 +407,14 @@ const SnapshotPart = ({ box: { snapshots } }: SnapshotProps) => {
         }
         return true;
       }));
-    } else {
-      const cols = columns;
-      cols[0].minWidth = getMinWidth(oldSnapshotData);
     }
 
   }, [filtersInfo]);
 
   useEffect(() => {
     if (snapshotData?.length && !oldSnapshotData.length) {
-      const cs = cols;
       //setExpandedRowKeys(mirrorData.map(({ consistency_group_label }) => consistency_group_label));
-      cs[0].minWidth = getMinWidth(snapshotData);
-      setCols([...cs]);
+      setCols([...cols]);
       setOldSnapshotData(snapshotData);
     }
   }, [snapshotData]);
@@ -446,7 +431,7 @@ const SnapshotPart = ({ box: { snapshots } }: SnapshotProps) => {
 
   return (
     snapshotData?.length ?
-      <gs.Grid
+      <tscope.XmTable
         onChange={handleChange}
         expandable={{
           expandedRowKeys: expandedRowKeys,

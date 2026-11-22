@@ -10,10 +10,10 @@ import { GLOB } from 'src/util/Glob';
 import { BasicFormProps } from '../../data/props';
 import { Log } from '../../service/log.service';
 import { XmButton } from '../button/XmButton';
-import { GridScope } from '../grid/Grid';
 import { XmSelect } from '../select/XmSelect';
+import { XmTableScope } from '../table/XmTable';
+import './EmailGroups.less';
 import { createMailGroup, deleteMailGroup, getEmails, updateMailGroup } from './emailGroupService';
-import './XmEmailGroups.less';
 
 export function appendShareGroupToEmails(mailGroupOptions: MailGroup[]) {
   const sharedGroupMap = new Map((GLOB.userInfo.groups ?? []).map(group => [group.group_id, group]));
@@ -52,7 +52,7 @@ export const XmEmailGroups: FC = () => {
   const updateEmailGroup = useAppGlobStore(s => s.updateEmailGroup);
   const addEmailGroup = useAppGlobStore(s => s.addEmailGroup);
   const removeEmailGroupID = useAppGlobStore(s => s.removeEmailGroup);
-  const [gs] = useState(() => new GridScope<MailGroup>());
+  const [tscope] = useState(() => new XmTableScope<MailGroup>());
   const [form] = Form.useForm<MailGroup>();
   const [modalVisible, setModalVisible] = useState(false);
   const [emailGroupInEdit, setEmailGroupInEdit] = useState<MailGroup>();
@@ -124,12 +124,12 @@ export const XmEmailGroups: FC = () => {
         <XmButton onClick={() => showEmailDialog({ mail_group_id: null, mails: [''] })}>New Email Group</XmButton>
       </div>
 
-      <gs.Grid dataSource={[...emailGroups]} rowKey={r => r.mail_group_id} loading={isLoadingTable} topOffset={170}>
-        <gs.Col key='name' dataIndex='label' width="16em" minWidth="16em" title='Name' />
-        <gs.Col key='share' dataIndex='group_id' width="6em" minWidth="6em" number={false} title='Share' render={(value: number) => value ? (sharedGroupOptions?.find(opt => opt.group_id === value)?.name ?? '') : ''} />
-        <gs.Col dataIndex='mails' title='Emails' key='emails' width="18em" minWidth="18em"
+      <tscope.XmTable dataSource={[...emailGroups]} rowKey={r => r.mail_group_id} loading={isLoadingTable} fillHeight>
+        <tscope.Col key='name' dataIndex='label' width="16em" minWidth="16em" title='Name' />
+        <tscope.Col key='share' dataIndex='group_id' width="6em" minWidth="6em" number={false} title='Share' render={(value: number) => value ? (sharedGroupOptions?.find(opt => opt.group_id === value)?.name ?? '') : ''} />
+        <tscope.Col dataIndex='mails' title='Emails' key='emails' minWidth="18em"
           render={(value, record) => record.mails.join(', ')} />
-        <gs.Col key="actions" plainRender={true}
+        <tscope.Col key="actions" plainRender={true}
           render={(value, record) => (<>
             <XmButton type="text" className='hover-info' icon={<EditOutlined />} title="Edit email group" onClick={() => showEmailDialog(record)} />
             <Popconfirm disabled={readonly} title={`Delete email group ${record.label}?`} onConfirm={() => removeEmailGroup(record)}>
@@ -137,11 +137,11 @@ export const XmEmailGroups: FC = () => {
             </Popconfirm>
           </>)}
         />
-      </gs.Grid>
+      </tscope.XmTable>
 
       <p style={{ margin: '0.5em 1px' }}>{Label.SMTP_NOTE}</p>
 
-      <XmModal title={(emailGroupInEdit?.mail_group_id ? 'Edit' : "Add") + " email group"} open={modalVisible}
+      <XmModal title={(emailGroupInEdit?.mail_group_id ? 'Edit' : "Add") + " email group"} open={modalVisible} destroyOnHidden
         onCancel={handleCancelMailModal} footer={null} width={600} onOk={() => form.submit()}>
         <Form form={form} name='alertEmails' onFinish={submitNewMailGroupButton} {...BasicFormProps} labelCol={{ span: 9 }} wrapperCol={{ span: 15 }}>
 

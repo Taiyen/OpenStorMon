@@ -160,23 +160,21 @@ export const CustomTaskForm: FC<Props> = (props) => {
             placeholder="Custom Report Name"
           />
         </Form.Item>
-        <Input.Group>
-          <Form.Item
-            label='Mail Groups'
-            name="mailGroups"
-            rules={[{ required: true, message: 'Please select mail group!' }]}
-          >
-            <XmSelect
-              placeholder="Select Email Group"
-              options={emailGroups}
-              showSearch
-              allowClear
-              fieldNames={{ value: "mail_group_id", label: "label" }}
-              mode="multiple"
-              ignoreReadonly
-            />
-          </Form.Item>
-        </Input.Group>
+        <Form.Item
+          label='Mail Groups'
+          name="mailGroups"
+          rules={[{ required: true, message: 'Please select mail group!' }]}
+        >
+          <XmSelect
+            placeholder="Select Email Group"
+            options={emailGroups}
+            showSearch
+            allowClear
+            fieldNames={{ value: "mail_group_id", label: "label" }}
+            mode="multiple"
+            ignoreReadonly
+          />
+        </Form.Item>
       </Form>
       {
         message !== "" &&

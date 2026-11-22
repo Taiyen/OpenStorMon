@@ -1,9 +1,9 @@
 import { Injectable, OnApplicationShutdown } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Alerting } from '@xormon/entity/alerting.entity';
-import { AlertingGroup } from '@xormon/entity/alertingGroup.entity';
-import { AlertingLaunch } from '@xormon/entity/alertingLaunch.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { Alerting } from '@entity/alerting.entity';
+import { AlertingGroup } from '@entity/alertingGroup.entity';
+import { AlertingLaunch } from '@entity/alertingLaunch.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { MailService } from '@xormon/mail/mail.service';
 import { Settings } from '@xormon/service/configuration/Settings';
 import { CustomGroupWrapper } from '@xormon/service/custom_group/CustomGroupWrapper';
@@ -11,18 +11,18 @@ import { ItemGroupWrapper } from '@xormon/service/custom_group/ItemGroupWrapper'
 //import { Metric } from '@xormon/service/metrics/Metric';
 import { Alert } from '@xormon/common/alerting.dto';
 import { IMetric, Item as ItemInterface } from '@xormon/common/architecture.dto';
-import { AlertType, IValuePerId } from '@xormon/common/constants/alerting.constants';
-import { AnomalyResponse, AnomalyResponseBody, OneMinutePingClasses, pingMetric, PredictionRequestBody, PredictionResponse, PredictionResponseBody } from '@xormon/common/elements/alert.elements';
+import { ALERTING_DATA_DELAY_S, AlertType, IValuePerId } from '@xormon/common/constants/alerting.constants';
+import { AnomalyResponse, AnomalyResponseBody, OneMinutePingClasses, OneMinutePingSubsystems, pingMetric, PredictionRequestBody, PredictionResponse, PredictionResponseBody } from '@xormon/common/elements/alert.elements';
 import { PROTO } from '@xormon/common/hostcfgs/hostcfgData.types';
 import { SettingsItem } from '@xormon/common/settings.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { AlertingHistory } from '@xormon/entity/alertingHistory.entity';
-import { AlertingHistoryItem } from '@xormon/entity/alertingHistoryItem.entity';
-import { AlertingIntegrationAlert } from '@xormon/entity/alertingIntegrationAlert.entity';
-import { Status } from '@xormon/entity/healthStatus.entity';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { PingStatus } from '@xormon/entity/pingStatus.entity';
-import { ZabbixIntegrationAlert } from '@xormon/entity/zabbixIntegrationAlert.entity';
+import { AlertingHistory } from '@entity/alertingHistory.entity';
+import { AlertingHistoryItem } from '@entity/alertingHistoryItem.entity';
+import { AlertingIntegrationAlert } from '@entity/alertingIntegrationAlert.entity';
+import { Status } from '@entity/healthStatus.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { PingStatus } from '@entity/pingStatus.entity';
+import { ZabbixIntegrationAlert } from '@entity/zabbixIntegrationAlert.entity';
 import { RequestBuilder, RequestMethod, RequestResponse } from '@xormon/request/request.builder';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import { LoggerFactory } from '@xormon/service/log/WinstonLogger';
@@ -41,6 +41,7 @@ import { CustomIntegrationsHandler } from './customIntegrations.handler';
 import { ServiceNowHandler } from './serviceNow.handler';
 import { SnmpHandler } from './snmp.handler';
 import { ZabbixHandler } from './zabbix.handler';
+
 
 
 interface AlertingGroupItems {
@@ -100,27 +101,48 @@ export class AlertHandler implements OnApplicationShutdown {
         };
     }
 
-    private async getAlertingGroups(alertType: AlertType = undefined, classes: string[] = undefined): Promise<AlertingGroup[]> {
-        return this.alertingGroupRepository.find({
-            relations: {
-                _group: true,
-                created_by: true,
-                alerts: {
-                    mail_groups: true,
-                    alerting_launches: true,
-                    _alerting_integrations: {
-                        _alerting_integration: true
-                    },
-                    _zabbix_integrations: {
-                        _zabbix_integration: true
-                    }
+    private async getAlertingGroups(alertType: AlertType = undefined, classes: string[] = undefined, subsystems: string[] = undefined): Promise<AlertingGroup[]> {
+        const whereClauses = [];
+        const relations = {
+            _group: true,
+            created_by: true,
+            alerts: {
+                mail_groups: true,
+                alerting_launches: true,
+                _alerting_integrations: {
+                    _alerting_integration: true
+                },
+                _zabbix_integrations: {
+                    _zabbix_integration: true
                 }
-            },
-            where: {
-                class: classes ? In(classes) : undefined,
-                alertType: alertType ? alertType : undefined,
-                disabled: false
             }
+        };
+        if (classes) {
+            whereClauses.push({
+                class: In(classes),
+                alertType: alertType,
+                disabled: false
+            });
+        }
+        if (subsystems) {
+            whereClauses.push({
+                subsystem: In(subsystems),
+                alertType: alertType,
+                disabled: false
+            });
+        }
+        if (whereClauses.length === 0) {
+            return this.alertingGroupRepository.find({
+                relations: relations,
+                where: {
+                    alertType: alertType,
+                    disabled: false
+                }
+            });
+        }
+        return this.alertingGroupRepository.find({
+            relations: relations,
+            where: whereClauses
         });
     }
 
@@ -148,8 +170,8 @@ export class AlertHandler implements OnApplicationShutdown {
         });
     }
 
-    private getDefaultRepeat() {
-        return (+this.settings.ALERTING_REPEAT_TIME - 1) * 60;
+    private getRepeatMinutes(alert: Alerting): number {
+        return +alert.repeat || +this.settings?.ALERTING_REPEAT_TIME || 60;
     }
 
     private getDefaultScanningLength() {
@@ -227,14 +249,14 @@ export class AlertHandler implements OnApplicationShutdown {
                 return true;
             }
 
-            const repeat = alert.repeat ? ((+alert.repeat - 1) * 60) : this.getDefaultRepeat();
+            const repeat = (this.getRepeatMinutes(alert) - 1) * 60;
             if (this.computeInterval(alertingLaunch.last_triggered_at, checkUntil) <= repeat) {
-                this.winstonLogger.info(`[AG ${label} ${alert.alerting_id} ] item ID ${itemId} were triggered recently (${alertingLaunch.last_triggered_at}) and repeat is ${repeat} minutes. Skipping.`);
+                this.winstonLogger.info(`[AG ${label} ${alert.alerting_id} ] item ID ${itemId} were triggered recently (${alertingLaunch.last_triggered_at}) and repeat is ${repeat} seconds. Skipping.`);
                 debugInfo?.skippedItemIds.push(itemId);
 
                 return false;
             }
-            this.winstonLogger.info(`[AG ${label} ${alert.alerting_id} ] item ID ${itemId} were triggered far ago (${alertingLaunch.last_triggered_at}) and repeat is ${repeat} minutes.`);
+            this.winstonLogger.info(`[AG ${label} ${alert.alerting_id} ] item ID ${itemId} were triggered far ago (${alertingLaunch.last_triggered_at}) and repeat is ${repeat} seconds.`);
 
             return true;
         });
@@ -252,14 +274,14 @@ export class AlertHandler implements OnApplicationShutdown {
                 return true;
             }
 
-            const repeat = alert.repeat ? ((+alert.repeat - 1) * 60) : this.getDefaultRepeat();
+            const repeat = (this.getRepeatMinutes(alert) - 1) * 60;
             if (this.computeInterval(alertingLaunch.last_checked_at, checkUntil) <= repeat) {
-                this.winstonLogger.info(`[AG ${label} ${alert.alerting_id} ] item ID ${itemId} were checked recently (${alertingLaunch.last_checked_at}) and repeat is ${repeat} minutes. Skipping.`);
+                this.winstonLogger.info(`[AG ${label} ${alert.alerting_id} ] item ID ${itemId} were checked recently (${alertingLaunch.last_checked_at}) and repeat is ${repeat} seconds. Skipping.`);
                 debugInfo?.skippedItemIds.push(itemId);
 
                 return false;
             }
-            this.winstonLogger.info(`[AG ${label} ${alert.alerting_id} ] item ID ${itemId} were checked far ago (${alertingLaunch.last_checked_at}) and repeat is ${repeat} minutes.`);
+            this.winstonLogger.info(`[AG ${label} ${alert.alerting_id} ] item ID ${itemId} were checked far ago (${alertingLaunch.last_checked_at}) and repeat is ${repeat} seconds.`);
 
             return true;
         });
@@ -439,6 +461,21 @@ export class AlertHandler implements OnApplicationShutdown {
     private async gatherTriggeringItems(alert: Alerting, alertingGroup: AlertingGroup, checkUntil: Date, loadedItems: AlertingGroupItems): Promise<[ObjectItem[], IValuePerId]> {
         let itemIds: string[] = loadedItems.itemIds;
         let valuePerId: IValuePerId = {};
+        // the scanned window is only consumed once the scan and the item load have succeeded
+        let pendingCheckedUntil: Date;
+        const commitCheckedUntil = async () => {
+            if (!pendingCheckedUntil) {
+                return;
+            }
+            alert.checked_until = pendingCheckedUntil;
+            await this.alertingRepository
+                .createQueryBuilder()
+                .update()
+                .set({ checked_until: pendingCheckedUntil })
+                .where("alerting_id = :alerting_id", { alerting_id: alert.alerting_id })
+                .execute();
+            this.winstonLogger.info(`[AG ${alertingGroup.label} ${alert.alerting_id} ] checked_until advanced to ${pendingCheckedUntil}.`);
+        };
         // exclude hours check
         alert.checked_until = alert.checked_until ? alert.checked_until : undefined; //START
         const nowHours = new Date(this.roundToWholeMinutes(checkUntil).toLocaleString("en-US", { timeZone: alertingGroup.created_by.timezone })).getHours();
@@ -466,7 +503,7 @@ export class AlertHandler implements OnApplicationShutdown {
             start = alert.checked_until;
             this.winstonLogger.info(`[AG ${alertingGroup.label} ${alert.alerting_id} ] checked until found (${alert.checked_until}), start: ${start} end: ${end}`);
         } else {
-            start = this.computeDate(end, - this.getMaximumLookBackTime(), - (alert.repeat * 60));
+            start = this.computeDate(end, - this.getMaximumLookBackTime(), - (this.getRepeatMinutes(alert) * 60));
             this.winstonLogger.info(`[AG ${alertingGroup.label} ${alert.alerting_id} ] checked until not found, start: ${start} end: ${end}`);
         }
         //console.log("alert.checked_until", alert.checked_until);
@@ -488,15 +525,8 @@ export class AlertHandler implements OnApplicationShutdown {
 
         if (alertingGroup.alertType == AlertType.PERFORMANCE) {
             try {
-                if (alert.alerting_id == "aeaef22c-fe64-483a-b9c2-24304ee6befe") {
-                    this.winstonLogger.info("START:::::::::::::::::::::::::::::::::::::::::::::::::::" + new Date());
-                }
                 const performanceBuilder = await new PerformanceBuilder([alert.metric], itemIds).init();
                 const metrics = await performanceBuilder.getTimeseries(this.computeTimeInSeconds(start), this.computeTimeInSeconds(new Date(end.getTime() + scanningLength * 1000)), true, true, 5);
-                if (alert.alerting_id == "aeaef22c-fe64-483a-b9c2-24304ee6befe") {
-                    this.winstonLogger.info(`start: ${start} end: ${end}, `);
-                    this.winstonLogger.info(JSON.stringify(performanceBuilder, null, 2));
-                }
                 if (!metrics) {
                     this.winstonLogger.info(`[AG ${alertingGroup.label} ${alert.alerting_id} ] No relevant metrics data found, skipping.`);
 
@@ -504,14 +534,7 @@ export class AlertHandler implements OnApplicationShutdown {
                 }
 
                 const rawLastComplete = this.findLastCompleteDataPoint(metrics, itemIds, alert.metric);
-                const lastCompleteDataPointWithOffset = rawLastComplete != null && rawLastComplete != undefined
-                    ? new Date(rawLastComplete.getTime() + scanningLength * 1000)
-                    : null;
                 this.winstonLogger.info(`[AG ${alertingGroup.label} ${alert.alerting_id} ] Last Complete Data Point at ${rawLastComplete}.`);
-                if (alert.alerting_id == "aeaef22c-fe64-483a-b9c2-24304ee6befe") {
-                    this.winstonLogger.info("rawLastComplete", rawLastComplete);
-                    this.winstonLogger.info("lastCompleteDataPointWithOffset", lastCompleteDataPointWithOffset);
-                }
                 const debugInfo = {
                     alertingGroup: alertingGroup,
                     start: start,
@@ -525,55 +548,25 @@ export class AlertHandler implements OnApplicationShutdown {
                     launchScan: [],
                     scanLength: 0
                 };
-                if (alert.alerting_id == "aeaef22c-fe64-483a-b9c2-24304ee6befe") {
-                    this.winstonLogger.info(JSON.stringify(debugInfo, null, 2));
-                    this.winstonLogger.info("LOL" + this.computeInterval(start, rawLastComplete));
-                }
-                const newCheckedUntil = rawLastComplete != null ? lastCompleteDataPointWithOffset : end;
-                alert.checked_until = newCheckedUntil;
-                // I hope this update doesn't break it
-                await this.alertingRepository
-                    .createQueryBuilder()
-                    .update()
-                    .set({ checked_until: newCheckedUntil })
-                    .where("alerting_id = :alerting_id", { alerting_id: alert.alerting_id })
-                    .execute();
-                // await this.alertingRepository.save(alert);
-                this.winstonLogger.info(`[AG ${alertingGroup.label} ${alert.alerting_id} ] Last Complete Data Point at ${rawLastComplete} and offset ${lastCompleteDataPointWithOffset} saved.`);
-                debugInfo.checked_until_after = alert.checked_until;
-                if (alert.alerting_id == "aeaef22c-fe64-483a-b9c2-24304ee6befe") {
-                    this.winstonLogger.info(JSON.stringify(debugInfo, null, 2));
-                }
+                pendingCheckedUntil = rawLastComplete != null && rawLastComplete < end ? rawLastComplete : end;
+                debugInfo.checked_until_after = pendingCheckedUntil;
                 const itemsMetricsMap = this.getItemsMetricsMap(metrics, alert.metric);
                 itemsMetricsMap.forEach((itemMetricsArray, itemId) => {
                     //duplicate code was chosen over the unreadable hell ifelsing this would have unleashed
                     let launchScan = alert.limitGreaterThan ? this.scanForLaunchOverlimit(itemMetricsArray, alert.limit, scanningLength, start, end, debugInfo, itemId)
                         : this.scanForLaunchUnderlimit(itemMetricsArray, alert.limit, scanningLength, start, end, debugInfo, itemId);
 
-                    if (alert.alerting_id == "aeaef22c-fe64-483a-b9c2-24304ee6befe") {
-                        this.winstonLogger.info(JSON.stringify(launchScan, null, 2));
-                    }
                     if (launchScan.return_value) {
-                        //intentional debug
-                        if (alert.alerting_id == "aeaef22c-fe64-483a-b9c2-24304ee6befe") {
-                            this.winstonLogger.info(`[AG ${alertingGroup.label} ${alert.alerting_id} ] Alert triggered by ItemId: ${itemId}. VALUES: ${JSON.stringify(launchScan.valueArray, null, 2)}`);
-                        }
                         debugInfo.launchScan = launchScan.valueArray;
                         debugInfo.scanLength = launchScan.valueArray.length;
                         const average = launchScan.valueArray.reduce((a, b) => Number(a) + Number(b)) / launchScan.valueArray.length;
                         valuePerId[itemId] = average;
                         triggeringItemIds.push(itemId);
                         this.winstonLogger.info(`[AG ${alertingGroup.label} ${alert.alerting_id} ] Alert triggered by ItemId: ${itemId}.`);
-                        if (alert.alerting_id == "aeaef22c-fe64-483a-b9c2-24304ee6befe") {
-                            this.winstonLogger.info(JSON.stringify(debugInfo, null, 2));
-                        }
                     }
                 });
-                if (alert.alerting_id == "aeaef22c-fe64-483a-b9c2-24304ee6befe") {
-                    this.winstonLogger.info(":::::::::::::::::::::::::::::::::::::::::::::::::::");
-                }
             } catch (e) {
-                this.winstonLogger.error(`[AG ${alertingGroup.label}] [A ${alert.metric}] Error: ${e}`);
+                this.winstonLogger.error(`[AG ${alertingGroup.label}] [A ${alert.metric}] Error: ${e}, checked_until not advanced, the window will be rescanned.`);
                 return [undefined, undefined];
             }
         } else if (alertingGroup.alertType == AlertType.ANOMALY) {
@@ -582,19 +575,26 @@ export class AlertHandler implements OnApplicationShutdown {
             triggeringItemIds = itemIds;
         } else if (alertingGroup.alertType == AlertType.PING) {
             try {
-                let hsItems = await this.pingStatusRepository.find({
+                const hsItems = await this.pingStatusRepository.find({
                     where: {
                         item_id: In(itemIds),
                         status: Status.ERROR,
                     }
                 });
-                hsItems = hsItems.filter(hs => {
-                    const ip: string = hs.ip_address;
-                    if (filterIpPerSubnet(ip, alertingGroup.excludeSubnets)) {
+                const peakLength = alert.peak ? (+alert.peak * 60) : 300;
+                const now = new Date();
+                let tooShort = 0;
+                for (const hs of hsItems) {
+                    if (this.computeInterval(hs.updatedAt, now) <= peakLength) {
+                        tooShort++;
+                        continue;
+                    }
+                    if (filterIpPerSubnet(hs.ip_address, alertingGroup.excludeSubnets)) {
                         valuePerId[hs.item_id] = hs.ip_address;
                     }
-                });
+                }
                 triggeringItemIds = Object.keys(valuePerId);
+                this.winstonLogger.info(`[AG ${alertingGroup.label} ${alert.alerting_id} ] ${hsItems.length} items in ERROR, ${tooShort} shorter than ${peakLength}s, ${triggeringItemIds.length} triggering`);
             } catch (e) {
                 this.winstonLogger.error(`[AG ${alertingGroup.label}] [AT ${alertingGroup.alertType}] [A ${alert.metric}] Error: ${e}`);
             }
@@ -603,12 +603,14 @@ export class AlertHandler implements OnApplicationShutdown {
 
         if (!triggeringItemIds.length) {
             this.winstonLogger.info(`[AG ${alertingGroup.label} ${alert.alerting_id} ] No trigering items found.`);
+            await commitCheckedUntil();
 
             return [undefined, undefined];
         }
         const newTriggeringItemIds = this.filterOutRecentlyTriggering(triggeringItemIds, alert, checkUntil, alertingGroup.label);
         if (!newTriggeringItemIds.length) {
-            this.winstonLogger.info(`[AG ${alertingGroup.label} ${alert.alerting_id} ] All trigering items have been filtered out, because they were too recent (Repeat: ${alert.repeat} minutes).`);
+            this.winstonLogger.info(`[AG ${alertingGroup.label} ${alert.alerting_id} ] All trigering items have been filtered out, because they were too recent (Repeat: ${this.getRepeatMinutes(alert)} minutes).`);
+            await commitCheckedUntil();
 
             return [undefined, undefined];
         }
@@ -635,6 +637,7 @@ export class AlertHandler implements OnApplicationShutdown {
                 },
             }
         });
+        await commitCheckedUntil();
 
         return [triggeringItems, valuePerId];
     }
@@ -1231,7 +1234,7 @@ export class AlertHandler implements OnApplicationShutdown {
             if (newTriggeringItemIds.length < 1) {
                 return;
             }
-            triggeringItems.filter(item => newTriggeringItemIds.includes(item.item_id));
+            triggeringItems = triggeringItems.filter(item => newTriggeringItemIds.includes(item.item_id));
             let processedItems = {};
             const anomalies: AnomalyResponse = await this.analyzerAnomalies(alert, triggeringItems);
             if (!anomalies || anomalies.error_code) {
@@ -1345,7 +1348,7 @@ export class AlertHandler implements OnApplicationShutdown {
         const mails = getEmailAddresses(alert);
         if (mails && mails.length >= 1) {
             try {
-                new EmailAlert(this.mailService, this.settings, alert, alertingGroup, cleanAnomalies)
+                await new EmailAlert(this.mailService, this.settings, alert, alertingGroup, cleanAnomalies)
                     .setAdditionalInfo(additionalItemInfo, alert.property_keys)
                     .makeAndSendEmail(checkUntil, triggeringItems, loadedItems.source, overlimitAveragePerId, metricSpecification, convertedTimeseries);
             } catch (e) {
@@ -1367,7 +1370,7 @@ export class AlertHandler implements OnApplicationShutdown {
 
                 return;
             }
-            const processedAlertPromises = alertingGroup.alerts.map(alert => this.processAlerting(alert, alertingGroup, checkUntil, loadedItems, testAlertId));
+            const processedAlertPromises = alertingGroup.alerts.map(alert => this.processAlerting(alert, alertingGroup, new Date(checkUntil.getTime() - ALERTING_DATA_DELAY_S * 1000), loadedItems, testAlertId));
 
             return Promise.all(processedAlertPromises);
 
@@ -1377,18 +1380,6 @@ export class AlertHandler implements OnApplicationShutdown {
     }
 
     async checkAlerts(checkUntil: Date, testAlertId: string = undefined) {
-        let alertingGroups;
-        if (!testAlertId) {
-            if (new Date().getMinutes() % 5 !== 0) {
-                alertingGroups = await this.getAlertingGroups(AlertType.PING, OneMinutePingClasses);
-                alertingGroups = alertingGroups.filter(ag => ag.alerts.length > 0 && ag.alerts[0].repeat < 5);
-            } else {
-                alertingGroups = await this.getAlertingGroups();
-            }
-        } else {
-            alertingGroups = await this.getAlertingGroupByAlert(testAlertId);
-        }
-
         const settings = await Settings.get({
             keys: [
                 'ALERTING_XORMON_URL',
@@ -1414,6 +1405,18 @@ export class AlertHandler implements OnApplicationShutdown {
             ]
         });
         this.setSettings(settings);
+
+        let alertingGroups;
+        if (!testAlertId) {
+            if (new Date().getMinutes() % 5 !== 0) {
+                alertingGroups = await this.getAlertingGroups(AlertType.PING, OneMinutePingClasses, OneMinutePingSubsystems);
+                alertingGroups = alertingGroups.filter(ag => ag.alerts.length > 0 && this.getRepeatMinutes(ag.alerts[0]) < 5);
+            } else {
+                alertingGroups = await this.getAlertingGroups();
+            }
+        } else {
+            alertingGroups = await this.getAlertingGroupByAlert(testAlertId);
+        }
 
         const processedAlertingGroupPromises = alertingGroups.map(alertingGroup => this.processAlertingGroup(alertingGroup, checkUntil, testAlertId));
 
@@ -1505,7 +1508,7 @@ export class AlertHandler implements OnApplicationShutdown {
             const item_id = currentOI?.agent?._agent ? currentOI.agent._agent.item_id : currentOI.item_id;
             // PK: no date => send an hour + repeat old time instead of time.now
             let dateStartDefault = new Date();
-            dateStartDefault.setHours(dateStartDefault.getHours() - 1 - Math.ceil(alert.repeat / 60));
+            dateStartDefault.setHours(dateStartDefault.getHours() - 1 - Math.ceil(this.getRepeatMinutes(alert) / 60));
 
             const lastTime = alert.alerting_launches.find(launch => launch.item_id == item_id)?.last_processed_at;
             body.push({
@@ -1513,7 +1516,7 @@ export class AlertHandler implements OnApplicationShutdown {
                 "last_alert": lastTime ? lastTime : dateStartDefault.toISOString(),
                 "sensitivity": alert.sensitivity,
                 "xormon_alert_id": alert.alerting_id,
-                "repeat": alert.repeat,
+                "repeat": this.getRepeatMinutes(alert),
                 "id": item_id,
                 "label": currentOI.label,
                 "frequency": "5m",

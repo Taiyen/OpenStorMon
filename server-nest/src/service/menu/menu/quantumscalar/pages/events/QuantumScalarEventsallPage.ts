@@ -1,9 +1,10 @@
 import { AbstractTapeLibraryPage } from '../../../tapelibrary/base/AbstractTapeLibraryPage';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { Tab, Box, Page } from '@xormon/common/pageResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { Tab, Box, Page } from '@dto/pageResponse.dto';
 import { TapeLibraryRepository } from '../../../tapelibrary/repositories/TapeLibraryRepository';
-import { Table } from '../../../Table';
+import { Table } from '@menu/menu/Table';
 import { Request } from 'express';
+import { Color } from '@const/color.constants';
 
 export class QuantumScalarEventsallPage extends AbstractTapeLibraryPage {
   protected repository: TapeLibraryRepository;
@@ -124,7 +125,7 @@ export class QuantumScalarEventsallPage extends AbstractTapeLibraryPage {
       table.addRow([
         { order: 0, value: 'Total Events' },
         { order: 1, value: events.totalEvents },
-        { order: 2, value: events.totalEvents > 0 ? 'Active' : 'None', bgColor: events.totalEvents > 0 ? '#fff3cd' : '#d4edda' }
+        { order: 2, value: events.totalEvents > 0 ? 'Active' : 'None', bgColor: events.totalEvents > 0 ? Color.tape.default.active : Color.tape.default.ok }
       ]);
       table.addRow([
         { order: 0, value: 'Critical Events' },
@@ -145,7 +146,7 @@ export class QuantumScalarEventsallPage extends AbstractTapeLibraryPage {
       table.addRow([
         { order: 0, value: 'No events data available' },
         { order: 1, value: 0 },
-        { order: 2, value: 'No Data', bgColor: '#e2e3e5' }
+        { order: 2, value: 'No Data', bgColor: Color.tape.default.noData }
       ]);
     }
 
@@ -233,17 +234,17 @@ export class QuantumScalarEventsallPage extends AbstractTapeLibraryPage {
    * Get background color for event count based on type
    */
   private getEventColor(count: number, type: string): string | undefined {
-    if (count === 0) return '#d4edda'; // Green - no events
+    if (count === 0) return Color.tape.severity.ok; // Green - no events
 
     switch (type) {
       case 'critical':
-        return '#f8d7da'; // Red - critical events
+        return Color.tape.severity.major; // Red - critical events
       case 'warning':
-        return '#fff3cd'; // Yellow - warning events
+        return Color.tape.severity.warning; // Yellow - warning events
       case 'info':
-        return '#d1ecf1'; // Blue - info events
+        return Color.tape.severity.info; // Blue - info events
       default:
-        return '#e2e3e5'; // Gray - unknown
+        return Color.tape.severity.default; // Gray - unknown
     }
   }
 
@@ -251,19 +252,19 @@ export class QuantumScalarEventsallPage extends AbstractTapeLibraryPage {
    * Get background color for severity
    */
   private getSeverityColor(severity: string): string | undefined {
-    if (!severity) return '#e2e3e5';
+    if (!severity) return Color.tape.severity.default;
 
     switch (severity.toLowerCase()) {
       case 'critical':
       case 'error':
-        return '#f8d7da'; // Red
+        return Color.tape.severity.major; // Red
       case 'warning':
-        return '#fff3cd'; // Yellow
+        return Color.tape.severity.warning; // Yellow
       case 'info':
       case 'information':
-        return '#d1ecf1'; // Blue
+        return Color.tape.severity.info; // Blue
       default:
-        return '#e2e3e5'; // Gray
+        return Color.tape.severity.default; // Gray
     }
   }
 

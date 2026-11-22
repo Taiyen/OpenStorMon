@@ -301,8 +301,7 @@ export const FilterBadge: FC<FilterBadgeProps> = ({
           focusSecondSelect();
         }}
         onKeyDown={handleFirstSelectKeyDown}
-        showSearch
-        optionFilterProp='label'
+        showSearch={{ optionFilterProp: 'label' }}
       />
       {selectedFirst && (
         <Select
@@ -329,8 +328,7 @@ export const FilterBadge: FC<FilterBadgeProps> = ({
               setSelectedSecond(prevSecond || null);
             }
           }}
-          showSearch
-          optionFilterProp='label'
+          showSearch={{ optionFilterProp: 'label' }}
         />
       )}
     </span>
@@ -380,10 +378,7 @@ export const FilterBadge: FC<FilterBadgeProps> = ({
           options={tagOptions}
           onChange={handleSelectSave}
           onKeyDown={handleFirstSelectKeyDown}
-          showSearch
-          filterOption={(input, option) =>
-            option?.label?.toString().toLowerCase().includes(input.toLowerCase()) ?? false
-          }
+          showSearch={{ optionFilterProp: 'label' }}
         />
       );
     }

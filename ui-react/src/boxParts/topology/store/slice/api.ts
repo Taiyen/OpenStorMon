@@ -2,16 +2,18 @@ import { Layer, Tab, TopologyBox, TopologyConnection, TopologyGroup, TopologyIte
 import { AxiosResponse } from "axios";
 import { Log } from "src/service/log.service";
 import { postApi } from "src/util/apiCalls";
+import { GLOB } from "src/util/Glob";
 import { StateCreator } from "zustand";
 import { Slice, TopologyState } from "../store";
 import { getTopologyTypeString } from "./sideMenu";
-import { DeviceRef, isDevice, isGroupGuard, isLeaf } from "./topology";
-// import * as debugData from "../../api/t.json";
+import { DeviceRef, isDevice, isGroupGuard, isLeaf } from "../types";
+// import * as debugData from "../../api/debug.json";
 
 export interface ApiSlice {
   isLoading: boolean;
   isError: boolean;
   apiData: TopologyBox;
+  _abortController: AbortController;
 }
 
 export const apiSlice: Slice<ApiSlice> = () => ({
@@ -25,20 +27,24 @@ export const apiSlice: Slice<ApiSlice> = () => ({
   },
   isLoading: true,
   isError: false,
+  _abortController: undefined,
 });
 
 type CallBack = (data: TopologyBox) => void;
 export const fetchTopologyData = (requestItem: TopologyRequestItem, set: Parameters<StateCreator<TopologyState>>[0], get: Parameters<StateCreator<TopologyState>>[1], callBack: CallBack) => {
   const { label, ...requestData } = requestItem;
+  get()._abortController?.abort();
+  const abortController = new AbortController();
   set(state => ({
     isLoading: true,
+    _abortController: abortController,
     topologiesSelectProps: {
       ...state.topologiesSelectProps,
       value: getTopologyTypeString(requestItem),
     }
   }));
 
-  return postTopologyRequest(requestData).then(
+  return postTopologyRequest(requestData, abortController.signal).then(
     data => {
       // const apiCorrectedData = apiDataCorrector({ data: debugData } as any);
       const apiCorrectedData = apiDataCorrector(data);
@@ -53,7 +59,7 @@ export const fetchTopologyData = (requestItem: TopologyRequestItem, set: Paramet
       if (data.data.data.content[0].layouts)
         set({
           layoutSelectProps: {
-            options: data.data.data.content[0].layouts.map(l => ({ value: l.label, label: l.label })),
+            options: data.data.data.content[0].layouts.map(l => ({ value: l.label, label: l.label })).sort((a, b) => GLOB.naturalSort(a.label, b.label)),
             value: data.data.data.content[0].layouts.find(l => l.default).label || data.data.data.content[0].layouts[0].label
           }
         });
@@ -69,6 +75,9 @@ export const fetchTopologyData = (requestItem: TopologyRequestItem, set: Paramet
       return data;
     },
     reason => {
+      if (abortController.signal.aborted)
+        return;
+
       Log.error('Failed to get Topology data', reason);
       set({
         isLoading: false,
@@ -86,7 +95,7 @@ export const fetchTopologyData = (requestItem: TopologyRequestItem, set: Paramet
 };
 
 export const SECOND_LEVEL_DEFAULT = ['server', 'host', 'cluster', 'volumegroup', 'vcenter'] as const;
-const postTopologyRequest = (requestData: TopologyRequest) => postApi<{ data: Tab<TopologyBox>; }, TopologyRequest>('/api/menu/v1/topology', requestData);
+const postTopologyRequest = (requestData: TopologyRequest, signal: AbortSignal) => postApi<{ data: Tab<TopologyBox>; }, TopologyRequest>('/api/menu/v1/topology', requestData, { signal });
 const apiDataCorrector = ({ data: { data: { content: [data] } } }: AxiosResponse<{ data: Tab<TopologyBox>; }, TopologyRequest>): TopologyBox => {
   console.tag('API_CORRECTION', 'Data from API', data);
   data.groups = data.groups.filter(group => {

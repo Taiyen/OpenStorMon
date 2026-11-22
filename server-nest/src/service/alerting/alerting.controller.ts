@@ -1,19 +1,20 @@
 import { Body, Controller, Delete, Get, HttpException, HttpStatus, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IMetric } from '@xormon/common/architecture.dto';
-import { CreateDeviceGroupHwAlertingBody, DeviceGroup, DeviceGroupResponseDTO, DeviceGroupsResponseDTO, UpdateDeviceGroupHwAlertingBody } from '@xormon/common/deviceGroupHwAlerting.dto';
-import { HwEventsHistoryDTO } from '@xormon/common/healthStatus.dto';
-import { MailGroupsResponseDTO } from '@xormon/common/mailGroup.dto';
+import { IMetric } from '@dto/architecture.dto';
+import { CreateDeviceGroupHwAlertingBody, DeviceGroup, DeviceGroupResponseDTO, DeviceGroupsResponseDTO, UpdateDeviceGroupHwAlertingBody } from '@dto/deviceGroupHwAlerting.dto';
+import { HwEventsHistoryDTO } from '@dto/healthStatus.dto';
+import { MailGroupsResponseDTO } from '@dto/mailGroup.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { AlertingGroup } from '@xormon/entity/alertingGroup.entity';
-import { CustomGroup } from '@xormon/entity/customGroup.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { AlertingGroup } from '@entity/alertingGroup.entity';
+import { CustomGroup } from '@entity/customGroup.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { XormonException } from '@xormon/exception/xormon.exception';
 import { UserModifyGuard } from '@xormon/guard/userModify.guard';
 import { MailService } from '@xormon/mail/mail.service';
 import { Request } from 'express';
 import { Any, In } from 'typeorm';
 import { Transactional } from 'typeorm-transactional';
+import { AlertLevel } from '@dto/alerting.dto';
 import {
   AlertGroupFullAlert,
   AlertHistoryDTO,
@@ -36,26 +37,28 @@ import {
   PredictiveAlertsResponseDTO
 } from '../../common/alerting.dto';
 import { BasicResponseDTO } from '../../common/basicResponse.dto';
-import { SaveZabbixIntegration, ZabbixIntegrationDTO, ZabbixIntegrationsDTO } from '@xormon/common/zabbix.dto';
+import { SaveZabbixIntegration, ZabbixIntegrationDTO, ZabbixIntegrationsDTO } from '@dto/zabbix.dto';
 import { ItemGroupWrapper } from '../custom_group/ItemGroupWrapper';
 import { addRootParent, ObjectItemToArchItem } from '../metrics/Definitions';
 import { User } from '../users/User';
 import { AlertingService } from './alerting.service';
-import { pingMetric } from '@xormon/common/elements/alert.elements';
-import { AlertType } from '@xormon/common/constants/alerting.constants';
+import { pingMetric } from '@common/elements/alert.elements';
+import { AlertType } from '@const/alerting.constants';
 import { ServiceNowHandler } from './serviceNow.handler';
 import { ZabbixHandler } from './zabbix.handler';
 import { Settings } from '../configuration/Settings';
 import { URL } from '../menu/menu/URL';
 
 import { RequestBuilder, RequestMethod } from '@xormon/request/request.builder';
-import { PROTO } from '@xormon/common/hostcfgs/hostcfgData.types';
-import { PM2 } from '@xormon/service/configuration/PM2';
-import { BOX_TYPE } from '@xormon/common/constants/pageResponse.constants';
-import { HtmlTextBox } from '@xormon/common/pageResponse.dto';
+import { PROTO } from '@common/hostcfgs/hostcfgData.types';
+import { PM } from '@xormon/service/configuration/PM';
+import { BOX_TYPE } from '@const/pageResponse.constants';
+import { HtmlTextBox } from '@dto/pageResponse.dto';
 import { Audit } from '@xormon/service/configuration/Audit';
-import { AuditEvent, auditEventId } from '@xormon/entity/auditEvent.entity';
+import { AuditEvent, auditEventId } from '@entity/auditEvent.entity';
 import { CustomGroupWrapper } from "../custom_group/CustomGroupWrapper";
+import { SingleTimeRangeGraphResponseDTO, StateTimelineResponseDTO } from '@dto/pageResponse.dto';
+import { AlertingGroupAndMetricsTimelineBuilder, AlertingItemTimelineBuilder, buildAlertingItemGraphBox } from '../menu/menu/AlertingTimelineBuilder';
 
 @ApiTags('Alerting')
 @ApiBearerAuth()
@@ -123,7 +126,7 @@ export class AlertingController {
 
     const analyzerHelpLink = "https://xormon.com/Enhanced-Predictions-troubleshooting.php";
 
-    const service = await PM2.describeService('analyzer');
+    const service = await PM.describeService('analyzer');
     if (!(service && service.active)) {
       return {
         statusCode: HttpStatus.SERVICE_UNAVAILABLE,
@@ -242,7 +245,7 @@ export class AlertingController {
     return {
       data: result,
       statusCode: HttpStatus.OK
-    }
+    };
   }
 
   async saveAlertGroupsGeneric(request: Request, alertGroupsDto: CreateAlertGroupDTO[] | CreateAnomalyAlertGroupDTO[] | CreatePingAlertGroupDTO[] | CreatePredictiveAlertGroupDTO[], alertType: AlertType):
@@ -302,7 +305,7 @@ export class AlertingController {
       statusCode: HttpStatus.OK,
       data: await this.alertingService.transformAlertGroup(alertingGroups, user.user_id),
       message: message
-    }
+    };
   }
 
   async genericPutAlertGroup(
@@ -318,14 +321,14 @@ export class AlertingController {
 
     if (result) {
       if (alertType === 'performance') {
-         Audit.log(request,auditEventId.ALERT_EDIT, alert_group[0].label, user.user_id);
+        Audit.log(request, auditEventId.ALERT_EDIT, alert_group[0].label, user.user_id);
       }
       if (alertType === 'ping') {
-        Audit.log(request,auditEventId.PING_ALERT_GROUP_EDIT, alert_group[0].label, user.user_id);
+        Audit.log(request, auditEventId.PING_ALERT_GROUP_EDIT, alert_group[0].label, user.user_id);
       }
     }
 
-    return await this.alertingService.transformAlertGroup(alertingGroups, user.user_id)
+    return await this.alertingService.transformAlertGroup(alertingGroups, user.user_id);
   }
 
   @Transactional()
@@ -336,7 +339,7 @@ export class AlertingController {
     return {
       data: await this.genericPutAlertGroup(request, alert_group_id, [alert_group], AlertType.PERFORMANCE),
       statusCode: HttpStatus.OK
-    }
+    };
   }
 
   @Transactional()
@@ -347,7 +350,7 @@ export class AlertingController {
     return {
       data: await this.genericPutAlertGroup(request, alert_group_id, [alert_group], AlertType.ANOMALY),
       statusCode: HttpStatus.OK
-    }
+    };
   }
 
   @Transactional()
@@ -355,11 +358,11 @@ export class AlertingController {
   async updatePingAlertGroup(@Req() request: Request,
     @Param('alert_group_id') alert_group_id: string,
     @Body() alert_group: CreatePingAlertGroupDTO): Promise<BasicResponseDTO> {
-      const user = await User.getUserByRequest(request);
-      return {
-        data: await this.genericPutAlertGroup(request, alert_group_id, [alert_group], AlertType.PING),
-        statusCode: HttpStatus.OK
-      }
+    const user = await User.getUserByRequest(request);
+    return {
+      data: await this.genericPutAlertGroup(request, alert_group_id, [alert_group], AlertType.PING),
+      statusCode: HttpStatus.OK
+    };
   }
 
   @Transactional()
@@ -376,16 +379,16 @@ export class AlertingController {
 
   @Delete('v1/alertGroups')
   async deleteAlertGroups(@Req() request, @Body() alertGroupIds: string[]): Promise<BasicResponseDTO> {
-    const alertGroups = await this.alertingService.getAlertingGroupsByIds(alertGroupIds)
+    const alertGroups = await this.alertingService.getAlertingGroupsByIds(alertGroupIds);
     const deleted = await this.alertingService.deleteAlertingGroups(alertGroupIds);
-    const user = await User.getUserByRequest(request)
+    const user = await User.getUserByRequest(request);
 
     if (deleted.affected > 0) {
       Audit.log(request, alertGroups[0].alertType === 'performance' ? auditEventId.ALERT_DELETE : auditEventId.PING_ALERT_GROUP_DELETE, alertGroups[0].label, user.user_id);
     }
     return {
       statusCode: HttpStatus.OK
-    }
+    };
   }
 
   /** return mail groups from hw alerting */
@@ -436,7 +439,7 @@ export class AlertingController {
     let mails = [];
     mailGroups.forEach(mailGroup => {
       mails = mails.concat(mailGroup._mail_group.mails);
-    })
+    });
 
     try {
       await this.mailService.verifyTransport();
@@ -466,7 +469,7 @@ export class AlertingController {
     return {
       statusCode: HttpStatus.OK,
       data: deviceGroups
-    }
+    };
   }
 
   @Post('v1/hw/deviceGroups')
@@ -482,11 +485,11 @@ export class AlertingController {
     return {
       statusCode: HttpStatus.OK,
       data: savedHwEventDeviceGroup
-    }
+    };
   }
 
   @Post('v1/hw/deviceGroups/enableDisable')
-  async enableDisableDeviceGroup(@Req() request: Request, @Body() body: { device_group_id: string, enable: boolean }): Promise<BasicResponseDTO> {
+  async enableDisableDeviceGroup(@Req() request: Request, @Body() body: { device_group_id: string, enable: boolean; }): Promise<BasicResponseDTO> {
     const user = await User.getUserByRequest(request, true);
     const updated = await this.alertingService.enableDisableDeviceGroup(body.device_group_id, body.enable, user.user_id, user.groups.map(g => g.group_id));
 
@@ -498,7 +501,7 @@ export class AlertingController {
         message: "device group updated"
       };
     }
-    throw new XormonException("no device group updated", HttpStatus.BAD_REQUEST)
+    throw new XormonException("no device group updated", HttpStatus.BAD_REQUEST);
   }
 
   @Put('v1/hw/deviceGroups')
@@ -526,7 +529,7 @@ export class AlertingController {
         data: updated.device_group
       };
     } else {
-      throw new XormonException('An error occurred while updating the device group', HttpStatus.NOT_MODIFIED)
+      throw new XormonException('An error occurred while updating the device group', HttpStatus.NOT_MODIFIED);
     }
   }
 
@@ -542,16 +545,16 @@ export class AlertingController {
         message: "device group deleted"
       };
     }
-    throw new XormonException("no device group deleted", HttpStatus.BAD_REQUEST)
+    throw new XormonException("no device group deleted", HttpStatus.BAD_REQUEST);
   }
   @Get('v1/history')
   async history(@Req() request: Request, @Query('from') from: Date, @Query('to') to: Date): Promise<AlertHistoryDTO> {
     const user = await User.getUserByRequest(request, true);
     const history = await this.alertingService.getAlertingHistory(user.user_id, user.groups.map(g => g.group_id), from, to);
 
-    const metricsMapping: { [alerting_group_id: string]: IMetric[] } = {};
-    const promiseMetricsMapping: { [alerting_group_id: string]: Promise<IMetric[]> } = {};
-    const alertingGroupMapping: { [agId: string]: AlertingGroup } = {};
+    const metricsMapping: { [alerting_group_id: string]: IMetric[]; } = {};
+    const promiseMetricsMapping: { [alerting_group_id: string]: Promise<IMetric[]>; } = {};
+    const alertingGroupMapping: { [agId: string]: AlertingGroup; } = {};
     for (const historyItem of history) {
       alertingGroupMapping[historyItem.alerting_group_id] = historyItem._alerting_group;
     }
@@ -593,12 +596,70 @@ export class AlertingController {
           },
           limit: h.limit,
           level: h.level,
-          targets: h.targets,
+          targets: [...new Set(h.targets)],
           triggered: h.triggeredAt.toISOString(),
           items: [],
           count: h.count
-        }
+        };
       })
+    };
+  }
+
+  /** Combined group + per-metric timeline: one StateTimelineBox with the group row on top, metric rows under it. */
+  @Post('v1/alertGroups/:alertingGroupId/timeline')
+  async getAlertGroupTimeline(@Req() request: Request, @Param('alertingGroupId') alertingGroupId: string, @Body() body: { start?: number; end?: number; }): Promise<StateTimelineResponseDTO> {
+    const user = await User.getUserByRequest(request, true);
+    await this.alertingService.getAuthorizedAlertingGroup(alertingGroupId, user.user_id, user.groups.map(g => g.group_id));
+
+    const builder = new AlertingGroupAndMetricsTimelineBuilder()
+      .setAlertingGroupId(alertingGroupId)
+      .setApiUrl(request.url)
+      .setTimezone(request.headers['x-timezone'] as string)
+      .setLazy(false);
+    if (body.start && body.end) {
+      builder.setStartEnd(body.start * 1000, body.end * 1000);
+    }
+
+    return {
+      statusCode: HttpStatus.OK,
+      data: await builder.build()
+    };
+  }
+
+  @Post('v1/alertGroups/:alertingGroupId/timeline/items')
+  async getAlertGroupItemsTimeline(@Req() request: Request, @Param('alertingGroupId') alertingGroupId: string, @Body() body: { metric: string; level?: AlertLevel; start?: number; end?: number; }): Promise<StateTimelineResponseDTO> {
+    const user = await User.getUserByRequest(request, true);
+    await this.alertingService.getAuthorizedAlertingGroup(alertingGroupId, user.user_id, user.groups.map(g => g.group_id));
+
+    const builder = new AlertingItemTimelineBuilder()
+      .setAlertingGroupId(alertingGroupId)
+      .setMetric(body.metric)
+      .setApiUrl(request.url)
+      .setTimezone(request.headers['x-timezone'] as string)
+      .setLazy(false);
+    if (body.level) {
+      builder.setLevel(body.level);
+    }
+    if (body.start && body.end) {
+      builder.setStartEnd(body.start * 1000, body.end * 1000);
+    }
+
+    return {
+      statusCode: HttpStatus.OK,
+      data: await builder.build()
+    };
+  }
+
+  @Post('v1/alertGroups/:alertingGroupId/timeline/items/graph')
+  async getAlertGroupItemGraph(@Req() request: Request, @Param('alertingGroupId') alertingGroupId: string, @Body() body: { itemId: string; metric: string; level?: AlertLevel; start: number; end: number; }): Promise<SingleTimeRangeGraphResponseDTO> {
+    const user = await User.getUserByRequest(request, true);
+    await this.alertingService.getAuthorizedAlertingGroup(alertingGroupId, user.user_id, user.groups.map(g => g.group_id));
+
+    const box = await buildAlertingItemGraphBox(alertingGroupId, body.itemId, body.metric, body.level ?? null, body.start, body.end);
+
+    return {
+      statusCode: HttpStatus.OK,
+      data: box
     };
   }
 
@@ -621,7 +682,7 @@ export class AlertingController {
         h_items.map(i => i._item),
       )
     ));
-    const overlimitPerId: { [itemId: string]: string } = {};
+    const overlimitPerId: { [itemId: string]: string; } = {};
     h_items.forEach(i => {
       overlimitPerId[i.item_id] = i.overlimit;
     });
@@ -635,9 +696,9 @@ export class AlertingController {
           overlimit: overlimitPerId[i.item_id] || '',
           url: i.url ? i.url : URL.generate(i.hw_type, i.subsystem, i.item_id),
           root_parent_url: i.root_parent ? URL.generate(i.root_parent.hw_type, i.root_parent.subsystem, i.root_parent.item_id) : null,
-        }
+        };
       })
-    }
+    };
   }
 
   @Post('v1/integrations')
@@ -659,7 +720,7 @@ export class AlertingController {
       if (alertType === 'normal') {
         return integration.body && Object.keys(integration.body).length > 0;
       } else if (alertType === 'hw') {
-        return integration.body2 && Object.keys(integration.body2).length > 0
+        return integration.body2 && Object.keys(integration.body2).length > 0;
       }
       return true;
     });
@@ -681,7 +742,7 @@ export class AlertingController {
         message: "Integration deleted successfully"
       };
     }
-    throw new XormonException("no integration deleted", HttpStatus.BAD_REQUEST)
+    throw new XormonException("no integration deleted", HttpStatus.BAD_REQUEST);
   }
 
   @Put('v1/integrations/:alertingIntegrationId')
@@ -758,30 +819,27 @@ export class AlertingController {
       });
 
       if (!settings.SERVICENOW_INSTANCE || !settings.SERVICENOW_USER || !settings.SERVICENOW_PASS) {
-        return {
-          statusCode: 400,
-          error: 'ServiceNow settings are not configured. Please check your settings.'
-        };
+        throw new XormonException(
+          'ServiceNow settings are not configured',
+          HttpStatus.BAD_REQUEST,
+          'Please check your settings.'
+        );
       }
 
       const result = await this.serviceNowHandler.testServiceNow(settings);
 
       if (!result.success) {
-        return {
-          statusCode: 400,
-          error: result.message
-        };
+        throw new XormonException('ServiceNow test failed', HttpStatus.BAD_REQUEST, result.message);
       }
 
       return {
-        statusCode: 200,
+        statusCode: HttpStatus.OK,
         message: result.message
       };
     } catch (error) {
-      return {
-        statusCode: 500,
-        error: `ServiceNow test failed: ${error.message}`
-      };
+      throw error instanceof XormonException
+        ? error
+        : new XormonException('ServiceNow test failed', HttpStatus.INTERNAL_SERVER_ERROR, error.message);
     }
   }
 
@@ -796,7 +854,7 @@ export class AlertingController {
     return {
       statusCode: HttpStatus.OK,
       data: history
-    }
+    };
   }
 
 
@@ -815,13 +873,13 @@ export class AlertingController {
   async getZabbixIntegrations(@Req() request: Request): Promise<ZabbixIntegrationsDTO> {
     const user = await User.getUserByRequest(request, true);
     const data = await this.alertingService.getZabbixIntegrations(user.user_id, user.groups.map(g => g.group_id));
-    return { statusCode: HttpStatus.OK, data};
+    return { statusCode: HttpStatus.OK, data };
   }
 
   @Get('v1/zabbix-integration/:zabbixIntegrationId')
-    async getZabbixIntegration(
-      @Param('zabbixIntegrationId') zabbixIntegrationId: string,
-    ): Promise<ZabbixIntegrationDTO> {
+  async getZabbixIntegration(
+    @Param('zabbixIntegrationId') zabbixIntegrationId: string,
+  ): Promise<ZabbixIntegrationDTO> {
     const integration =
       await this.alertingService.getZabbixIntegration(zabbixIntegrationId);
 
@@ -867,7 +925,7 @@ export class AlertingController {
         message: "Zabbix integration deleted successfully"
       };
     }
-    throw new XormonException("no zabbix integration deleted", HttpStatus.BAD_REQUEST)
+    throw new XormonException("no zabbix integration deleted", HttpStatus.BAD_REQUEST);
   }
 
   @Post('v1/zabbix-integration/:zabbixIntegrationId/test')

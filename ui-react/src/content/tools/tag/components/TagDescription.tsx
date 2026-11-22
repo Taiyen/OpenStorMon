@@ -3,16 +3,18 @@ import { Item, ItemsResponseDTO } from '@dto/architecture.dto';
 import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import { Tag } from '@dto/tag.dto';
 import { Button, Popconfirm, Tooltip } from 'antd';
-import axios, { AxiosError } from 'axios';
+import { AxiosError, AxiosResponse } from 'axios';
 import { FC, useContext, useEffect, useState } from 'react';
-import { GridScope } from 'src/component/grid/Grid';
-import { ColProps, IGridEntry } from "src/component/grid/gridTypes";
+import { SCOPE_LOCK_TAG_TEXT, XmScopeLock } from 'src/component/scopeLock/XmScopeLock';
+import { XmTableScope } from 'src/component/table/XmTable';
+import { ColProps, XmTableEntry } from "src/component/table/tableTypes";
+import { useLatestGet, useLatestRequest } from 'src/hook/useLatestRequest';
 import { Log } from 'src/service/log.service';
 import { GLOB } from 'src/util/Glob';
 import { deleteValueTagApi, getDataValuesTagsApi } from '../api/TagsApi';
 import { TagContext } from '../context/tagContext';
 import { truncateForConfirm } from '../helpers/functions';
-import { TagValues } from '../interfaces/interface';
+import { TagValues, TagValuesDTO } from '../interfaces/interface';
 import TagItemsTable from './TagItemsTable/TagItemsTable';
 import TagValueModalForm from './TagValueModalForm';
 
@@ -25,9 +27,9 @@ const croppingString = (str: string) =>
   str?.length > 55 ? str.substring(0, 25) + ' ... ' + str.substring(str.length - 25) : str;
 
 const TagDescription: FC<ITagDescription> = ({ dataTag, indent }) => {
-  const { setIsModalValueOpen, setModalStatus, setLabelTag, setTmpTableDscrpValuesForValidation, setItemsData, isUserAdminGroup } =
+  const { setIsModalValueOpen, setModalStatus, setLabelTag, setTmpTableDscrpValuesForValidation, resetTagDetail, isUserAdminGroup } =
     useContext(TagContext);
-  const columns: ColProps<TagValues & IGridEntry>[] = [
+  const columns: ColProps<TagValues & XmTableEntry>[] = [
     {
       title: 'Tag',
       dataIndex: 'value',
@@ -51,12 +53,26 @@ const TagDescription: FC<ITagDescription> = ({ dataTag, indent }) => {
       ),
     },
     {
+      title: 'View',
+      align: 'center',
+      width: 50,
+      render: (_, record) => {
+        return <Button
+          icon={<InfoCircleOutlined />}
+          type='link'
+          onClick={() => handleInfo(record)}
+        />;
+      },
+    },
+    {
       title: 'Delete',
       width: 50,
       align: 'center',
       render: (_, record) =>
         tableDscrpValues?.length >= 1 ? (
-          isUserAdminGroup ? (
+          record.nodelete ? (
+            <XmScopeLock tooltip={SCOPE_LOCK_TAG_TEXT} style={{ fontSize: '14px' }} />
+          ) : isUserAdminGroup ? (
             <Popconfirm
               title={
                 <>
@@ -77,43 +93,22 @@ const TagDescription: FC<ITagDescription> = ({ dataTag, indent }) => {
           )
         ) : null,
     },
-    {
-      title: 'View',
-      align: 'center',
-      width: 50,
-      render: (_, record) => {
-        return <Button
-          icon={<InfoCircleOutlined />}
-          type='link'
-          onClick={() => handleInfo(record)}
-        />;
-      },
-    }
   ];
 
   const [tableDscrpValues, setTableDscrpValues] = useState<TagValues[]>([]);
   const [dataItemProperties, setDataItemProperties] = useState<Item[]>([]);
   const [isModalTable, setIsModalTable] = useState(false);
-  const [isLoadingItemsData, setIsLoadingItemsData] = useState(true);
-  const [isLoadingDescriptionData, setIsLoadingDescriptionData] = useState(false);
   const [valuePropTag, setValuePropTag] = useState('');
+  const [requestTagValues, isLoadingDescriptionData] = useLatestRequest<AxiosResponse<TagValuesDTO>>();
+  const [requestItems, isLoadingItemsData] = useLatestGet<ItemsResponseDTO>();
 
   const updateTableDscrpValues = (tags: TagValues[]) => {
-    setTableDscrpValues(tags.map(({ tag_id, tag_value_id, value }) => ({ value, tag_value_id, tag_id })));
+    setTableDscrpValues(tags.map(({ tag_id, tag_value_id, value, nodelete }) => ({ value, tag_value_id, tag_id, nodelete })));
   };
 
   const getTagValues = async () => {
-    setIsLoadingDescriptionData(true);
-    try {
-      const response = await getDataValuesTagsApi(dataTag.label);
-      const { data } = response.data;
-      updateTableDscrpValues(data);
-    } catch (error) {
-      const axiosError = error as AxiosError<BasicResponseDTO>;
-      Log.error(axiosError.response.data.message, axiosError);
-    } finally {
-      setIsLoadingDescriptionData(false);
-    }
+    const response = await requestTagValues(signal => getDataValuesTagsApi(dataTag.label, { signal }));
+    if (response) updateTableDscrpValues(response.data.data);
   };
 
   useEffect(() => {
@@ -123,7 +118,7 @@ const TagDescription: FC<ITagDescription> = ({ dataTag, indent }) => {
   }, [dataTag, indent]);
 
   const handleEdit = (record: TagValues, dataTag: Tag) => {
-    setItemsData([]);
+    resetTagDetail();
     setLabelTag(dataTag.label);
     setModalStatus(state => ({
       ...state,
@@ -163,23 +158,14 @@ const TagDescription: FC<ITagDescription> = ({ dataTag, indent }) => {
 
   const handleInfo = async (record: TagValues) => {
     const { value, tag_value_id } = record;
-    setIsLoadingItemsData(true);
     setValuePropTag(value);
     setIsModalTable(true);
 
-    try {
-      const response = await axios.get<ItemsResponseDTO>(`/api/tag/v1/items/tag_value_id?tag_value_id=${tag_value_id}`);
-      const { data } = response.data;
-      setDataItemProperties(data);
-    } catch (error) {
-      const axiosError = error as AxiosError<BasicResponseDTO>;
-      Log.error(axiosError.response.data.message, axiosError);
-    } finally {
-      setIsLoadingItemsData(false);
-    }
+    const items = await requestItems(`/api/tag/v1/items/tag_value_id?tag_value_id=${tag_value_id}`);
+    if (items) setDataItemProperties(items);
   };
 
-  const [gs] = useState(() => new GridScope<TagValues>());
+  const [tscope] = useState(() => new XmTableScope<TagValues>());
 
   return (
     <div style={{ margin: '4px 0 4px 0' }}>
@@ -198,14 +184,14 @@ const TagDescription: FC<ITagDescription> = ({ dataTag, indent }) => {
         setIsModalTable={setIsModalTable}
         labelTag={valuePropTag}
       />
-      <gs.Grid
+      <tscope.XmTable
         renderProps={{ noClipboard: true }}
         style={{ margin: 0 }}
         columns={columns}
         dataSource={tableDscrpValues}
         loading={isLoadingDescriptionData}
         rowKey={'id'}
-        size='small'
+        rowClassName={(record: TagValues) => (record.nodelete ? 'xm-scope-locked-row' : '')}
         // scroll={{ y: 150 }}
         pagination={false}
       // showHeader={false}

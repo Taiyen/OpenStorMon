@@ -1,12 +1,12 @@
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { getDataSource } from '../../../config/dataSource';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { Page, Tab } from '@xormon/common/pageResponse.dto';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { getDataSource } from '@config/dataSource';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { Page, Tab } from '@dto/pageResponse.dto';
 import { In } from 'typeorm';
 import { GraphBuilder } from './GraphBuilder';
-import { ClassKey } from '@xormon/common/constants/class.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { CHART_TYPE } from '@xormon/common/constants/pageResponse.constants';
+import { ClassKey } from '@const/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { CHART_TYPE } from '@const/pageResponse.constants';
 import { Color } from '@const/color.constants';
 import { ConfigurationTable } from './ConfigurationTable';
 import { Request } from 'express';
@@ -44,7 +44,7 @@ export class ServiceProcessor {
       hw_type: s?._item?.hw_type,
       item_id: s.item_id,
     })).sort((a, b) => {
-      const lowPrio = ['hpeoneview']; // generally less perfs
+      const lowPrio = ['hpeoneview', 'dellome']; // generally less perfs
       if (lowPrio.includes(a.hw_type)) {
         return 1;
       }

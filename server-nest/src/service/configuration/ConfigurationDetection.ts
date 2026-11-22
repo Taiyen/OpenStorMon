@@ -1,14 +1,15 @@
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { IConfiguration, IDefaultSubsystem, ITechnology } from '../metrics/Classes';
 import { getClassDefinitions } from '../metrics/Definitions';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ItemPropertyChange } from '@xormon/entity/itemPropertyChange.entity';
-import { Tab, TextBox, ConfigurationChangesBox, HtmlTextBox } from '@xormon/common/pageResponse.dto';
-import { BOX_TYPE } from '@xormon/common/constants/pageResponse.constants';
+import { ItemPropertyChange } from '@entity/itemPropertyChange.entity';
+import { Tab, TextBox, ConfigurationChangesBox, HtmlTextBox } from '@dto/pageResponse.dto';
+import { BOX_TYPE } from '@const/pageResponse.constants';
 import { MetricsWrapper } from '../metrics/MetricsWrapper';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { ClassKey } from '@const/class.constants';
 import { ITableColumn, Table } from '../menu/menu/Table';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { ITEM_DELETED } from '@dto/configurationChanges.dto';
 
 export interface ConfigurationDetectionArchitecture {
   [hwType: string]: {
@@ -111,7 +112,7 @@ export class ConfigurationDetection {
         itemsToDetect.map((item) => {
           return {
             item_id: item.item_id,
-            property_name: 'Item Deleted',
+            property_name: ITEM_DELETED,
             old_value: '',
             new_value: '',
           };

@@ -72,7 +72,7 @@ while ($client = $server->accept()) {
     my $data = "";
     $client->recv($data, 2048);
 
-    my $decoded = from_json($data);
+    my $decoded = decode_json($data);
         
     Xormon::log("Received task: ".$decoded->{task});
     my $response = '';
@@ -364,6 +364,10 @@ while ($client = $server->accept()) {
       $client->autoflush(1);    
   }
 }
+$server->close();
+#
+# end of vmware-service.pl
+#
 
 sub api2csv {
   my $xormon = shift;
@@ -402,21 +406,22 @@ sub apitest {
 	push @rows, $result_data{msg};
 	$return_status = $result_data{status};
 
-    my $pwd_st = `pwd`;
-    chomp $pwd_st;
-    if (-f "$pwd_st/lpar2rrd/bin/spec_test.pl") {
-	  my $password = $cfg->{password};
-      my $username = $cfg->{username};
-      my $proto    = 'https';
-      if ( exists $cfg->{proto}) {
-        $proto     = $cfg->{proto};
-      }
-      my $port     = $cfg->{port};
-      my $host     = $cfg->{host};
-
-      my $outext = `perl $pwd_st/lpar2rrd/bin/spec_test.pl $host $username $password`;
-      Xormon::log("spec_test.pl result:$outext");
-	}
+#   use next paragraph only if you have no other possibility
+#    my $pwd_st = `pwd`;
+#    chomp $pwd_st;
+#    if (-f "$pwd_st/lpar2rrd/bin/spec_test.pl") {
+#	  my $password = $cfg->{password};
+#      my $username = $cfg->{username};
+#      my $proto    = 'https';
+#      if ( exists $cfg->{proto}) {
+#        $proto     = $cfg->{proto};
+#      }
+#      my $port     = $cfg->{port};
+#      my $host     = $cfg->{host};
+#
+#      my $outext = `perl $pwd_st/lpar2rrd/bin/spec_test.pl $host $username $password`;
+#      Xormon::log("spec_test.pl result:$outext");
+#	}
 
     return Xormon::conn_test($return_status, \@rows);
 }
@@ -442,6 +447,8 @@ sub authorization_test {
   Opts::set_option ('protocol', "$proto");
   Opts::set_option ('portnumber', "$port");
   Opts::set_option ('server', "$host");
+
+  # get_vcenter_version_with_restapi($host,$username,$password);
 
 sub display_servertime {
    my $host = shift;
@@ -499,6 +506,8 @@ sub display_servertime {
 	  $result{status} = 0;
       $result{msg} = "API authorization to $host has failed!\n$conn\n";
     }
+    # try REST API
+	get_vcenter_version_with_restapi($host,$username,$password);
   }
   return %result;
 }
@@ -632,3 +641,57 @@ sub vmware_data_test {
 }
 
 $server->close();
+
+sub get_vcenter_version_with_restapi {
+  my $host_ip = shift;
+  my $host_username = shift;
+  my $host_password = shift;
+
+# create HTTP client
+  my $ua = LWP::UserAgent->new;
+# Ignore non valid/self-signed SSL certificates
+    $ua->ssl_opts(
+                verify_hostname => 0,
+                SSL_verify_mode => 0
+                );
+  my $login_url = "https://$host_ip/api/session";
+    print "Autentization through RESTAPI for vCenter: $host_ip ...\n";
+# create POST request with Basic Authentication
+  my $req_login = HTTP::Request->new(POST => $login_url);
+    $req_login->authorization_basic($host_username, $host_password);
+    my $res_login = $ua->request($req_login);
+    if (!$res_login->is_success) {
+        print "Error when autentization: " . $res_login->status_line . "\n" . $res_login->decoded_content;
+        return;
+    }
+# Decode JSON answer and get token # vCenter API returns token directly as string in "" or as JSON object
+  my $session_id = JSON->new->allow_nonref->decode($res_login->decoded_content);
+    print " Success. Get info about version...\n";
+# URL endpoint to get version of appliance
+  my $version_url = "https://$host_ip/api/appliance/system/version";
+# create GET request
+  my $req_version = HTTP::Request->new(GET => $version_url);
+# add token into HTTP heading
+    $req_version->header('vmware-api-session-id' => $session_id);
+    my $res_version = $ua->request($req_version);
+    if (!$res_version->is_success) {
+        print "Error when getting version: " . $res_version->status_line;
+        return;
+    }
+# print result
+  my $version_data = decode_json($res_version->decoded_content);
+    print "--- Info about vCenter (REST API) ---\n";print "Product:    " . $version_data->{product} . "\n";print "Version:      " . $version_data->{version} . "\n";print "Build:      " . $version_data->{build} . "\n";print "Released:     " . $version_data->{releasedate} . "\n";print "Type:        " . $version_data->{type} . "\n";print "--------------------------------------\n";
+# check version if > 9.0
+  my $act_version = $version_data->{version};
+  $act_version =~ s/\s//g;
+  (my $main, my $minor, undef) = split(/\./, $act_version);
+  print "this vcenter version $main.$minor\n";
+  if ($main > 8 and $minor > 0) {
+    print "ATTENTION, this vcenter version $main . $minor is not supported, ask XORUX help\n";
+  }
+# end session in vCenter (if necessary)
+  my $logout_req = HTTP::Request->new(DELETE => $login_url);
+    $logout_req->header('vmware-api-session-id' => $session_id);
+    $ua->request($logout_req);
+}
+

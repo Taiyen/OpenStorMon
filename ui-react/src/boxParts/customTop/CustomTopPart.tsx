@@ -42,8 +42,8 @@ const CustomTopPart = ({ box }: Props) => {
   const [rule, setRule] = useState<RuleGroup>();
   const [isItemSelectOpen, setIsItemSelectOpen] = useState(false);
   const cls = useMemo(() => GLOB.menuService.hwTypes.find(ht => ht.hw_type === box.hw_type)?.class, [box.hw_type]);
-  const controller = useRef<AbortController>();
-  const tab = useRef<Tab>();
+  const controller = useRef<AbortController>(undefined);
+  const tab = useRef<Tab>(undefined);
   const [form] = useForm<{ rule: RuleGroup; }>();
   const [showPreview, contextHolderRegex] = usePreviewModal();
 

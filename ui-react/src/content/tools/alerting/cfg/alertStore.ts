@@ -71,7 +71,7 @@ const storeCreator: StateCreator<AlertStore> = (set) => ({
       return {
         ...tab,
         alertGroups: tab.alertGroups.map((g, idx) =>
-          idx === groupIndex ? group : g
+          idx === groupIndex ? { ...group, touched: group.touched || g.touched } : g
         )
       };
     })
@@ -150,3 +150,5 @@ export const useAlertAnomalyStore = create<AlertStore>(storeCreator);
 export const useAlertPingStore = create<AlertStore>(storeCreator);
 
 export const useAlertPredictionStore = create<AlertStore>(storeCreator);
+
+export type AlertStoreHook = typeof useAlertLimitStore;

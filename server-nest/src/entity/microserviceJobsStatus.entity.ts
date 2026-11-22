@@ -1,7 +1,7 @@
 import { JobStatus } from '../common/microserviceJob.dto';
 import { Entity, Column, PrimaryColumn, ManyToOne, JoinColumn } from 'typeorm';
 import { Microservice } from './microservice.entity';
-import { JOB_STATUS } from '@xormon/common/constants/microserviceJob.constants';
+import { JOB_STATUS } from '@const/microserviceJob.constants';
 
 const enumsVersion = 'v' + 1;
 

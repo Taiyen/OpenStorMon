@@ -23,7 +23,7 @@ function OverviewPart({ box: { categories } }: Readonly<Props>) {
   const [isPastPicker, setIsPastPicker] = useState(false);
   const [isError, setIsError] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const controller = useRef<AbortController>();
+  const controller = useRef<AbortController>(undefined);
   const [tab, setTab] = useState<Tab>();
 
   useEffect(() => (() => controller.current?.abort()), []);

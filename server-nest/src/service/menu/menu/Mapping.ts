@@ -1,20 +1,21 @@
 import { getDataSource } from '@xormon/config/dataSource';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
-import { StorageMapping } from '@xormon/entity/storageMapping.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
+import { StorageMapping } from '@entity/storageMapping.entity';
 import { Architecture } from '@xormon/service/architecture/Architecture';
 import { ITableColumn, Table } from './Table';
 import { URL } from './URL';
-import { HtmlTextBox, Tab, TableBox, TopologyBox, TopologyItem, TopologyRequestBox } from '@xormon/common/pageResponse.dto';
+import { HtmlTextBox, Tab, TableBox, TopologyBox, TopologyItem, TopologyRequestBox } from '@dto/pageResponse.dto';
 import { ItemGroupWrapper } from '@xormon/service/custom_group/ItemGroupWrapper';
 import { CustomGroupWrapper } from '@xormon/service/custom_group/CustomGroupWrapper';
-import { Item } from '@xormon/common/architecture.dto';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { Item } from '@dto/architecture.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { In } from 'typeorm';
 import { Topology } from './Topology';
-import { BOX_TYPE } from '@xormon/common/constants/pageResponse.constants';
+import { BOX_TYPE } from '@const/pageResponse.constants';
 import { License } from '@xormon/config/License';
 import { Request } from 'express';
+import { ClassKey } from "../../../common/constants/class.constants";
 
 export enum MappingType {
   storage = 'storage',
@@ -470,5 +471,96 @@ export class Mapping {
     table.setBoxExport("vmware-mapping");
 
     return table.generateBox();
+  }
+
+  static async getMappingTab(itemId: string) {
+    // only virt now
+    const item = (await getDataSource().getRepository(ObjectItem).findOne({
+      where: {
+        item_id: itemId,
+      }, relations: {
+        hw_type_entity: true,
+        agent_host: {
+          _agent: {
+            mappings: true
+          }
+        },
+        parents: {
+          _parent: true
+        },
+        mappings: true
+      }
+    }));
+
+    if (!item) {
+      return null;
+    }
+
+    let wwnMapping: { [lunId: string]: string[]; } = {};
+    const agentWwns = item.agent_host?._agent?.mappings?.map(mapping => mapping.wwn) ?? [];
+    const wwns = item.mappings?.map(mapping => mapping.wwn) ?? [];
+
+    for (const wwn of [...agentWwns, ...wwns]) {
+      if (!wwnMapping[wwn]) {
+        wwnMapping[wwn] = [];
+      }
+      wwnMapping[wwn].push(item.item_id);
+    }
+
+    const [storageItems, connections] = await Topology.handleStorageVolumes('vm', Object.keys(wwnMapping), wwnMapping, "Volume");
+    let volumeIds: string[] = [];
+    let volumeItems: Item[] = [];
+
+    for (const storageItem of storageItems) {
+      if (storageItem.children) {
+        for (const child of storageItem.children) {
+          volumeIds.push(child.id);
+          volumeItems.push({
+            item_id: child.id,
+            label: child.label,
+          });
+        }
+      }
+    }
+
+    if (volumeIds.length === 0) {
+      return null;
+    }
+
+    let tab: Tab = {
+      title: item.hw_type_entity?.class === 'storage' ? 'VMs' : 'Volumes',
+      content: [],
+      subTabs: []
+    };
+
+    const graphClass = item.hw_type_entity?.class === 'storage' ? ClassKey.VIRTUALIZATION : ClassKey.STORAGE;
+    const graphSubsystem = item.hw_type_entity?.class === 'storage' ? 'vm' : 'volume';
+
+    const metrics = await ItemGroupWrapper.getMetricsByData({
+      item_ids: volumeIds,
+    }, graphSubsystem, undefined, graphClass);
+
+    for (const metric of metrics) {
+      tab.subTabs.push(
+        await CustomGroupWrapper.genTab(
+          volumeItems,
+          metric,
+          graphClass === ClassKey.STORAGE ? {
+            label: 'Device',
+            subsystem: 'device',
+          } : undefined,
+          graphClass === ClassKey.STORAGE ? 'Volume' : 'VM',
+          false,
+          undefined,
+          undefined,
+          undefined,
+          undefined, // let genTab auto-detect overrideInterval
+          undefined, // hwType not available in mapping context
+          undefined  // subsystem not available in mapping context
+        )
+      );
+    }
+
+    return tab;
   }
 }

@@ -1,33 +1,38 @@
 import { Item, ItemGroupPreview, ItemsResponseDTO, SubsystemsResponseDTO } from '@dto/architecture.dto';
-import { Modal } from 'antd';
+import { Modal, Spin } from 'antd';
 import { AxiosError, AxiosRequestConfig, AxiosResponse } from 'axios';
-import { useEffect, useRef, useState } from 'react';
-import { GridScope } from "src/component/grid/Grid";
-import { ColProps, GridProps, IGridEntry } from "src/component/grid/gridTypes";
+import { ReactNode, useEffect, useRef, useState } from 'react';
+import { XmTableScope } from "src/component/table/XmTable";
+import { ColProps, XmTableEntry, XmTableProps } from "src/component/table/tableTypes";
 import { getLabel } from 'src/content/search';
 import { getAllSubsystems } from 'src/content/tools/alerting/alertingService';
 import { API_URL } from 'src/data/Api';
 import { Log } from 'src/service/log.service';
+import { GLOB } from "src/util/Glob";
 import { postApi } from 'src/util/apiCalls';
 import { ApiPrams } from '../../XmRule';
 import './Preview.less';
+
+export function showPreviewModal(content: ReactNode) {
+  GLOB.app.modal.info({
+    className: 'xm-preview',
+    icon: null,
+    okButtonProps: { hidden: true },
+    okText: 'Close',
+    mask: { closable: true },
+    width: 'auto',
+    centered: true,
+    closable: true,
+    content
+  });
+}
 
 export type UsePreviewModal = () => [(previewProps: Omit<Props, 'linuxExclude'>) => void, React.ReactElement];
 export const usePreviewModal: UsePreviewModal = () => {
   const [modal, contextHolder] = Modal.useModal();
 
   function showModal(previewProps: Omit<Props, 'linuxExclude'>) {
-    modal.info({
-      className: 'xm-preview',
-      icon: null,
-      okButtonProps: { hidden: true },
-      okText: 'Close',
-      mask: { closable: true },
-      width: 'auto',
-      centered: true,
-      closable: true,
-      content: <Preview {...previewProps} />
-    });
+    showPreviewModal(<Preview {...previewProps} />);
   }
 
   return [showModal, contextHolder];
@@ -94,44 +99,47 @@ function Preview({ data, parent, strictAcl, additionalApiParams = {}, subsystem,
     return () => controller.abort();
   }, []);
 
+  if (loading)
+    return <div className="xm-preview-loading"><Spin /></div>;
+
   return (
     <PreviewTable
       subsystemLabel={subsystemLabel.current}
       showParentColumn={showParentColumn.current}
       parent={parent}
-      tableProps={{
-        dataSource: items,
-        loading,
-      }}
+      tableProps={{ dataSource: items }}
     />
   );
 }
 
 interface PreviewTableProps {
-  tableProps: GridProps<ItemParentLabel & IGridEntry>;
+  tableProps: XmTableProps<ItemParentLabel & XmTableEntry>;
   subsystemLabel?: string;
   parent?: boolean;
   showParentColumn?: boolean;
 }
 
 export function PreviewTable({ subsystemLabel, parent, tableProps, showParentColumn = true }: PreviewTableProps) {
-  const [gs] = useState(() => new GridScope<ItemParentLabel>());
+  const [tscope] = useState(() => new XmTableScope<ItemParentLabel>());
 
-  const baseColumn = (dataIndex: string, title: string): ColProps<ItemParentLabel & IGridEntry> => ({
+  const baseColumn = (dataIndex: string, title: string): ColProps<ItemParentLabel & XmTableEntry> => ({
     className: 'xm-col',
     title,
     dataIndex,
+    minWidth: '8em',
     sorter: (l, r) => l.label.localeCompare(r.label),
     filter: { field: [dataIndex] },
+    onCell: ({ deleted }: ItemParentLabel) => deleted ? { className: 'xm-item-deleted' } : {},
   });
 
-  const columns: ColProps<ItemParentLabel & IGridEntry>[] = parent ? [
+  const columns: ColProps<ItemParentLabel & XmTableEntry>[] = parent ? [
     baseColumn('label', 'Parent')
   ] : showParentColumn ? [
     {
       className: 'xm-col',
       title: 'Parent',
       dataIndex: 'parentLabel',
+      minWidth: '8em',
       sorter: (l, r) => l.parentLabel.localeCompare(r.parentLabel),
       filter: { field: ['parentLabel'] },
     },
@@ -141,11 +149,10 @@ export function PreviewTable({ subsystemLabel, parent, tableProps, showParentCol
   ];
 
   return (
-    <gs.Grid
+    <tscope.XmTable
       {...tableProps}
       pagination={false}
-      tableLayout="fixed"
-      scroll={{ x: true, y: '80vh' }}
+      scroll={{ x: 'max-content', y: '80vh' }}
       rowKey={(r) => r.item_id}
       columns={columns}
     />

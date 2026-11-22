@@ -6,9 +6,10 @@ import { createDataSource } from './dataSource';
 import { Settings } from '@xormon/service/configuration/Settings';
 import { App } from '@xormon/service/configuration/App';
 import { NestExpressApplication } from '@nestjs/platform-express';
+import { Certificate } from "../service/configuration/Certificate";
 
 async function bootstrap() {
-  
+
   await createDataSource();
 
   const fs = require('fs');
@@ -22,13 +23,15 @@ async function bootstrap() {
     const keyFile = settings['CERT_KEY'];
     const crtFile = settings['CERT_CRT'];
     if (fs.existsSync(keyFile) && fs.existsSync(crtFile)) {
-      httpsOptions = {
-        key: fs.readFileSync(keyFile),
-        cert: fs.readFileSync(crtFile),
-      };
-      useDefaultCert = false;
+      if (Certificate.valid(keyFile, crtFile)) {
+        httpsOptions = {
+          key: fs.readFileSync(keyFile),
+          cert: fs.readFileSync(crtFile),
+        };
+        useDefaultCert = false;
+      }
     }
-  } 
+  }
 
   if (useDefaultCert) {
     httpsOptions = {
@@ -40,7 +43,7 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, httpsOptions ? {
       httpsOptions,
   } : undefined);
-  
+
   app.use(json({ limit: '100mb' }));
   app.use(urlencoded({ extended: true, limit: '100mb' }));
 

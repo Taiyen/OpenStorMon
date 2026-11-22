@@ -1,5 +1,5 @@
 import { TapeLibraryRepository } from '../../tapelibrary/repositories/TapeLibraryRepository';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { TapeLibraryConfigurationHelper as Helper } from '../../tapelibrary/helpers/TapeLibraryConfigurationHelper';
 
 /**

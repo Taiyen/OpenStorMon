@@ -1,7 +1,7 @@
 import {
   TopologyGroup,
   TopologyItem,
-} from '../../../common/pageResponse.dto';
+} from '@dto/pageResponse.dto';
 
 /**
  * Error thrown when TopologyItemBuilder validation fails

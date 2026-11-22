@@ -2,8 +2,8 @@
 #
 # svcconfig.pl
 #
-# $Revision: 2.5.1-1 $  2026-06-05
-my ($revision) = ( '$Revision: 2.5.1-1 $' =~ /([\d\.-]+)/ );
+# $Revision: 2.5.3 $  2026-09-12
+my ($revision) = ( '$Revision: 2.5.3 $' =~ /([\d\.-]+)/ );
 
 # Changes:
 # 1.3.1 Add FlashSystem 840/900 support
@@ -146,8 +146,7 @@ my $debug            = 0;        # Debug mode 0:off, 1:on
 my $debug_full       = 0;        # Debug Full mode 0:off, 1:on
 my $debug_cliout     = 0;        # Create files with cli output 0:off, 1:on
 my $fullcfgint       = 86400;    # Full Config Interval (sec) (24 hour = 86400)
-my $voldet_interval  = 0;        # Volume Configuration Detail Update Interval (12 hour = 43200, 0 = disable)
-my $volcopy_interval = 3600;     # Volume Copy Config Update Interval (1 hour = 3600, 0 = disable)
+my $volcopy_interval = 1200;     # Volume Copy Config Update Interval (20 min = 1200, 0 = disable)
 my $detcfg_interval  = 43200;    # Detail Config Update Interval (12 hour = 43200, 0 = disable)
 my $ssh_timeout      = 900;      # SSH Command timeout - 15 min
 my $net_openssh      = 1;        # Use Net::OpenSSH Perl Modul
@@ -176,7 +175,6 @@ if ( defined $ENV{SVC_DEBUG_CLIOUT} ) {
   else                                                  { $debug_cliout = 0; }
 }
 if ( defined $ENV{NET_OPENSSH} )       { $net_openssh       = $ENV{NET_OPENSSH} }
-if ( defined $ENV{SVC_VOLDETAIL_INT} ) { $voldet_interval   = $ENV{SVC_VOLDETAIL_INT} }
 if ( defined $ENV{SVC_VOLCOPY_INT} )   { $volcopy_interval  = $ENV{SVC_VOLCOPY_INT} }
 if ( defined $ENV{SVC_CFGDETAIL_INT} ) { $detcfg_interval   = $ENV{SVC_CFGDETAIL_INT} }
 if ( defined $ENV{SVC_CFGCLEAR_INT} )  { $fullcfgint        = $ENV{SVC_CFGCLEAR_INT} }
@@ -1044,42 +1042,6 @@ sub InsertDataCli {
     if ( not defined $cfg_ref->{date}->{'fullcfg_epoch'} ) { $cfg_ref->{date}->{'fullcfg_epoch'} = $local_epoch; }
     &message( "Insert Full Config Epoch " . $cfg_ref->{date}->{'fullcfg_epoch'} . " to config data." )
   }
-  # Set Volume details update flag and save time of Volume details update
-  my $voldet_flag = 0;
-  if ( $voldet_interval == 0 ) {
-    $voldet_flag = 0;
-    &message( "Volume details update disabled." );
-  }
-  elsif ( not defined $cfg_ref->{date}->{'voldet_epoch'} ) {
-    $cfg_ref->{date}->{'voldet_epoch'} = $cfg_ref->{date}->{'cfg_epoch'};
-    $voldet_flag = 1;
-    &message( "Run Volume details update. Initial - Update interval: [" . $voldet_interval . "]." );
-  }
-  else {
-    my $voldet_epoch_diff = $cfg_ref->{date}->{'cfg_epoch'} - $cfg_ref->{date}->{'voldet_epoch'};
-    if ( $voldet_interval == 0 ) {
-      $voldet_flag = 0;
-      &message( "Volume details update disabled." );
-    }
-    else {
-      if ( $voldet_epoch_diff >= $voldet_interval ) {
-        $cfg_ref->{date}->{'voldet_epoch'} = $cfg_ref->{date}->{'cfg_epoch'};
-        $voldet_flag = 1;
-        &message( "Run Volume details update [" . $voldet_epoch_diff . " >= " . $voldet_interval . "]." );
-      }
-      else {
-        &message( "Volume details update supressed [" . $voldet_epoch_diff . " < " . $voldet_interval . "]." );
-      }
-    }
-    if ( scalar( @{$cfg_ref->{svc_vdiskcap}->{'idlist'}} ) ) {
-      # Vdisk ID found in list, download capacity data
-      $voldet_flag = 1;
-    }
-  }
-  if ( $debug_cliout && $voldet_interval ) {
-    $voldet_flag = 1;
-    &message( "SVC_DEBUG_CLIOUT=" . $ENV{SVC_DEBUG_CLIOUT} ." Run Volume details update." );
-  }
 
   # Set Volume Copy update flag and save time of Volume Copy update
   my $volcopy_flag = 0;
@@ -1142,7 +1104,6 @@ sub InsertDataCli {
 
   # Get volume capacity data
   &InsertDataCliDetailsConfig()       if $detcfg_flag;
-  &InsertDataCliVolumeDetailsUpdate() if $voldet_flag;
   &InsertDataCliVolumeCopyUpdate()    if $volcopy_flag;
 }
 
@@ -1644,12 +1605,14 @@ sub InsertDataCliBase {
         next;
       }
       else {
-        my @a = split( $delim, $line );
+        my @a = split( /[:${delim}]/, $line );
         if ( $a[0] eq "node_name" ) {                        # Record ID
           $svcsn_node_name = $a[1];
         }
         if ( $a[0] eq "system_serial_number" ) {             # Save
-          $cfg_ref->{svc_node}->{$svcsn_node_name}->{serial_number} = $a[1] if ( !defined $cfg_ref->{svc_node}->{$svcsn_node_name}->{serial_number} );
+          if ( !exists $cfg_ref->{svc_node}->{$svcsn_node_name}->{serial_number} ) {
+            $cfg_ref->{svc_node}->{$svcsn_node_name}->{serial_number} = $a[1] ;
+          }
         }
         else {                                               # Record other line
           next;
@@ -1951,154 +1914,6 @@ sub InsertDataCliBase {
   $run_stats{num_node} = scalar( keys( %{$cfg_ref->{svc_node}} ) );
 }
 
-
-sub InsertDataCliVolumeDetailsUpdate {
-
-  # List volumes for capacity update
-  # compressed_copy_count 0, se_copy_count 1, 'deduplicated_copy_count' => '0',
-  my @reclist = keys( %{ $cfg_ref->{svc_vdsk} } );
-  # svc_vdiskcap - download controll data structure
-  # - idlist     - list ID's for data download
-  # - max        - total number of vdisks
-  # - stime      - epoch start time of interval
-  if ( not defined $cfg_ref->{svc_vdiskcap}->{'idlist'}) { $cfg_ref->{svc_vdiskcap}->{'idlist'} = [] };
-  if ( scalar( @{$cfg_ref->{svc_vdiskcap}->{'idlist'}} ) == 0 ) {
-    # List is clear - create new list id's
-    foreach my $rec ( sort(@reclist) ) {
-      if ( defined $cfg_ref->{svc_vdsk}->{$rec}->{'se_copy_count'} && $cfg_ref->{svc_vdsk}->{$rec}->{'se_copy_count'} > 0 ) {
-        push( @{$cfg_ref->{svc_vdiskcap}->{'idlist'}}, $cfg_ref->{svc_vdsk}->{$rec}->{'id'} );
-      }
-      elsif ( defined $cfg_ref->{svc_vdsk}->{$rec}->{'compressed_copy_count'} && $cfg_ref->{svc_vdsk}->{$rec}->{'compressed_copy_count'} > 0 ) {
-        push( @{$cfg_ref->{svc_vdiskcap}->{'idlist'}}, $cfg_ref->{svc_vdsk}->{$rec}->{'id'} );
-      }
-      elsif ( defined $cfg_ref->{svc_vdsk}->{$rec}->{'deduplicated_copy_count'} && $cfg_ref->{svc_vdsk}->{$rec}->{'deduplicated_copy_count'} > 0 ) {
-        push( @{$cfg_ref->{svc_vdiskcap}->{'idlist'}}, $cfg_ref->{svc_vdsk}->{$rec}->{'id'} );
-      }
-    }
-    $cfg_ref->{svc_vdiskcap}->{'max'} = scalar( @{$cfg_ref->{svc_vdiskcap}->{'idlist'}} );
-    &debug_message( "Create new List Volumes for capacity update: #" . scalar( @{$cfg_ref->{svc_vdiskcap}->{'idlist'}} ) . " of " . $cfg_ref->{svc_vdiskcap}->{'max'} . " - " . join( " ", @{$cfg_ref->{svc_vdiskcap}->{'idlist'}} ) );
-  }
-  else {
-    &debug_message( "Current List Volumes for capacity update: #" . scalar( @{$cfg_ref->{svc_vdiskcap}->{'idlist'}} ) . " of " . $cfg_ref->{svc_vdiskcap}->{'max'}  . " - " . join( " ", @{$cfg_ref->{svc_vdiskcap}->{'idlist'}} ) );
-  }
-  &message( "List Volumes for capacity update: #" . scalar( @{$cfg_ref->{svc_vdiskcap}->{'idlist'}} ) . " of " . $cfg_ref->{svc_vdiskcap}->{'max'} );
-
-  $run_stats{insert_datacli_voldet_script_start_time} = time();
-  $run_stats{num_volumes_voldet_update} = scalar( @{$cfg_ref->{svc_vdiskcap}->{'idlist'}} );
-
-  if ( $debug_cliout ) {
-    if ( -e "${dbg_out_conf_voldet_file}.tmp" ) {
-      unlink( "${dbg_out_conf_voldet_file}.tmp" );
-    }
-    open( CLIOUT, ">${dbg_out_conf_voldet_file}.tmp" ) or warning("Opening file ${dbg_out_conf_voldet_file}.tmp failed.");
-    &message( "Creating debug cli output file ${dbg_out_conf_voldet_file}.tmp" );
-  }
-
-  while ( scalar( @{$cfg_ref->{svc_vdiskcap}->{'idlist'}} ) ) {
-    my @volume_capupd;
-    for ( my $idx = 0; scalar( @{$cfg_ref->{svc_vdiskcap}->{'idlist'}} ) && $idx < 500; $idx++ ) {
-      push( @volume_capupd, shift( @{$cfg_ref->{svc_vdiskcap}->{'idlist'}} ) );
-    }
-    &message( "List group Volumes for capacity update: #" . scalar(@volume_capupd) . " - " . join( " ", @volume_capupd ) );
-
-    my $line;
-    my $delim = ",";
-    my $cmd;
-    if ($net_openssh) {
-      $cmd = " ";
-      if ( scalar(@volume_capupd) ) {
-        $cmd .= " echo __VOLUMEALL__; for id in " . join( " ", @volume_capupd ) . "; do svcinfo lsvdisk -bytes -delim " . $delim . " \${id}; done; echo __VOLUMEALL_END__;";
-      }
-      $cmd .= " echo __END__;";
-      $cmd .= " ";
-    }
-    else {
-      $cmd = " \"";
-      if ( scalar(@volume_capupd) ) {
-        $cmd .= " echo __VOLUMEALL__; for id in " . join( " ", @volume_capupd ) . "; do svcinfo lsvdisk -bytes -delim " . $delim . " \\\${id}; done; echo __VOLUMEALL_END__;";
-      }
-      $cmd .= " echo __END__;";
-      $cmd .= "\"";
-    }
-
-    # List of current konfiguration objects
-    my %currcfg;
-    my $currcfg_ref = \%currcfg;
-    my @header;
-    my $flag = 0;    # 0 ... End; 1 ... System; 2 ... Node;
-    my $mdisk_id;
-    my $drive_id;
-    my $pool_record;
-    my $pool_tier     = 1;
-    my $pool_tier_ref = \$pool_tier;
-    my $volume_args   = { 'volume_id' => undef, 'copy_id' => undef, 'tier_name' => undef,, 'count' => 0 };
-    my $svcsn_node_name;
-    my $out;
-    my $fh;
-
-    &message( "Remote Command: " . $cmd );
-    if ($net_openssh) {
-      $fh = SVC::openssh_pipeout( $net_ssh, [$cmd], $ssh_timeout );
-    }
-    else {
-      $fh = SVC::cmdssh_pipeout( $cmd_ssh, [$cmd], $ssh_timeout );
-    }
-    if ( not defined $fh ) {
-      &error( "Remote Command: " . $cmd . " failed.", 1 );
-      return (1);
-    }
-
-    while ( $line = <$fh> ) {
-      chomp($line);
-      printf CLIOUT ( "%s\n", $line ) if ( $debug_cliout );
-      if    ( $line =~ /^__END__$/ )        { $flag = 0; debug_message( "End Of Data" );               next; }    # End of commands output
-      elsif ( $line =~ /^__VOLUMEALL__$/ )  { $flag = 16; debug_message( "Get Volumes - Capacity Configuration" );   next; }    # Volume for capacity update
-      elsif ( $line =~ /^\s*$/ )            { next; }
-      #
-      elsif ( $flag == 16 ) {    # Volumes for capacity update
-        if ( $line eq "__VOLUMEALL_END__" ) {    # Record last line
-          if ( $cfg_ref->{info}->{is_fs840} ) {
-            my $record = $cfg_ref->{svc_vdsk}->{ $volume_args->{'volume_id'} };
-            $record->{tier0_flash_mdisk_count}   = 1;
-            $record->{tier0_flash_capacity}      = $record->{capacity};
-            $record->{tier0_flash_free_capacity} = $record->{free_capacity};
-          }
-          next;
-        }
-        else {
-          &GetVdiskAllDataCli( $volume_args, $line );
-        }
-      }
-    }
-    close($fh);
-
-    &message( "Volumes for capacity update: Expected# " . scalar(@volume_capupd) . " - Found# " . $volume_args->{'count'} );
-
-    if ( scalar(@volume_capupd) != $volume_args->{'count'} ) {
-      &warning( "Volumes for capacity update: The number found volumes does not match the number of expected volumes")
-    }
-    # Checking the remaining time in the interval
-    my $curr_time  = localtime(time);
-    my $curr_epoch  = str2time($curr_time);
-    if ( $cfg_ref->{svc_vdiskcap}->{'stime'} + ( $interval * 60 ) - $curr_epoch <= 60 ) {
-      my $remain = $cfg_ref->{svc_vdiskcap}->{'stime'} + ( $interval * 60 ) - $curr_epoch;
-      &message( "Volumes for capacity update: Remaining time in interval: " . $remain . " sec" );
-      last;
-    }
-  }
-
-  if ( $debug_cliout ) {
-    if ( -e $dbg_out_conf_voldet_file ) {
-      unlink( $dbg_out_conf_voldet_file ) or warning("Deleting file $dbg_out_conf_voldet_file failed.");
-    }
-    close( CLIOUT );
-    rename( "${dbg_out_conf_voldet_file}.tmp", $dbg_out_conf_voldet_file );
-    &message( "Rename debug cli output file to $dbg_out_conf_voldet_file" );
-  }
-
-  $run_stats{insert_datacli_capacity_script_end_time} = time();
-}
-
 sub InsertDataCliVolumeCopyUpdate {
 
   # List SE Volumes for capacity update
@@ -2171,6 +1986,12 @@ sub InsertDataCliVolumeCopyUpdate {
     return (1);
   }
 
+  # Remove all vdisk copy data
+  my @reclist = keys( %{ $cfg_ref->{svc_vdskcopy} } );
+  foreach my $rid ( @reclist ) {
+    delete( $cfg_ref->{svc_vdskcopy}->{$rid});
+  }
+
   while ( $line = <$fh> ) {
     chomp($line);
     printf CLIOUT ( "%s\n", $line ) if ( $debug_cliout );
@@ -2205,11 +2026,11 @@ sub InsertDataCliVolumeCopyUpdate {
         my %rec;
         @rec{@header} = split( /$delim/, $line );
         my $id = sprintf( "%04d", $rec{vdisk_id} );
-        if ( not defined $cfg_ref->{svc_vdsk}->{ $id } ) {
+        if ( not defined $cfg_ref->{svc_vdskcopy}->{ $id } ) {
           my %h;
-          $cfg_ref->{svc_vdsk}->{ $id } = \%h;
+          $cfg_ref->{svc_vdskcopy}->{ $id } = \%h;
         }
-        SetVdiskCopyData( $cfg_ref->{svc_vdsk}->{ $id }, \%rec );
+        SetVdiskCopyData( $cfg_ref->{svc_vdskcopy}->{ $id }, \%rec );
         $run_stats{num_sevolumes} += 1;
       }
     }
@@ -2227,11 +2048,11 @@ sub InsertDataCliVolumeCopyUpdate {
         my %rec;
         @rec{@header} = split( /$delim/, $line );
         my $id = sprintf( "%04d", $rec{vdisk_id} );
-        if ( not defined $cfg_ref->{svc_vdsk}->{ $id } ) {
+        if ( not defined $cfg_ref->{svc_vdskcopy}->{ $id } ) {
           my %h;
-          $cfg_ref->{svc_vdsk}->{ $id } = \%h;
+          $cfg_ref->{svc_vdskcopy}->{ $id } = \%h;
         }
-        SetSEVdiskCopyData( $cfg_ref->{svc_vdsk}->{ $id }, \%rec );
+        SetSEVdiskCopyData( $cfg_ref->{svc_vdskcopy}->{ $id }, \%rec );
         $run_stats{num_volcopy} += 1;
       }
     }
@@ -2249,11 +2070,11 @@ sub InsertDataCliVolumeCopyUpdate {
         my %rec;
         @rec{@header} = split( /$delim/, $line );
         my $id = sprintf( "%04d", $rec{vdisk_id} );
-        if ( not defined $cfg_ref->{svc_vdsk}->{ $id } ) {
+        if ( not defined $cfg_ref->{svc_vdskcopy}->{ $id } ) {
           my %h;
-          $cfg_ref->{svc_vdsk}->{ $id } = \%h;
+          $cfg_ref->{svc_vdskcopy}->{ $id } = \%h;
         }
-        SetVdiskTierData( $cfg_ref->{svc_vdsk}->{ $id }, \%rec );
+        SetVdiskTierData( $cfg_ref->{svc_vdskcopy}->{ $id }, \%rec );
         $run_stats{num_voltier} += 1;
       }
     }
@@ -2270,11 +2091,11 @@ sub InsertDataCliVolumeCopyUpdate {
         my @a = split( /$delim/, $line );
         my $vdisk_id = sprintf( "%04d", $a[0] );
         my $copy_id = $a[1];
-        if ( not defined $cfg_ref->{svc_vdsk}->{ $vdisk_id } ) {
+        if ( not defined $cfg_ref->{svc_vdskcopy}->{ $vdisk_id } ) {
           my %h;
-          $cfg_ref->{svc_vdsk}->{ $vdisk_id } = \%h;
+          $cfg_ref->{svc_vdskcopy}->{ $vdisk_id } = \%h;
         }
-        SetVdiskTierMdiskCount( $cfg_ref->{svc_mdsk}->{ $mdisk_id }, $cfg_ref->{svc_vdsk}->{ $vdisk_id }, $copy_id );
+        SetVdiskTierMdiskCount( $cfg_ref->{svc_mdsk}->{ $mdisk_id }, $cfg_ref->{svc_vdsk}->{ $vdisk_id } );
         $run_stats{num_voltiermdiskcount} += 1;
       }
     }
@@ -2314,7 +2135,7 @@ sub SetVdiskCopyData {
       $cfg->{name} = $rec->{vdisk_name};
     }
     else {
-      $cfg->{ 'copy_' . $copy . '_' . $key } = $rec->{$key};
+      $cfg->{$copy}->{$key} = $rec->{$key};
     }
   }
 }
@@ -2340,7 +2161,7 @@ sub SetSEVdiskCopyData {
       $cfg->{name} = $rec->{vdisk_name};
     }
     else {
-      $cfg->{ 'copy_' . $copy . '_' . $key } = $rec->{$key};
+      $cfg->{$copy}->{$key} = $rec->{$key};
     }
   }
 }
@@ -2365,7 +2186,7 @@ sub SetVdiskTierData {
       $cfg->{name} = $rec->{vdisk_name};
     }
     else {
-      $cfg->{ 'copy_' . $copy . '_' . $key } = $rec->{$key};
+      $cfg->{$copy}->{$key} = $rec->{$key};
     }
   }
 }
@@ -2373,7 +2194,6 @@ sub SetVdiskTierData {
 sub SetVdiskTierMdiskCount {
   my $mdsk = shift;
   my $vdsk = shift;
-  my $copy = shift;
   my $tier;
 
   if ( defined $mdsk->{tier} ) {
@@ -2856,112 +2676,6 @@ sub MDiskGroupDataRecord {
   else {
     $record_ref->{ $row->[0] } = $row->[1];
   }
-}
-
-sub GetVdiskAllDataCli {
-  my $args = shift;    # volume_id, copy_id, tier_name
-  my $line = shift;
-  #
-  my $delim = ",";
-  my @a = split( /$delim/, $line );
-  if ( $a[0] eq "id" ) {    # Record first line ... init record
-    $args->{'volume_id'} = sprintf( "%04d", $a[1] );
-    $args->{'copy_id'}   = undef;
-    $args->{'tier_name'} = undef;
-    $args->{'count'} += 1;
-    debug_message( "Get Capacity Data of Volume: $args->{'volume_id'}".sprintf( "\t\t%5d", $args->{'count'}) );
-  }
-  else {
-    my $record = $cfg_ref->{svc_vdsk}->{ $args->{'volume_id'} };
-    if ( $a[0] eq "copy_id" ) {    # Record copy first line ... init record
-      $args->{'copy_id'} = $a[1];
-    }
-    else {                         # Record other line
-      if ( not defined $args->{'copy_id'} ) {
-        $record->{ $a[0] } = $a[1];
-      }
-      else {
-        # Volume Copy 0/1
-        if ( $a[0] eq "tier" ) {
-
-          # tier = tier0_flash	==>	copy_0_tier0_flash =	tier0_flash
-          if ( $a[1] =~ /ssd/ || $a[1] =~ /tier0_flash/ ) {
-
-            # SSD - TIER0-FLASH
-            $args->{'tier_name'} = "tier0_flash";
-            $record->{ 'copy_' . $args->{'copy_id'} . '_' . $args->{'tier_name'} } = $a[1];
-          }
-          elsif ( $a[1] =~ /tier1_flash/ ) {
-
-            # HCF - TIER1-FLASH
-            $args->{'tier_name'} = "tier1_flash";
-            $record->{ 'copy_' . $args->{'copy_id'} . '_' . $args->{'tier_name'} } = $a[1];
-          }
-          elsif ( $a[1] =~ /tier_scm/ ) {
-
-            # SCM
-            $args->{'tier_name'} = "tier_scm";
-            $record->{ 'copy_' . $args->{'copy_id'} . '_' . $args->{'tier_name'} } = $a[1];
-          }
-          elsif ( $a[1] =~ /enterprise/ || $a[1] =~ /hdd/ ) {
-
-            # Enterprise
-            $args->{'tier_name'} = "enterprise";
-            $record->{ 'copy_' . $args->{'copy_id'} . '_' . $args->{'tier_name'} } = $a[1];
-          }
-          elsif ( $a[1] =~ /nearline/ || $a[1] =~ /Nearline/ ) {
-
-            # Nearline
-            $args->{'tier_name'} = "nearline";
-            $record->{ 'copy_' . $args->{'copy_id'} . '_' . $args->{'tier_name'} } = $a[1];
-          }
-          else {
-            &warning( "Unknown tiername " . $a[1] . "." );
-            $args->{'tier_name'} = "tier_unknown";
-          }
-        }
-        elsif ( $a[0] eq "tier_capacity" ) {
-          $record->{ "copy_" . $args->{'copy_id'} . "_" . $args->{'tier_name'} . "_capacity" } = $a[1];
-        }
-        elsif ( $a[0] eq "mdisk_grp_id" ) {
-          $record->{ "copy_" . $args->{'copy_id'} . "_" . $a[0] } = $a[1];
-        }
-        elsif ( $a[0] eq "mdisk_grp_name" ) {
-          $record->{ "copy_" . $args->{'copy_id'} . "_" . $a[0] } = $a[1];
-        }
-        elsif ( $a[0] eq "used_capacity" ) {
-          $record->{ "copy_" . $args->{'copy_id'} . "_" . $a[0] } = $a[1];
-        }
-        elsif ( $a[0] eq "real_capacity" ) {
-          $record->{ "copy_" . $args->{'copy_id'} . "_" . $a[0] } = $a[1];
-        }
-        elsif ( $a[0] eq "free_capacity" ) {
-          $record->{ "copy_" . $args->{'copy_id'} . "_" . $a[0] } = $a[1];
-        }
-        elsif ( $a[0] eq "se_copy" ) {
-          $record->{ "copy_" . $args->{'copy_id'} . "_" . $a[0] } = $a[1];
-        }
-        elsif ( $a[0] eq "overallocation" ) {
-          $record->{ "copy_" . $args->{'copy_id'} . "_" . $a[0] } = $a[1];
-        }
-        elsif ( $a[0] eq "compressed_copy" ) {
-          $record->{ "copy_" . $args->{'copy_id'} . "_" . $a[0] } = $a[1];
-        }
-        elsif ( $a[0] eq "uncompressed_used_capacity" ) {
-          $record->{ "copy_" . $args->{'copy_id'} . "_" . $a[0] } = $a[1];
-        }
-        elsif ( $a[0] eq "easy_tier" ) {
-          $record->{ "copy_" . $args->{'copy_id'} . "_" . $a[0] } = $a[1];
-        }
-        elsif ( $a[0] eq "used_capacity_before_reduction" ) {
-          $record->{ "copy_" . $args->{'copy_id'} . "_" . $a[0] } = $a[1];
-        }
-        else {
-          $record->{ $a[0] } = $a[1];
-        }
-      }
-    }
-  }    ## if ( $a[0] eq "id" )
 }
 
 # -------------------------------------------------------------------------------------------------
@@ -3587,6 +3301,7 @@ sub GetVdiskDataXml {
   foreach my $n ( @{$cfgdata} ) {
     if ( $n->{'type'} eq "vdisk" ) {
       my %record;
+      my %vdskcopy;
       $record{'mdisk_grp_id'}   = "";
       $record{'mdisk_grp_name'} = "";
 
@@ -3608,75 +3323,67 @@ sub GetVdiskDataXml {
         elsif ( $copyflg ) {
           if ( $m->{'name'} eq "tier" ) {
             if ( $m->{'value'} =~ /ssd/ || $m->{'value'} =~ /tier0_flash/ ) {
-
               # SSD - TIER0-FLASH
               $tiername = "tier0_flash";
-              $record{ "copy_" . $copyid . "_" . $tiername } = $m->{'value'};
             }
             elsif ( $m->{'value'} =~ /tier1_flash/ ) {
-
               # HCF - TIER1-FLASH
               $tiername = "tier1_flash";
-              $record{ "copy_" . $copyid . "_" . $tiername } = $m->{'value'};
             }
             elsif ( $m->{'value'} =~ /tier_scm/ ) {
-
               # SCM
               $tiername = "tier_scm";
-              $record{ "copy_" . $copyid . "_" . $tiername } = $m->{'value'};
             }
             elsif ( $m->{'value'} =~ /enterprise/ || $m->{'value'} =~ /hdd/ ) {
-
               # Enterprise
               $tiername = "tier_enterprise";
-              $record{ "copy_" . $copyid . "_" . $tiername } = $m->{'value'};
             }
             elsif ( $m->{'value'} =~ /nearline/ || $m->{'value'} =~ /Nearline/ ) {
-
               # Nearline
               $tiername = "tier_nearline";
-              $record{ "copy_" . $copyid . "_" . $tiername } = $m->{'value'};
             }
             else {
               &warning( "Unknown tiername " . $m->{'value'} . "." );
               $tiername = "tier_unknown";
             }
+            $vdskcopy{$copyid}{$tiername} = $m->{'value'};
           }
           elsif ( $m->{'name'} eq "tier_capacity" ) {
-            $record{ "copy_" . $copyid . "_" . $tiername . "_capacity" } = $m->{'value'};
+            $vdskcopy{$copyid}{ $tiername . "_capacity" } = $m->{'value'};
           }
           elsif ( $m->{'name'} eq "mdisk_grp_id" ) {
-            $record{ "copy_" . $copyid . "_" . $m->{'name'} } = $m->{'value'};
+            $vdskcopy{$copyid}{ $m->{'name'} } = $m->{'value'};
           }
           elsif ( $m->{'name'} eq "mdisk_grp_name" ) {
-            $record{ "copy_" . $copyid . "_" . $m->{'name'} } = $m->{'value'};
+            $vdskcopy{$copyid}{ $m->{'name'} } = $m->{'value'};
           }
           elsif ( $m->{'name'} eq "used_capacity" ) {
-            $record{ "copy_" . $copyid . "_" . $m->{'name'} } = $m->{'value'};
+            $vdskcopy{$copyid}{ $m->{'name'} } = $m->{'value'};
           }
           elsif ( $m->{'name'} eq "real_capacity" ) {
-            $record{ "copy_" . $copyid . "_" . $m->{'name'} } = $m->{'value'};
+            $vdskcopy{$copyid}{ $m->{'name'} } = $m->{'value'};
           }
           elsif ( $m->{'name'} eq "free_capacity" ) {
-            $record{ "copy_" . $copyid . "_" . $m->{'name'} } = $m->{'value'};
+            $vdskcopy{$copyid}{ $m->{'name'} } = $m->{'value'};
           }
           elsif ( $m->{'name'} eq "se_copy" ) {
-            $record{ "copy_" . $copyid . "_" . $m->{'name'} } = $m->{'value'};
+            $vdskcopy{$copyid}{ $m->{'name'} } = $m->{'value'};
           }
           elsif ( $m->{'name'} eq "overallocation" ) {
-            $record{ "copy_" . $copyid . "_" . $m->{'name'} } = $m->{'value'};
+            $vdskcopy{$copyid}{ $m->{'name'} } = $m->{'value'};
           }
           elsif ( $m->{'name'} eq "compressed_copy" ) {
-            $record{ "copy_" . $copyid . "_" . $m->{'name'} } = $m->{'value'};
+            $vdskcopy{$copyid}{ $m->{'name'} } = $m->{'value'};
           }
           elsif ( $m->{'name'} eq "uncompressed_used_capacity" ) {
-            $record{ "copy_" . $copyid . "_" . $m->{'name'} } = $m->{'value'};
+            $vdskcopy{$copyid}{ $m->{'name'} } = $m->{'value'};
           }
           elsif ( $m->{'name'} eq "easy_tier" ) {
-            $record{ "copy_" . $copyid . "_" . $m->{'name'} } = $m->{'value'};
+            $vdskcopy{$copyid}{ $m->{'name'} } = $m->{'value'};
           }
           else {
-            $record{ $m->{'name'} } = $m->{'value'};
+            $vdskcopy{$copyid}{ $m->{'name'} } = $m->{'value'};
+            #$record{                           $m->{'name'} } = $m->{'value'};
           }
         }
         else {
@@ -3684,13 +3391,11 @@ sub GetVdiskDataXml {
         }
       }
       if ( $cfg_ref->{info}->{is_fs840} ) {
-        $record{copy_0_tier0_flash_capacity} = $record{copy_0_real_capacity};
+        $vdskcopy{0}{tier0_flash_capacity} = $vdskcopy{0}{real_capacity};
       }
       my $id = sprintf( "%04d", $record{id} );
       $cfg_ref->{svc_vdsk}->{$id} = \%record;
-
-      #         $cfg{$id} = \%record;
-
+      $cfg_ref->{svc_vdskcopy}->{$id} = \%vdskcopy;
     }
   }
 }
@@ -4086,27 +3791,12 @@ sub PrintVdiskData {
     push( @a, $rec );
     foreach my $key (@keylist) {
       if ( $key eq "mdisk_grp_id" or $key eq "mdisk_grp_name" ) {
+        my $vdskcopy = $cfg_ref->{svc_vdskcopy}->{$rec};
+        if ( not defined $cfg_ref->{svc_vdsk}->{$rec}->{$key}
+          or $cfg_ref->{svc_vdsk}->{$rec}->{$key} eq "many" ) {
         my @b;
-        if ( not defined $cfg_ref->{svc_vdsk}->{$rec}->{$key} ) {
-          if ( defined $cfg_ref->{svc_vdsk}->{$rec}->{ "copy_0_" . $key } ) {
-            push( @b, $cfg_ref->{svc_vdsk}->{$rec}->{ "copy_0_" . $key } );
-          }
-          if ( defined $cfg_ref->{svc_vdsk}->{$rec}->{ "copy_1_" . $key } ) {
-            push( @b, $cfg_ref->{svc_vdsk}->{$rec}->{ "copy_1_" . $key } );
-          }
-          if ( scalar(@b) ) {
-            push( @a, join( " ", @b ) );
-          }
-          else {
-            push( @a, "" );
-          }
-        }
-        elsif ( $cfg_ref->{svc_vdsk}->{$rec}->{$key} eq "many" ) {
-          if ( defined $cfg_ref->{svc_vdsk}->{$rec}->{ "copy_0_" . $key } ) {
-            push( @b, $cfg_ref->{svc_vdsk}->{$rec}->{ "copy_0_" . $key } );
-          }
-          if ( defined $cfg_ref->{svc_vdsk}->{$rec}->{ "copy_1_" . $key } ) {
-            push( @b, $cfg_ref->{svc_vdsk}->{$rec}->{ "copy_1_" . $key } );
+          foreach my $copy ( VolumeCopyIdList( $vdskcopy ) ) {
+            push( @b, $vdskcopy->{$copy}->{$key} ) if ( defined $vdskcopy->{$copy}->{$key} );
           }
           if ( scalar(@b) ) {
             push( @a, join( " ", @b ) );
@@ -5319,7 +5009,6 @@ sub CalculateSystemCapacityData {
     $cfg_ref->{svc_capacity}->{thin_savings} += $cfg_ref->{svc_pool}->{$pid}->{thin_savings};
     $cfg_ref->{svc_capacity}->{sw_compression_savings} += $cfg_ref->{svc_pool}->{$pid}->{sw_compression_savings};
     $cfg_ref->{svc_capacity}->{deduplication_capacity_saving} += $cfg_ref->{svc_pool}->{$pid}->{deduplication_capacity_saving};
-    $cfg_ref->{svc_capacity}->{overprovisioned_capacity} += ( $cfg_ref->{svc_pool}->{$pid}->{virtual_capacity} > $cfg_ref->{svc_pool}->{$pid}->{capacity} ) ? $cfg_ref->{svc_pool}->{$pid}->{virtual_capacity} - $cfg_ref->{svc_pool}->{$pid}->{capacity} : 0;
 
     my @a = qw(
       vdisk_count
@@ -5363,6 +5052,7 @@ sub CalculateSystemCapacityData {
   $cfg_ref->{svc_capacity}->{overallocation} =  ( $cfg_ref->{svc_capacity}->{logical_capacity} > 0 ) ? 100 * $cfg_ref->{svc_capacity}->{logical_provisioned_capacity} / $cfg_ref->{svc_capacity}->{logical_capacity} : 0;
   $cfg_ref->{svc_capacity}->{total_savings} = ( $cfg_ref->{svc_capacity}->{logical_provisioned_capacity} > $physical_used_capacity ) ? $cfg_ref->{svc_capacity}->{logical_provisioned_capacity} - $physical_used_capacity : 0 ;
   $cfg_ref->{svc_capacity}->{total_savings_ratio} = ( $physical_used_capacity > 0 ) ? $cfg_ref->{svc_capacity}->{logical_provisioned_capacity} / $physical_used_capacity : 0 ;
+  $cfg_ref->{svc_capacity}->{overprovisioned_capacity} =   ( $cfg_ref->{svc_capacity}->{logical_provisioned_capacity} > $cfg_ref->{svc_capacity}->{logical_capacity} ) ? $cfg_ref->{svc_capacity}->{logical_provisioned_capacity} - $cfg_ref->{svc_capacity}->{logical_capacity} : 0;
 }
 
 sub CalculateReplicationData {
@@ -5399,11 +5089,11 @@ sub CalculateFcmapData {
   foreach my $rec ( sort(@reclist) ) {
     my $tgt_volume_id = sprintf( "%04d", $cfg_ref->{svc_fcmap}->{$rec}->{'target_vdisk_id'} );
     my $cap = 0;
-    if ( defined $cfg_ref->{svc_vdsk}->{$tgt_volume_id}->{'copy_0_used_capacity'} && $cfg_ref->{svc_vdsk}->{$tgt_volume_id}->{'copy_0_used_capacity'} ) {
-      $cap += $cfg_ref->{svc_vdsk}->{$tgt_volume_id}->{'copy_0_used_capacity'};
-    }
-    if ( defined $cfg_ref->{svc_vdsk}->{$tgt_volume_id}->{'copy_1_used_capacity'} && $cfg_ref->{svc_vdsk}->{$tgt_volume_id}->{'copy_1_used_capacity'} ) {
-      $cap += $cfg_ref->{svc_vdsk}->{$tgt_volume_id}->{'copy_1_used_capacity'};
+    my $vdskcopy = $cfg_ref->{svc_vdskcopy}->{$tgt_volume_id};
+    foreach my $copy ( VolumeCopyIdList( $vdskcopy ) ) {
+      if ( defined $vdskcopy->{$copy}->{'used_capacity'} && $vdskcopy->{$copy}->{'used_capacity'} ) {
+        $cap += $vdskcopy->{$copy}->{'used_capacity'};
+      }
     }
     $cfg_ref->{svc_fcmap}->{$rec}->{'written_capacity'} = $cap;
     # Add written capacity to FC consistency group
@@ -5504,65 +5194,59 @@ sub CalculateVolumeData {
   my $volume  = $cfg_ref->{'svc_vdsk'};
   my @reclist = keys( %{$volume} );
   foreach my $rec ( sort(@reclist) ) {
-    my $volume_copy_list = &VolumeCopyList( $volume->{$rec} );
+    my $vdsk             = $volume->{$rec};
+    my $vdskcopy         = $cfg_ref->{svc_vdskcopy}->{$rec};    # might not be defined
+    my $volume_copy_list = &VolumeCopyList( $vdskcopy );
     for my $volume_copy ( @{$volume_copy_list} ) {
       if ( $volume_copy eq "-" ) {
-        $volume->{$rec}->{'deduplicated_copy_count'} = 0 if ( not defined $volume->{$rec}->{'deduplicated_copy_count'} );
+        $vdsk->{'deduplicated_copy_count'} = 0 if ( not defined $vdsk->{'deduplicated_copy_count'} );
         next;
       }
-      if ( not defined $volume->{$rec}->{ "copy_" . $volume_copy . "_mdisk_grp_id" } ) {
-        $volume->{$rec}->{ "copy_" . $volume_copy . "_mdisk_grp_id" } = $volume->{$rec}->{'mdisk_grp_id'};
-        $volume->{$rec}->{ "copy_" . $volume_copy . "_mdisk_grp_name" } = $volume->{$rec}->{'mdisk_grp_name'};
+      # The copy id comes from $vdskcopy, so the copy record always exists
+      my $c = $vdskcopy->{$volume_copy};
+      if ( not defined $c->{mdisk_grp_id} ) {
+        $c->{mdisk_grp_id}   = $vdsk->{'mdisk_grp_id'};
+        $c->{mdisk_grp_name} = $vdsk->{'mdisk_grp_name'};
       }
       #
-      if ( not defined $volume->{$rec}->{ "copy_" . $volume_copy . "_se_copy" } ) {
-        $volume->{$rec}->{ "copy_" . $volume_copy . "_se_copy" } = "no";
+      if ( not defined $c->{se_copy} ) {
+        $c->{se_copy} = "no";
       }
       # Full provisioned volume
-      if ( $volume->{$rec}->{ "copy_" . $volume_copy . "_se_copy" } eq "no" ) {
-        if ( not defined $volume->{$rec}->{ "copy_" . $volume_copy . "_real_capacity" } ) {
-        $volume->{$rec}->{ "copy_" . $volume_copy . "_real_capacity" } = $volume->{$rec}->{ "capacity" };
-        $volume->{$rec}->{ "copy_" . $volume_copy . "_used_capacity" } = $volume->{$rec}->{ "capacity" };
-        $volume->{$rec}->{ "copy_" . $volume_copy . "_free_capacity" } = 0;
-        $volume->{$rec}->{ "copy_" . $volume_copy . "_overallocation" } = 0;
-      }
-        elsif ( $volume->{$rec}->{ "copy_" . $volume_copy . "_real_capacity" } =~ /^\D*$/ ) {
-          $volume->{$rec}->{ "copy_" . $volume_copy . "_real_capacity" } = $volume->{$rec}->{ "capacity" };
-          $volume->{$rec}->{ "copy_" . $volume_copy . "_used_capacity" } = $volume->{$rec}->{ "capacity" };
-          $volume->{$rec}->{ "copy_" . $volume_copy . "_free_capacity" } = 0;
-          $volume->{$rec}->{ "copy_" . $volume_copy . "_overallocation" } = 0;
+      if ( $c->{se_copy} eq "no" ) {
+        if ( ( not defined $c->{real_capacity} ) || $c->{real_capacity} =~ /^\D*$/ ) {
+          $c->{real_capacity}  = $vdsk->{'capacity'};
+          $c->{used_capacity}  = $vdsk->{'capacity'};
+          $c->{free_capacity}  = 0;
+          $c->{overallocation} = 0;
         }
       }
       #
-      $volume->{$rec}->{ "copy_" . $volume_copy . "_capacity" } = $volume->{$rec}->{ "capacity" }  if ( not defined $volume->{$rec}->{ "copy_" . $volume_copy . "_capacity" } );
-      $volume->{$rec}->{ "copy_" . $volume_copy . "_used_capacity" } = 0              if ( not defined $volume->{$rec}->{ "copy_" . $volume_copy . "_used_capacity" } );
-      $volume->{$rec}->{ "copy_" . $volume_copy . "_real_capacity" } = 0              if ( not defined $volume->{$rec}->{ "copy_" . $volume_copy . "_real_capacity" } );
-      $volume->{$rec}->{ "copy_" . $volume_copy . "_free_capacity" } = 0              if ( not defined $volume->{$rec}->{ "copy_" . $volume_copy . "_free_capacity" } );
-      $volume->{$rec}->{ "copy_" . $volume_copy . "_uncompressed_used_capacity" } = 0 if ( not defined $volume->{$rec}->{ "copy_" . $volume_copy . "_uncompressed_used_capacity" } );
-      $volume->{$rec}->{ "copy_" . $volume_copy . "_overallocation" } = 0             if ( not defined $volume->{$rec}->{ "copy_" . $volume_copy . "_overallocation" } );
+      $c->{capacity}                   = $vdsk->{'capacity'} if ( not defined $c->{capacity} );
+      $c->{used_capacity}              = 0 if ( not defined $c->{used_capacity} );
+      $c->{real_capacity}              = 0 if ( not defined $c->{real_capacity} );
+      $c->{free_capacity}              = 0 if ( not defined $c->{free_capacity} );
+      $c->{uncompressed_used_capacity} = 0 if ( not defined $c->{uncompressed_used_capacity} );
+      $c->{overallocation}             = 0 if ( not defined $c->{overallocation} );
       #
-      $volume->{$rec}->{ "copy_" . $volume_copy . "_capacity" } = $volume->{$rec}->{ "capacity" }  if ( $volume->{$rec}->{ "copy_" . $volume_copy . "_capacity" } =~ /^\D*$/ );
-      $volume->{$rec}->{ "copy_" . $volume_copy . "_used_capacity" } = 0              if ( $volume->{$rec}->{ "copy_" . $volume_copy . "_used_capacity" } =~ /^\D*$/ );
-      $volume->{$rec}->{ "copy_" . $volume_copy . "_real_capacity" } = 0              if ( $volume->{$rec}->{ "copy_" . $volume_copy . "_real_capacity" } =~ /^\D*$/ );
-      $volume->{$rec}->{ "copy_" . $volume_copy . "_free_capacity" } = 0              if ( $volume->{$rec}->{ "copy_" . $volume_copy . "_free_capacity" } =~ /^\D*$/ );
-      $volume->{$rec}->{ "copy_" . $volume_copy . "_uncompressed_used_capacity" } = 0 if ( $volume->{$rec}->{ "copy_" . $volume_copy . "_uncompressed_used_capacity" } =~ /^\D*$/ );
-      $volume->{$rec}->{ "copy_" . $volume_copy . "_overallocation" } = 0             if ( $volume->{$rec}->{ "copy_" . $volume_copy . "_overallocation" } =~ /^\D*$/ );
+      $c->{capacity}                   = $vdsk->{'capacity'} if ( $c->{capacity}                   =~ /^\D*$/ );
+      $c->{used_capacity}              = 0 if ( $c->{used_capacity}              =~ /^\D*$/ );
+      $c->{real_capacity}              = 0 if ( $c->{real_capacity}              =~ /^\D*$/ );
+      $c->{free_capacity}              = 0 if ( $c->{free_capacity}              =~ /^\D*$/ );
+      $c->{uncompressed_used_capacity} = 0 if ( $c->{uncompressed_used_capacity} =~ /^\D*$/ );
+      $c->{overallocation}             = 0 if ( $c->{overallocation}             =~ /^\D*$/ );
       #
-      $volume->{$rec}->{ "copy_" . $volume_copy . "_tier_scm_capacity" } = 0          if ( not defined $volume->{$rec}->{ "copy_" . $volume_copy . "_tier_scm_capacity" } );
-      $volume->{$rec}->{ "copy_" . $volume_copy . "_tier1_flash_capacity" } = 0       if ( not defined $volume->{$rec}->{ "copy_" . $volume_copy . "_tier1_flash_capacity" } );
+      $c->{tier_scm_capacity}    = 0 if ( not defined $c->{tier_scm_capacity} );
+      $c->{tier1_flash_capacity} = 0 if ( not defined $c->{tier1_flash_capacity} );
       # Volume with Compression
-      if ( defined $volume->{$rec}->{ "copy_" . $volume_copy . "_compressed_copy" } &&
-        $volume->{$rec}->{ "copy_" . $volume_copy . "_compressed_copy" } eq "yes" ) {
-        my $pool_id = $volume->{$rec}->{ "copy_" . $volume_copy . "_mdisk_grp_name" };
+      if ( defined $c->{compressed_copy} && $c->{compressed_copy} eq "yes" ) {
+        my $pool_id = $c->{mdisk_grp_name};
         # Volume Capacity in Data Reduction Pool
-        if ( $cfg_ref->{'svc_pool'}->{$pool_id}->{'data_reduction'} eq "yes" ) {
-          $volume->{$rec}->{ "copy_" . $volume_copy . "_real_capacity" } = $volume->{$rec}->{ "used_capacity_before_reduction" };
-        }
         # Volume Capacity in Compressed Pool
       }
       # Set real capacity = capacity for full provisioned volume
-      elsif ( $volume->{$rec}->{ "copy_" . $volume_copy . "_se_copy" } eq "no" ) {
-        $volume->{$rec}->{ "copy_" . $volume_copy . "_real_capacity" } = $volume->{$rec}->{ "copy_" . $volume_copy . "_capacity" } if ( defined $volume->{$rec}->{ "copy_" . $volume_copy . "_capacity" } );
+      elsif ( $c->{se_copy} eq "no" ) {
+        $c->{real_capacity} = $c->{capacity} if ( defined $c->{capacity} );
       }
     }
   }
@@ -5587,37 +5271,46 @@ sub ConvSizeUnits {
 
 # -------------------------------------------------------------------------------------------------
 
+sub VolumeCopyIdList {
+
+  # Return sorted list of the numeric copy ids of a svc_vdskcopy record
+  # ( 'id', 'name' and '<tier>_mdisk_count' are vdisk level keys and must be filtered out )
+  my $vdskcopy = shift;
+  return () if ( not defined $vdskcopy );
+  return ( sort { $a <=> $b } grep { /^\d+$/ } keys( %{$vdskcopy} ) );
+}
+
 sub VolumeCopyList {
-  my $data = shift;
-  my @a;
-  push( @a, 0 ) if ( defined $data->{copy_0_mdisk_grp_id} );
-  push( @a, 1 ) if ( defined $data->{copy_1_mdisk_grp_id} );
+
+  # Return list of the volume copy ids, "-" stands for the whole volume
+  # A copy id must always be used together with the svc_vdskcopy record it came from,
+  # otherwise $vdskcopy->{$copy} would autovivify an empty copy record
+  my $vdskcopy = shift;
+  my @a = VolumeCopyIdList( $vdskcopy );
   push( @a, "-" );
   return ( \@a );
 }
 
 sub VolumePoolIdName {
 
-  # Return volume used capacity
+  # Return volume pool id and name
   my $data          = shift;
+  my $vdskcopy      = shift;
   my $copy          = shift;
 
   if ( $copy eq "-" ) {
     my @a;
     my @b;
-    if ( defined $data->{copy_0_mdisk_grp_id} ) {
-      push( @a, $data->{copy_0_mdisk_grp_id} );
-      push( @b, $data->{copy_0_mdisk_grp_name} );
-    }
-    if ( defined $data->{copy_1_mdisk_grp_id} ) {
-      push( @a, $data->{copy_1_mdisk_grp_id} );
-      push( @b, $data->{copy_1_mdisk_grp_name} );
+    foreach my $c ( VolumeCopyIdList( $vdskcopy ) ) {
+      next if ( not defined $vdskcopy->{$c}->{mdisk_grp_id} );
+      push( @a, $vdskcopy->{$c}->{mdisk_grp_id} );
+      push( @b, $vdskcopy->{$c}->{mdisk_grp_name} );
     }
     return( join( ' ', @a ), join( ' ', @b ) );
   }
   else {
-    if ( defined $data->{ "copy_" . $copy . "_mdisk_grp_id" } && $data->{ "copy_" . $copy . "_mdisk_grp_id" } ne "" ) {
-      return( $data->{ "copy_" . $copy . "_mdisk_grp_id" }, $data->{ "copy_" . $copy . "_mdisk_grp_name" } );
+    if ( defined $vdskcopy->{$copy}->{mdisk_grp_id} && $vdskcopy->{$copy}->{mdisk_grp_id} ne "" ) {
+      return( $vdskcopy->{$copy}->{mdisk_grp_id}, $vdskcopy->{$copy}->{mdisk_grp_name} );
     }
   }
   return( "","" );
@@ -5627,6 +5320,7 @@ sub VolumeLogicalProvisionedCapacity {
 
   # Return volume logical provisioned capacity
   my $data          = shift;
+  my $vdskcopy      = shift;
   my $copy          = shift;
 
   if ( $copy eq "-" ) {
@@ -5638,7 +5332,8 @@ sub VolumeLogicalProvisionedCapacity {
     }
   }
   else {
-    return ( $data->{"copy_" . $copy . "_capacity"} );
+    debug_message("Volume: " . $data->{id} . " Copy: " . $copy . " - value capacity: [" .$vdskcopy->{$copy}->{capacity}. "]") if ( $data->{ "id" } == 0 );
+    return ( $vdskcopy->{$copy}->{capacity} );
   }
 }
 
@@ -5646,6 +5341,7 @@ sub VolumeLogicalCapacity {
 
   # Return volume logical used, real and overallocation capacity
   my $data          = shift;
+  my $vdskcopy      = shift;
   my $copy          = shift;
   my $used = 0;
   my $real = 0;
@@ -5653,53 +5349,49 @@ sub VolumeLogicalCapacity {
   my $over = 0;
 
   if ( $copy eq "-" ) {
-    if ( defined $data->{copy_0_mdisk_grp_id} ) {
-      $used += $data->{copy_0_used_capacity};
-      $real += $data->{copy_0_real_capacity};
-      $free += $data->{copy_0_free_capacity};
-      $over += $data->{copy_0_overallocation};
-      debug_message("Volume: " . $data->{id} . " Copy: 0 Error - value copy_0_free_capacity: [" .$data->{copy_0_free_capacity}. "]") if ( not defined $data->{ "copy_0_free_capacity" } );
+    foreach my $c ( VolumeCopyIdList( $vdskcopy ) ) {
+      my $r = $vdskcopy->{$c};
+      next if ( not defined $r->{mdisk_grp_id} );
+      debug_message("Volume: " . $data->{id} . " Copy: " . $c . " Error - value free_capacity is not defined") if ( not defined $r->{free_capacity} );
+      $used += $r->{used_capacity};
+      $real += $r->{real_capacity};
+      $free += $r->{free_capacity};
+      $over += ( $r->{se_copy} eq "no" ) ? 100 : $r->{overallocation};
     }
-    if ( defined $data->{copy_1_mdisk_grp_id} ) {
-      $used += $data->{copy_1_used_capacity};
-      $real += $data->{copy_1_real_capacity};
-      $free += $data->{copy_1_free_capacity};
-      $over += $data->{copy_1_overallocation};
-      #debug_message("Volume: " . $data->{id} . " Copy: 1 Overallocation is not defined") if ( not defined $data->{ "copy_1_overallocation" } );
-    }
+    # Overallocation is averaged over the volume copy count reported by lsvdisk
+    $over = ( defined $data->{copy_count} && $data->{copy_count} > 0 ) ? $over / $data->{copy_count} : 0;
     return( $used, $real, $free, $over );
   }
   else {
-    $used = $data->{ "copy_" . $copy . "_used_capacity" };
-    $real = $data->{ "copy_" . $copy . "_real_capacity" };
-    $free = $data->{ "copy_" . $copy . "_free_capacity" };
-    $over = $data->{ "copy_" . $copy . "_overallocation" };
+    my $r = $vdskcopy->{$copy};
+    $used = $r->{used_capacity};
+    $real = $r->{real_capacity};
+    $free = $r->{free_capacity};
+    $over = ( $r->{se_copy} eq "no" ) ? 100 : $r->{overallocation};
     return( $used, $real, $free, $over );
   }
 }
 
 sub VolumeTierUsedCapacity {
 
-  # Return volume tier used capacity (copy_0_tier1_flash_capacity)
+  # Return volume tier used capacity ( svc_vdskcopy: $copy -> <tier>_capacity )
   my $data          = shift;
+  my $vdskcopy      = shift;
   my $copy          = shift;
   my $tier          = shift;  # tier_scm, tier0_flash, tier1_flash, tier_enterprise, tier_nearline
 
   my $used = 0;
 
   if ( $copy eq "-" ) {
-    if ( defined $data->{copy_0_mdisk_grp_id} ) {
-      $used += $data->{ "copy_0_" . $tier . "_capacity" } if ( defined $data->{ "copy_0_" . $tier . "_capacity" } );
-      #debug_message("Volume: " . $data->{id} . " copy_0_" . $tier . "_capacity is not defined") if ( not defined $data->{ "copy_0_" . $tier . "_capacity" } );
-    }
-    if ( defined $data->{copy_1_mdisk_grp_id} ) {
-      $used += $data->{ "copy_1_" . $tier . "_capacity" } if ( defined $data->{ "copy_1_" . $tier . "_capacity" } );
+    foreach my $c ( VolumeCopyIdList( $vdskcopy ) ) {
+      next if ( not defined $vdskcopy->{$c}->{mdisk_grp_id} );
+      $used += $vdskcopy->{$c}->{ $tier . "_capacity" } if ( defined $vdskcopy->{$c}->{ $tier . "_capacity" } );
     }
     return( $used );
   }
   else {
-    if ( defined $data->{ "copy_" . $copy . "_" . $tier . "_capacity" } ) {
-      return( $data->{ "copy_" . $copy . "_" . $tier . "_capacity" } );
+    if ( defined $vdskcopy->{$copy}->{ $tier . "_capacity" } ) {
+      return( $vdskcopy->{$copy}->{ $tier . "_capacity" } );
     }
     else {
       return( 0 );
@@ -5711,25 +5403,26 @@ sub VolumeThinSavingsCapacity {
 
   # Return volume space efficient copy active,volume thin savings capacity
   my $data          = shift;
+  my $vdskcopy      = shift;
   my $copy          = shift;
   my $active = "no";
   my $capacity = 0;
 
   if ( $copy eq "-" ) {
-    if ( defined $data->{'copy_0_mdisk_grp_id'} && defined $data->{'copy_0_se_copy'} && $data->{'copy_0_se_copy'} eq "yes" ) {
+    foreach my $c ( VolumeCopyIdList( $vdskcopy ) ) {
+      my $r = $vdskcopy->{$c};
+      next if ( not defined $r->{mdisk_grp_id} );
+      if ( defined $r->{se_copy} && $r->{se_copy} eq "yes" ) {
       $active = "yes";
-      $capacity += $data->{'capacity'} - $data->{'copy_0_real_capacity'};
+        $capacity += $data->{'capacity'} - $r->{real_capacity};
     }
-    if ( defined $data->{'copy_1_mdisk_grp_id'} && defined $data->{'copy_1_se_copy'} && $data->{'copy_1_se_copy'} eq "yes" ) {
-      $active = "yes";
-      $capacity += $data->{'capacity'} - $data->{'copy_1_real_capacity'};
     }
     return( $active, $capacity );
   }
   else {
-    if ( defined $data->{ "copy_" . $copy . "_se_copy" } && $data->{ "copy_" . $copy . "_se_copy" } eq "yes" ) {
+    if ( defined $vdskcopy->{$copy}->{se_copy} && $vdskcopy->{$copy}->{se_copy} eq "yes" ) {
       $active = "yes";
-      $capacity = $data->{ "capacity" } - $data->{ "copy_" . $copy . "_real_capacity" };
+      $capacity = $data->{ "capacity" } - $vdskcopy->{$copy}->{real_capacity};
     }
     return( $active, $capacity );
   }
@@ -5739,25 +5432,33 @@ sub VolumeSwcompressionCapacity {
 
   # Return volume sw compression active,sw compression savings capacity
   my $data          = shift;
+  my $vdskcopy      = shift;
   my $copy          = shift;
   my $active = "no";
   my $capacity = 0;
 
   if ( $copy eq "-" ) {
-    if ( defined $data->{'copy_0_mdisk_grp_id'} && defined $data->{'copy_0_compressed_copy'} && $data->{'copy_0_compressed_copy'} eq "yes" ) {
-      $active = "yes";
-      $capacity += $data->{'copy_0_uncompressed_used_capacity'} - $data->{'copy_0_used_capacity'};
+    foreach my $c ( VolumeCopyIdList( $vdskcopy ) ) {
+      my $r = $vdskcopy->{$c};
+      next if ( not defined $r->{mdisk_grp_id} );
+      if ( defined $r->{used_capacity_before_reduction} && $r->{used_capacity_before_reduction} ) {
+      # Capacity Deduplication Volume Copy
     }
-    if ( defined $data->{'copy_1_mdisk_grp_id'} && defined $data->{'copy_1_compressed_copy'} && $data->{'copy_1_compressed_copy'} eq "yes" ) {
+      elsif ( defined $r->{compressed_copy} && $r->{compressed_copy} eq "yes" ) {
       $active = "yes";
-      $capacity += $data->{'copy_1_uncompressed_used_capacity'} - $data->{'copy_1_used_capacity'};
+        $capacity += $r->{uncompressed_used_capacity} - $r->{used_capacity};
+      }
     }
     return( $active, $capacity );
   }
   else {
-    if ( defined $data->{ "copy_" . $copy . "_compressed_copy" } && $data->{ "copy_" . $copy . "_compressed_copy" } eq "yes" ) {
+    my $r = $vdskcopy->{$copy};
+    if ( defined $r->{used_capacity_before_reduction} && $r->{used_capacity_before_reduction} ) {
+      # Capacity Deduplication Volume Copy
+    }
+    elsif ( defined $r->{compressed_copy} && $r->{compressed_copy} eq "yes" ) {
       $active = "yes";
-      $capacity = $data->{ "copy_" . $copy . "_uncompressed_used_capacity" } - $data->{ "copy_" . $copy . "_used_capacity" };
+      $capacity = $r->{uncompressed_used_capacity} - $r->{used_capacity};
     }
     return( $active, $capacity );
   }
@@ -5767,25 +5468,26 @@ sub VolumeDeduplicationCapacity {
 
   # Return volume data reduction active,used_capacity_before_reduction
   my $data          = shift;
+  my $vdskcopy      = shift;
   my $copy          = shift;
   my $active = "no";
   my $capacity = 0;
 
   if ( $copy eq "-" ) {
-    if ( defined $data->{'copy_0_mdisk_grp_id'} && defined $data->{'copy_0_deduplicated_copy'} && $data->{'copy_0_deduplicated_copy'} eq "yes" ) {
+    foreach my $c ( VolumeCopyIdList( $vdskcopy ) ) {
+      my $r = $vdskcopy->{$c};
+      next if ( not defined $r->{mdisk_grp_id} );
+      if ( defined $r->{used_capacity_before_reduction} && $r->{used_capacity_before_reduction} ) {
       $active = "yes";
-      $capacity += $data->{'copy_0_uncompressed_used_capacity'} - $data->{'copy_0_used_capacity'};
+        $capacity += $r->{used_capacity_before_reduction};
     }
-    if ( defined $data->{'copy_1_mdisk_grp_id'} && defined $data->{'copy_1_deduplicated_copy'} && $data->{'copy_1_deduplicated_copy'} eq "yes" ) {
-      $active = "yes";
-      $capacity += $data->{'copy_1_uncompressed_used_capacity'} - $data->{'copy_1_used_capacity'};
     }
     return( $active, $capacity );
   }
   else {
-    if ( defined $data->{ "copy_" . $copy . "_deduplicated_copy" } && $data->{ "copy_" . $copy . "_deduplicated_copy" } eq "yes" ) {
+    if ( defined $vdskcopy->{$copy}->{used_capacity_before_reduction} && $vdskcopy->{$copy}->{used_capacity_before_reduction} ) {
       $active = "yes";
-      $capacity = $data->{ "copy_" . $copy . "_used_capacity_before_reduction" } - $data->{ "copy_" . $copy . "_used_capacity" };
+      $capacity = $vdskcopy->{$copy}->{used_capacity_before_reduction};
     }
     return( $active, $capacity );
   }
@@ -5822,35 +5524,35 @@ sub PrintSystemCapacityStatistics {
   my $c = $cfg_ref->{svc_capacity};
 
   # mdisk count,volume count,physical capacity (TB),physical free capacity (TB),physical used capacity (TB),
-  printf CONFOUT ( "%d,%d,%.3f,%.3f,%.3f,", $c->{mdisk_count}, $c->{vdisk_count}, ConvSizeUnits( "TB", $c->{physical_capacity} ), ConvSizeUnits( "TB", $c->{physical_free_capacity} ), ConvSizeUnits( "TB", $c->{physical_capacity} - $c->{physical_free_capacity} ) );
+  printf CONFOUT ( "%d,%d,%.6f,%.6f,%.6f,", $c->{mdisk_count}, $c->{vdisk_count}, ConvSizeUnits( "TB", $c->{physical_capacity} ), ConvSizeUnits( "TB", $c->{physical_free_capacity} ), ConvSizeUnits( "TB", $c->{physical_capacity} - $c->{physical_free_capacity} ) );
   # logical capacity (TB),logical free capacity (TB),child pool capacity (TB),
-  printf CONFOUT ( "%.3f,%.3f,%.3f,", ConvSizeUnits( "TB", $c->{logical_capacity} ), ConvSizeUnits( "TB", $c->{logical_free_capacity} ), ConvSizeUnits( "TB", $c->{child_mdisk_grp_capacity} ) );
+  printf CONFOUT ( "%.6f,%.6f,%.6f,", ConvSizeUnits( "TB", $c->{logical_capacity} ), ConvSizeUnits( "TB", $c->{logical_free_capacity} ), ConvSizeUnits( "TB", $c->{child_mdisk_grp_capacity} ) );
   # logical used capacity (TB),logical provisioned capacity (TB),logical overprovisioned capacity (TB),
-  printf CONFOUT ( "%.3f,%.3f,%.3f,", ConvSizeUnits( "TB", $c->{logical_capacity} - $c->{logical_free_capacity} ), ConvSizeUnits( "TB", $c->{logical_provisioned_capacity} ), ConvSizeUnits( "TB", $c->{overprovisioned_capacity} ) );
+  printf CONFOUT ( "%.6f,%.6f,%.6f,", ConvSizeUnits( "TB", $c->{logical_capacity} - $c->{logical_free_capacity} ), ConvSizeUnits( "TB", $c->{logical_provisioned_capacity} ), ConvSizeUnits( "TB", $c->{overprovisioned_capacity} ) );
   # thin savings,hw compression active,hw compression savings,hw compression ratio,
-  printf CONFOUT ( "%.3f,%s,%.3f,%.3f,", ConvSizeUnits( "TB", $c->{thin_savings} ), $c->{hw_compressed}, ConvSizeUnits( "TB", $c->{hw_compression_savings} ), $c->{hw_compression_ratio} );
+  printf CONFOUT ( "%.6f,%s,%.6f,%.6f,", ConvSizeUnits( "TB", $c->{thin_savings} ), $c->{hw_compressed}, ConvSizeUnits( "TB", $c->{hw_compression_savings} ), $c->{hw_compression_ratio} );
   # sw compression active,sw compression savings,sw compression ratio,
-  printf CONFOUT ( "%s,%.3f,%.3f,", $c->{compression_active}, ConvSizeUnits( "TB", $c->{sw_compression_savings} ), $c->{sw_compression_ratio} );
+  printf CONFOUT ( "%s,%.6f,%.6f,", $c->{compression_active}, ConvSizeUnits( "TB", $c->{sw_compression_savings} ), $c->{sw_compression_ratio} );
   # data deduplication active,data deduplication capacity saving,data deduplication capacity ratio,total savings,total savings ratio,overallocation,
-  printf CONFOUT ( "%s,%.3f,%.3f,%.3f,%.3f,%.0f,", $c->{data_reduction}, ConvSizeUnits( "TB", $c->{deduplication_capacity_saving} ), $c->{deduplication_capacity_ratio}, ConvSizeUnits( "TB", $c->{total_savings} ), $c->{total_savings_ratio}, $c->{overallocation} );
+  printf CONFOUT ( "%s,%.6f,%.6f,%.6f,%.6f,%.0f,", $c->{data_reduction}, ConvSizeUnits( "TB", $c->{deduplication_capacity_saving} ), $c->{deduplication_capacity_ratio}, ConvSizeUnits( "TB", $c->{total_savings} ), $c->{total_savings_ratio}, $c->{overallocation} );
   # TIER-SCM mdisk count,TIER-SCM capacity (TB),TIER-SCM free capacity (TB),
-  printf CONFOUT ( "%d,%.3f,%.3f,", $c->{tier_scm_mdisk_count}, ConvSizeUnits( "TB", $c->{tier_scm_capacity} ), ConvSizeUnits( "TB", $c->{tier_scm_free_capacity} ) );
+  printf CONFOUT ( "%d,%.6f,%.6f,", $c->{tier_scm_mdisk_count}, ConvSizeUnits( "TB", $c->{tier_scm_capacity} ), ConvSizeUnits( "TB", $c->{tier_scm_free_capacity} ) );
   # TIER-0-Flash mdisk count,TIER-0-Flash capacity (TB),TIER-0-Flash free capacity (TB),
-  printf CONFOUT ( "%d,%.3f,%.3f,", $c->{tier0_flash_mdisk_count}, ConvSizeUnits( "TB", $c->{tier0_flash_capacity} ), ConvSizeUnits( "TB", $c->{tier0_flash_free_capacity} ) );
+  printf CONFOUT ( "%d,%.6f,%.6f,", $c->{tier0_flash_mdisk_count}, ConvSizeUnits( "TB", $c->{tier0_flash_capacity} ), ConvSizeUnits( "TB", $c->{tier0_flash_free_capacity} ) );
   # TIER-1-Flash mdisk count,TIER-1-Flash capacity (TB),TIER-1-Flash free capacity (TB),
-  printf CONFOUT ( "%d,%.3f,%.3f,", $c->{tier1_flash_mdisk_count}, ConvSizeUnits( "TB", $c->{tier1_flash_capacity} ), ConvSizeUnits( "TB", $c->{tier1_flash_free_capacity} ) );
+  printf CONFOUT ( "%d,%.6f,%.6f,", $c->{tier1_flash_mdisk_count}, ConvSizeUnits( "TB", $c->{tier1_flash_capacity} ), ConvSizeUnits( "TB", $c->{tier1_flash_free_capacity} ) );
   # TIER-Enterprise mdisk count,TIER-Enterprise capacity (TB),TIER-Enterprise free capacity (TB),
-  printf CONFOUT ( "%d,%.3f,%.3f,", $c->{tier_enterprise_mdisk_count}, ConvSizeUnits( "TB", $c->{tier_enterprise_capacity} ), ConvSizeUnits( "TB", $c->{tier_enterprise_free_capacity} ) );
+  printf CONFOUT ( "%d,%.6f,%.6f,", $c->{tier_enterprise_mdisk_count}, ConvSizeUnits( "TB", $c->{tier_enterprise_capacity} ), ConvSizeUnits( "TB", $c->{tier_enterprise_free_capacity} ) );
   # TIER-Nearline mdisk count,TIER-Nearline capacity (TB),TIER-Nearline free capacity (TB),
-  printf CONFOUT ( "%d,%.3f,%.3f,", $c->{tier_nearline_mdisk_count}, ConvSizeUnits( "TB", $c->{tier_nearline_capacity} ), ConvSizeUnits( "TB", $c->{tier_nearline_free_capacity} ) );
+  printf CONFOUT ( "%d,%.6f,%.6f,", $c->{tier_nearline_mdisk_count}, ConvSizeUnits( "TB", $c->{tier_nearline_capacity} ), ConvSizeUnits( "TB", $c->{tier_nearline_free_capacity} ) );
   # hw compression effective used capacity,hw compression allocated_capacity,
-  printf CONFOUT ( "%.3f,%.3f,", ConvSizeUnits( "TB", $c->{effective_used_capacity} ), ConvSizeUnits( "TB", $c->{allocated_capacity} ) );
+  printf CONFOUT ( "%.6f,%.6f,", ConvSizeUnits( "TB", $c->{effective_used_capacity} ), ConvSizeUnits( "TB", $c->{allocated_capacity} ) );
   # sw compression virtual capacity (TB),sw compression compressed capacity (TB),sw compression uncompressed capacity (TB),
-  printf CONFOUT ( "%.3f,%.3f,%.3f,", ConvSizeUnits( "TB", $c->{compression_virtual_capacity} ), ConvSizeUnits( "TB", $c->{compression_compressed_capacity} ), ConvSizeUnits( "TB", $c->{compression_uncompressed_capacity} ) );
+  printf CONFOUT ( "%.6f,%.6f,%.6f,", ConvSizeUnits( "TB", $c->{compression_virtual_capacity} ), ConvSizeUnits( "TB", $c->{compression_compressed_capacity} ), ConvSizeUnits( "TB", $c->{compression_uncompressed_capacity} ) );
   # used capacity before reduction (TB),used capacity after reduction (TB),
-  printf CONFOUT ( "%.3f,%.3f,", ConvSizeUnits( "TB", $c->{used_capacity_before_reduction} ), ConvSizeUnits( "TB", $c->{used_capacity_after_reduction} ) );
+  printf CONFOUT ( "%.6f,%.6f,", ConvSizeUnits( "TB", $c->{used_capacity_before_reduction} ), ConvSizeUnits( "TB", $c->{used_capacity_after_reduction} ) );
   # overhead capacity (TB),reclaimable capacity (TB),
-  printf CONFOUT ( "%.3f,%.3f,", ConvSizeUnits( "TB", $c->{overhead_capacity} ), ConvSizeUnits( "TB", $c->{reclaimable_capacity} ) );
+  printf CONFOUT ( "%.6f,%.6f,", ConvSizeUnits( "TB", $c->{overhead_capacity} ), ConvSizeUnits( "TB", $c->{reclaimable_capacity} ) );
   printf CONFOUT ( "\n" );
 }
 
@@ -5900,35 +5602,35 @@ sub PrintParentMDiskGroupCapacityStatistics {
     # name,id,status,storage connection,type,child pool count,mdisk count,volume count,
     printf CONFOUT ( "%s,%s,%s,%s,%s,%d,%d,%d,", $c->{id}, $c->{name}, $c->{status}, $c->{storage_connection}, $c->{type}, $c->{child_mdisk_grp_count}, $c->{mdisk_count}, $c->{vdisk_count} );
     # physical capacity (TB),physical free capacity (TB),physical used capacity (TB),
-    printf CONFOUT ( "%.3f,%.3f,%.3f,", ConvSizeUnits( "TB", $c->{physical_capacity} ), ConvSizeUnits( "TB", $c->{physical_free_capacity} ), ConvSizeUnits( "TB", $c->{physical_capacity} - $c->{physical_free_capacity} ) );
+    printf CONFOUT ( "%.6f,%.6f,%.6f,", ConvSizeUnits( "TB", $c->{physical_capacity} ), ConvSizeUnits( "TB", $c->{physical_free_capacity} ), ConvSizeUnits( "TB", $c->{physical_capacity} - $c->{physical_free_capacity} ) );
     # logical capacity (TB),logical free capacity (TB),child pool capacity (TB),
-    printf CONFOUT ( "%.3f,%.3f,%.3f,", ConvSizeUnits( "TB", $c->{capacity} ), ConvSizeUnits( "TB", $c->{free_capacity} ), ConvSizeUnits( "TB", $c->{child_mdisk_grp_capacity} ) );
+    printf CONFOUT ( "%.6f,%.6f,%.6f,", ConvSizeUnits( "TB", $c->{capacity} ), ConvSizeUnits( "TB", $c->{free_capacity} ), ConvSizeUnits( "TB", $c->{child_mdisk_grp_capacity} ) );
     # logical used capacity (TB),logical provisioned capacity (TB),logical overprovisioned capacity (TB),
-    printf CONFOUT ( "%.3f,%.3f,%.3f,", ConvSizeUnits( "TB", $c->{capacity} - $c->{child_mdisk_grp_capacity} - $c->{free_capacity} ), ConvSizeUnits( "TB", $c->{virtual_capacity} ), ConvSizeUnits( "TB", $c->{overprovisioned_capacity} ) );
+    printf CONFOUT ( "%.6f,%.6f,%.6f,", ConvSizeUnits( "TB", $c->{capacity} - $c->{child_mdisk_grp_capacity} - $c->{free_capacity} ), ConvSizeUnits( "TB", $c->{virtual_capacity} ), ConvSizeUnits( "TB", $c->{overprovisioned_capacity} ) );
     # thin savings,hw compression active,hw compression savings,hw compression ratio,
-    printf CONFOUT ( "%.3f,%s,%.3f,%.3f,", ConvSizeUnits( "TB", $c->{thin_savings} ), $c->{hw_compressed}, ConvSizeUnits( "TB", $c->{hw_compression_savings} ), $c->{hw_compression_ratio} );
+    printf CONFOUT ( "%.6f,%s,%.6f,%.6f,", ConvSizeUnits( "TB", $c->{thin_savings} ), $c->{hw_compressed}, ConvSizeUnits( "TB", $c->{hw_compression_savings} ), $c->{hw_compression_ratio} );
     # sw compression active,sw compression savings,sw compression ratio,
-    printf CONFOUT ( "%s,%.3f,%.3f,", $c->{compression_active}, ConvSizeUnits( "TB", $c->{sw_compression_savings} ), $c->{sw_compression_ratio} );
+    printf CONFOUT ( "%s,%.6f,%.6f,", $c->{compression_active}, ConvSizeUnits( "TB", $c->{sw_compression_savings} ), $c->{sw_compression_ratio} );
     # data deduplication active,data deduplication capacity saving,data deduplication capacity ratio,total savings,total savings ratio,overallocation,
-    printf CONFOUT ( "%s,%.3f,%.3f,%.3f,%.3f,%d,", $c->{data_reduction}, ConvSizeUnits( "TB", $c->{deduplication_capacity_saving} ), $c->{deduplication_capacity_ratio}, ConvSizeUnits( "TB", $c->{total_savings} ), $c->{total_savings_ratio}, $c->{overallocation} );
+    printf CONFOUT ( "%s,%.6f,%.6f,%.6f,%.6f,%d,", $c->{data_reduction}, ConvSizeUnits( "TB", $c->{deduplication_capacity_saving} ), $c->{deduplication_capacity_ratio}, ConvSizeUnits( "TB", $c->{total_savings} ), $c->{total_savings_ratio}, $c->{overallocation} );
     # TIER-SCM mdisk count,TIER-SCM capacity (TB),TIER-SCM free capacity (TB),
-    printf CONFOUT ( "%d,%.3f,%.3f,", $c->{tier_scm_mdisk_count}, ConvSizeUnits( "TB", $c->{tier_scm_capacity} ), ConvSizeUnits( "TB", $c->{tier_scm_free_capacity} ) );
+    printf CONFOUT ( "%d,%.6f,%.6f,", $c->{tier_scm_mdisk_count}, ConvSizeUnits( "TB", $c->{tier_scm_capacity} ), ConvSizeUnits( "TB", $c->{tier_scm_free_capacity} ) );
     # TIER-0-Flash mdisk count,TIER-0-Flash capacity (TB),TIER-0-Flash free capacity (TB),
-    printf CONFOUT ( "%d,%.3f,%.3f,", $c->{tier0_flash_mdisk_count}, ConvSizeUnits( "TB", $c->{tier0_flash_capacity} ), ConvSizeUnits( "TB", $c->{tier0_flash_free_capacity} ) );
+    printf CONFOUT ( "%d,%.6f,%.6f,", $c->{tier0_flash_mdisk_count}, ConvSizeUnits( "TB", $c->{tier0_flash_capacity} ), ConvSizeUnits( "TB", $c->{tier0_flash_free_capacity} ) );
     # TIER-1-Flash mdisk count,TIER-1-Flash capacity (TB),TIER-1-Flash free capacity (TB),
-    printf CONFOUT ( "%d,%.3f,%.3f,", $c->{tier1_flash_mdisk_count}, ConvSizeUnits( "TB", $c->{tier1_flash_capacity} ), ConvSizeUnits( "TB", $c->{tier1_flash_free_capacity} ) );
+    printf CONFOUT ( "%d,%.6f,%.6f,", $c->{tier1_flash_mdisk_count}, ConvSizeUnits( "TB", $c->{tier1_flash_capacity} ), ConvSizeUnits( "TB", $c->{tier1_flash_free_capacity} ) );
     # TIER-Enterprise mdisk count,TIER-Enterprise capacity (TB),TIER-Enterprise free capacity (TB),
-    printf CONFOUT ( "%d,%.3f,%.3f,", $c->{tier_enterprise_mdisk_count}, ConvSizeUnits( "TB", $c->{tier_enterprise_capacity} ), ConvSizeUnits( "TB", $c->{tier_enterprise_free_capacity} ) );
+    printf CONFOUT ( "%d,%.6f,%.6f,", $c->{tier_enterprise_mdisk_count}, ConvSizeUnits( "TB", $c->{tier_enterprise_capacity} ), ConvSizeUnits( "TB", $c->{tier_enterprise_free_capacity} ) );
     # TIER-Nearline mdisk count,TIER-Nearline capacity (TB),TIER-Nearline free capacity (TB),
-    printf CONFOUT ( "%d,%.3f,%.3f,", $c->{tier_nearline_mdisk_count}, ConvSizeUnits( "TB", $c->{tier_nearline_capacity} ), ConvSizeUnits( "TB", $c->{tier_nearline_free_capacity} ) );
+    printf CONFOUT ( "%d,%.6f,%.6f,", $c->{tier_nearline_mdisk_count}, ConvSizeUnits( "TB", $c->{tier_nearline_capacity} ), ConvSizeUnits( "TB", $c->{tier_nearline_free_capacity} ) );
     # hw compression effective used capacity,hw compression allocated_capacity,
-    printf CONFOUT ( "%.3f,%.3f,", ConvSizeUnits( "TB", $c->{effective_used_capacity} ), ConvSizeUnits( "TB", $c->{allocated_capacity} ) );
+    printf CONFOUT ( "%.6f,%.6f,", ConvSizeUnits( "TB", $c->{effective_used_capacity} ), ConvSizeUnits( "TB", $c->{allocated_capacity} ) );
     # sw compression virtual capacity (TB),sw compression compressed capacity (TB),sw compression uncompressed capacity (TB),
-    printf CONFOUT ( "%.3f,%.3f,%.3f,", ConvSizeUnits( "TB", $c->{compression_virtual_capacity} ), ConvSizeUnits( "TB", $c->{compression_compressed_capacity} ), ConvSizeUnits( "TB", $c->{compression_uncompressed_capacity} ) );
+    printf CONFOUT ( "%.6f,%.6f,%.6f,", ConvSizeUnits( "TB", $c->{compression_virtual_capacity} ), ConvSizeUnits( "TB", $c->{compression_compressed_capacity} ), ConvSizeUnits( "TB", $c->{compression_uncompressed_capacity} ) );
     # used capacity before reduction (TB),used capacity after reduction (TB),
-    printf CONFOUT ( "%.3f,%.3f,", ConvSizeUnits( "TB", $c->{used_capacity_before_reduction} ), ConvSizeUnits( "TB", $c->{used_capacity_after_reduction} ) );
+    printf CONFOUT ( "%.6f,%.6f,", ConvSizeUnits( "TB", $c->{used_capacity_before_reduction} ), ConvSizeUnits( "TB", $c->{used_capacity_after_reduction} ) );
     # overhead capacity (TB),deduplication capacity saving (TB),reclaimable capacity (TB),
-    printf CONFOUT ( "%.3f,%.3f,", ConvSizeUnits( "TB", $c->{overhead_capacity} ), ConvSizeUnits( "TB", $c->{reclaimable_capacity} ) );
+    printf CONFOUT ( "%.6f,%.6f,", ConvSizeUnits( "TB", $c->{overhead_capacity} ), ConvSizeUnits( "TB", $c->{reclaimable_capacity} ) );
     # site id,site name,owner type,owner id,owner name,
     printf CONFOUT ( "%s,%s,%s,%s,%s,", $c->{site_id}, $c->{site_name}, $c->{owner_type}, $c->{owner_id}, $c->{owner_name} );
     printf CONFOUT ( "\n" );
@@ -5979,29 +5681,29 @@ sub PrintChildDiskGroupCapacityStatistics {
     # id,name,status,type,parent pool id,parent pool name,volume count,
     printf CONFOUT ( "%s,%s,%s,%s,%d,%s,%d,", $c->{id}, $c->{name}, $c->{status}, $c->{type}, $c->{parent_mdisk_grp_id}, $c->{parent_mdisk_grp_name}, $c->{vdisk_count} );
     # logical capacity (TB),logical free capacity (TB),
-    printf CONFOUT ( "%.3f,%.3f,", ConvSizeUnits( "TB", $c->{capacity} ), ConvSizeUnits( "TB", $c->{free_capacity} ) );
+    printf CONFOUT ( "%.6f,%.6f,", ConvSizeUnits( "TB", $c->{capacity} ), ConvSizeUnits( "TB", $c->{free_capacity} ) );
     # logical used capacity (TB),logical provisioned capacity (TB),logical overprovisioned capacity (TB),
-    printf CONFOUT ( "%.3f,%.3f,%.3f,", ConvSizeUnits( "TB", $c->{capacity} - $c->{child_mdisk_grp_capacity} - $c->{free_capacity} ), ConvSizeUnits( "TB", $c->{virtual_capacity} ), ConvSizeUnits( "TB", $c->{overprovisioned_capacity} ) );
+    printf CONFOUT ( "%.6f,%.6f,%.6f,", ConvSizeUnits( "TB", $c->{capacity} - $c->{child_mdisk_grp_capacity} - $c->{free_capacity} ), ConvSizeUnits( "TB", $c->{virtual_capacity} ), ConvSizeUnits( "TB", $c->{overprovisioned_capacity} ) );
     # thin savings,sw compression active,sw compression savings
-    printf CONFOUT ( "%.3f,%s,%.3f,", ConvSizeUnits( "TB", $c->{thin_savings} ), $c->{compression_active}, ConvSizeUnits( "TB", $c->{sw_compression_savings} ) );
+    printf CONFOUT ( "%.6f,%s,%.6f,", ConvSizeUnits( "TB", $c->{thin_savings} ), $c->{compression_active}, ConvSizeUnits( "TB", $c->{sw_compression_savings} ) );
     # data reduction active,deduplication capacity saving,total savings,overallocation,,
-    printf CONFOUT ( "%s,%.3f,%.3f,%d,", $c->{data_reduction}, ConvSizeUnits( "TB", $c->{deduplication_capacity_saving} ), ConvSizeUnits( "TB", $c->{thin_savings} + $c->{sw_compression_savings} + $c->{deduplication_capacity_saving} ), $c->{overallocation} );
+    printf CONFOUT ( "%s,%.6f,%.6f,%d,", $c->{data_reduction}, ConvSizeUnits( "TB", $c->{deduplication_capacity_saving} ), ConvSizeUnits( "TB", $c->{thin_savings} + $c->{sw_compression_savings} + $c->{deduplication_capacity_saving} ), $c->{overallocation} );
     # TIER-SCM used capacity (TB) - tier_scm_capacity is used capacity by volume in child pool
-    printf CONFOUT ( "%.3f,", ConvSizeUnits( "TB", $c->{tier_scm_capacity} ) );
+    printf CONFOUT ( "%.6f,", ConvSizeUnits( "TB", $c->{tier_scm_capacity} ) );
     # TIER-0-Flash used capacity (TB),
-    printf CONFOUT ( "%.3f,", ConvSizeUnits( "TB", $c->{tier0_flash_capacity} ) );
+    printf CONFOUT ( "%.6f,", ConvSizeUnits( "TB", $c->{tier0_flash_capacity} ) );
     # TIER-1-Flash used capacity (TB),
-    printf CONFOUT ( "%.3f,", ConvSizeUnits( "TB", $c->{tier1_flash_capacity} ) );
+    printf CONFOUT ( "%.6f,", ConvSizeUnits( "TB", $c->{tier1_flash_capacity} ) );
     # TIER-Enterprise used capacity (TB),
-    printf CONFOUT ( "%.3f,", ConvSizeUnits( "TB", $c->{tier_enterprise_capacity} ) );
+    printf CONFOUT ( "%.6f,", ConvSizeUnits( "TB", $c->{tier_enterprise_capacity} ) );
     # TIER-Nearline used capacity (TB),
-    printf CONFOUT ( "%.3f,", ConvSizeUnits( "TB", $c->{tier_nearline_capacity} ) );
+    printf CONFOUT ( "%.6f,", ConvSizeUnits( "TB", $c->{tier_nearline_capacity} ) );
     # compression virtual capacity (TB),compression compressed capacity (TB),compression uncompressed capacity (TB),
-    printf CONFOUT ( "%.3f,%.3f,%.3f,", ConvSizeUnits( "TB", $c->{compression_virtual_capacity} ), ConvSizeUnits( "TB", $c->{compression_compressed_capacity} ), ConvSizeUnits( "TB", $c->{compression_uncompressed_capacity} ) );
+    printf CONFOUT ( "%.6f,%.6f,%.6f,", ConvSizeUnits( "TB", $c->{compression_virtual_capacity} ), ConvSizeUnits( "TB", $c->{compression_compressed_capacity} ), ConvSizeUnits( "TB", $c->{compression_uncompressed_capacity} ) );
     # used capacity before reduction (TB),used capacity after reduction (TB),
-    printf CONFOUT ( "%.3f,%.3f,", ConvSizeUnits( "TB", $c->{used_capacity_before_reduction} ), ConvSizeUnits( "TB", $c->{used_capacity_after_reduction} ) );
+    printf CONFOUT ( "%.6f,%.6f,", ConvSizeUnits( "TB", $c->{used_capacity_before_reduction} ), ConvSizeUnits( "TB", $c->{used_capacity_after_reduction} ) );
     # overhead capacity (TB),deduplication capacity saving (TB),reclaimable capacity (TB).
-    printf CONFOUT ( "%.3f,%.3f,%.3f,", ConvSizeUnits( "TB", $c->{overhead_capacity} ), ConvSizeUnits( "TB", $c->{deduplication_capacity_saving} ), ConvSizeUnits( "TB", $c->{reclaimable_capacity} ) );
+    printf CONFOUT ( "%.6f,%.6f,%.6f,", ConvSizeUnits( "TB", $c->{overhead_capacity} ), ConvSizeUnits( "TB", $c->{deduplication_capacity_saving} ), ConvSizeUnits( "TB", $c->{reclaimable_capacity} ) );
     # site id,site name,owner type,owner id,owner name,
     printf CONFOUT ( "%s,%s,%s,%s,%s,", $c->{site_id}, $c->{site_name}, $c->{owner_type}, $c->{owner_id}, $c->{owner_name} );
     printf CONFOUT ( "\n" );
@@ -6012,9 +5714,9 @@ sub PrintVolumeCapacityStatistics {
 
   my $unit = "GB";
   my $hdrline = "volume id,volume name,volume copy id,pool id,pool name,";
-  $hdrline .= "logical provisioned capacity ($unit),logical used capacity ($unit),logical real capacity ($unit),logical free capacity ($unit),overallocation ($unit),";
+  $hdrline .= "logical provisioned capacity ($unit),logical used capacity ($unit),logical real capacity ($unit),logical free capacity ($unit),overallocation (perc),";
   $hdrline .= "TIER-SCM used capacity ($unit),TIER-0-Flash used capacity ($unit),TIER-1-Flash used capacity ($unit),TIER-Enterprise used capacity ($unit),TIER-Nearline used capacity ($unit),";
-  $hdrline .= "space efficient copy active,thin savings ($unit),sw compression active,sw compression savings ($unit),data reduction active,used_capacity_before_reduction ($unit),total savings ($unit),";
+  $hdrline .= "space efficient copy active,thin savings ($unit),sw compression active,sw compression savings ($unit),data reduction active,used_capacity_before_reduction ($unit),";
   $hdrline .= "io group id,io group name,volume copy count,space efficient volume copy count,compressed volume copy count,deduplicated volume copy count";
 
   print CONFOUT "\nVolume Capacity Statistics\n";
@@ -6029,30 +5731,31 @@ sub PrintVolumeCapacityStatistics {
     # Suppress FC target snapshot Volumes
     if ( $nofcsnapshot && defined $cfg_ref->{svc_vdsk}->{$rec}->{'fc_tgt_volume_type'} && $cfg_ref->{svc_vdsk}->{$rec}->{'fc_tgt_volume_type'} eq "snapshot" ) { next; }
     #
-    my $volume_copy_list = &VolumeCopyList( $volume->{$rec} );
+    my $vdskcopy = $cfg_ref->{svc_vdskcopy}->{$rec};
+    my $volume_copy_list = &VolumeCopyList( $vdskcopy );
 
     for my $volume_copy ( sort @{$volume_copy_list} ) {
       #
-      my ( $pool_id, $pool_name ) = VolumePoolIdName( $volume->{$rec}, $volume_copy );
+      my ( $pool_id, $pool_name ) = VolumePoolIdName( $volume->{$rec}, $vdskcopy, $volume_copy );
 
-      my $logical_provisioned_capacity = &VolumeLogicalProvisionedCapacity( $volume->{$rec}, $volume_copy );
-      my ( $logical_used_capacity, $logical_real_capacity, $logical_free_capacity, $overallocation )  = &VolumeLogicalCapacity( $volume->{$rec}, $volume_copy);
-      my ( $thinprov_active, $thinprov_savings) = &VolumeThinSavingsCapacity( $volume->{$rec}, $volume_copy );
-      my ( $compress_active, $compress_savings) = &VolumeSwcompressionCapacity( $volume->{$rec}, $volume_copy );
-      my ( $dedup_active, $capacity_before_reduction) = &VolumeDeduplicationCapacity( $volume->{$rec}, $volume_copy );
+      my $logical_provisioned_capacity = &VolumeLogicalProvisionedCapacity( $volume->{$rec}, $vdskcopy, $volume_copy );
+      my ( $logical_used_capacity, $logical_real_capacity, $logical_free_capacity, $overallocation )  = &VolumeLogicalCapacity( $volume->{$rec}, $vdskcopy, $volume_copy );
+      my ( $thinprov_active, $thinprov_savings) = &VolumeThinSavingsCapacity( $volume->{$rec}, $vdskcopy, $volume_copy );
+      my ( $compress_active, $compress_savings) = &VolumeSwcompressionCapacity( $volume->{$rec}, $vdskcopy, $volume_copy );
+      my ( $dedup_active, $capacity_before_reduction) = &VolumeDeduplicationCapacity( $volume->{$rec}, $vdskcopy, $volume_copy );
 
       # volume id,volume name,volume copy id,pool id,pool name,
       printf CONFOUT ( "%d,%s,%s,%s,%s,", $volume->{$rec}->{'id'}, $volume->{$rec}->{'name'}, $volume_copy, $pool_id, $pool_name );
-      # logical provisioned capacity (GB),logical used capacity (GB),logical real capacity (GB),logical free capacity (GB),overallocation (GB),
-      printf CONFOUT ( "%.3f,%.3f,%.3f,%.3f,%.3f,", ConvSizeUnits( $unit, $logical_provisioned_capacity ), ConvSizeUnits( $unit, $logical_used_capacity ), ConvSizeUnits( $unit, $logical_real_capacity ), ConvSizeUnits( $unit, $logical_free_capacity ), $overallocation );
+      # logical provisioned capacity (GB),logical used capacity (GB),logical real capacity (GB),logical free capacity (GB),overallocation (perc),
+      printf CONFOUT ( "%.6f,%.6f,%.6f,%.6f,%.6f,", ConvSizeUnits( $unit, $logical_provisioned_capacity ), ConvSizeUnits( $unit, $logical_used_capacity ), ConvSizeUnits( $unit, $logical_real_capacity ), ConvSizeUnits( $unit, $logical_free_capacity ), $overallocation );
       # TIER-SCM used capacity ($unit),TIER-0-Flash used capacity ($unit),
-      printf CONFOUT ( "%.3f,%.3f,", ConvSizeUnits( $unit, &VolumeTierUsedCapacity( $volume->{$rec}, $volume_copy, "tier_scm" ) ), ConvSizeUnits( $unit, &VolumeTierUsedCapacity( $volume->{$rec}, $volume_copy, "tier0_flash" ) ) );
+      printf CONFOUT ( "%.6f,%.6f,", ConvSizeUnits( $unit, &VolumeTierUsedCapacity( $volume->{$rec}, $vdskcopy, $volume_copy, "tier_scm" ) ), ConvSizeUnits( $unit, &VolumeTierUsedCapacity( $volume->{$rec}, $vdskcopy, $volume_copy, "tier0_flash" ) ) );
       # TIER-1-Flash used capacity ($unit),TIER-Enterprise used capacity ($unit),
-      printf CONFOUT ( "%.3f,%.3f,", ConvSizeUnits( $unit, &VolumeTierUsedCapacity( $volume->{$rec}, $volume_copy, "tier1_flash" ) ), ConvSizeUnits( $unit, &VolumeTierUsedCapacity( $volume->{$rec}, $volume_copy, "tier_enterprise" ) ) );
+      printf CONFOUT ( "%.6f,%.6f,", ConvSizeUnits( $unit, &VolumeTierUsedCapacity( $volume->{$rec}, $vdskcopy, $volume_copy, "tier1_flash" ) ), ConvSizeUnits( $unit, &VolumeTierUsedCapacity( $volume->{$rec}, $vdskcopy, $volume_copy, "tier_enterprise" ) ) );
       # TIER-Nearline used capacity ($unit),
-      printf CONFOUT ( "%.3f,", ConvSizeUnits( $unit, &VolumeTierUsedCapacity( $volume->{$rec}, $volume_copy, "tier_nearline" ) ) );
-      # space efficient copy active,thin savings ($unit),sw compression active,sw compression savings ($unit),data reduction active,used_capacity_before_reduction ($unit),total savings ($unit),
-      printf CONFOUT ( "%s,%.3f,%s,%.3f,%s,%.3f,", $thinprov_active, ConvSizeUnits( $unit, $thinprov_savings ), $compress_active, ConvSizeUnits( $unit, $compress_savings ), $dedup_active, ConvSizeUnits( $unit, $capacity_before_reduction ) );
+      printf CONFOUT ( "%.6f,", ConvSizeUnits( $unit, &VolumeTierUsedCapacity( $volume->{$rec}, $vdskcopy, $volume_copy, "tier_nearline" ) ) );
+      # space efficient copy active,thin savings ($unit),sw compression active,sw compression savings ($unit),data reduction active,used_capacity_before_reduction ($unit),
+      printf CONFOUT ( "%s,%.6f,%s,%.6f,%s,%.6f,", $thinprov_active, ConvSizeUnits( $unit, $thinprov_savings ), $compress_active, ConvSizeUnits( $unit, $compress_savings ), $dedup_active, ConvSizeUnits( $unit, $capacity_before_reduction ) );
       # io group id,io group name,volume copy count,space efficient volume copy count,compressed volume copy count, deduplicated volume copy count
       if ( $volume_copy eq "-" ) {
         printf CONFOUT ( "%d,%s,%d,%d,%d,%d,", $volume->{$rec}->{'IO_group_id'}, $volume->{$rec}->{'IO_group_name'}, $volume->{$rec}->{'copy_count'}, $volume->{$rec}->{'se_copy_count'},  $volume->{$rec}->{'compressed_copy_count'}, $volume->{$rec}->{'deduplicated_copy_count'} );

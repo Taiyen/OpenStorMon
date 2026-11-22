@@ -1,9 +1,9 @@
 import debounce, { DebouncedFunc } from "lodash-es/debounce";
-import { CSSProperties, forwardRef, PropsWithChildren, SVGProps, useContext, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { CSSProperties, forwardRef, memo, PropsWithChildren, SVGProps, useContext, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import { GLOB } from "src/util/Glob";
-import { DefaultProps } from "../RootSvg";
-import { Count as ConnectionPoints } from "../../store/slice/topology";
+import { Count as ConnectionPoints, NODE_TYPE, NodeSize, NodeType } from "../../store/types";
+import { DefaultProps } from "../context";
 
 type NodeTooltip = Partial<{
   onTooltip: boolean;
@@ -12,12 +12,12 @@ type NodeTooltip = Partial<{
 }>;
 
 interface Common {
-  rootSVGRef?: React.RefObject<SVGSVGElement>;
+  rootSVGRef?: React.RefObject<SVGSVGElement | null>;
 }
 
 type Props<T> = T & Common;
 
-export const Node = ({ children, rootSVGRef, childrenLabel, ...restProps }: Props<PropsWithChildren<React.SVGProps<SVGGElement> & { childrenLabel?: string }>>) => {
+export const Node = ({ children, rootSVGRef: _ref, childrenLabel: _label, ...restProps }: Props<PropsWithChildren<React.SVGProps<SVGGElement> & { childrenLabel?: string; }>>) => {
   const className = restProps.className ? `xm-node-body ${restProps.className}` : 'xm-node-body';
   const { colors } = useContext(DefaultProps);
   let style: React.CSSProperties = {
@@ -37,7 +37,7 @@ export const Node = ({ children, rootSVGRef, childrenLabel, ...restProps }: Prop
   );
 };
 
-export const Rect = forwardRef<SVGRectElement, Props<React.SVGProps<SVGRectElement>>>(({ rootSVGRef, ...restPropsProps }, ref) => {
+export const Rect = forwardRef<SVGRectElement, Props<React.SVGProps<SVGRectElement>>>(({ rootSVGRef: _ref, ...restPropsProps }, ref) => {
   const className = restPropsProps.className ? `xm-node-rect ${restPropsProps.className}` : 'xm-node-rect';
   const xPoint = +restPropsProps.x + .5;
   const yPoint = +restPropsProps.y + .5;
@@ -74,7 +74,7 @@ interface HeaderNodeProps extends Props<React.SVGProps<SVGSVGElement>> {
   tooltip?: NodeTooltip;
 }
 
-function svgPositionToScreen(svg: SVGSVGElement, target: SVGRectElement, x: number, y: number) {
+function svgPositionToScreen(svg: SVGSVGElement, target: SVGGraphicsElement) {
   if (!svg || !target)
     return;
 
@@ -93,12 +93,10 @@ function svgPositionToScreen(svg: SVGSVGElement, target: SVGRectElement, x: numb
 
 interface TextTooltipHookParm {
   tooltip: NodeTooltip;
-  rootSVGRef: React.RefObject<SVGSVGElement>;
-  textWrapperRef: React.MutableRefObject<SVGRectElement>;
+  rootSVGRef: React.RefObject<SVGSVGElement | null>;
+  textWrapperRef: React.RefObject<SVGTextElement>;
   url: string;
   label: string;
-  x: number;
-  y: number;
 }
 
 const useTextTooltipHandlers = ({
@@ -107,28 +105,30 @@ const useTextTooltipHandlers = ({
   textWrapperRef,
   url,
   label,
-  x,
-  y,
 }: TextTooltipHookParm) => {
   const { onShowTooltip, onHideTooltip, onTooltip } = tooltip;
-  const debounceTooltip = useRef<DebouncedFunc<() => void>>();
+  const debounceTooltip = useRef<DebouncedFunc<() => void>>(undefined);
   const [onTooltipPrev, setOnTooltipPrev] = useState(onTooltip);
   const navigate = useNavigate();
 
+  const cancelPending = () => {
+    debounceTooltip.current?.cancel();
+    debounceTooltip.current = undefined;
+  };
+
   if (onTooltipPrev != onTooltip) {
     setOnTooltipPrev(onTooltip);
-    if (onTooltip && debounceTooltip.current) {
-      debounceTooltip.current.cancel();
-      debounceTooltip.current = undefined;
-    }
+    if (onTooltip)
+      cancelPending();
   }
 
   const showToolTip = () => {
     if (!url)
       return;
 
+    cancelPending();
     debounceTooltip.current = debounce(() => {
-      const { x: xScreen, y: yScreen } = svgPositionToScreen(rootSVGRef.current, textWrapperRef.current, +x, +y);
+      const { x: xScreen, y: yScreen } = svgPositionToScreen(rootSVGRef.current, textWrapperRef.current);
       onShowTooltip(xScreen, yScreen, label, url);
       debounceTooltip.current = undefined;
     }, 300);
@@ -140,15 +140,10 @@ const useTextTooltipHandlers = ({
     if (!url)
       return;
 
-    if (debounceTooltip.current) {
-      debounceTooltip.current.cancel();
-      debounceTooltip.current = undefined;
-
-      return;
-    }
-
+    cancelPending();
     debounceTooltip.current = debounce(() => {
       onHideTooltip();
+      debounceTooltip.current = undefined;
     }, 300);
 
     debounceTooltip.current();
@@ -175,18 +170,16 @@ const HeaderNode = ({ label, longLabel, x, y, url, rootSVGRef, tooltip, ...svgPr
   const { width, height, colors } = useContext(DefaultProps);
   const labelY = +y + height / 2;
   const labelX = +x + width / 2;
-  const headerWrapperRef = useRef<SVGRectElement>();
+  const labelRef = useRef<SVGTextElement>(undefined);
   const handlers = useTextTooltipHandlers({
     label: longLabel,
-    x: +x,
-    y: +y,
     url,
     rootSVGRef,
     tooltip,
-    textWrapperRef: headerWrapperRef
+    textWrapperRef: labelRef
   });
 
-  let styleLabel: React.CSSProperties = {
+  const styleLabel: React.CSSProperties = {
     ...headerStyle,
     fill: colors.svgText,
   };
@@ -197,8 +190,9 @@ const HeaderNode = ({ label, longLabel, x, y, url, rootSVGRef, tooltip, ...svgPr
   return (
     <>
       <Node {...svgProps} rootSVGRef={rootSVGRef}>
-        <Rect width={width} height={height} x={x} y={+y + .5} ref={headerWrapperRef} rootSVGRef={rootSVGRef} />
+        <Rect width={width} height={height} x={x} y={+y + .5} rootSVGRef={rootSVGRef} />
         <Label
+          ref={labelRef}
           rootSVGRef={rootSVGRef}
           label={label}
           className="xm-node-header"
@@ -211,8 +205,6 @@ const HeaderNode = ({ label, longLabel, x, y, url, rootSVGRef, tooltip, ...svgPr
     </>
   );
 };
-
-export type NodeSize = Record<'height' | 'width', number>;
 
 export interface PortProps extends Props<NodeSize> {
   id: string;
@@ -229,7 +221,7 @@ export const Port = ({
   label,
   width,
   height,
-  connectionPoints,
+  connectionPoints: _connectionPoints,
   type,
   longLabel,
   x,
@@ -241,24 +233,22 @@ export const Port = ({
 }: PortProps & Omit<React.SVGProps<SVGGElement>, 'children'>) => {
   const { onNodeClick, isDragging, fontSize, colors } = useContext(DefaultProps);
   const handleClick: React.MouseEventHandler<SVGSVGElement> = (e) => onNodeClick(e, type, id);
-  const conditionalProps = isDragging ? {} : { onMouseUp: handleClick };
-  const wrapperRef = useRef<SVGRectElement>();
+  const conditionalProps = { onMouseUp: ignoreWhileDragging(isDragging, ignoreSecondaryButton(handleClick)) };
+  const wrapperRef = useRef<SVGRectElement>(undefined);
+  const labelRef = useRef<SVGTextElement>(undefined);
 
   const { onMouseLeave, ...handlers } = useTextTooltipHandlers({
     label: longLabel,
-    x: +x,
-    y: +y,
     url,
     rootSVGRef,
     tooltip,
-    textWrapperRef: wrapperRef
+    textWrapperRef: labelRef
   });
 
   const labelX = +x + fontSize / 2;
   const labelY = +y + height / 2;
 
-
-  let styleLabel: React.CSSProperties = {
+  const styleLabel: React.CSSProperties = {
     fill: colors.svgText,
   };
 
@@ -266,9 +256,10 @@ export const Port = ({
     styleLabel.fontWeight = 100;
 
   return (
-    <Node {...svgProps} rootSVGRef={rootSVGRef} {...conditionalProps}>
+    <Node {...svgProps} rootSVGRef={rootSVGRef} {...conditionalProps}
+      data-node-id={id} data-node-type={type} data-node-kind={NODE_TYPE.port}>
       <Rect width={width} height={height} x={x} y={y} rootSVGRef={rootSVGRef} ref={wrapperRef} onMouseLeave={onMouseLeave} />
-      {label && <Label label={label} rootSVGRef={rootSVGRef} x={labelX} y={labelY} textAnchor="start" {...handlers} style={styleLabel} />}
+      {label && <Label ref={labelRef} label={label} rootSVGRef={rootSVGRef} x={labelX} y={labelY} textAnchor="start" {...handlers} onMouseLeave={onMouseLeave} style={styleLabel} />}
     </Node>
   );
 };
@@ -285,7 +276,11 @@ export interface DeviceProps extends Props<NodeSize & NodeTooltip> {
   children: ObjectWithId<PortProps>[];
 }
 
-export const Device = ({
+/**
+ * Memoised, together with {@link Group}: a selection hands back the very nodes it did not touch,
+ * so an untouched branch is skipped instead of re-rendered. See `setActiveNodes`.
+ */
+export const Device = memo(({
   id,
   label,
   url,
@@ -301,15 +296,15 @@ export const Device = ({
   onHideTooltip,
   onShowTooltip,
   className,
-  subsystem,
+  subsystem: _subsystem,
   ...svgProps
 }: DeviceProps & Omit<React.SVGProps<SVGGElement>, 'children'>) => {
   const { onNodeClick, isDragging, height: baseHeight, colors } = useContext(DefaultProps);
   const handleClick: React.MouseEventHandler<SVGSVGElement> = (e) => onNodeClick(e, type, id);
-  const conditionalProps = isDragging ? {} : { onMouseUp: handleClick };
+  const conditionalProps = { onMouseUp: ignoreWhileDragging(isDragging, ignoreSecondaryButton(handleClick)) };
 
   let portY = +y + baseHeight;
-  let styleContainer: CSSProperties = {
+  const styleContainer: CSSProperties = {
     fill: 'none',
     stroke: colors.svgNodeBorder
   };
@@ -319,7 +314,8 @@ export const Device = ({
 
   return (
     <g>
-      <Node {...svgProps} rootSVGRef={rootSVGRef} className={className}>
+      <Node {...svgProps} rootSVGRef={rootSVGRef} className={className}
+        data-node-id={id} data-node-type={type} data-node-kind={NODE_TYPE.device}>
         <HeaderNode
           className={className?.includes('xm-node-inactive') ? 'xm-inactive' : ''}
           label={label}
@@ -363,7 +359,7 @@ export const Device = ({
       </Node>
     </g>
   );
-};
+});
 
 export interface GroupProps extends Props<NodeSize & NodeTooltip> {
   id: string;
@@ -379,7 +375,7 @@ export interface GroupProps extends Props<NodeSize & NodeTooltip> {
   children: (ObjectWithId<GroupProps> & { compType?: NodeType; })[] | (ObjectWithId<DeviceProps> & { compType?: NodeType; })[];
 }
 
-export const Group = ({
+export const Group = memo(({
   id,
   label,
   longLabel,
@@ -389,9 +385,9 @@ export const Group = ({
   height,
   width,
   type,
-  onClick,
+  onClick: _onClick,
   disableSelect = false,
-  treeNodeLabel,
+  treeNodeLabel: _treeNodeLabel,
   rootSVGRef,
   onTooltip,
   onHideTooltip,
@@ -399,20 +395,18 @@ export const Group = ({
   url,
   x,
   y,
-  subsystem,
+  subsystem: _subsystem,
   ...svgProps
 }: GroupProps & Omit<SVGProps<SVGGElement>, 'children' | 'onClick'> & { onClick?: SVGProps<SVGTextElement>['onClick']; }) => {
   const className = svgProps.className ? `xm-device-group ${svgProps.className}` : 'xm-device-group';
   const { height: baseHeight, onNodeClick, isDragging } = useContext(DefaultProps);
   const handleClick: React.MouseEventHandler<SVGTextElement> = (e) => onNodeClick(e, type, id);
-  const headerWrapperRef = useRef<SVGRectElement>();
+  const labelRef = useRef<SVGTextElement>(undefined);
   const { colors } = useContext(DefaultProps);
 
-  const conditionalProps = disableSelect || isDragging ? {} : { onMouseUp: handleClick };
+  const conditionalProps = disableSelect ? {} : { onMouseUp: ignoreWhileDragging(isDragging, ignoreSecondaryButton(handleClick)) };
   const handlers = useTextTooltipHandlers({
     label: longLabel,
-    x: +x,
-    y: +y,
     url,
     rootSVGRef,
     tooltip: {
@@ -420,7 +414,7 @@ export const Group = ({
       onHideTooltip,
       onShowTooltip
     },
-    textWrapperRef: headerWrapperRef
+    textWrapperRef: labelRef
   });
 
   // Node width & height => size of children + some spacing
@@ -428,7 +422,7 @@ export const Group = ({
   const labelY = +y + baseHeight / 2;
   const axiosY = hideLabel ? y : +y + baseHeight;
 
-  let styleContainer: CSSProperties = {
+  const styleContainer: CSSProperties = {
     fill: 'none',
     stroke: colors.svgNodeBorder
   };
@@ -436,23 +430,30 @@ export const Group = ({
   if (className?.includes('xm-node-active'))
     styleContainer.stroke = colors.svgActive;
 
+  const styleLabel: CSSProperties = { ...headerStyle };
+  if (className?.includes('xm-node-inactive'))
+    styleLabel.fontWeight = 100;
+
   return (
     <Node {...svgProps}
       width={width + 2 * baseHeight}
       height={height + 2 * baseHeight}
       className={className}
       rootSVGRef={rootSVGRef}
+      data-node-id={id}
+      data-node-type={type}
+      data-node-kind={NODE_TYPE.group}
     >
       {!hideLabel && <>
-        {url && <Rect width={width} height={height} x={x} y={+y + .5} ref={headerWrapperRef} rootSVGRef={rootSVGRef} style={{ fill: 'none' }} />}
         <Label className='xm-node-header xm-device-group-label'
+          ref={labelRef}
           {...conditionalProps}
           {...handlers}
           label={label}
           rootSVGRef={rootSVGRef}
           x={labelX}
           y={labelY}
-          style={headerStyle}
+          style={styleLabel}
         />
       </>}
       {children.map(({ id, compType, type: childType, ...restProps }: GroupProps['children'][number]) => {
@@ -470,17 +471,23 @@ export const Group = ({
       {!hideBorder && <Rect className='xm-device-group-container' rootSVGRef={rootSVGRef} x={x} y={axiosY} width={width} height={height} style={styleContainer} />}
     </Node>
   );
-};
-
-const NODE_TYPE = {
-  port: 'port',
-  device: 'device',
-  group: 'group',
-} as const;
+});
 
 const nodeComponent = {
   [NODE_TYPE.device]: Device,
   [NODE_TYPE.group]: Group
 } as const;
 
-export type NodeType = typeof NODE_TYPE[keyof typeof NODE_TYPE];
+export const ignoreWhileDragging = <E,>(isDragging: React.RefObject<boolean>, handler: (e: E) => void) => (e: E) => {
+  if (!isDragging.current)
+    handler(e);
+};
+
+/**
+ * Right/middle click belongs to the context menu, so it must not touch the selection — otherwise
+ * opening the menu clears what the user had selected and e.g. Filter by selection turns into a no-op.
+ */
+export const ignoreSecondaryButton = <E extends { button: number; },>(handler: (e: E) => void) => (e: E) => {
+  if (e.button === 0)
+    handler(e);
+};

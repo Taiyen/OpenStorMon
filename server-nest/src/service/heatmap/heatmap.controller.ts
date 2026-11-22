@@ -1,11 +1,11 @@
 import { Body, Controller, Delete, Get, HttpException, HttpStatus, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
-import { AdminGuard } from '@xormon/guard/admin.guard';
+import { StorageManagerGuard } from '@xormon/guard/storageManager.guard';
 import { ApiBearerAuth, ApiBody, ApiTags } from '@nestjs/swagger';
-import { BasicResponseDTO } from '@xormon/common/basicResponse.dto';
-import { Device, DevicesResponseDTO, HeatmapTierItem, Pool, Tier, TierBase, TierResponseDTO, TiersResponseDTO } from '@xormon/common/heatmap.dto';
+import { BasicResponseDTO } from '@dto/basicResponse.dto';
+import { Device, DevicesResponseDTO, HeatmapTierItem, Pool, Tier, TierBase, TierResponseDTO, TiersResponseDTO } from '@dto/heatmap.dto';
 import { HeatmapService } from './heatmap.service';
 import { Audit } from '@xormon/service/configuration/Audit';
-import { auditEventId } from '@xormon/entity/auditEvent.entity';
+import { auditEventId } from '@entity/auditEvent.entity';
 import { request } from 'http';
 import { User } from '../users/User';
 import { diffObjects } from 'common/util/util';
@@ -13,7 +13,7 @@ import { diffObjects } from 'common/util/util';
 @ApiTags('Heatmap')
 @ApiBearerAuth()
 @Controller('api/heatmap')
-@UseGuards(AdminGuard)
+@UseGuards(StorageManagerGuard)
 export class HeatmapController {
   constructor(private readonly heatmapService: HeatmapService) {}
 

@@ -45,6 +45,17 @@
   border: 1px solid #434343;
 }
 
+// Same box as the editable cell, so locked rows keep the row height
+.editable-cell-value-wrap.xm-aliases-cell-locked {
+  cursor: default;
+}
+
+.editable-cell-value-wrap.xm-aliases-cell-locked:hover,
+.editable-row:hover .editable-cell-value-wrap.xm-aliases-cell-locked {
+  background-color: transparent;
+  border-color: transparent;
+}
+
 // Ensure Form.Item and input have consistent sizing with view mode
 .ant-table-cell {
   .ant-form-item {

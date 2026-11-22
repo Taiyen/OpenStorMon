@@ -1,15 +1,16 @@
-import { DefaultValue, Required, Unrequired } from "@resolve/hostcfg.metadata";
+import { DefaultValue, Required } from "@resolve/hostcfg.metadata";
 import { BaseDeviceDescription, BaseDeviceProps, IHostcfgDataDescription, } from "./deviceProps";
 
 export class TS4300Props extends BaseDeviceProps {
   @Required
   host: string = undefined;
+  @Required
   @DefaultValue(3031)
   apiPort: number = 3031;
-  @Unrequired
-  apiUsername: string;
-  @Unrequired
-  apiPassword: string;
+  @Required
+  apiUsername: string = undefined;
+  @Required
+  apiPassword: string = undefined;
 }
 
 export const TS4300DataDescription: IHostcfgDataDescription = {
@@ -19,7 +20,7 @@ export const TS4300DataDescription: IHostcfgDataDescription = {
     type: "string",
   },
   apiPort: {
-    required: false,
+    required: true,
     type: "number",
     default: 3031
   },

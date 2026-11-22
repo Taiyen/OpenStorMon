@@ -1,0 +1,176 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:xormon:pyxbot:agent:schema:period",
+  "title": "Period (asked) and Window (answered)",
+  "description": "A Period is what a tool takes: a calendar word in the user's zone, a rolling word ending now (counted once or several times), a day or days the person names by date, explicit bounds, or the newest sample - named pieces the code turns into bounds; a model never computes a time. The second period of a comparison may also be taken from the first one (previous, start_to_end). A Window is what every answer and every claim carries: the actual bounds the source used, in milliseconds, with the zone and a note when a default stood in. Calendar bounds are computed by code from the zone in the call context; a model never computes a midnight.",
+  "$defs": {
+    "CalendarWord": {
+      "enum": [ "today", "yesterday", "this_week", "last_week", "this_month", "last_month", "yesterday_same_hours", "this_hour", "previous_hour" ],
+      "description": "yesterday_same_hours: yesterday from midnight to the time of day now; this_hour: from the full hour to now; previous_hour: the full hour before; the rest: the calendar day, week (from Monday) or month."
+    },
+    "RollingWord": {
+      "enum": [ "lastMinute", "lastHour", "lastDay", "lastWeek", "lastMonth" ],
+      "description": "Counted back from now: lastDay 24 hours, lastWeek 7 days, lastMonth 30 days."
+    },
+    "LocalDate": {
+      "type": "string",
+      "format": "date",
+      "minLength": 10,
+      "maxLength": 10,
+      "description": "YYYY-MM-DD in the period's zone."
+    },
+    "PeriodWords": {
+      "type": "string"
+    },
+    "ClockTime": {
+      "type": "string",
+      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+    },
+    "Hours": {
+      "type": "object",
+      "properties": {
+        "from": { "$ref": "#/$defs/ClockTime" },
+        "to": { "$ref": "#/$defs/ClockTime" }
+      },
+      "required": [ "from", "to" ],
+      "additionalProperties": false,
+      "description": "Only these local hours of each day of the period ('between 2 and 4 am': 02:00-04:00); a to at or before from ends the next day ('last night': calendar yesterday, 22:00-06:00). Left out = whole days."
+    },
+    "Step": {
+      "type": "object",
+      "description": "Only when the sentence asks for a step ('per day', 'hourly'): 'the peak per day' = {every: day, values: max}. every: local hours, days from midnight, weeks from Monday; values: avg, max (peak) or min of each step. Never longer than the window; a one-value read refuses it.",
+      "properties": {
+        "every": { "enum": [ "hour", "day", "week" ] },
+        "values": { "enum": [ "avg", "max", "min" ] }
+      },
+      "required": [ "every", "values" ],
+      "additionalProperties": false
+    },
+    "Period": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "const": "calendar" },
+            "calendar": { "$ref": "#/$defs/CalendarWord" },
+            "timezone": { "anyOf": [ { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/IanaTimezone" }, { "type": "null" } ], "description": "Null = the call context's zone, never UTC." },
+            "step": { "$ref": "#/$defs/Step" },
+            "hours": { "$ref": "#/$defs/Hours" },
+            "words": { "$ref": "#/$defs/PeriodWords", "description": "The person's own words naming this period, as written, in any language; left out if none (the same in the kinds below)." }
+          },
+          "required": [ "kind", "calendar" ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "const": "rolling" },
+            "rolling": { "$ref": "#/$defs/RollingWord" },
+            "count": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "How many units back from now; left out = 1." },
+            "step": { "$ref": "#/$defs/Step" },
+            "hours": { "$ref": "#/$defs/Hours" },
+            "words": { "$ref": "#/$defs/PeriodWords" }
+          },
+          "required": [ "kind", "rolling" ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "const": "explicit" },
+            "start": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs" },
+            "end": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs" },
+            "step": { "$ref": "#/$defs/Step" },
+            "words": { "$ref": "#/$defs/PeriodWords" }
+          },
+          "required": [ "kind", "start", "end" ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "const": "latest" },
+            "words": { "$ref": "#/$defs/PeriodWords" }
+          },
+          "required": [ "kind" ],
+          "additionalProperties": false,
+          "description": "The newest sample only ('right now'), with its time."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "const": "previous" },
+            "count": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "How many such periods, as one window; left out = 1." }
+          },
+          "required": [ "kind" ],
+          "additionalProperties": false,
+          "description": "Only as compare_period: the period of the same length right before period (this week so far -> last week to the same time)."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "const": "start_to_end" }
+          },
+          "required": [ "kind" ],
+          "additionalProperties": false,
+          "description": "Only as compare_period: period's last step against its first (the last 7 days -> the last 24 hours against the first 24); value is the end, compare_value the start."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "const": "date" },
+            "date": { "$ref": "#/$defs/LocalDate" },
+            "through": { "$ref": "#/$defs/LocalDate", "description": "The last day of a range, included; left out = the one day." },
+            "timezone": { "anyOf": [ { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/IanaTimezone" }, { "type": "null" } ], "description": "Null = the call context's zone, never UTC." },
+            "step": { "$ref": "#/$defs/Step" },
+            "hours": { "$ref": "#/$defs/Hours" },
+            "words": { "$ref": "#/$defs/PeriodWords" }
+          },
+          "required": [ "kind", "date" ],
+          "additionalProperties": false,
+          "description": "A day or days the person names: 'on Sep 20' -> {kind: date, date: 2026-09-20}, a range adds through; 'since Monday' runs through today. Never epoch bounds for a named day."
+        }
+      ]
+    },
+    "TablePeriod": {
+      "description": "One statistic per object, not a stepped series or a comparison. Calendar/date bounds use the caller's timezone unless supplied; rolling bounds end now.",
+      "oneOf": [
+        {"type": "object", "properties": {
+          "kind": {"const": "latest"}, "words": {"type": "string"}
+        }, "required": ["kind"], "additionalProperties": false},
+        {"type": "object", "properties": {
+          "kind": {"const": "calendar"}, "calendar": {"$ref": "#/$defs/CalendarWord"},
+          "timezone": {"anyOf": [{"$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/IanaTimezone"}, {"type": "null"}]},
+          "words": {"type": "string"}
+        }, "required": ["kind", "calendar"], "additionalProperties": false},
+        {"type": "object", "properties": {
+          "kind": {"const": "rolling"}, "rolling": {"$ref": "#/$defs/RollingWord"},
+          "count": {"type": "integer", "minimum": 1, "maximum": 1000}, "words": {"type": "string"}
+        }, "required": ["kind", "rolling"], "additionalProperties": false},
+        {"type": "object", "properties": {
+          "kind": {"const": "date"}, "date": {"$ref": "#/$defs/LocalDate"}, "through": {"$ref": "#/$defs/LocalDate"},
+          "timezone": {"anyOf": [{"$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/IanaTimezone"}, {"type": "null"}]},
+          "words": {"type": "string"}
+        }, "required": ["kind", "date"], "additionalProperties": false},
+        {"type": "object", "properties": {
+          "kind": {"const": "explicit"}, "start": {"$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"},
+          "end": {"$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"}, "words": {"type": "string"}
+        }, "required": ["kind", "start", "end"], "additionalProperties": false}
+      ]
+    },
+    "Window": {
+      "type": "object",
+      "properties": {
+        "kind": { "enum": [ "calendar", "rolling", "explicit", "latest" ] },
+        "label": { "type": "string", "description": "Spoken form, e.g. 'today so far', 'the last 24 hours, ending now', 'the 7 days before the last 7 days'." },
+        "from": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs" },
+        "to": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs" },
+        "timezone": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/IanaTimezone" },
+        "note": { "type": [ "string", "null" ], "description": "Set when a default stood in for something the caller did not say; a claim repeats it." },
+        "bucket_minutes": { "type": [ "integer", "null" ], "minimum": 1, "description": "The length of one step of a series (a day is 1440, a week 10080)." }
+      },
+      "required": [ "kind", "label", "from", "to", "timezone", "note" ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -49,7 +49,10 @@ const ChangeLog: FC<Version> = props => {
     setVersions(changes?.length ? changes : [CHANGES[0]]);
   }, [props.version]);
 
-  return versions.map(c => ({ ...c.content, key: String(c.version) }) as React.ReactElement);
+  return versions.map(c => (({
+    ...c.content,
+    key: String(c.version)
+  }) as React.ReactElement));
 };
 
 const NEW = "What's new";

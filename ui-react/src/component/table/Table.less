@@ -1,0 +1,206 @@
+// GLOBAL (unscoped) on purpose: .filter-help and .xm-filter below are the filter
+// dropdown's content (XmFilterDropDown.tsx). antd renders the dropdown in a portal on
+// document.body — OUTSIDE .xm-table — so scoping under .xm-table wouldn't reach them.
+.filter-help {
+  white-space: nowrap;
+
+  tr td:nth-child(1) {
+    text-align: center;
+    padding-right: 1em;
+  }
+}
+
+body {
+
+  // Centre a table placed in a .text-center region. BoxPage wraps every box in a
+  // .text-center, so this centres all box tables (they're min-content → auto side
+  // margins); the 1em bottom spaces stacked box tables. Replaces the centering that
+  // used to be bundled in the removed .xm-box-table class.
+  .text-center .xm-table {
+    margin: 0 auto 1em;
+  }
+
+  // A table group owns its own vertical spacing → drop the bottom margin for grouped
+  // tables (they're still centred by the rule above).
+  .xm-table-group .xm-table {
+    margin-bottom: 0;
+  }
+
+  .xm-table {
+    max-width: 100%;
+
+    .ant-table {
+      --ant-table-border-color: var(--xm-border-color);
+      --ant-table-header-bg: var(--xm-bg-color-table-header);
+    }
+
+    th.xm-search {
+
+      .ant-table-filter-trigger {
+        margin-left: 0;
+        padding-left: 1px;
+        padding-right: 2px;
+      }
+
+      .ant-table-column-sorter {
+        margin-left: 0;
+        margin-right: 1px;
+      }
+
+      //min-width: 70px;
+    }
+
+    td {
+      white-space: nowrap;
+
+      a.td-link {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+      }
+    }
+
+    // Vertical column dividers use the app border token, consistent with antd's own
+    // grid borders (--ant-table-border-color is set to --xm-border-color above).
+    .ant-table-bordered td:not(:last-child) {
+      border-right: 1px solid var(--xm-border-color);
+    }
+
+    // Empty table ("No Data"); the placeholder row also covers a filter that leaves no rows
+    .ant-table.ant-table-empty,
+    .ant-table:has(.ant-table-placeholder) {
+      .ant-table-header table {
+        table-layout: auto !important;
+      }
+
+      .ant-table-container>.ant-table-body>table {
+        width: 100% !important;
+      }
+    }
+
+    .ant-table-container>.ant-table-body>table>tbody>tr.ant-table-placeholder>td {
+      overflow: hidden;
+
+      // Whole td incl. its padding (same token as _table.less), so the right border meets the header's.
+      >.ant-table-expanded-row-fixed {
+        width: calc(100% + 2 * var(--ant-table-cell-padding-inline-sm, 6px)) !important;
+      }
+    }
+  }
+}
+
+// GLOBAL: the filter input, also inside the portal'd filter dropdown (see note above).
+.ant-input-affix-wrapper.xm-filter {
+  padding-right: .1em;
+
+  .xm-suffix-string {
+    height: 100%;
+    display: flex;
+
+    .btn {
+      position: relative;
+      color: var(--ant-color-text-disabled);
+      padding: 0;
+      height: 0;
+      width: 1.6em;
+      padding-bottom: 1.4em;
+
+      span {
+        position: absolute;
+        height: 100%;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+      }
+
+      &:first-child {
+        margin-right: .1em;
+      }
+
+      &.active {
+        background-color: var(--xm-color-tertiary);
+        color: white;
+      }
+    }
+  }
+}
+
+// XmTable sets `xm-suppress-hscroll` when a virtual table's horizontal overflow is only a
+// sub-pixel rounding artifact (see updateHScrollClamp). Hidden by visibility and height, not
+// display, so the track and thumb widths stay measurable and the check can re-enable it.
+.xm-suppress-hscroll .ant-table-tbody-virtual-scrollbar-horizontal {
+  visibility: hidden !important;
+  height: 0 !important;
+}
+
+// With sticky={true} rc-table lays the virtual h-scrollbar track out in flow as a row under
+// the last data row. Collapse that row while rc-virtual hides the bar (height, not display,
+// to keep it measurable); it returns with the bar on scroll or hover.
+.xm-table .ant-table-tbody-virtual-scrollbar-horizontal {
+  transition: height .15s;
+
+  &:not(.ant-table-tbody-virtual-scrollbar-visible) {
+    height: 0 !important;
+  }
+}
+
+// Virtual-table body rows. GLOBAL, but unlike the filter rules above these ARE inside
+// .xm-table — this could be scoped under .xm-table later; left global for now (works,
+// low priority). Sets the fixed 25px row height rc-virtual needs.
+.ant-table-tbody-virtual.ant-table-tbody {
+  .ant-table-row {
+    .ant-table-cell {
+      // The row is flex and stretches every cell to the row's height. A plain
+      // table centres cell content via table-cell/vertical-align:middle; the
+      // virtual body is divs, so centre it explicitly — otherwise short cells sit
+      // at the top of a row grown by a taller sibling (e.g. a 30px select).
+      display: flex;
+      align-items: center;
+
+      // Sorted-column body highlight.
+      &.ant-table-column-sort {
+        background: var(--ant-table-body-sort-bg);
+      }
+
+      >div {
+        // Same row height as plain (20px inner → 21px row), so a table doesn't change
+        // height when it crosses the virtualization threshold. min-height, not height:
+        // taller content (a 30px .ant-select, wrapped tags) grows the row as in plain.
+        min-height: 20px;
+        line-height: 20px;
+        // Full width so text-align / ellipsis keep working under the flex cell,
+        // and nowrap because a fixed-width virtual column can't grow to fit like
+        // an auto plain column does — long content must clip, not wrap to 2 lines
+        // (a `newLines` column sets its own white-space on an inner wrapper).
+        width: 100%;
+        white-space: nowrap;
+      }
+
+      &.ant-table-selection-column {
+        justify-content: center;
+      }
+
+      &[style*="text-align: center"] {
+        justify-content: center;
+      }
+
+      &[style*="text-align: right"] {
+        justify-content: flex-end;
+      }
+
+      // Alerting select
+      &:has(.ant-select) {
+        padding: 0;
+      }
+
+      .ant-select {
+        height: 30px;
+      }
+    }
+  }
+}
+
+// A nested PLAIN table inside a virtual table's expanded row collapses its columns into the first ("cells stack under each other"). (Tags - Categories)
+.ant-table-tbody-virtual.ant-table-tbody .ant-table-row td.ant-table-cell {
+  display: table-cell;
+}

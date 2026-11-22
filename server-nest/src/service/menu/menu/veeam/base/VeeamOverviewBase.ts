@@ -1,12 +1,12 @@
-import { Box, Page, Tab, MultiGraphBox } from "@xormon/common/pageResponse.dto";
+import { Box, Page, Tab, MultiGraphBox } from "@dto/pageResponse.dto";
 import { VeeamPage } from './VeeamPage';
 import { Request } from 'express';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { VeeamBackupRepository } from '../repositories/VeeamBackupRepository';
-import { BOX_TYPE, METRIC_AGGREGATE } from '@xormon/common/constants/pageResponse.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { BOX_TYPE, METRIC_AGGREGATE } from '@const/pageResponse.constants';
+import { ClassKey } from '@const/class.constants';
 import { GraphBuilder } from '../../GraphBuilder';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { VeeamProtectedDataRepository } from '../repositories/VeeamProtectedDataRepository';
 import { DataType, RepositorySubsystem } from '../constants/enums';
 import { Color } from '@const/color.constants';

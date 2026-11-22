@@ -13,10 +13,10 @@ import { PropsWithChildren, useRef, useState } from "react";
 import { useAppGlobStore } from "src/appGlobalStore";
 import { TimeRange } from 'src/component/dataTimePicker/XmDateTimePicker';
 import XmRangeDatePicker from 'src/component/dataTimePicker/XmRangeDatePicker';
-import { GridScope } from "src/component/grid/Grid";
-import { ColProps, GridProps, IGridEntry } from "src/component/grid/gridTypes";
 import { XmSelect } from "src/component/select/XmSelect";
 import { CustomFormCompProps } from "src/component/selectItems/comp/Items";
+import { ColProps, XmTableEntry, XmTableProps } from "src/component/table/tableTypes";
+import { XmTableScope } from "src/component/table/XmTable";
 import { resolveBoxComponents } from "src/content/basePage/BoxPage";
 import { Log } from "src/service/log.service";
 import { postApi } from "src/util/apiCalls";
@@ -238,7 +238,7 @@ const sortServerGroup = (items: EstimatorDestinationNewMachine[]) => {
   return items.sort((a, b) => GLOB.naturalSort(`${a.serverPlatformModel}-${a.serverType}-${a.processorType}-${a.processorFreq}`, `${b.serverPlatformModel}-${b.serverType}-${b.processorType}-${b.processorFreq}`));
 };
 
-const columns: ColProps<EstimatorDestinationNewMachine & IGridEntry>[] = [
+const columns: ColProps<EstimatorDestinationNewMachine & XmTableEntry>[] = [
   {
     title: 'Model',
     dataIndex: 'serverPlatformModel',
@@ -261,19 +261,19 @@ const columns: ColProps<EstimatorDestinationNewMachine & IGridEntry>[] = [
   },
 ];
 
-type TableModelsProps = CustomFormCompProps<EstimatorDestinationNewMachine> & GridProps<EstimatorDestinationNewMachine & IGridEntry>;
+type TableModelsProps = CustomFormCompProps<EstimatorDestinationNewMachine> & XmTableProps<EstimatorDestinationNewMachine & XmTableEntry>;
 const TableModels = ({ value: _, onChange, ...rest }: TableModelsProps) => {
-  const [gs] = useState(() => new GridScope<EstimatorDestinationNewMachine>());
+  const [tscope] = useState(() => new XmTableScope<EstimatorDestinationNewMachine>());
 
   const handleTableRowSelect = (_, [selected]: EstimatorDestinationNewMachine[]) => {
     onChange?.(selected);
   };
 
-  return <gs.Grid
+  return <tscope.XmTable
     {...rest}
-    className='xm-table-modals xm-table-fill'
+    className='xm-table-modals'
+    stretch
     scroll={{ y: 300 }}
-    size='small'
     columns={columns}
     rowKey={(record: EstimatorDestinationNewMachine) => `${record.serverPlatformModel}-${record.serverType}-${record.processorType}-${record.processorFreq}/${record.versionFix}`}
     pagination={false}

@@ -1,24 +1,26 @@
-import { BOX_TYPE, CHART_TYPE, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { MenuFolder, MenuItem, MenuLink, Newable } from '@xormon/common/menuResponse.dto';
-import { ChartType, FourGraphBox, GraphBaseParent, GraphTableProperty, HeatmapBox, Help, HtmlTextBox, MenuFormPage, MenuFormPageItem, Metric, Page, PortHealthStatusBox, PortHealthStatusHwType, PortHealthStatusLegend, PortHealthStatusPort, SubTab, Tab, TableBox, TablePivotBox, TextBox, TopologyBox, TopologyItem, TopologyRequestBox, TopologyRequestItem } from '@xormon/common/pageResponse.dto';
+import { BOX_TYPE, CHART_TYPE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
+import { MenuFolder, MenuItem, MenuLink, Newable } from '@dto/menuResponse.dto';
+import { Box, ChartType, FourGraphBox, GraphBaseParent, GraphTableProperty, GraphTablePropertyItem, HeatmapBox, Help, MenuFormPageItem, Metric, Page, PortHealthStatusBox, PortHealthStatusHwType, PortHealthStatusLegend, PortHealthStatusPort, Tab, TableBox, TableGroupBox, TablePivotBox, TextBox, TopologyRequestBox, TopologyRequestItem } from '@dto/pageResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
 import { Lan } from '@xormon/service/metrics/Classes';
 import type { IFullMetric } from '@xormon/service/metrics/Classes';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants'; import { FindManyOptions, In } from 'typeorm';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants'; import { FindManyOptions, In } from 'typeorm';
 //import { HeatmapSan } from './Heatmap';
 import { Request } from 'express';
+import { GraphBuilder } from './GraphBuilder';
+import type { HasPerformanceIngredients } from '../MenuHandler';
 import { HealthStatus } from './HealthStatus';
-import { ConfigurationTable } from './ConfigurationTable';
+import { ConfigurationTable, ConfigurationTableWrapper, ParentColumnSpec } from './ConfigurationTable';
 import { getGroupFoldersMenu, StorUniversalGroupAbstractFolder, UniversalGroupAbstractPage, UniversalGroupStorAbstractPage } from './AbstractMenu';
 import { MPDefault, TabFactory } from './TabFactory';
 import { URL } from './URL';
 import { Table } from './Table';
-import { ServerGroup } from '@xormon/entity/serverGroup.entity';
-import { ServerGroupItems } from '@xormon/entity/serverGroupItems.entity';
+import { ServerGroup } from '@entity/serverGroup.entity';
+import { ServerGroupItems } from '@entity/serverGroupItems.entity';
 import { User } from '@xormon/service/users/User';
 import { HeatmapLan } from './Heatmap';
 import { NotFoundException } from '@nestjs/common';
@@ -37,19 +39,30 @@ function isFortigateSslVpnItem(item: ObjectItem): boolean {
   return item.properties?.some(p => p.property_name === 'type' && p.property_value === 'ssl') ?? false;
 }
 
-export const lanGlobalPages = (): MenuItem[] => {
+const hasNetflowData = async (): Promise<boolean> => {
+  const exporter = await getDataSource().getRepository(ObjectItem).findOne({
+    where: { hw_type: HwTypeKey.NETFLOW, subsystem: 'totals' },
+    select: { item_id: true },
+  });
+  return exporter !== null;
+};
+
+export const lanGlobalPages = async (): Promise<MenuItem[]> => {
   let menuItems: MenuItem[] = [];
 
-  menuItems.push(new MenuLink('Data', 'lan/data', 'data', undefined, true));
-  menuItems.push(new MenuLink('Packet', 'lan/packet', 'packet'));
-  menuItems.push(new MenuLink('System', 'lan/cpumemory', 'cpu'));
-  //menuItems.push(new MenuLink('Fabric', 'san/fabric', 'fabric'));
-  menuItems.push(new MenuLink('Heatmap', 'lan/heatmap', 'heatmap'));
-  menuItems.push(new MenuLink('Health Status', 'lan/health-status', 'healthstatus'));
+  menuItems.push(new MenuLink('Totals', 'lan/totals', 'totals', undefined, true));
   menuItems.push(new MenuLink('Interconnect', 'lan/interconnect', 'interconnect'));
+  menuItems.push(new MenuLink('Health Status', 'lan/health-status', 'healthstatus'));
+  menuItems.push(new MenuLink('Heatmap', 'lan/heatmap', 'heatmap'));
   menuItems.push(new MenuLink('Configuration', 'lan/configuration', 'configuration'));
-  menuItems.push(new MenuLink('TOP', 'lan/top', 'top'));
   menuItems.push(new MenuLink('Topology', 'lan/topology', 'topology'));
+  menuItems.push(new MenuLink('TOP', 'lan/top', 'top'));
+  // Fleet-wide NetFlow traffic reports — a summary across all exporters, not
+  // tied to a single device, so it lives here rather than per-device.
+  if (await hasNetflowData()) {
+    menuItems.push(new MenuLink('NetFlow', 'lan/netflow', 'netflow'));
+  }
+  menuItems.push(new MenuLink('Performance View', 'lan/global-performance', 'global-performance'));
 
   return menuItems;
 };
@@ -84,16 +97,24 @@ export class LanSubsystemFolder extends LanFolder {
 }
 
 export class LanRootFolder extends LanFolder {
+  /** Lists devices of every LAN hw type instead of only `hwType`. */
+  private allHwTypes = false;
 
   constructor(hw_type: string, sus?: string, request?: Request, discardGroupFolders: boolean = false) {
     super(hw_type, "", null, request, undefined, discardGroupFolders);
     this.request = request;
   }
 
+  /** The UI merges a path into one class-wide LAN tree, so it has to span all LAN hw types. */
+  async getPath(parentIds: string[], group_id?: string, subsystem?: string): Promise<MenuItem[]> {
+    this.allHwTypes = true;
+    return super.getPath(parentIds, group_id, subsystem);
+  }
+
   async getChildren() {
     let menuItems: MenuItem[] = [];
 
-    const scopedHwType = this.hwType && this.hwType !== 'lan' ? this.hwType : undefined;
+    const scopedHwType = !this.allHwTypes && this.hwType && this.hwType !== 'lan' ? this.hwType : undefined;
 
     let devices = await this.objectItemsRepository.find({
       relations: {
@@ -118,14 +139,16 @@ export class LanRootFolder extends LanFolder {
     devices.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));
 
     if (devices.length > 0) {
-      menuItems = lanGlobalPages();
+      menuItems = await lanGlobalPages();
 
       // (Top-level FortiSwitch fleet folder removed by user request — switches
       // appear as flat top-level entries in the device for-loop below.)
     }
 
     if (devices.length > 0) {
-      menuItems.push(...await getGroupFoldersMenu(this.request, 'hw_type/lancisco/group', 'group', LanGroupFolder, "lan", undefined));
+      const { groupItems, filterIds } = await getGroupFoldersMenu(this.request, 'hw_type/lancisco/group', 'group', LanGroupFolder, "lan", undefined);
+      menuItems.push(...groupItems);
+      devices = devices.filter(d => !filterIds.has(d.item_id));
     }
 
     for (const device of devices) {
@@ -192,56 +215,9 @@ export class LanDeviceFolder extends LanSubsystemFolder {
     }
 
     let menuItems: MenuItem[] = [];
-    menuItems.push(new MenuLink('Summary', this.hwType.toLowerCase() + '/device-summary?item_id=' + groupedItemId, 'device-summary', groupedItemId, true));
-
-    menuItems.push(...[
-      new MenuLink(
-        'Data',
-        this.hwType + '/data?item_id=' + groupedItemId,
-        'data',
-        groupedItemId,
-      ),
-      new MenuLink(
-        'Packet',
-        this.hwType + '/packet?item_id=' + groupedItemId,
-        'packet',
-        groupedItemId
-      ),
-    ]);
-    if (this.hwType === "lancisco") {
-      menuItems.push(
-        new MenuLink(
-          'System',
-          this.hwType + '/cpumemory?item_id=' + groupedItemId,
-          'cpu',
-          groupedItemId
-        )
-      )
-    }
-    if (this.hwType === HwTypeKey.FORTIGATE) {
-      menuItems.push(new MenuLink(
-        'System',
-        this.hwType + '/system?item_id=' + groupedItemId,
-        'system',
-        groupedItemId
-      ));
-    }
-
-    if (this.hwType === HwTypeKey.FIREWALLCISCO) {
-      menuItems.push(
-        new MenuLink('Firewall', this.hwType + '/firewall-total?item_id=' + groupedItemId, 'firewall', groupedItemId),
-        new MenuLink('VPN',      this.hwType + '/vpn-total?item_id='      + groupedItemId, 'vpn',      groupedItemId),
-        new MenuLink('System',   this.hwType + '/system?item_id='         + groupedItemId, 'cpu',      groupedItemId),
-      );
-    }
-
-    if (subsysCount.vlan && this.hwType !== HwTypeKey.FORTIGATE) {
-      menuItems.push(new MenuLink('VLAN', this.hwType + '/vlan-total?item_id=' + groupedItemId, 'vlan', this.itemId));
-    }
-
-    if (subsysCount.portchannel && this.hwType !== HwTypeKey.FORTIGATE) {
-      menuItems.push(new MenuLink('Port Channel', this.hwType + '/portchannel-total?item_id=' + groupedItemId, 'portchannel', this.itemId));
-    }
+    // lancisco / lanothers / firewallcisco / fortigate → single Total page with tabs,
+    // Summary is its first tab (same as Storage)
+    menuItems.push(new MenuLink('Totals', this.hwType + '/device-totals?item_id=' + groupedItemId, 'totals', groupedItemId, true));
 
     menuItems.push(new MenuLink(
       'Health Status',
@@ -256,27 +232,47 @@ export class LanDeviceFolder extends LanSubsystemFolder {
       this.itemId
     ));
 
-    // Per-device Topology — only fortigate has the FortiLink/AP/HA/VPN data
-    // sources that the FortigateTopologyBuilder consumes. For other LAN hw
-    // types the global LAN topology page is used instead.
-    if (this.hwType === HwTypeKey.FORTIGATE) {
-      menuItems.push(new MenuLink(
-        'Topology',
-        this.hwType + '/topology?item_id=' + groupedItemId,
-        'topology',
-        this.itemId
-      ));
-    }
+    // Per-device Topology. FortiGate resolves to FortigateTopologyPage
+    // (FortiLink/AP/HA/VPN star graph); other LAN hw types resolve via the
+    // class handler to LanTopologyPage, which narrows the LLDP/CDP topology
+    // to this switch and its neighbors.
+    menuItems.push(new MenuLink(
+      'Topology',
+      this.hwType + '/topology?item_id=' + groupedItemId,
+      'topology',
+      this.itemId
+    ));
 
     const partialPath = (subsystem) => this.hwType + '/' + subsystem + '-items' + (groupedItemId !== null ? '?ids=' + groupedItemId : '');
 
+    // Render extra per-device folders for any technology subsystem that has
+    // child items under this device (count-based capability gating).
+    const pushExtraFolders = (folders: { subsystem: string; label: string; }[]) => {
+      for (const fld of folders) {
+        const count = subsysCount[fld.subsystem];
+        if (!count) continue;
+        // Single-VDOM / single-VSYS boxes expose nothing beyond the device; hide the subtree.
+        if ((fld.subsystem === 'vdom' || fld.subsystem === 'vsys') && count <= 1) continue;
+        menuItems.push(new MenuFolder(fld.label, partialPath(fld.subsystem), this.hwType, fld.subsystem, this.itemId, LanSubsystemItemsFolder));
+      }
+    };
+
+    // F5 BIG-IP: load balancing objects first, in traffic-flow order (as in the BIG-IP GUI,
+    // Local Traffic before Network).
+    pushExtraFolders([
+      { subsystem: 'virtualserver', label: 'Virtual Server' },
+      { subsystem: 'pool', label: 'Pool' },
+      { subsystem: 'poolmember', label: 'Pool Member' },
+      { subsystem: 'node', label: 'Node' },
+    ]);
+
     menuItems.push(new MenuFolder('Port', partialPath("physical"), this.hwType, "physical", this.itemId, LanSubsystemItemsFolder));
 
-    if (subsysCount.vlan) {
-      menuItems.push(new MenuFolder('VLAN', partialPath("vlan"), this.hwType, "vlan", this.itemId, LanSubsystemItemsFolder));
-    }
     if (subsysCount.portchannel) {
       menuItems.push(new MenuFolder('Port Channel', partialPath("portchannel"), this.hwType, "portchannel", this.itemId, LanSubsystemItemsFolder));
+    }
+    if (subsysCount.vlan) {
+      menuItems.push(new MenuFolder('VLAN', partialPath("vlan"), this.hwType, "vlan", this.itemId, LanSubsystemItemsFolder));
     }
 
     // Note: a per-FortiGate "Managed Switches" subfolder was intentionally
@@ -285,117 +281,65 @@ export class LanDeviceFolder extends LanSubsystemFolder {
     // labelled with its parent FortiGate hostname for disambiguation).
     // Keeping a duplicate per-FortiGate listing would be redundant.
 
-    // Render extra per-device folders for any technology subsystem that has
-    // child items under this device (count-based capability gating).
-    const pushExtraFolders = (folders: { subsystem: string; label: string; }[]) => {
-      for (const fld of folders) {
-        const count = subsysCount[fld.subsystem];
-        if (!count) continue;
-        // Single-VDOM boxes expose nothing beyond System; hide the VDOM subtree.
-        if (fld.subsystem === 'vdom' && count <= 1) continue;
-        menuItems.push(new MenuFolder(fld.label, partialPath(fld.subsystem), this.hwType, fld.subsystem, this.itemId, LanSubsystemItemsFolder));
-      }
-    };
     pushExtraFolders([
       { subsystem: 'vdom', label: 'VDOM' },
-      // Tunnel Interface (ssl.root / tunnel_* / to-* from interface/select) hidden
-      // for now — use VPN Tunnel (vpntunnel) for IPsec throughput instead.
-      // { subsystem: 'tunnel', label: 'Tunnel Interface' },
+      { subsystem: 'vsys', label: 'VSYS' },
+      // FortiGate Tunnel Interface (ssl.root / tunnel_* / to-* from interface/select)
+      // hidden for now — use VPN Tunnel (vpntunnel) for IPsec throughput instead.
+      // Palo Alto tunnel.X interfaces carry the IPsec traffic, so they stay.
+      ...(this.hwType === HwTypeKey.PALOALTO ? [
+        { subsystem: 'tunnel', label: 'Tunnel Interface' },
+        { subsystem: 'routingpeer', label: 'Routing Peer' },
+        { subsystem: 'natpool', label: 'NAT Pool' },
+      ] : []),
     ]);
     pushExtraFolders([
       { subsystem: 'vpntunnel', label: 'VPN Tunnel' },
+      { subsystem: 'gpgateway', label: 'GlobalProtect' },
       { subsystem: 'sdwanmember', label: 'SD-WAN' },
       { subsystem: 'linkmonitor', label: 'Link' },
       { subsystem: 'hamember', label: 'HA' },
       { subsystem: 'managedap', label: 'FortiAP' },
       { subsystem: 'cpucore', label: 'CPU' },
+      { subsystem: 'dataplane', label: 'Data Plane' },
       { subsystem: 'sensor', label: 'Sensors' },
     ]);
     pushExtraFolders([
-      { subsystem: 'ha',         label: 'HA' },
-      { subsystem: 'ha_port',    label: 'HA Interface' },
-      { subsystem: 'nat',        label: 'NAT' },
+      { subsystem: 'ha', label: 'HA' },
+      { subsystem: 'ha_port', label: 'HA Interface' },
+      { subsystem: 'nat', label: 'NAT' },
       { subsystem: 'inspection', label: 'Security Inspection' },
-      { subsystem: 'bgp',        label: 'BGP' },
-      { subsystem: 'qos',        label: 'QoS' },
+      { subsystem: 'bgp', label: 'BGP' },
+      { subsystem: 'qos', label: 'QoS' },
     ]);
-
     this.children = menuItems;
     return menuItems;
   }
 
   /**
-   * Per-fortiswitch menu — emits Summary / Data / Packet / [PoE] / System /
-   * Health Status / Configuration / Topology + a Port subfolder. Uses
-   * dedicated page classes (LanSwitchdataPage, LanSwitchpacketPage,
-   * LanSwitchpoePage, LanSwitchsystemPage) wired to curated slices of
-   * `Lan.technology.fortiswitch.subsystems.device.single`. System exposes
-   * CPU / Memory / Temperature from managed-switch/health. VLAN is omitted:
-   * there are no per-VLAN traffic counters for managed switches.
+   * Per-fortiswitch menu — emits Summary / Totals / Health Status /
+   * Configuration / Topology + a Port subfolder. Data/Packet/PoE/System are
+   * consolidated into FortiswitchDevicetotalsPage (subtab groups), wired to
+   * curated slices of `Lan.technology.fortiswitch.subsystems.device.single`.
+   * System exposes CPU / Memory / Temperature from managed-switch/health.
+   * VLAN is omitted: there are no per-VLAN traffic counters for managed
+   * switches.
    */
   private async buildFortiswitchDeviceMenu(groupedItemId: string): Promise<MenuItem[]> {
     const partialPath = (subsystem: string) =>
       this.hwType + '/' + subsystem + '-items' + '?ids=' + groupedItemId;
 
-    // PoE capability gating: at least one child port has poe_capable=true.
-    // Resolve children of this switch via ItemRelation, then look up the
-    // poe_capable property for each port. Cheap query, runs only when this
-    // folder is expanded.
-    const childRels = await this.itemRelationsRepository.find({
-      relations: { _child: true },
-      where: {
-        parent: this.itemId.toString(),
-        _child: { hw_type: HwTypeKey.FORTISWITCH, subsystem: 'physical' },
-      },
-    });
-    const portIds = childRels.map(r => r._child?.item_id).filter(Boolean);
-    let poeAvailable = false;
-    if (portIds.length > 0) {
-      const props = await ItemPropertiesWrapper.getProperty(portIds, 'poe_capable');
-      poeAvailable = Object.values(props).some(p => {
-        const v = String(p?.value ?? '').toLowerCase();
-        return v === 'true' || v === '1';
-      });
-    }
-
     const items: MenuItem[] = [];
 
+    // Summary / Data / Packet / PoE / System are consolidated into one Total page
+    // (FortiswitchDevicetotalsPage), which gates the PoE and System subtab
+    // groups itself (poe_capable / has_switch_health).
     items.push(new MenuLink(
-      'Summary',
-      `${this.hwType}/device-summary?item_id=${groupedItemId}`,
-      'device-summary',
+      'Totals',
+      `${this.hwType}/device-totals?item_id=${groupedItemId}`,
+      'totals',
       groupedItemId,
       true,
-    ));
-
-    items.push(new MenuLink(
-      'Data',
-      `${this.hwType}/switch-data?item_id=${groupedItemId}`,
-      'switch-data',
-      groupedItemId,
-    ));
-
-    items.push(new MenuLink(
-      'Packet',
-      `${this.hwType}/switch-packet?item_id=${groupedItemId}`,
-      'switch-packet',
-      groupedItemId,
-    ));
-
-    if (poeAvailable) {
-      items.push(new MenuLink(
-        'PoE',
-        `${this.hwType}/switch-poe?item_id=${groupedItemId}`,
-        'switch-poe',
-        groupedItemId,
-      ));
-    }
-
-    items.push(new MenuLink(
-      'System',
-      `${this.hwType}/switch-system?item_id=${groupedItemId}`,
-      'switch-system',
-      groupedItemId,
     ));
 
     items.push(new MenuLink(
@@ -484,16 +428,48 @@ export class LanSubsystemItemsFolder extends LanSubsystemFolder {
     ) {
       if (this.subsystem.includes('items')) {
         const subsys = this.subsystem.replace('-items', '').replace('items', '');
-        const shouldShowFortigateTotals = this.hwType === HwTypeKey.FORTIGATE && [
-          'vlan',
-          'vdom',
-          'cpucore',
-          'vpntunnel',
-          'sdwanmember',
-          'linkmonitor',
-          'hamember',
-          'managedap',
-        ].includes(subsys);
+        // Subsystem folders that start with a "Totals" link (all items in one graph).
+        const totalsSubsystems: Partial<Record<string, string[]>> = {
+          [HwTypeKey.LANCISCO]: ['portchannel', 'vlan'],
+          [HwTypeKey.LANOTHERS]: ['portchannel', 'vlan'],
+          [HwTypeKey.FIREWALLCISCO]: ['portchannel', 'vlan'],
+          [HwTypeKey.JUNIPER]: ['physical', 'portchannel', 'vlan'],
+          [HwTypeKey.FORTIGATE]: [
+            'portchannel',
+            'vlan',
+            'vdom',
+            'cpucore',
+            'vpntunnel',
+            'sdwanmember',
+            'linkmonitor',
+            'hamember',
+            'managedap',
+          ],
+          [HwTypeKey.PALOALTO]: [
+            'physical',
+            'portchannel',
+            'vlan',
+            'tunnel',
+            'vsys',
+            'vpntunnel',
+            'gpgateway',
+            'hamember',
+            'routingpeer',
+            'natpool',
+            'dataplane',
+          ],
+          [HwTypeKey.F5LOADBALANCER]: [
+            'node',
+            'pool',
+            'poolmember',
+            'cpucore',
+            'virtualserver',
+            'vlan',
+            'portchannel',
+            'physical',
+          ],
+        };
+        const shouldShowTotals = totalsSubsystems[this.hwType]?.includes(subsys) ?? false;
         const totalsDef = Lan.technology[this.hwType]?.['subsystems']?.[subsys]?.['totals'];
         const totalsPageType = totalsDef
           ? (Object.prototype.hasOwnProperty.call(totalsDef, 'total') ? 'total' : Object.keys(totalsDef)[0])
@@ -543,7 +519,7 @@ export class LanSubsystemItemsFolder extends LanSubsystemFolder {
           return menuItems;
         }
 
-        if (shouldShowFortigateTotals && totalsPageType) {
+        if (shouldShowTotals && totalsPageType) {
           const totalsPath = this.hwType + '/' + subsys + '-' + totalsPageType + '?item_id=' + groupedItemId;
           menuItems.push(new MenuLink('Totals', totalsPath, subsys + '-totals', this.itemId));
         }
@@ -594,42 +570,6 @@ export class LanSubsystemItemsFolder extends LanSubsystemFolder {
           menuItems.push(new MenuFolder('Unused', path, this.hwType.toLowerCase(), 'unused-ports', this.itemId, LanSubsystemItemsFolder));
         }
         this.children = menuItems;
-      } else {
-
-        menuItems.push(new MenuLink('Summary', this.hwType.toLowerCase() + '/device-summary?item_id=' + this.itemId, 'device-summary', this.itemId, true));
-
-        let i = 0;
-        for (const page in Lan.technology[this.hwType]['subsystems'][this.subsystem]['totals']) {
-          const item = Lan.technology[this.hwType]['subsystems'][this.subsystem]['totals'][page];
-          //console.log(item);
-          menuItems.push(
-            new MenuLink(
-              item['label'],
-              this.hwType + '/' + this.subsystem + '-' + page + '?item_id=' + groupedItemId,
-              this.subsystem + '-totals',
-              undefined
-            )
-          );
-          i++;
-        }
-
-        //menuItems.push(new MenuLink(
-        //  'Health status',
-        //  this.hwType + '/health-status?item_id=' + this.itemId,
-        //  'healthstatus',
-        //  this.itemId
-        //));
-
-        //menuItems.push(new MenuLink(
-        //  'Configuration',
-        //  this.hwType + '/configuration?item_id=' + this.itemId,
-        //  'configuration',
-        //  this.itemId
-        //));
-
-        //let path = this.hwType + '/' + this.subsystem + '-items' + (this.itemId !== null ? '?ids=' + this.itemId : '');
-        //menuItems.push(new MenuFolder('Port', path, this.hwType, this.subsystem, this.itemId, LanSubsystemItemsFolder));
-        //this.children = menuItems;
       }
     }
     // Sensor category folder: sensor-TYPE-items with items filtered by sensor_type
@@ -744,6 +684,13 @@ export class LanItemPage extends LanSingleItemPage {
     this.subsystem = this.pageType.split('-')[0];
     this.pageType = this.pageType.split('-')[1];
 
+    // Unknown page type (e.g. an old bookmark to a page removed by the menu
+    // consolidation: data / packet / system / device-summary …)
+    const subsysDef = Lan.technology[this.hwType]?.['subsystems']?.[this.subsystem];
+    if (this.pageType ? !subsysDef?.['totals']?.[this.pageType] : !subsysDef) {
+      return this.getFallbackPage();
+    }
+
     let lanItems = [];
     let tabs: Tab[] = [];
     let title: string;
@@ -807,32 +754,61 @@ export class LanItemPage extends LanSingleItemPage {
       const subsysLabel = Lan.technology[this.hwType]?.['subsystems']?.[this.subsystem]?.['label'];
       title = subsysLabel ? `${subsysLabel} totals` : `${this.subsystem} totals`;
 
+      // F5 nodes can belong to several pools at once (same IP, different
+      // pool/port), so this is shown as a plain comma-separated list rather
+      // than a single clickable link - see F5 Node/PoolMember doc comments.
+      let poolsByNode: Map<string, Set<string>> | undefined;
+      if (this.hwType === HwTypeKey.F5LOADBALANCER && this.subsystem === 'node') {
+        const { F5TopologyBuilder } = await import('./topology/builders/F5TopologyBuilder');
+        const rows = await F5TopologyBuilder.buildConnectionRowsForDevice(this.itemId);
+        poolsByNode = new Map<string, Set<string>>();
+        for (const r of rows) {
+          if (!r.nodeItemId || !r.poolLabel) continue;
+          if (!poolsByNode.has(r.nodeItemId)) poolsByNode.set(r.nodeItemId, new Set());
+          poolsByNode.get(r.nodeItemId).add(r.poolLabel);
+        }
+      }
+
+      // GraphPlotUtil keys graph-table rows by plain node uuid only while a
+      // box has <= MAX_GROUP_METRICS(2) metrics; past that it keys rows by
+      // `uuid + metric` (one row per node per metric, e.g. the 3-metric
+      // Connections tab) - populate both key shapes so the Pool column
+      // matches regardless of which tab/metric-count it's attached to.
+      const buildNodePoolProperty = (metrics: IFullMetric[]): GraphTableProperty | undefined => {
+        if (!poolsByNode?.size) return undefined;
+        const values: Record<string, GraphTablePropertyItem> = {};
+        for (const nodeId of lanItems) {
+          const pools = poolsByNode.get(nodeId);
+          const item: GraphTablePropertyItem = { value: pools ? [...pools].join(', ') : '' };
+          values[nodeId] = item;
+          for (const m of metrics) {
+            if (m.metric) values[nodeId + m.metric] = item;
+          }
+        }
+        return { label: 'Pool', values };
+      };
+
       // FortiGate CPU "Totals" gets two views of the same cpu_usage series:
       //   - "CPU %"   device-wide usage (one aggregated line)
       //   - "CPU all" per-core usage (one line per core)
       if (this.hwType === HwTypeKey.FORTIGATE && this.subsystem === 'cpucore' && this.pageType === 'profile') {
         const usageMetrics = Lan.technology[HwTypeKey.FORTIGATE]?.['subsystems']?.['cpucore']?.['totals']?.['profile']?.['tabs']?.usage?.metrics;
         if (usageMetrics) {
-          tabs.push({
-            title: 'CPU %',
-            tabId: 'lan-cpucore-usage',
-            content: [{ type: BOX_TYPE.FourGraphBox, metrics: usageMetrics, uuids: [this.itemId], aggregated: true } as FourGraphBox],
-          });
+          const cpucoreFactory = new TabFactory(ClassKey.LAN, this.hwType as HwTypeKey, this.subsystem, [this.itemId]);
+          tabs.push(cpucoreFactory.createTab('CPU %', usageMetrics, { setAggregated: true, tabId: 'lan-cpucore-usage' }));
           if (lanItems.length) {
-            tabs.push({
-              title: 'CPU all',
-              tabId: 'lan-cpucore-all',
-              // aggregated:true so the legend/table splits per core (one row per
-              // core) instead of collapsing all cores into a single "CPU Usage"
-              // row. The line metric still renders one line per core.
-              content: [{ type: BOX_TYPE.FourGraphBox, metrics: usageMetrics, uuids: lanItems, aggregated: true } as FourGraphBox],
-            });
+            cpucoreFactory.setItems(lanItems);
+            // aggregated:true so the legend/table splits per core (one row per
+            // core) instead of collapsing all cores into a single "CPU Usage"
+            // row. The line metric still renders one line per core.
+            tabs.push(cpucoreFactory.createTab('CPU all', usageMetrics, { setAggregated: true, tabId: 'lan-cpucore-all' }));
           }
         }
         this.page = new Page(title, tabs);
         return this.page;
       }
 
+      const totalsFactory = new TabFactory(ClassKey.LAN, this.hwType as HwTypeKey, this.subsystem, lanItems);
       for (const tabIndex in Lan.technology[this.hwType]['subsystems'][this.subsystem]['totals'][
         this.pageType
       ]['tabs']) {
@@ -843,12 +819,10 @@ export class LanItemPage extends LanSingleItemPage {
           Lan.technology[this.hwType]['subsystems'][this.subsystem]['totals'][this.pageType]['tabs'][
           tabIndex
           ];
-        const graphBox = (metrics: IFullMetric[]): FourGraphBox => ({
-          type: BOX_TYPE.FourGraphBox,
-          metrics,
-          uuids: lanItems,
-          aggregated: true,
-        } as FourGraphBox);
+        const graphBox = (metrics: IFullMetric[]): FourGraphBox => {
+          const poolProperty = buildNodePoolProperty(metrics);
+          return totalsFactory.buildBox(metrics, BOX_TYPE.FourGraphBox, undefined, { setAggregated: true, ...(poolProperty ? { properties: [poolProperty] } : {}) });
+        };
         if (
           ['sdwanmember', 'linkmonitor'].includes(this.subsystem) &&
           tabIndex === 'sla' &&
@@ -922,6 +896,7 @@ export class LanItemPage extends LanSingleItemPage {
           }
         }
 
+        const singleFactory = new TabFactory(ClassKey.LAN, this.hwType as HwTypeKey, this.subsystem, lanItems);
         for (const tabIndex in Lan.technology[this.hwType]['subsystems'][this.subsystem]['single']) {
           // Skip tabs irrelevant to this sensor's type
           if (sensorTypeFilter && tabIndex !== sensorTypeFilter) {
@@ -932,12 +907,8 @@ export class LanItemPage extends LanSingleItemPage {
             console.error("Cannot find tab definition for " + tabIndex);
             continue;
           }
-          const graphBox = (metrics: IFullMetric[]): FourGraphBox => ({
-            type: BOX_TYPE.FourGraphBox,
-            metrics,
-            uuids: lanItems,
-            aggregated: false,
-          } as FourGraphBox);
+          const graphBox = (metrics: IFullMetric[]): FourGraphBox =>
+            singleFactory.buildBox(metrics, BOX_TYPE.FourGraphBox, undefined, { setAggregated: false });
           if (tab.subTabs?.length) {
             tabs.push({
               title: tab.label ? tab.label : 'unlabeled',
@@ -957,10 +928,46 @@ export class LanItemPage extends LanSingleItemPage {
             content: [graphBox(tab.metrics)],
           });
         }
+
+        if (Topology.hasTopology(ClassKey.LAN, this.hwType, this.subsystem)) {
+          tabs.push(
+            await Topology.getTopologyRequestTab(item.hw_type, item.subsystem, item.item_id)
+          );
+        }
       }
     }
 
     this.page = new Page(title, tabs);
+    return this.page;
+  }
+
+  /**
+   * Device → its Total page (tabs and subtabs, Summary first), anything else → empty page.
+   * Total pages are imported lazily: they import from this module (circular dependency).
+   */
+  private async getFallbackPage(): Promise<Page> {
+    const item = this.itemId ? await this.objectItemsRepository.findOneBy({ item_id: this.itemId }) : null;
+    if (item?.subsystem !== 'device') {
+      this.page = new Page('', []);
+      return this.page;
+    }
+
+    let totalsPage: { getPage(): Promise<Page> };
+    if (item.hw_type === HwTypeKey.FORTIGATE) {
+      const { FortigateDevicetotalsPage } = await import('./fortigate/FortigateDevicetotalsPage');
+      totalsPage = new FortigateDevicetotalsPage(this.itemId, this.request, this.group_id);
+    } else if (item.hw_type === HwTypeKey.FIREWALLCISCO) {
+      const { FirewallciscoDevicetotalsPage } = await import('./firewallcisco/FirewallciscoDevicetotalsPage');
+      totalsPage = new FirewallciscoDevicetotalsPage(this.itemId, this.request, this.group_id);
+    } else if (item.hw_type === HwTypeKey.F5LOADBALANCER) {
+      const { F5loadbalancerDevicetotalsPage } = await import('./f5loadbalancer/F5loadbalancerDevicetotalsPage');
+      totalsPage = new F5loadbalancerDevicetotalsPage(this.itemId, this.request, this.group_id);
+    } else if (item.hw_type === HwTypeKey.FORTISWITCH) {
+      totalsPage = new FortiswitchDevicetotalsPage(this.itemId, this.request, this.group_id);
+    } else {
+      totalsPage = new LanDevicetotalsPage(this.itemId, this.request, this.group_id);
+    }
+    this.page = await totalsPage.getPage();
     return this.page;
   }
 }
@@ -993,6 +1000,7 @@ export class LanSystemPage extends LanSingleItemPage {
     // The device's cpu_usage already carries the overall CPU across all cores,
     // so "CPU %" renders a single line instead of one line per core entity.
     const tabs: Tab[] = [];
+    const systemFactory = new TabFactory(ClassKey.LAN, this.hwType as HwTypeKey, 'device', [this.itemId]);
 
     for (const tabKey in singleDef) {
       const tab = singleDef[tabKey];
@@ -1005,12 +1013,7 @@ export class LanSystemPage extends LanSingleItemPage {
             title: st.label,
             tabId: st.tabId ?? `lan-system-${tabKey}-${st.label}`,
             content: [
-              {
-                type: BOX_TYPE.FourGraphBox,
-                metrics: st.metrics,
-                uuids: [this.itemId],
-                aggregated: false,
-              } as FourGraphBox,
+              systemFactory.buildBox(st.metrics, BOX_TYPE.FourGraphBox, undefined, { setAggregated: false }),
             ],
           })),
         });
@@ -1020,12 +1023,7 @@ export class LanSystemPage extends LanSingleItemPage {
         title: tab.label || tabKey,
         tabId: `lan-system-${tabKey}`,
         content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: tab.metrics,
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
+          systemFactory.buildBox(tab.metrics, BOX_TYPE.FourGraphBox, undefined, { setAggregated: false }),
         ],
       });
     }
@@ -1033,6 +1031,12 @@ export class LanSystemPage extends LanSingleItemPage {
     this.page = new Page('System', tabs);
     return this.page;
   }
+}
+
+/** Parses a property value ('true'/'1' case-insensitive) as boolean-truthy. */
+function isTruthyProp(v: unknown): boolean {
+  const s = String(v ?? '').toLowerCase();
+  return s === 'true' || s === '1';
 }
 
 /** Child physical port item_ids for a FortiSwitch device. */
@@ -1047,8 +1051,8 @@ async function resolveFortiswitchPhysicalIds(switchItemId: string): Promise<stri
   return childRels.map(r => r._child?.item_id).filter((id): id is string => Boolean(id));
 }
 
-/** Fleet / group System page: lancisco (cpu/memory subsystems) + fortigate (device). */
-async function buildLanCpuMemoryTabs(
+/** Fleet / group System page: lancisco (cpu/memory subsystems) + fortigate+f5loadbalancer combined into one device box (they share the same cpu_usage/memory_used_percent metric definitions). */
+export async function buildLanCpuMemoryTabs(
   repo: ReturnType<ReturnType<typeof getDataSource>['getRepository']>,
   opts?: { parentDeviceId?: string; parentDeviceIds?: string[] },
 ): Promise<Tab[]> {
@@ -1075,9 +1079,11 @@ async function buildLanCpuMemoryTabs(
   });
 
   let fortigateIds: string[] = [];
+  let paloaltoIds: string[] = [];
   if (opts?.parentDeviceId) {
-    const item = await repo.findOneBy({ item_id: opts.parentDeviceId, hw_type: HwTypeKey.FORTIGATE, subsystem: 'device' });
-    if (item) fortigateIds = [item.item_id];
+    const item = await repo.findOneBy({ item_id: opts.parentDeviceId });
+    if (item?.hw_type === HwTypeKey.FORTIGATE) fortigateIds = [item.item_id];
+    if (item?.hw_type === HwTypeKey.PALOALTO) paloaltoIds = [item.item_id];
   } else if (opts?.parentDeviceIds?.length) {
     const fgDevices = await repo.find({
       where: {
@@ -1087,12 +1093,69 @@ async function buildLanCpuMemoryTabs(
       },
     });
     fortigateIds = fgDevices.map(d => d.item_id);
+    const paloaltoDevices = await repo.find({
+      where: {
+        subsystem: 'device',
+        hw_type: HwTypeKey.PALOALTO,
+        item_id: In(opts.parentDeviceIds),
+      },
+    });
+    paloaltoIds = paloaltoDevices.map(d => d.item_id);
   } else {
     const fgDevices = await repo.find({
       where: { subsystem: 'device', hw_type: HwTypeKey.FORTIGATE },
     });
     fortigateIds = fgDevices.map(d => d.item_id);
+    const paloaltoDevices = await repo.find({
+      where: { subsystem: 'device', hw_type: HwTypeKey.PALOALTO },
+    });
+    paloaltoIds = paloaltoDevices.map(d => d.item_id);
   }
+
+  let juniperIds: string[] = [];
+  if (opts?.parentDeviceId) {
+    const item = await repo.findOneBy({ item_id: opts.parentDeviceId, hw_type: HwTypeKey.JUNIPER, subsystem: 'device' });
+    if (item) juniperIds = [item.item_id];
+  } else if (opts?.parentDeviceIds?.length) {
+    const juniperDevices = await repo.find({
+      where: {
+        subsystem: 'device',
+        hw_type: HwTypeKey.JUNIPER,
+        item_id: In(opts.parentDeviceIds),
+      },
+    });
+    juniperIds = juniperDevices.map(d => d.item_id);
+  } else {
+    const juniperDevices = await repo.find({
+      where: { subsystem: 'device', hw_type: HwTypeKey.JUNIPER },
+    });
+    juniperIds = juniperDevices.map(d => d.item_id);
+  }
+
+  let f5Ids: string[] = [];
+  if (opts?.parentDeviceId) {
+    const item = await repo.findOneBy({ item_id: opts.parentDeviceId, hw_type: HwTypeKey.F5LOADBALANCER, subsystem: 'device' });
+    if (item) f5Ids = [item.item_id];
+  } else if (opts?.parentDeviceIds?.length) {
+    const f5Devices = await repo.find({
+      where: {
+        subsystem: 'device',
+        hw_type: HwTypeKey.F5LOADBALANCER,
+        item_id: In(opts.parentDeviceIds),
+      },
+    });
+    f5Ids = f5Devices.map(d => d.item_id);
+  } else {
+    const f5Devices = await repo.find({
+      where: { subsystem: 'device', hw_type: HwTypeKey.F5LOADBALANCER },
+    });
+    f5Ids = f5Devices.map(d => d.item_id);
+  }
+
+  // FortiGate and F5 share the exact same cpu_usage/memory_used_percent
+  // metric definitions (same object in class/Lan.ts), so they're combined
+  // into a single box/table here rather than getting one box each.
+  const fortigateAndF5Ids = [...fortigateIds, ...f5Ids];
 
   const switchParent: GraphBaseParent = { label: 'Switch', subsystem: 'device' };
   const tabs: Tab[] = [];
@@ -1109,23 +1172,40 @@ async function buildLanCpuMemoryTabs(
       factory.createTab(
         'CPU',
         { metric: 'cpu_system', default: MPDefault.LINE },
-        undefined,
-        switchParent,
-        true,
-        'lan-cpu-lancisco',
+        { parent: switchParent, setAggregated: true, tabId: 'lan-cpu-lancisco' },
       ).content[0] as FourGraphBox,
     );
   }
-  if (fortigateIds.length) {
-    const factory = new TabFactory(ClassKey.LAN, HwTypeKey.FORTIGATE, 'device', fortigateIds);
+  if (fortigateAndF5Ids.length) {
+    const factory = new TabFactory(ClassKey.LAN, HwTypeKey.FORTIGATE, 'device', fortigateAndF5Ids);
     cpuContent.push(
       factory.createTab(
         'CPU',
         { metric: 'cpu_usage', default: MPDefault.LINE },
-        undefined,
-        undefined,
-        true,
-        'lan-cpu-fortigate',
+        { setAggregated: true, tabId: 'lan-cpu-fortigate' },
+      ).content[0] as FourGraphBox,
+    );
+  }
+  if (paloaltoIds.length) {
+    const factory = new TabFactory(ClassKey.LAN, HwTypeKey.PALOALTO, 'device', paloaltoIds);
+    cpuContent.push(
+      factory.createTab(
+        'CPU',
+        [
+          { metric: 'dataplane_cpu_usage', default: MPDefault.LINE, order: 0 },
+          { metric: 'management_cpu_usage', default: MPDefault.LINE, order: 1 },
+        ],
+        { setAggregated: true, tabId: 'lan-cpu-paloalto' },
+      ).content[0] as FourGraphBox,
+    );
+  }
+  if (juniperIds.length) {
+    const factory = new TabFactory(ClassKey.LAN, HwTypeKey.JUNIPER, 'device', juniperIds);
+    cpuContent.push(
+      factory.createTab(
+        'CPU',
+        { metric: 'cpu_usage', default: MPDefault.LINE },
+        { setAggregated: true, tabId: 'lan-cpu-juniper' },
       ).content[0] as FourGraphBox,
     );
   }
@@ -1145,23 +1225,37 @@ async function buildLanCpuMemoryTabs(
       factory.createTab(
         'Memory',
         { metric: 'memory_used_percent', default: MPDefault.LINE },
-        undefined,
-        switchParent,
-        true,
-        'lan-memory-lancisco',
+        { parent: switchParent, setAggregated: true, tabId: 'lan-memory-lancisco' },
       ).content[0] as FourGraphBox,
     );
   }
-  if (fortigateIds.length) {
-    const factory = new TabFactory(ClassKey.LAN, HwTypeKey.FORTIGATE, 'device', fortigateIds);
+  if (fortigateAndF5Ids.length) {
+    const factory = new TabFactory(ClassKey.LAN, HwTypeKey.FORTIGATE, 'device', fortigateAndF5Ids);
     memoryContent.push(
       factory.createTab(
         'Memory',
         { metric: 'memory_used_percent', default: MPDefault.LINE },
-        undefined,
-        undefined,
-        true,
-        'lan-memory-fortigate',
+        { setAggregated: true, tabId: 'lan-memory-fortigate' },
+      ).content[0] as FourGraphBox,
+    );
+  }
+  if (paloaltoIds.length) {
+    const factory = new TabFactory(ClassKey.LAN, HwTypeKey.PALOALTO, 'device', paloaltoIds);
+    memoryContent.push(
+      factory.createTab(
+        'Memory',
+        { metric: 'memory_used_percent', default: MPDefault.LINE },
+        { setAggregated: true, tabId: 'lan-memory-paloalto' },
+      ).content[0] as FourGraphBox,
+    );
+  }
+  if (juniperIds.length) {
+    const factory = new TabFactory(ClassKey.LAN, HwTypeKey.JUNIPER, 'device', juniperIds);
+    memoryContent.push(
+      factory.createTab(
+        'Memory',
+        { metric: 'memory_used_percent', default: MPDefault.LINE },
+        { setAggregated: true, tabId: 'lan-memory-juniper' },
       ).content[0] as FourGraphBox,
     );
   }
@@ -1173,142 +1267,96 @@ async function buildLanCpuMemoryTabs(
 }
 
 /**
- * Renders a curated subset of `Lan.technology.fortiswitch.subsystems.device.single`
- * as Tabs (one FourGraphBox per single-key). Used by FortiSwitch per-device
- * pages (Data / Packet / PoE) that share the same device.single
- * source block but expose different tab sets. The URL-slug to class-name
- * mapping is enforced by `MenuHandler.formatTypeName` dash-stripping logic:
- * `switch-data` -> LanSwitchdataPage, `switch-packet` -> LanSwitchpacketPage,
- * etc.
+ * Adds the VLAN subtab group (routed/unrouted variants when the property is
+ * present, plus a combined block) to `factory` for the given device. No-op
+ * when the device has no VLAN children. Shared by LanDevicetotalsPage and
+ * per-hwType device-totals pages (e.g. Firewallcisco) that reuse the same
+ * VLAN subsystem shape.
  */
-abstract class LanFortiswitchSinglePage extends LanSingleItemPage {
-  protected abstract title: string;
-  protected abstract singleKeys: string[];
-  subsystem = 'device';
-  withItemId: boolean = true;
+export async function addLanVlanSubtabs(
+  factory: TabFactory,
+  repo: ReturnType<ReturnType<typeof getDataSource>['getRepository']>,
+  deviceId: string,
+): Promise<void> {
+  const vlanItems = await repo.find({
+    relations: { properties: true },
+    where: { subsystem: 'vlan', parents: { parent: deviceId } },
+  });
+  if (vlanItems.length === 0) return;
 
-  constructor(itemId: string, request: Request, group_id?: string) {
-    super(HwTypeKey.FORTISWITCH, null, itemId, request);
-    this.group_id = group_id;
+  const allVlanIds = vlanItems.map(i => i.item_id);
+  const routed = vlanItems.filter(d => d.properties?.find(p => p.property_value === 'routed')).map(i => i.item_id);
+  const unrouted = vlanItems.filter(d => d.properties?.find(p => p.property_value === 'unrouted')).map(i => i.item_id);
+  const showRoutedUnrouted = vlanItems.some(d =>
+    d.properties?.some(p => p.property_value === 'routed' || p.property_value === 'unrouted'),
+  );
+
+  factory.setSubsystem('vlan');
+
+  if (showRoutedUnrouted) {
+    factory.setItems(routed);
+    factory.addSubtab('VLAN', 'lan-vlan-routed-in-bits', 'Routed In [b]', { metric: 'bits_data_in', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    factory.addSubtab('VLAN', 'lan-vlan-routed-out-bits', 'Routed Out [b]', { metric: 'bits_data_out', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    factory.addSubtab('VLAN', 'lan-vlan-routed-in-bytes', 'Routed In [B]', { metric: 'data_in', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    factory.addSubtab('VLAN', 'lan-vlan-routed-out-bytes', 'Routed Out [B]', { metric: 'data_out', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    factory.setItems(unrouted);
+    factory.addSubtab('VLAN', 'lan-vlan-unrouted-in-bits', 'Unrouted In [b]', { metric: 'bits_data_in', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    factory.addSubtab('VLAN', 'lan-vlan-unrouted-out-bits', 'Unrouted Out [b]', { metric: 'bits_data_out', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    factory.addSubtab('VLAN', 'lan-vlan-unrouted-in-bytes', 'Unrouted In [B]', { metric: 'data_in', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    factory.addSubtab('VLAN', 'lan-vlan-unrouted-out-bytes', 'Unrouted Out [B]', { metric: 'data_out', default: MPDefault.AREA_STACKED }, { setAggregated: true });
   }
 
-  async getPage() {
-    const singleDef = Lan.technology[HwTypeKey.FORTISWITCH]?.['subsystems']?.['device']?.['single'];
-    const tabs: Tab[] = [];
-    const portIds = await resolveFortiswitchPhysicalIds(this.itemId);
-    if (singleDef) {
-      for (const key of this.singleKeys) {
-        const def = singleDef[key];
-        if (!def) continue;
-        const usePortChildren = def.childSubsystem === 'physical' && portIds.length > 0;
-        const uuids = usePortChildren ? portIds : [this.itemId];
-        const aggregated = usePortChildren;
-        const graphBox = (metrics: IFullMetric[]): FourGraphBox => ({
-          type: BOX_TYPE.FourGraphBox,
-          metrics,
-          uuids,
-          aggregated,
-        } as FourGraphBox);
-        if (def.subTabs?.length) {
-          tabs.push({
-            title: def.label || key,
-            tabId: `${HwTypeKey.FORTISWITCH}-${this.title.toLowerCase()}-${key}`,
-            content: [],
-            subTabs: def.subTabs.map(st => ({
-              title: st.label,
-              tabId: st.tabId ?? st.label,
-              content: [graphBox(st.metrics)],
-            })),
-          });
-          continue;
-        }
-        tabs.push({
-          title: def.label || key,
-          tabId: `${HwTypeKey.FORTISWITCH}-${this.title.toLowerCase()}-${key}`,
-          content: [graphBox(def.metrics)],
-        });
-      }
-    }
-    this.page = new Page(this.title, tabs);
-    return this.page;
-  }
+  factory.setItems(allVlanIds);
+  factory.addSubtab('VLAN', 'lan-vlan-in-bits', 'In [b]', { metric: 'bits_data_in', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+  factory.addSubtab('VLAN', 'lan-vlan-out-bits', 'Out [b]', { metric: 'bits_data_out', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+  factory.addSubtab('VLAN', 'lan-vlan-in-bytes', 'In [B]', { metric: 'data_in', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+  factory.addSubtab('VLAN', 'lan-vlan-out-bytes', 'Out [B]', { metric: 'data_out', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+  factory.addSubtab('VLAN', 'lan-vlan-in-util', 'In [%]', { metric: 'utilization_in', default: MPDefault.LINE }, { setAggregated: true });
+  factory.addSubtab('VLAN', 'lan-vlan-out-util', 'Out [%]', { metric: 'utilization_out', default: MPDefault.LINE }, { setAggregated: true });
+  factory.addSubtab('VLAN', 'lan-vlan-unicast-pkts-in', 'Packets In', { metric: 'unicast_pkts_in', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+  factory.addSubtab('VLAN', 'lan-vlan-unicast-pkts-out', 'Packets Out', { metric: 'unicast_pkts_out', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+  factory.addSubtab('VLAN', 'lan-vlan-error-in', 'Errors In', { metric: 'error_in', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+  factory.addSubtab('VLAN', 'lan-vlan-error-out', 'Errors Out', { metric: 'error_out', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+  factory.addSubtab('VLAN', 'lan-vlan-discards-in', 'Discards In', { metric: 'discards_in', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+  factory.addSubtab('VLAN', 'lan-vlan-discards-out', 'Discards Out', { metric: 'discards_out', default: MPDefault.AREA_STACKED }, { setAggregated: true });
 }
 
-export class LanSwitchdataPage extends LanFortiswitchSinglePage {
-  protected title = 'Data';
-  protected singleKeys = [
-    'bits_data_in',
-    'bits_data_out',
-    'data_in',
-    'data_out',
-    'utilization_in',
-    'utilization_out',
-  ];
+/**
+ * Adds the Port Channel subtab group to `factory` for the given device.
+ * No-op when the device has no Port Channel children. Shared by
+ * LanDevicetotalsPage and per-hwType device-totals pages (e.g. Firewallcisco).
+ */
+export async function addLanPortchannelSubtabs(
+  factory: TabFactory,
+  repo: ReturnType<ReturnType<typeof getDataSource>['getRepository']>,
+  deviceId: string,
+): Promise<void> {
+  const pcItems = await repo.find({
+    where: { subsystem: 'portchannel', parents: { parent: deviceId } },
+  });
+  if (pcItems.length === 0) return;
+
+  factory.setItems(pcItems.map(i => i.item_id));
+  factory.setSubsystem('portchannel');
+  factory.addSubtab('Port Channel', 'lan-pc-in-bits', 'In [b]', { metric: 'bits_data_in', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+  factory.addSubtab('Port Channel', 'lan-pc-out-bits', 'Out [b]', { metric: 'bits_data_out', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+  factory.addSubtab('Port Channel', 'lan-pc-in-bytes', 'In [B]', { metric: 'data_in', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+  factory.addSubtab('Port Channel', 'lan-pc-out-bytes', 'Out [B]', { metric: 'data_out', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+  factory.addSubtab('Port Channel', 'lan-pc-in-util', 'In [%]', { metric: 'utilization_in', default: MPDefault.LINE }, { setAggregated: true });
+  factory.addSubtab('Port Channel', 'lan-pc-out-util', 'Out [%]', { metric: 'utilization_out', default: MPDefault.LINE }, { setAggregated: true });
+  factory.addSubtab('Port Channel', 'lan-pc-unicast-pkts-in', 'Packets In', { metric: 'unicast_pkts_in', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+  factory.addSubtab('Port Channel', 'lan-pc-unicast-pkts-out', 'Packets Out', { metric: 'unicast_pkts_out', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+  factory.addSubtab('Port Channel', 'lan-pc-error-in', 'Errors In', { metric: 'error_in', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+  factory.addSubtab('Port Channel', 'lan-pc-error-out', 'Errors Out', { metric: 'error_out', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+  factory.addSubtab('Port Channel', 'lan-pc-discards-in', 'Discards In', { metric: 'discards_in', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+  factory.addSubtab('Port Channel', 'lan-pc-discards-out', 'Discards Out', { metric: 'discards_out', default: MPDefault.AREA_STACKED }, { setAggregated: true });
 }
 
-export class LanSwitchpacketPage extends LanSimplePage {
-  title = 'Packet';
-  withItemId = true;
+export class LanGlobalperformancePage extends LanSimplePage implements HasPerformanceIngredients {
+  title: string = 'Performance View';
 
-  constructor(itemId: string, request: Request, group_id?: string) {
-    super(itemId, request, group_id);
-  }
-
-  async getPage() {
-    const tabFactory = new TabFactory(ClassKey.LAN, HwTypeKey.FORTISWITCH, 'device', [this.itemId]);
-    const stacked = MPDefault.AREA_STACKED;
-    const tabs: Tab[] = [
-      tabFactory.createTab('Packet [pkts] In',  { metric: 'unicast_pkts_in',  default: stacked }, undefined, undefined, true, 'fsw-pkt-unicast-in'),
-      tabFactory.createTab('Packet [pkts] Out', { metric: 'unicast_pkts_out', default: stacked }, undefined, undefined, true, 'fsw-pkt-unicast-out'),
-    ];
-    this.page = new Page(this.title, tabs);
-    return this.page;
-  }
-}
-
-export class LanSwitchpoePage extends LanFortiswitchSinglePage {
-  protected title = 'PoE';
-  protected singleKeys = ['poe'];
-}
-
-export class LanSwitchsystemPage extends LanFortiswitchSinglePage {
-  protected title = 'System';
-  protected singleKeys = ['cpu_percent', 'memory_percent', 'temperature'];
-}
-
-export class LanTotalsPage extends LanSimplePage {
-  title: string = 'Data';
-  type: string;
-  withItemId: boolean = true;
-
-  constructor(pageType: string, itemId: string, request?: Request, group_id?: string) {
-    super(itemId, request);
-    this.type = pageType;
-    this.group_id = group_id;
-  }
-
-  /** Per-hw_type filter for device-level Data/Packet physical port lists. */
-  protected filterPhysicalPortsForTotals(_parent: ObjectItem | null, ports: ObjectItem[]): ObjectItem[] {
-    return ports;
-  }
-
-  async getPage() {
-    let title = 'Data';
-
-    if (this.type === 'cpumemory') {
-      title = 'System';
-      const tabs = await buildLanCpuMemoryTabs(
-        this.objectItemsRepository,
-        this.itemId ? { parentDeviceId: this.itemId } : undefined,
-      );
-      this.page = new Page(title, tabs);
-      return this.page;
-    }
-
-    let tabs: Tab[] = [];
-
-    let subsys = "device";
-    let options: FindManyOptions<ObjectItem> = {
+  async buildBoxIngredients() {
+    let devices = await this.objectItemsRepository.find({
       relations: {
         hw_type_entity: true
       },
@@ -1318,298 +1366,112 @@ export class LanTotalsPage extends LanSimplePage {
           class: 'lan'
         }
       }
-    }
-    if (this.itemId) {
-      options.relations = {
-        hw_type_entity: undefined,
-        parents: true
-      }
+    });
 
-      if (this.type === "data" || this.type === "packet") {
-        subsys = "physical";
-        options.relations = {
-          hw_type_entity: undefined,
-          parents: true,
-          properties: true,
-        };
-        options.where = {
-          subsystem: subsys,
-          parents: {
-            parent: this.itemId
-          }
-        }
-      }
-      else if (this.type === "vlan") {
-        subsys = "vlan";
-        options.relations = {
-          hw_type_entity: true,
-          properties: true
-        }
-        options.where = {
-          subsystem: subsys,
-          parents: {
-            parent: this.itemId
-          },
-          properties: true
-        }
-      }
-      else if (this.type === "portchannel") {
-        subsys = "portchannel";
-        options.where = {
-          subsystem: subsys,
-          parents: {
-            parent: this.itemId
-          }
-        }
-      }
+    // ACL filter
+    if (this.request) {
+      const user = await User.getUserByRequest(this.request, true);
+      const devicesIds = await ACLCheck.filterItems(user.groups.map(group => group.group_id), devices.map(device => device.item_id));
+
+      devices = devices.filter(device => devicesIds.includes(device.item_id));
     }
 
-    let devices: ObjectItem[];
-    let devicesIds: string[];
+    const itemIds = devices.map(device => device.item_id);
+    const representativeHwType = (devices.length > 0 ? devices[0].hw_type : HwTypeKey.LANCISCO) as HwTypeKey;
 
-    if (this.itemId && (this.type === 'data' || this.type === 'packet')) {
-      const parentItem = await this.objectItemsRepository.findOneBy({ item_id: this.itemId });
-      if (parentItem?.hw_type === HwTypeKey.FORTISWITCH) {
-        // Rolled-up port metrics live on fortiswitch/device after fetch.
-        subsys = 'device';
-        devicesIds = [this.itemId];
-        devices = parentItem ? [parentItem] : [];
-      } else {
-        devices = await this.objectItemsRepository.find(options);
-        devices = this.filterPhysicalPortsForTotals(parentItem ?? null, devices);
-        devicesIds = devices.map((device) => device.item_id);
-      }
-    } else {
-      devices = await this.objectItemsRepository.find(options);
-      devicesIds = devices.map((device) => device.item_id);
+    const typeProperty: GraphTableProperty = {
+      label: 'Switch Type',
+      search: true,
+      values: Object.fromEntries(devices.map(device => [device.item_id, {
+        value: device.hw_type_entity?.label ?? device.hw_type
+      }]))
+    };
+
+    const builder = new GraphBuilder(ClassKey.LAN, representativeHwType, 'device');
+    builder
+      .addMetric('data_in')
+      .addMetric('error_in')
+      .addMetric('discards_in')
+      .addMetric('data_out')
+      .addMetric('error_out')
+      .addMetric('discards_out')
+      .addItems(itemIds)
+      .setAggregated()
+      .addProperty(typeProperty)
+      .setFilterProperties(['Switch', 'Switch Type'])
+      .addUrl();
+
+    return { itemIds, properties: [typeProperty], filterProperties: ['Switch', 'Switch Type'], builder };
+  }
+
+  async getPage() {
+    const { builder } = await this.buildBoxIngredients();
+    const performanceBox = await builder.generatePerformanceBox();
+
+    this.page = new Page(this.title, [{ title: 'Performance View', content: [performanceBox] }]);
+    return this.page;
+  }
+}
+
+/**
+ * Consolidated per-switch Totals page for FortiSwitch — merges the former
+ * Data / Packet / PoE / System pages into one page with subtab groups,
+ * mirroring LanDevicetotalsPage / FirewallciscoDevicetotalsPage. PoE and
+ * System subtab groups are gated the same way the old separate menu links
+ * were (poe_capable / has_switch_health), since there's no longer a
+ * top-level link to hide.
+ */
+export class FortiswitchDevicetotalsPage extends LanSimplePage {
+  withItemId: boolean = true;
+
+  async getPage() {
+    const deviceId = this.itemId;
+    const portIds = await resolveFortiswitchPhysicalIds(deviceId);
+    const singleDef = Lan.technology[HwTypeKey.FORTISWITCH]?.['subsystems']?.['device']?.['single'];
+
+    const factory = new TabFactory(ClassKey.LAN, HwTypeKey.FORTISWITCH, 'physical', portIds);
+
+    const addSingleDefSubtab = (group: string, tabId: string, key: string) => {
+      const def = singleDef?.[key];
+      if (!def) return;
+      const usePortChildren = def.childSubsystem === 'physical' && portIds.length > 0;
+      factory.setItems(usePortChildren ? portIds : [deviceId]);
+      factory.setSubsystem(usePortChildren ? 'physical' : 'device');
+      factory.addContentSubtab(group, tabId, def.label || key, [
+        factory.buildBox(def.metrics, BOX_TYPE.FourGraphBox, undefined, { setAggregated: usePortChildren }),
+      ]);
+    };
+
+    // ── Data ──────────────────────────────────────────────────────────────────
+    addSingleDefSubtab('Data', 'fsw-data-in-bits', 'bits_data_in');
+    addSingleDefSubtab('Data', 'fsw-data-out-bits', 'bits_data_out');
+    addSingleDefSubtab('Data', 'fsw-data-in-bytes', 'data_in');
+    addSingleDefSubtab('Data', 'fsw-data-out-bytes', 'data_out');
+    addSingleDefSubtab('Data', 'fsw-data-in-util', 'utilization_in');
+    addSingleDefSubtab('Data', 'fsw-data-out-util', 'utilization_out');
+
+    // ── Packet (hand-built — not the combined singleDef 'packet' box) ───────────
+    factory.setItems([deviceId]);
+    factory.setSubsystem('device');
+    factory.addSubtab('Packet', 'fsw-pkt-unicast-in', 'In', { metric: 'unicast_pkts_in', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    factory.addSubtab('Packet', 'fsw-pkt-unicast-out', 'Out', { metric: 'unicast_pkts_out', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+
+    // ── System (cond. — has_switch_health) ──────────────────────────────────────
+    const healthProps = await ItemPropertiesWrapper.getProperty([deviceId], 'has_switch_health');
+    if (isTruthyProp(healthProps[deviceId]?.value)) {
+      addSingleDefSubtab('System', 'fsw-system-cpu-percent', 'cpu_percent');
+      addSingleDefSubtab('System', 'fsw-system-memory-percent', 'memory_percent');
+      addSingleDefSubtab('System', 'fsw-system-temperature', 'temperature');
     }
 
-    const tabFactoryHwType = this.itemId
-      ? (await this.objectItemsRepository.findOneBy({ item_id: this.itemId }))?.hw_type as HwTypeKey
-        ?? HwTypeKey.LANCISCO
-      : HwTypeKey.LANCISCO;
-    const tabFactory = new TabFactory(ClassKey.LAN, tabFactoryHwType, subsys, devicesIds);
-
-    if (this.type === 'data') {
-      tabs.push(
-        tabFactory.createTab("In [b]", { metric: "bits_data_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-data-in-bits"),
-        tabFactory.createTab("Out [b]", { metric: "bits_data_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-data-out-bits"),
-        tabFactory.createTab("In [B]", { metric: "data_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-data-in-bytes"),
-        tabFactory.createTab("Out [B]", { metric: "data_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-data-out-bytes"),
-      );
-
-      if (this.itemId) {
-        tabs.push(
-          tabFactory.createTab("In [%]", { metric: "utilization_in", default: MPDefault.LINE }, undefined, undefined, true, "lan-utilization-in"),
-          tabFactory.createTab("Out [%]", { metric: "utilization_out", default: MPDefault.LINE }, undefined, undefined, true, "lan-utilization-out"),
-        );
-      }
-
-      // SFP Power
-      let ports = [];
-      if (this.itemId) {
-        // SFP Power for single device
-        // find ports only for this device
-        ports = await this.objectItemsRepository.find({
-          where: {
-            parents: {
-              _parent: {
-                subsystem: 'device',
-                hw_type: In(['lancisco']),
-                item_id: In([this.itemId])
-              }
-            },
-            hw_type: In(['lancisco']),
-            subsystem: 'physical'
-          },
-          relations: {
-            parents: {
-              _parent: true
-            }
-          }
-        });
-      }
-      else {
-        // SFP Power global
-        ports = await this.objectItemsRepository.find({
-          where: {
-            parents: {
-              _parent: {
-                subsystem: 'device',
-                hw_type: In(['lancisco']),
-              }
-            },
-            hw_type: In(['lancisco']),
-            subsystem: 'physical'
-          },
-          relations: {
-            parents: {
-              _parent: true
-            }
-          }
-        });
-      }
-
-      if (ports.length > 0) {
-        // SFP Power graphs
-        let portsIds: string[] = [];
-        portsIds = ports.map((item) => item.item_id);
-
-        tabs.push({
-          title: 'SFP Power in',
-          tabId: `lan-sfp-power-in`,
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new LanMetrics.Metric('sfp_power_in')
-                  .getGraph(CHART_TYPE.line, false)
-              ],
-              parent: {
-                label: "Switch Name",
-                subsystem: "device",
-              },
-              uuids: portsIds,
-              skipNull: true,
-              aggregated: true,
-            } as FourGraphBox
-          ],
-        });
-
-        tabs.push({
-          title: 'SFP Power out',
-          tabId: `lan-sfp-power-out`,
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new LanMetrics.Metric('sfp_power_out')
-                  .getGraph(CHART_TYPE.line, false)
-              ],
-              parent: {
-                label: "Switch Name",
-                subsystem: "device",
-              },
-              uuids: portsIds,
-              skipNull: true,
-              aggregated: true,
-            } as FourGraphBox
-          ],
-        });
-
-        // SFP Power table
-        let portTable = new Table()
-          .addHeader({ value: 'Switch' })
-          .addHeader({ value: 'Port' })
-          .addHeader({ value: 'SFP Power in', unit: UNIT.sfp_power_in, number: true })
-          .addHeader({ value: 'SFP Power out', unit: UNIT.sfp_power_out, number: true })
-
-        const lastValues = await (new MetricsWrapper(['sfp_power_in', 'sfp_power_out'], ports.map(port => port.item_id))).getLastHourValueFromTable();
-
-        for (const port of ports) {
-          const device = port.parents.find(parent => parent._parent.subsystem === 'device');
-
-          if (lastValues[port.item_id]) {
-            const value_in = lastValues[port.item_id]['sfp_power_in'];
-            const value_out = lastValues[port.item_id]['sfp_power_out'];
-            if (value_in || value_out) { // show only ports with values
-              portTable.addRow([
-                { order: 0, value: device ? device._parent.label : 'undefined' },
-                { order: 1, value: port.label, url: URL.generate(port.hw_type, 'physical', port.item_id) },
-                { order: 2, value: value_in ? value_in : null },
-                { order: 3, value: value_out ? value_out : null },
-              ]);
-            }
-          }
-        }
-
-        portTable.sortByIndex(3, true);
-        portTable.sortByIndex(2, true);
-
-        tabs.push({
-          title: 'SFP Power table',
-          content: [portTable.generateBox()],
-        });
-      }
-
-    } else if (this.type === 'packet') {
-      const packetTabs = [
-        tabFactory.createTab("In", { metric: "unicast_pkts_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-unicast-pkts-in"),
-        tabFactory.createTab("Out", { metric: "unicast_pkts_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-unicast-pkts-out"),
-        tabFactory.createTab("Errors In", { metric: "error_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-error-in"),
-        tabFactory.createTab("Errors Out", { metric: "error_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-error-out"),
-      ];
-      // FortiOS interface/select has no discard counters.
-      if (tabFactoryHwType !== HwTypeKey.FORTIGATE) {
-        packetTabs.push(
-          tabFactory.createTab("Discards In", { metric: "discards_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-discards-in"),
-          tabFactory.createTab("Discards Out", { metric: "discards_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-discards-out"),
-        );
-      }
-      tabs.push(...packetTabs);
-
-    } else if (this.type === 'portchannel') {
-      tabs.push(
-        tabFactory.createTab("In [b]", { metric: "bits_data_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-portchannel-in-bits"),
-        tabFactory.createTab("Out [b]", { metric: "bits_data_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-portchannel-out-bits"),
-        tabFactory.createTab("In [B]", { metric: "data_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-portchannel-in-bytes"),
-        tabFactory.createTab("Out [B]", { metric: "data_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-portchannel-out-bytes"),
-        tabFactory.createTab("In [%]", { metric: "utilization_in", default: MPDefault.LINE }, undefined, undefined, true, "lan-portchannel-utilization-in"),
-        tabFactory.createTab("Out [%]", { metric: "utilization_out", default: MPDefault.LINE }, undefined, undefined, true, "lan-portchannel-utilization-out"),
-        tabFactory.createTab("Packets In", { metric: "unicast_pkts_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-portchannel-unicast-pkts-in"),
-        tabFactory.createTab("Packets Out", { metric: "unicast_pkts_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-portchannel-unicast-pkts-out"),
-        tabFactory.createTab("Errors In", { metric: "error_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-portchannel-error-in"),
-        tabFactory.createTab("Errors Out", { metric: "error_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-portchannel-error-out"),
-        tabFactory.createTab("Discards In", { metric: "discards_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-portchannel-discards-in"),
-        tabFactory.createTab("Discards Out", { metric: "discards_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-portchannel-discards-out"),
-      );
-    }
-    else if (this.type === 'vlan') {
-      const routed = devices.filter(d => d.properties?.find(prop => prop.property_value === "routed")).map(i => i.item_id);
-      const unrouted = devices.filter(d => d.properties?.find(prop => prop.property_value === "unrouted")).map(i => i.item_id);
-      const showRoutedUnrouted = devices.some(d =>
-        d.properties?.some(p => p.property_value === 'routed' || p.property_value === 'unrouted'),
-      );
-
-      if (showRoutedUnrouted) {
-        tabFactory.setItems(routed);
-        tabs.push(
-          tabFactory.createTab("Routed In [b]", { metric: "bits_data_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-routed-in-bits"),
-          tabFactory.createTab("Routed Out [b]", { metric: "bits_data_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-routed-out-bits"),
-          tabFactory.createTab("Routed In [B]", { metric: "data_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-routed-in-bytes"),
-          tabFactory.createTab("Routed Out [B]", { metric: "data_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-routed-out-bytes"),
-        )
-        tabFactory.setItems(unrouted);
-        tabs.push(
-          tabFactory.createTab("Unrouted In [b]", { metric: "bits_data_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-unrouted-in-bits"),
-          tabFactory.createTab("Unrouted Out [b]", { metric: "bits_data_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-unrouted-out-bits"),
-          tabFactory.createTab("Unrouted In [B]", { metric: "data_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-unrouted-in-bytes"),
-          tabFactory.createTab("Unrouted Out [B]", { metric: "data_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-unrouted-out-bytes"),
-        )
-      }
-      tabFactory.setItems(devicesIds);
-      tabs.push(
-        tabFactory.createTab("In [b]", { metric: "bits_data_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-data-in-bits"),
-        tabFactory.createTab("Out [b]", { metric: "bits_data_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-data-out-bits"),
-        tabFactory.createTab("In [B]", { metric: "data_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-data-in-bytes"),
-        tabFactory.createTab("Out [B]", { metric: "data_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-data-out-bytes"),
-        tabFactory.createTab("In [%]", { metric: "utilization_in", default: MPDefault.LINE }, undefined, undefined, true, "lan-utilization-in"),
-        tabFactory.createTab("Out [%]", { metric: "utilization_out", default: MPDefault.LINE }, undefined, undefined, true, "lan-utilization-out"),
-        tabFactory.createTab("Packets In", { metric: "unicast_pkts_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-unicast-pkts-in"),
-        tabFactory.createTab("Packets Out", { metric: "unicast_pkts_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-unicast-pkts-out"),
-        tabFactory.createTab("Errors In", { metric: "error_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-error-in"),
-        tabFactory.createTab("Errors Out", { metric: "error_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-error-out"),
-      );
-      if (tabFactoryHwType !== HwTypeKey.FORTIGATE) {
-        tabs.push(
-          tabFactory.createTab("Discards In", { metric: "discards_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-discards-in"),
-          tabFactory.createTab("Discards Out", { metric: "discards_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-discards-out"),
-        );
-      }
+    // ── PoE (cond. — any child port with poe_capable) ───────────────────────────
+    const poeProps = portIds.length ? await ItemPropertiesWrapper.getProperty(portIds, 'poe_capable') : {};
+    if (Object.values(poeProps).some(p => isTruthyProp(p?.value))) {
+      addSingleDefSubtab('PoE', 'fsw-poe-power', 'poe');
     }
 
-
-    this.page = new Page(title, tabs);
+    const summary = await (new Summary(this.itemId, this.request)).genSafe();
+    this.page = new Page('Totals', [...(summary ? [summary] : []), ...factory.getTabs()]);
     return this.page;
   }
 }
@@ -1775,10 +1637,10 @@ export class LanGrouptotalsPage extends LanSimplePage {
 
     if (this.type === 'data') {
       tabs.push(
-        tabFactory.createTab("In [b]", { metric: "bits_data_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-data-in-bits'),
-        tabFactory.createTab("Out [b]", { metric: "bits_data_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-data-out-bits"),
-        tabFactory.createTab("In [B]", { metric: "data_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-data-in-bytes"),
-        tabFactory.createTab("Out [B]", { metric: "data_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-data-out-bytes'),
+        tabFactory.createTab("In [b]", { metric: "bits_data_in", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-data-in-bits' }),
+        tabFactory.createTab("Out [b]", { metric: "bits_data_out", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: "lan-data-out-bits" }),
+        tabFactory.createTab("In [B]", { metric: "data_in", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: "lan-data-in-bytes" }),
+        tabFactory.createTab("Out [B]", { metric: "data_out", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-data-out-bytes' }),
       );
 
       // SFP Power
@@ -1807,47 +1669,24 @@ export class LanGrouptotalsPage extends LanSimplePage {
         let portsIds: string[] = [];
         portsIds = ports.map((item) => item.item_id);
 
-        tabs.push({
-          title: 'SFP Power in',
-          tabId: `lan-sfp-power-in`,
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new LanMetrics.Metric('sfp_power_in')
-                  .getGraph(CHART_TYPE.line, false)
-              ],
-              parent: {
-                label: "Switch Name",
-                subsystem: "device",
-              },
-              uuids: portsIds,
-              skipNull: true,
-              aggregated: true,
-            } as FourGraphBox
-          ],
-        });
+        const sfpFactory = new TabFactory(ClassKey.LAN, HwTypeKey.LANCISCO, 'physical', portsIds);
+        const sfpParent: GraphBaseParent = { label: 'Switch Name', subsystem: 'device' };
 
-        tabs.push({
-          title: 'SFP Power out',
-          tabId: `lan-sfp-power-out`,
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new LanMetrics.Metric('sfp_power_out')
-                  .getGraph(CHART_TYPE.line, false)
-              ],
-              parent: {
-                label: "Switch Name",
-                subsystem: "device",
-              },
-              uuids: portsIds,
-              skipNull: true,
-              aggregated: true,
-            } as FourGraphBox
-          ],
-        });
+        tabs.push(
+          sfpFactory.createTab(
+            'SFP Power in',
+            new LanMetrics.Metric('sfp_power_in').getGraph(CHART_TYPE.line, false),
+            { parent: sfpParent, skipNull: true, setAggregated: true, tabId: 'lan-sfp-power-in' },
+          ),
+        );
+
+        tabs.push(
+          sfpFactory.createTab(
+            'SFP Power out',
+            new LanMetrics.Metric('sfp_power_out').getGraph(CHART_TYPE.line, false),
+            { parent: sfpParent, skipNull: true, setAggregated: true, tabId: 'lan-sfp-power-out' },
+          ),
+        );
 
         // SFP Power table
         let portTable = new Table()
@@ -1885,27 +1724,27 @@ export class LanGrouptotalsPage extends LanSimplePage {
 
     } else if (this.type === 'packet') {
       tabs.push(
-        tabFactory.createTab("In", { metric: "unicast_pkts_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-unicast-pkts-in'),
-        tabFactory.createTab("Out", { metric: "unicast_pkts_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-unicast-pkts-out'),
-        tabFactory.createTab("Errors In", { metric: "error_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-error-in'),
-        tabFactory.createTab("Errors Out", { metric: "error_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-error-out'),
-        tabFactory.createTab("Discards In", { metric: "discards_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-discards-in'),
-        tabFactory.createTab("Discards Out", { metric: "discards_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-discards-out'),
+        tabFactory.createTab("In", { metric: "unicast_pkts_in", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-unicast-pkts-in' }),
+        tabFactory.createTab("Out", { metric: "unicast_pkts_out", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-unicast-pkts-out' }),
+        tabFactory.createTab("Errors In", { metric: "error_in", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-error-in' }),
+        tabFactory.createTab("Errors Out", { metric: "error_out", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-error-out' }),
+        tabFactory.createTab("Discards In", { metric: "discards_in", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-discards-in' }),
+        tabFactory.createTab("Discards Out", { metric: "discards_out", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-discards-out' }),
       );
     } else if (this.type === 'portchannel') {
       tabs.push(
-        tabFactory.createTab("In [b]", { metric: "bits_data_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-portchannel-in-bits'),
-        tabFactory.createTab("Out [b]", { metric: "bits_data_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-portchannel-out-bits'),
-        tabFactory.createTab("In [B]", { metric: "data_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-portchannel-in-bytes"),
-        tabFactory.createTab("Out [B]", { metric: "data_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true),
-        tabFactory.createTab("In [%]", { metric: "utilization_in", default: MPDefault.LINE }, undefined, undefined, true, 'lan-portchannel-utilization-in'),
-        tabFactory.createTab("Out [%]", { metric: "utilization_out", default: MPDefault.LINE }, undefined, undefined, true, 'lan-portchannel-utilization-out'),
-        tabFactory.createTab("Packets In", { metric: "unicast_pkts_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-portchannel-unicast-pkts-in'),
-        tabFactory.createTab("Packets Out", { metric: "unicast_pkts_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-portchannel-unicast-pkts-out'),
-        tabFactory.createTab("Errors In", { metric: "error_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-portchannel-error-in'),
-        tabFactory.createTab("Errors Out", { metric: "error_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-portchannel-error-out'),
-        tabFactory.createTab("Discards In", { metric: "discards_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-portchannel-discards-in'),
-        tabFactory.createTab("Discards Out", { metric: "discards_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-portchannel-discards-out'),
+        tabFactory.createTab("In [b]", { metric: "bits_data_in", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-portchannel-in-bits' }),
+        tabFactory.createTab("Out [b]", { metric: "bits_data_out", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-portchannel-out-bits' }),
+        tabFactory.createTab("In [B]", { metric: "data_in", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: "lan-portchannel-in-bytes" }),
+        tabFactory.createTab("Out [B]", { metric: "data_out", default: MPDefault.AREA_STACKED }, { setAggregated: true }),
+        tabFactory.createTab("In [%]", { metric: "utilization_in", default: MPDefault.LINE }, { setAggregated: true, tabId: 'lan-portchannel-utilization-in' }),
+        tabFactory.createTab("Out [%]", { metric: "utilization_out", default: MPDefault.LINE }, { setAggregated: true, tabId: 'lan-portchannel-utilization-out' }),
+        tabFactory.createTab("Packets In", { metric: "unicast_pkts_in", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-portchannel-unicast-pkts-in' }),
+        tabFactory.createTab("Packets Out", { metric: "unicast_pkts_out", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-portchannel-unicast-pkts-out' }),
+        tabFactory.createTab("Errors In", { metric: "error_in", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-portchannel-error-in' }),
+        tabFactory.createTab("Errors Out", { metric: "error_out", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-portchannel-error-out' }),
+        tabFactory.createTab("Discards In", { metric: "discards_in", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-portchannel-discards-in' }),
+        tabFactory.createTab("Discards Out", { metric: "discards_out", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-portchannel-discards-out' }),
       );
     }
     else if (this.type === 'vlan') {
@@ -1918,37 +1757,37 @@ export class LanGrouptotalsPage extends LanSimplePage {
       if (showRoutedUnrouted) {
         tabFactory.setItems(routed);
         tabs.push(
-          tabFactory.createTab("Routed In [b]", { metric: "bits_data_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-vlan-routed-in-bits'),
-          tabFactory.createTab("Routed Out [b]", { metric: "bits_data_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, "lan-vlan-routed-out-bits"),
-          tabFactory.createTab("Routed In [B]", { metric: "data_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-vlan-routed-in-bytes'),
-          tabFactory.createTab("Routed Out [B]", { metric: "data_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-vlan-routed-out-bytes'),
+          tabFactory.createTab("Routed In [b]", { metric: "bits_data_in", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-vlan-routed-in-bits' }),
+          tabFactory.createTab("Routed Out [b]", { metric: "bits_data_out", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: "lan-vlan-routed-out-bits" }),
+          tabFactory.createTab("Routed In [B]", { metric: "data_in", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-vlan-routed-in-bytes' }),
+          tabFactory.createTab("Routed Out [B]", { metric: "data_out", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-vlan-routed-out-bytes' }),
         )
         tabFactory.setItems(unrouted);
         tabs.push(
-          tabFactory.createTab("Unrouted In [b]", { metric: "bits_data_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-vlan-unrouted-in-bits'),
-          tabFactory.createTab("Unrouted Out [b]", { metric: "bits_data_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-vlan-unrouted-out-bits'),
-          tabFactory.createTab("Unrouted In [B]", { metric: "data_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-vlan-unrouted-in-bytes'),
-          tabFactory.createTab("Unrouted Out [B]", { metric: "data_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-vlan-unrouted-out-bytes'),
+          tabFactory.createTab("Unrouted In [b]", { metric: "bits_data_in", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-vlan-unrouted-in-bits' }),
+          tabFactory.createTab("Unrouted Out [b]", { metric: "bits_data_out", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-vlan-unrouted-out-bits' }),
+          tabFactory.createTab("Unrouted In [B]", { metric: "data_in", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-vlan-unrouted-in-bytes' }),
+          tabFactory.createTab("Unrouted Out [B]", { metric: "data_out", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-vlan-unrouted-out-bytes' }),
         )
       }
       tabFactory.setItems(devicesIds);
       tabs.push(
-        tabFactory.createTab("In [b]", { metric: "bits_data_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-vlan-in-bits'),
-        tabFactory.createTab("Out [b]", { metric: "bits_data_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-vlan-out-bits'),
-        tabFactory.createTab("In [B]", { metric: "data_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-vlan-in-bytes'),
-        tabFactory.createTab("Out [B]", { metric: "data_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-vlan-out-bytes'),
-        tabFactory.createTab("In [%]", { metric: "utilization_in", default: MPDefault.LINE }, undefined, undefined, true, 'lan-vlan-utilization-in'),
-        tabFactory.createTab("Out [%]", { metric: "utilization_out", default: MPDefault.LINE }, undefined, undefined, true, 'lan-vlan-utilization-out'),
-        tabFactory.createTab("Packets In", { metric: "unicast_pkts_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-vlan-unicast-pkts-in'),
-        tabFactory.createTab("Packets Out", { metric: "unicast_pkts_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-vlan-unicast-pkts-out'),
-        tabFactory.createTab("Errors In", { metric: "error_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-vlan-error-in'),
-        tabFactory.createTab("Errors Out", { metric: "error_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-vlan-error-out'),
+        tabFactory.createTab("In [b]", { metric: "bits_data_in", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-vlan-in-bits' }),
+        tabFactory.createTab("Out [b]", { metric: "bits_data_out", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-vlan-out-bits' }),
+        tabFactory.createTab("In [B]", { metric: "data_in", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-vlan-in-bytes' }),
+        tabFactory.createTab("Out [B]", { metric: "data_out", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-vlan-out-bytes' }),
+        tabFactory.createTab("In [%]", { metric: "utilization_in", default: MPDefault.LINE }, { setAggregated: true, tabId: 'lan-vlan-utilization-in' }),
+        tabFactory.createTab("Out [%]", { metric: "utilization_out", default: MPDefault.LINE }, { setAggregated: true, tabId: 'lan-vlan-utilization-out' }),
+        tabFactory.createTab("Packets In", { metric: "unicast_pkts_in", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-vlan-unicast-pkts-in' }),
+        tabFactory.createTab("Packets Out", { metric: "unicast_pkts_out", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-vlan-unicast-pkts-out' }),
+        tabFactory.createTab("Errors In", { metric: "error_in", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-vlan-error-in' }),
+        tabFactory.createTab("Errors Out", { metric: "error_out", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-vlan-error-out' }),
       );
       const omitVlanDiscards = devices.length > 0 && devices.every(d => d.hw_type === HwTypeKey.FORTIGATE);
       if (!omitVlanDiscards) {
         tabs.push(
-          tabFactory.createTab("Discards In", { metric: "discards_in", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-vlan-discards-in'),
-          tabFactory.createTab("Discards Out", { metric: "discards_out", default: MPDefault.AREA_STACKED }, undefined, undefined, true, 'lan-vlan-discards-out'),
+          tabFactory.createTab("Discards In", { metric: "discards_in", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-vlan-discards-in' }),
+          tabFactory.createTab("Discards Out", { metric: "discards_out", default: MPDefault.AREA_STACKED }, { setAggregated: true, tabId: 'lan-vlan-discards-out' }),
         );
       }
     }
@@ -1959,33 +1798,200 @@ export class LanGrouptotalsPage extends LanSimplePage {
   }
 }
 
-export class LanDataPage extends LanTotalsPage {
-  constructor(itemId: string, request?: Request, group_id?: string) {
-    super('data', itemId, request, group_id);
+export class LanDevicetotalsPage extends LanSimplePage {
+  withItemId: boolean = true;
+
+  async getPage() {
+    const deviceId = this.itemId;
+    const device = await this.objectItemsRepository.findOneBy({ item_id: deviceId });
+    if (!device) return new Page('Totals', []);
+    const hwType = device.hw_type as HwTypeKey;
+
+    const physicalPorts = await this.objectItemsRepository.find({
+      where: { subsystem: 'physical', parents: { parent: deviceId } }
+    });
+    const portIds = physicalPorts.map(p => p.item_id);
+
+    const factory = new TabFactory(ClassKey.LAN, hwType, 'physical', portIds);
+
+    // ── Data ──────────────────────────────────────────────────────────────────
+    factory.addSubtab('Data', 'lan-data-in-bits', 'In [b]', { metric: 'bits_data_in', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    factory.addSubtab('Data', 'lan-data-out-bits', 'Out [b]', { metric: 'bits_data_out', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    factory.addSubtab('Data', 'lan-data-in-bytes', 'In [B]', { metric: 'data_in', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    factory.addSubtab('Data', 'lan-data-out-bytes', 'Out [B]', { metric: 'data_out', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    factory.addSubtab('Data', 'lan-data-in-util', 'In [%]', { metric: 'utilization_in', default: MPDefault.LINE }, { setAggregated: true });
+    factory.addSubtab('Data', 'lan-data-out-util', 'Out [%]', { metric: 'utilization_out', default: MPDefault.LINE }, { setAggregated: true });
+
+    // ── Packet ────────────────────────────────────────────────────────────────
+    factory.addSubtab('Packet', 'lan-unicast-pkts-in', 'In', { metric: 'unicast_pkts_in', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    factory.addSubtab('Packet', 'lan-unicast-pkts-out', 'Out', { metric: 'unicast_pkts_out', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+
+    // ── Error ─────────────────────────────────────────────────────────────────
+    factory.addSubtab('Error', 'lan-error-in', 'Errors In', { metric: 'error_in', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    factory.addSubtab('Error', 'lan-error-out', 'Errors Out', { metric: 'error_out', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    factory.addSubtab('Error', 'lan-discards-in', 'Discards In', { metric: 'discards_in', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    factory.addSubtab('Error', 'lan-discards-out', 'Discards Out', { metric: 'discards_out', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+
+    // ── System ────────────────────────────────────────────────────────────────
+    const cpuMemTabs = await buildLanCpuMemoryTabs(this.objectItemsRepository, { parentDeviceId: deviceId });
+    for (const tab of cpuMemTabs) {
+      factory.addContentSubtab('System', tab.tabId ?? tab.title, tab.title, tab.content as Box[]);
+    }
+
+    // ── SFP Power (lancisco only) ─────────────────────────────────────────────
+    if (hwType === HwTypeKey.LANCISCO && portIds.length > 0) {
+      factory.setItems(portIds);
+      factory.setSubsystem('physical');
+      factory.addSubtab('SFP Power', 'lan-sfp-power-in', 'In', { metric: 'sfp_power_in', default: MPDefault.LINE }, { setAggregated: true, skipNull: true });
+      factory.addSubtab('SFP Power', 'lan-sfp-power-out', 'Out', { metric: 'sfp_power_out', default: MPDefault.LINE }, { setAggregated: true, skipNull: true });
+
+      const portTable = this.table()
+        .addHeader({ value: 'Port' })
+        .addHeader({ value: 'SFP Power in', unit: UNIT.sfp_power_in, number: true })
+        .addHeader({ value: 'SFP Power out', unit: UNIT.sfp_power_out, number: true });
+
+      const lastValues = await (new MetricsWrapper(['sfp_power_in', 'sfp_power_out'], portIds)).getLastHourValueFromTable();
+      let hasData = false;
+      for (const port of physicalPorts) {
+        if (lastValues[port.item_id]) {
+          const value_in = lastValues[port.item_id]['sfp_power_in'];
+          const value_out = lastValues[port.item_id]['sfp_power_out'];
+          if (value_in || value_out) {
+            hasData = true;
+            portTable.addRow([
+              { order: 0, value: port.label, url: URL.generate(port.hw_type, 'physical', port.item_id) },
+              { order: 1, value: value_in ?? null },
+              { order: 2, value: value_out ?? null },
+            ]);
+          }
+        }
+      }
+      if (hasData) {
+        portTable.sortByIndex(2, true);
+        portTable.sortByIndex(1, true);
+        factory.addContentSubtab('SFP Power', 'lan-sfp-power-table', 'Table', [portTable.generateBox()]);
+      }
+    }
+
+    // ── Port Channel / VLAN ───────────────────────────────────────────────────
+    await addLanPortchannelSubtabs(factory, this.objectItemsRepository, deviceId);
+    await addLanVlanSubtabs(factory, this.objectItemsRepository, deviceId);
+
+    const summary = await (new Summary(this.itemId, this.request)).genSafe();
+    this.page = new Page('Totals', [...(summary ? [summary] : []), ...factory.getTabs()]);
+    return this.page;
   }
 }
 
-export class LanPacketPage extends LanTotalsPage {
-  constructor(itemId: string, request?: Request, group_id?: string) {
-    super('packet', itemId, request, group_id);
+export class LanTotalsPage extends LanSimplePage {
+  /** Restricts the page to these devices (LAN group); undefined = all LAN devices. */
+  protected async getGroupDeviceIds(): Promise<string[] | undefined> {
+    return undefined;
+  }
+
+  async getPage() {
+    const title = 'Totals';
+
+    const groupDeviceIds = await this.getGroupDeviceIds();
+    if (groupDeviceIds && groupDeviceIds.length === 0) {
+      this.page = new Page(title, []);
+      return this.page;
+    }
+
+    const devicesIds = groupDeviceIds ?? (await this.objectItemsRepository.find({
+      relations: { hw_type_entity: true },
+      where: { subsystem: 'device', hw_type_entity: { class: 'lan' } }
+    })).map((device) => device.item_id);
+
+    const factory = new TabFactory(ClassKey.LAN, HwTypeKey.LANCISCO, 'device', devicesIds);
+
+    // Data tab
+    factory.addSubtab('Data', 'lan-data-in-bits', 'In [b]', { metric: 'bits_data_in', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    factory.addSubtab('Data', 'lan-data-out-bits', 'Out [b]', { metric: 'bits_data_out', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    factory.addSubtab('Data', 'lan-data-in-bytes', 'In [B]', { metric: 'data_in', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    factory.addSubtab('Data', 'lan-data-out-bytes', 'Out [B]', { metric: 'data_out', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+
+    // Packet tab
+    factory.addSubtab('Packet', 'lan-unicast-pkts-in', 'In', { metric: 'unicast_pkts_in', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    factory.addSubtab('Packet', 'lan-unicast-pkts-out', 'Out', { metric: 'unicast_pkts_out', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+
+    // Error tab
+    factory.addSubtab('Error', 'lan-error-in',    'Errors In',    { metric: 'error_in',    default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    factory.addSubtab('Error', 'lan-error-out',   'Errors Out',   { metric: 'error_out',   default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    factory.addSubtab('Error', 'lan-discards-in', 'Discards In',  { metric: 'discards_in', default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    factory.addSubtab('Error', 'lan-discards-out','Discards Out', { metric: 'discards_out',default: MPDefault.AREA_STACKED }, { setAggregated: true });
+
+    // System tab — reuse existing CPU/Memory tab builder
+    const cpuMemScope = groupDeviceIds ? { parentDeviceIds: groupDeviceIds } : undefined;
+    for (const tab of await buildLanCpuMemoryTabs(this.objectItemsRepository, cpuMemScope)) {
+      factory.addContentSubtab('System', tab.tabId ?? tab.title, tab.title, tab.content as Box[]);
+    }
+
+    // SFP Power tab
+    const ports = await this.objectItemsRepository.find({
+      where: {
+        parents: { _parent: { subsystem: 'device', hw_type: In(['lancisco']), ...(groupDeviceIds ? { item_id: In(groupDeviceIds) } : {}) } },
+        hw_type: In(['lancisco']),
+        subsystem: 'physical'
+      },
+      relations: { parents: { _parent: true } }
+    });
+
+    if (ports.length > 0) {
+      const portsIds = ports.map((p) => p.item_id);
+      factory.setItems(portsIds);
+      factory.setSubsystem('physical');
+
+      factory.addSubtab('SFP Power', 'lan-sfp-power-in', 'In', { metric: 'sfp_power_in', default: MPDefault.LINE }, { setAggregated: true, skipNull: true, parent: { label: 'Switch Name', subsystem: 'device' } });
+      factory.addSubtab('SFP Power', 'lan-sfp-power-out', 'Out', { metric: 'sfp_power_out', default: MPDefault.LINE }, { setAggregated: true, skipNull: true, parent: { label: 'Switch Name', subsystem: 'device' } });
+
+      const portTable = this.table()
+        .addHeader({ value: 'Switch' })
+        .addHeader({ value: 'Port' })
+        .addHeader({ value: 'SFP Power in', unit: UNIT.sfp_power_in, number: true })
+        .addHeader({ value: 'SFP Power out', unit: UNIT.sfp_power_out, number: true });
+
+      const lastValues = await (new MetricsWrapper(['sfp_power_in', 'sfp_power_out'], portsIds)).getLastHourValueFromTable();
+      for (const port of ports) {
+        const device = port.parents.find((parent) => parent._parent.subsystem === 'device');
+        if (lastValues[port.item_id]) {
+          const value_in = lastValues[port.item_id]['sfp_power_in'];
+          const value_out = lastValues[port.item_id]['sfp_power_out'];
+          if (value_in || value_out) {
+            portTable.addRow([
+              { order: 0, value: device ? device._parent.label : 'undefined' },
+              { order: 1, value: port.label, url: URL.generate(port.hw_type, 'physical', port.item_id) },
+              { order: 2, value: value_in ? value_in : null },
+              { order: 3, value: value_out ? value_out : null },
+            ]);
+          }
+        }
+      }
+      portTable.sortByIndex(3, true);
+      portTable.sortByIndex(2, true);
+
+      factory.addContentSubtab('SFP Power', 'lan-sfp-power-table', 'Table', [portTable.generateBox()]);
+    }
+
+    this.page = new Page(title, factory.getTabs());
+    return this.page;
   }
 }
 
-export class LanCpumemoryPage extends LanTotalsPage {
-  constructor(itemId: string, request?: Request, group_id?: string) {
-    super('cpumemory', itemId, request, group_id);
-  }
-}
-
-export class LanVlantotalPage extends LanTotalsPage {
-  constructor(itemId: string, request?: Request, group_id?: string) {
-    super('vlan', itemId, request, group_id);
-  }
-}
-
-export class LanPortchanneltotalPage extends LanTotalsPage {
-  constructor(itemId: string, request?: Request, group_id?: string) {
-    super('portchannel', itemId, request, group_id);
+/**
+ * LAN group Total — same tabs/subtabs as the global LAN Total, limited to the
+ * group's devices. Replaces the separate group Data / Packet / System menu
+ * items (LanGroupdataPage & co. are kept for saved dashboard items).
+ */
+export class LanGrouptotalPage extends LanTotalsPage {
+  protected async getGroupDeviceIds(): Promise<string[]> {
+    return (await this.objectItemsRepository.find({
+      where: {
+        subsystem: 'device',
+        hw_type_entity: { class: 'lan' },
+        parents: { parent: this.itemId },
+      },
+    })).map((device) => device.item_id);
   }
 }
 
@@ -2027,19 +2033,11 @@ export class LanVdomsummaryPage extends LanSimplePage {
     const summaryTabs = Lan.technology[HwTypeKey.FORTIGATE]?.subsystems?.vdom?.totals?.summary?.tabs;
     const tabOrder = ['cpu', 'memory', 'sessions', 'setup_rate'];
     const tabs: Tab[] = [];
+    const vdomFactory = new TabFactory(ClassKey.LAN, HwTypeKey.FORTIGATE, 'vdom', vdomIds);
     for (const tabIndex of tabOrder) {
       const tab = summaryTabs?.[tabIndex];
       if (!tab) continue;
-      tabs.push({
-        title: tab.label,
-        tabId: `lan-vdom-summary-${tabIndex}`,
-        content: [{
-          type: BOX_TYPE.FourGraphBox,
-          metrics: tab.metrics,
-          uuids: vdomIds,
-          aggregated: true,
-        } as FourGraphBox],
-      });
+      tabs.push(vdomFactory.createTab(tab.label, tab.metrics ?? [], { setAggregated: true, tabId: `lan-vdom-summary-${tabIndex}` }));
     }
 
     this.page = new Page('VDOM Summary', tabs);
@@ -2278,8 +2276,6 @@ export class LanInterconnectPage extends LanSimplePage {
   }
 
   async getPage() {
-    let tabs: Tab[] = [];
-
     let portIds: string[] = [];
     let mapping: ItemSingleProperty = {};
     let sourceSwitch: ItemSingleProperty = {};
@@ -2306,60 +2302,33 @@ export class LanInterconnectPage extends LanSimplePage {
       }
     }
 
-    const properties: GraphTableProperty[] = [
-      {
-        label: "Source Switch",
-        values: sourceSwitch,
-        search: true
-      },
-      {
-        label: "Target Port",
-        values: mapping,
-        search: true
-      },
-      {
-        label: "Target Switch",
-        values: destinationSwitch,
-        search: true
-      }
+    const factory = new TabFactory(ClassKey.LAN, HwTypeKey.LANCISCO, 'physical', portIds);
+
+    const icProperties: GraphTableProperty[] = [
+      { label: "Source Switch", values: sourceSwitch, search: true },
+      { label: "Target Port", values: mapping, search: true },
+      { label: "Target Switch", values: destinationSwitch, search: true }
     ];
 
-    const graphs = [
-      { title: 'Data In [b]', tabId: 'ic-data-in-bits', metric: 'bits_data_in' },
-      { title: 'Data Out [b]', tabId: 'ic-data-out-bits', metric: 'bits_data_out' },
-      { title: 'Data In [B]', tabId: 'ic-data-in-bytes', metric: 'data_in' },
-      { title: 'Data Out [B]', tabId: 'ic-data-out-bytes', metric: 'data_out' },
-      { title: 'Utilization In [%]', tabId: 'ic-utilization-in', metric: 'utilization_in' },
-      { title: 'Utilization Out [%]', tabId: 'ic-utilization-out', metric: 'utilization_out' },
-      { title: 'Packets In', tabId: 'ic-unicast-pkts-in', metric: 'unicast_pkts_in' },
-      { title: 'Packets Out', tabId: 'ic-unicast-pkts-out', metric: 'unicast_pkts_out' },
-      { title: 'Errors In', tabId: 'ic-error-in', metric: 'error_in' },
-      { title: 'Errors Out', tabId: 'ic-error-out', metric: 'error_out' },
-      { title: 'Discards In', tabId: 'ic-discards-in', metric: 'discards_in' },
-      { title: 'Discards Out', tabId: 'ic-discards-out', metric: 'discards_out' },
-    ];
+    // Data tab
+    factory.addSubtab('Data', 'ic-data-in-bits', 'In [b]', { metric: 'bits_data_in', default: MPDefault.LINE }, { setAggregated: true, label: "Source Port", properties: icProperties });
+    factory.addSubtab('Data', 'ic-data-out-bits', 'Out [b]', { metric: 'bits_data_out', default: MPDefault.LINE }, { setAggregated: true, label: "Source Port", properties: icProperties });
+    factory.addSubtab('Data', 'ic-data-in-bytes', 'In [B]', { metric: 'data_in', default: MPDefault.LINE }, { setAggregated: true, label: "Source Port", properties: icProperties });
+    factory.addSubtab('Data', 'ic-data-out-bytes', 'Out [B]', { metric: 'data_out', default: MPDefault.LINE }, { setAggregated: true, label: "Source Port", properties: icProperties });
+    factory.addSubtab('Data', 'ic-utilization-in', 'In [%]', { metric: 'utilization_in', default: MPDefault.LINE }, { setAggregated: true, label: "Source Port", properties: icProperties });
+    factory.addSubtab('Data', 'ic-utilization-out', 'Out [%]', { metric: 'utilization_out', default: MPDefault.LINE }, { setAggregated: true, label: "Source Port", properties: icProperties });
 
-    for (const graph of graphs) {
-      tabs.push({
-        title: graph.title,
-        tabId: graph.tabId,
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LanMetrics.Metric(graph.metric)
-                .getGraph(CHART_TYPE.line, false)
-            ],
-            uuids: portIds,
-            aggregated: true,
-            label: "Source Port",
-            properties: properties
-          } as FourGraphBox
-        ],
-      });
-    }
+    // Packet tab
+    factory.addSubtab('Packet', 'ic-unicast-pkts-in', 'In', { metric: 'unicast_pkts_in', default: MPDefault.LINE }, { setAggregated: true, label: "Source Port", properties: icProperties });
+    factory.addSubtab('Packet', 'ic-unicast-pkts-out', 'Out', { metric: 'unicast_pkts_out', default: MPDefault.LINE }, { setAggregated: true, label: "Source Port", properties: icProperties });
 
-    this.page = new Page("Interconnect", tabs);
+    // Error tab
+    factory.addSubtab('Error', 'ic-error-in', 'In', { metric: 'error_in', default: MPDefault.LINE }, { setAggregated: true, label: "Source Port", properties: icProperties });
+    factory.addSubtab('Error', 'ic-error-out', 'Out', { metric: 'error_out', default: MPDefault.LINE }, { setAggregated: true, label: "Source Port", properties: icProperties });
+    factory.addSubtab('Error', 'ic-discards-in', 'Discards In', { metric: 'discards_in', default: MPDefault.LINE }, { setAggregated: true, label: "Source Port", properties: icProperties });
+    factory.addSubtab('Error', 'ic-discards-out', 'Discards Out', { metric: 'discards_out', default: MPDefault.LINE }, { setAggregated: true, label: "Source Port", properties: icProperties });
+
+    this.page = new Page("Interconnect", factory.getTabs());
     return this.page;
   }
 }
@@ -2399,6 +2368,10 @@ export class LanHealthstatusPage extends LanSimplePage {
       ['testing']: hsColors.yellow,
       ['dormant']: hsColors.yellow,
       ['lowerLayerDown']: hsColors.red,
+      // F5 BIG-IP interface states (tmsh `show net interface`)
+      ['disabled']: hsColors.yellow,
+      ['uninit']: hsColors.gray,
+      ['miss']: hsColors.gray,
     }
 
     const legends: { [hwType: string]: PortHealthStatusLegend[] } = {
@@ -2477,6 +2450,29 @@ export class LanHealthstatusPage extends LanSimplePage {
             { 'color': colorMapping['testing'], 'label': 'testing' },
             { 'color': colorMapping['dormant'], 'label': 'dormant' },
             { 'color': colorMapping['lowerLayerDown'], 'label': 'lowerLayerDown' },
+          ]
+        },
+      ],
+      'f5loadbalancer': [
+        {
+          'type': 'adminStatus',
+          'label': "Admin status",
+          "text": "The desired state of the interface.",
+          'statuses': [
+            { 'color': colorMapping['up'], 'label': 'up' },
+            { 'color': colorMapping['down'], 'label': 'down' },
+          ]
+        },
+        {
+          'type': 'operationalStatus',
+          'label': "Operational status",
+          "text": "The current operational state of the interface.",
+          'statuses': [
+            { 'color': colorMapping['up'], 'label': 'up' },
+            { 'color': colorMapping['down'], 'label': 'down' },
+            { 'color': colorMapping['disabled'], 'label': 'disabled' },
+            { 'color': colorMapping['uninit'], 'label': 'uninit' },
+            { 'color': colorMapping['miss'], 'label': 'miss' },
           ]
         },
       ]
@@ -2579,11 +2575,28 @@ export class LanHealthstatusPage extends LanSimplePage {
       devices: [],
       legends: legends['lanothers'],
     }
+    let paloalto: PortHealthStatusHwType = {
+      label: 'Palo Alto',
+      devices: [],
+      legends: legends['lanothers'],
+    }
+    // Juniper reports plain up/down admin-status/oper-status, same legend shape as lanothers.
+    let f5loadbalancer: PortHealthStatusHwType = {
+      label: 'F5 BIG-IP',
+      devices: [],
+      legends: legends['f5loadbalancer'],
+    }
+    let juniper: PortHealthStatusHwType = {
+      label: 'Juniper',
+      devices: [],
+      legends: legends['lanothers'],
+    }
 
     const url = new URL();
 
     for (const device of devices) {
       let ports: PortHealthStatusPort[] = [];
+      const deviceUrl = url.generateFromObject(device, undefined, this.group_id, user);
 
       for (const port of device.children) {
         if (!port._child || port._child.subsystem !== 'physical') {
@@ -2632,25 +2645,47 @@ export class LanHealthstatusPage extends LanSimplePage {
       if (device.hw_type === 'lancisco') {
         lancisco['devices'].push({
           label: device.label,
+          url: deviceUrl,
           ports: ports
         })
       } else if (device.hw_type === 'lanothers') {
         lanothers['devices'].push({
           label: device.label,
+          url: deviceUrl,
           ports: ports
         })
       } else if (device.hw_type === 'firewallcisco') {
         firewallcisco['devices'].push({
           label: device.label,
+          url: deviceUrl,
           ports: ports
         })
       } else if (device.hw_type === HwTypeKey.FORTIGATE) {
         fortigate['devices'].push({
           label: device.label,
+          url: deviceUrl,
           ports: ports
         })
       } else if (device.hw_type === HwTypeKey.FORTISWITCH) {
         fortiswitch['devices'].push({
+          label: device.label,
+          url: deviceUrl,
+          ports: ports,
+        });
+      } else if (device.hw_type === HwTypeKey.PALOALTO) {
+        paloalto['devices'].push({
+          label: device.label,
+          url: deviceUrl,
+          ports: ports,
+        });
+      } else if (device.hw_type === HwTypeKey.F5LOADBALANCER) {
+        f5loadbalancer['devices'].push({
+          label: device.label,
+          url: deviceUrl,
+          ports: ports,
+        });
+      } else if (device.hw_type === HwTypeKey.JUNIPER) {
+        juniper['devices'].push({
           label: device.label,
           ports: ports,
         });
@@ -2675,6 +2710,18 @@ export class LanHealthstatusPage extends LanSimplePage {
 
     if (fortiswitch.devices.length >= 1) {
       portHealthStatus.hwTypes.push(fortiswitch);
+    }
+
+    if (paloalto.devices.length >= 1) {
+      portHealthStatus.hwTypes.push(paloalto);
+    }
+
+    if (f5loadbalancer.devices.length >= 1) {
+      portHealthStatus.hwTypes.push(f5loadbalancer);
+    }
+
+    if (juniper.devices.length >= 1) {
+      portHealthStatus.hwTypes.push(juniper);
     }
 
     tabs.push({
@@ -2822,6 +2869,51 @@ export class LanConfigurationPage extends LanSimplePage {
             title: 'SSL VPN',
             tabId: 'lan-cfg-ssl-vpn',
             content: [await sslTable.generate()],
+          });
+        }
+
+        this.page = new Page(title, tabs);
+        return this.page;
+      }
+
+      if (device?.hw_type === HwTypeKey.F5LOADBALANCER) {
+        const deviceCfg = Lan.technology[HwTypeKey.F5LOADBALANCER]?.subsystems?.device?.configuration;
+        const deviceKeys = deviceCfg ? Object.keys(deviceCfg) : [];
+        tabs.push({
+          title: 'System',
+          tabId: 'lan-cfg-f5-system',
+          content: [await new ConfigurationTable([device.item_id], deviceKeys)
+            .setAcl(this.request).setGroup(this.group_id).generate()],
+        });
+
+        // One tab per subsystem, in the device menu order. Parent columns (multi-parent
+        // relations from the F5 microservice) replace the matching name properties.
+        const f5Tabs: { subsystem: string; title: string; itemLabel: string; parents?: ParentColumnSpec[]; hiddenKeys?: string[]; }[] = [
+          { subsystem: 'virtualserver', title: 'Virtual Server', itemLabel: 'Virtual Server', parents: [{ subsystem: 'virtualaddress', label: 'Virtual Address' }] },
+          { subsystem: 'pool', title: 'Pool', itemLabel: 'Pool', parents: [{ subsystem: 'virtualserver', label: 'Virtual Server' }] },
+          { subsystem: 'poolmember', title: 'Pool Member', itemLabel: 'Pool Member', parents: [{ subsystem: 'pool', label: 'Pool' }, { subsystem: 'node', label: 'Node' }], hiddenKeys: ['pool_name', 'node_name'] },
+          { subsystem: 'node', title: 'Node', itemLabel: 'Node' },
+          { subsystem: 'virtualaddress', title: 'Virtual Address', itemLabel: 'Virtual Address' },
+          { subsystem: 'physical', title: 'Ports', itemLabel: 'Port', parents: [{ subsystem: 'portchannel', label: 'Port Channel' }], hiddenKeys: ['trunk_name'] },
+          { subsystem: 'portchannel', title: 'Port Channel', itemLabel: 'Trunk' },
+          { subsystem: 'vlan', title: 'VLAN', itemLabel: 'VLAN' },
+        ];
+        for (const f5Tab of f5Tabs) {
+          const f5Items = await this.objectItemsRepository.findBy({
+            subsystem: f5Tab.subsystem,
+            parents: { parent: device.item_id },
+          });
+          if (!f5Items.length) continue;
+          const cfg = Lan.technology[HwTypeKey.F5LOADBALANCER]?.subsystems?.[f5Tab.subsystem]?.configuration;
+          const keys = (cfg ? Object.keys(cfg) : []).filter(key => !f5Tab.hiddenKeys?.includes(key));
+          const table = new ConfigurationTable(f5Items.map(i => i.item_id), keys, f5Tab.parents)
+            .setAcl(this.request).setGroup(this.group_id);
+          if (f5Tab.parents) table.setOptionalParents();
+          table.setItemLabel(f5Tab.itemLabel);
+          tabs.push({
+            title: f5Tab.title,
+            tabId: `lan-cfg-f5-${f5Tab.subsystem}`,
+            content: [await table.generate()],
           });
         }
 
@@ -3039,6 +3131,52 @@ export class LanConfigurationPage extends LanSimplePage {
           });
         }
 
+      } else if (device.hw_type === HwTypeKey.JUNIPER) {
+
+        // device info
+        const deviceTable = new ConfigurationTable([device.item_id], ["serial", "hostname", "ip_address", "model", "product_name", "package_info", "os_version", "status", "up_time"]).setAcl(this.request).setGroup(this.group_id);
+        deviceTable.setItemLabel('Device');
+        tabs.push({
+          title: 'Device',
+          content: [await deviceTable.generate()],
+        });
+
+        // physical interfaces
+        if (physicalports.length > 0) {
+          const portsTable = new ConfigurationTable(physicalports.map(p => p.item_id), ["name", "admin_status", "operational_status", "speed", "portchannel", "vlan_id_list", "mac_address", "hardware_physical_address"], ["device"]).setAcl(this.request).setGroup(this.group_id);
+          portsTable.setItemLabel('Interface');
+          portsTable.setCustomPropertyLabels({ 'operational_status': 'Operational\nStatus', 'admin_status': 'Admin\nStatus' });
+          portsTable.sortByColumn(0, 'desc', true);
+          tabs.push({
+            title: 'Port',
+            content: [await portsTable.generate()],
+          });
+        }
+
+        // port channels (ae* / reth*)
+        if (portchannelports.length > 0) {
+          const portchannelTable = new ConfigurationTable(portchannelports.map(p => p.item_id), ["name", "admin_status", "operational_status", "speed", "members", "working_member_count", "lacp", "lacp_mode", "vlan_id_list", "mac_address"], ["device"]).setAcl(this.request).setGroup(this.group_id);
+          portchannelTable.setItemLabel('Port Channel');
+          portchannelTable.setCustomPropertyLabels({ 'operational_status': 'Operational\nStatus', 'admin_status': 'Admin\nStatus' });
+          portchannelTable.sortByColumn(0, 'desc', true);
+          tabs.push({
+            title: 'Port Channel',
+            content: [await portchannelTable.generate()],
+          });
+        }
+
+        // VLANs
+        if (vlanports.length > 0) {
+          const vlanTable = new ConfigurationTable(vlanports.map(p => p.item_id), ["name", "vlan_id", "routing_instance", "members", "l3_interface", "ip_address", "admin_status", "operational_status"], ["device"]).setAcl(this.request).setGroup(this.group_id);
+          vlanTable.setItemLabel('VLAN');
+          vlanTable.setCustomPropertyLabels({ 'operational_status': 'Operational\nStatus', 'admin_status': 'Admin\nStatus' });
+          vlanTable.sortByColumn(0, 'desc', true);
+          tabs.push({
+            title: 'VLAN',
+            content: [await vlanTable.generate()],
+          });
+        }
+
       }
 
     } else {
@@ -3110,7 +3248,7 @@ export class LanConfigurationPage extends LanSimplePage {
             { order: 8, value: props['up_time'] ? props['up_time'] : ' ' },
             { order: 9, value: props['serial'] ? props['serial'] : ' ' },
           ]);
-        } else {
+        } else if (![HwTypeKey.PALOALTO, HwTypeKey.F5LOADBALANCER].includes(device.hw_type as HwTypeKey)) {
           switchesTable.addRow([
             { order: 1, value: device.label, url: new URL().generateFromObject(device, null, this.group_id, user) },
             { order: 2, value: props['ip_address'] ? props['ip_address'] : ' ' },
@@ -3127,11 +3265,64 @@ export class LanConfigurationPage extends LanSimplePage {
         }
       }
 
-      switchesTable.addExport(devicesWithProperties.filter(d => d.hw_type !== 'firewallcisco').map(i => i.item_id), ["ip_address", "group", "sysLocation", "model", "version", "up_time", "serial", "total_ports", "isl_ports", "unused_ports"])
+      const switchIds = devicesWithProperties
+        .filter(device => !['firewallcisco', HwTypeKey.PALOALTO, HwTypeKey.F5LOADBALANCER].includes(device.hw_type))
+        .map(device => device.item_id);
+      switchesTable.addExport(switchIds, ["ip_address", "group", "sysLocation", "model", "version", "up_time", "serial", "total_ports", "isl_ports", "unused_ports"])
+
+      const configurationTables: TableBox[] = [];
+      if (switchIds.length) {
+        configurationTables.push(switchesTable.generateBox());
+      }
+
+      const paloaltoIds = devicesWithProperties
+        .filter(device => device.hw_type === HwTypeKey.PALOALTO)
+        .map(device => device.item_id);
+      if (paloaltoIds.length) {
+        const paloaltoTable = ConfigurationTableWrapper.create(
+          paloaltoIds,
+          ClassKey.LAN,
+          'device',
+          HwTypeKey.PALOALTO,
+          'Firewall',
+        )
+          .setAcl(this.request)
+          .setGroup(this.group_id);
+        const paloaltoBox = await paloaltoTable.generate();
+        if (paloaltoBox.type === BOX_TYPE.TableBox) {
+          configurationTables.push(paloaltoBox as TableBox);
+        }
+      }
+
+      const f5Ids = devicesWithProperties
+        .filter(device => device.hw_type === HwTypeKey.F5LOADBALANCER)
+        .map(device => device.item_id);
+      if (f5Ids.length) {
+        const f5Table = ConfigurationTableWrapper.create(
+          f5Ids,
+          ClassKey.LAN,
+          'device',
+          HwTypeKey.F5LOADBALANCER,
+          'Load Balancer',
+        )
+          .setAcl(this.request)
+          .setGroup(this.group_id);
+        const f5Box = await f5Table.generate();
+        if (f5Box.type === BOX_TYPE.TableBox) {
+          configurationTables.push(f5Box as TableBox);
+        }
+      }
+
+      if (!configurationTables.length) {
+        configurationTables.push(switchesTable.generateBox());
+      }
 
       tabs.push({
         title: 'Configuration',
-        content: [switchesTable.generateBox()],
+        content: [{
+          type: BOX_TYPE.TableGroupBox,
+          tables: configurationTables,
+        } as TableGroupBox],
       });
 
       firewallsTable.addExport(devicesWithProperties.filter(d => d.hw_type === 'firewallcisco').map(i => i.item_id), ["ip_address", "sysLocation", "hw_platform", "sw_platform", "model", "version", "up_time", "serial"])
@@ -3142,21 +3333,7 @@ export class LanConfigurationPage extends LanSimplePage {
           content: [firewallsTable.generateBox()],
         });
       }
-    }
 
-    this.page = new Page(title, tabs);
-    return this.page;
-  }
-}
-
-export class LanDevicesummaryPage extends LanSimplePage {
-  async getPage() {
-    let title = 'Summary';
-
-    let tabs: Tab[] = [];
-    const summary = await (new Summary(this.itemId, this.request)).gen();
-    if (summary) {
-      tabs.push(summary);
     }
 
     this.page = new Page(title, tabs);
@@ -3179,6 +3356,26 @@ export class LanGroupconfigurationPage extends LanSimplePage {
       },
       {
         hwType: HwTypeKey.FORTIGATE,
+        subsystem: "device",
+        class: ClassKey.LAN
+      },
+      {
+        hwType: HwTypeKey.PALOALTO,
+        subsystem: "device",
+        class: ClassKey.LAN
+      },
+      {
+        hwType: HwTypeKey.FIREWALLCISCO,
+        subsystem: "device",
+        class: ClassKey.LAN
+      },
+      {
+        hwType: HwTypeKey.F5LOADBALANCER,
+        subsystem: "device",
+        class: ClassKey.LAN
+      },
+      {
+        hwType: HwTypeKey.JUNIPER,
         subsystem: "device",
         class: ClassKey.LAN
       },
@@ -3216,9 +3413,8 @@ export class LanGroupFolder extends LanSubsystemFolder {
       }
     });
 
-    menuItems.push(new MenuLink('Data', 'lan/group-data?item_id=' + this.itemId, 'data', undefined, true));
-    menuItems.push(new MenuLink('Packet', 'lan/group-packet?item_id=' + this.itemId, 'packet'));
-    menuItems.push(new MenuLink('System', 'lan/group-cpumemory?item_id=' + this.itemId, 'cpu'));
+    // Data / Packet / Error / System / SFP Power consolidated into one Total page (LanGrouptotalPage)
+    menuItems.push(new MenuLink('Totals', 'lan/group-total?item_id=' + this.itemId, 'totals', undefined, true));
 
     if (sGroup) {
       for (const { _item: item } of sGroup.server_group_items) {
@@ -3245,15 +3441,18 @@ export class LanTopologyPage extends LanSimplePage {
   title: string = 'Topology';
 
   async getPage() {
+    // Per-device view: narrow the table and the topology to this switch
+    let targetSwitch: ObjectItem = null;
     if (this.itemId) {
       const item = await this.objectItemsRepository.findOneBy({ item_id: this.itemId });
       if (item?.hw_type === HwTypeKey.FORTISWITCH && item.subsystem === 'device') {
         const page = new FortiswitchTopologyPage(this.itemId, this.request, this.group_id);
         return page.getPage();
       }
+      targetSwitch = item;
     }
 
-    let title = 'SAN Topology';
+    let title = targetSwitch ? targetSwitch.label : 'LAN Topology';
     let tabs: Tab[] = [];
 
     const help: Help = {
@@ -3280,54 +3479,103 @@ export class LanTopologyPage extends LanSimplePage {
         .addHeader({ value: 'Connected Switch' })
         .addHeader({ value: 'Connected Port' });
 
+      // table, just one row per port
+      const seenLinks = new Set<string>();
       for (const switchId in lanDevices) {
         for (const port of lanDevices[switchId].ports) {
-          if (port.connected_port.item_id) {
-            table.addRow([
-              { order: 0, value: lanDevices[switchId].label, url: URL.generate(port.hw_type, 'device', lanDevices[switchId].item_id) },
-              { order: 1, value: port.label, url: URL.generate(port.hw_type, 'physical', port.item_id) },
-              { order: 2, value: port.connected_switch.label, url: URL.generate(port.hw_type, 'device', port.connected_switch.item_id) },
-              { order: 3, value: port.connected_port.label, url: URL.generate(port.hw_type, 'physical', port.connected_port.item_id) },
-            ]);
+          if (!port.connected_port.item_id) {
+            continue;
           }
+          if (targetSwitch) {
+            if (switchId !== targetSwitch.item_id && port.connected_switch.item_id !== targetSwitch.item_id) {
+              continue;
+            }
+            const linkKey = [port.item_id, port.connected_port.item_id].sort().join('|');
+            if (seenLinks.has(linkKey)) {
+              continue;
+            }
+            seenLinks.add(linkKey);
+          }
+          const flip = targetSwitch && switchId !== targetSwitch.item_id;
+          const [localSwitch, localPort, remoteSwitch, remotePort] = flip
+            ? [
+              { label: port.connected_switch.label, item_id: port.connected_switch.item_id },
+              port.connected_port,
+              { label: lanDevices[switchId].label, item_id: lanDevices[switchId].item_id },
+              { label: port.label, item_id: port.item_id },
+            ]
+            : [
+              { label: lanDevices[switchId].label, item_id: lanDevices[switchId].item_id },
+              { label: port.label, item_id: port.item_id },
+              { label: port.connected_switch.label, item_id: port.connected_switch.item_id },
+              port.connected_port,
+            ];
+          table.addRow([
+            { order: 0, value: localSwitch.label, url: URL.generate(port.hw_type, 'device', localSwitch.item_id) },
+            { order: 1, value: localPort.label, url: URL.generate(port.hw_type, 'physical', localPort.item_id) },
+            { order: 2, value: remoteSwitch.label, url: URL.generate(port.hw_type, 'device', remoteSwitch.item_id) },
+            { order: 3, value: remotePort.label, url: URL.generate(port.hw_type, 'physical', remotePort.item_id) },
+          ]);
         }
       }
 
       table.sortByIndex(0);
-      tabs.push({
-        title: 'Table',
-        content: [table.generateBox()],
-        help: help
-      });
 
-      // Top-level LAN -> Topology shows multiple fleet-wide topologies in
-      // one tab. Each TopologyRequestBox in `topologies[]` triggers a
-      // separate POST /v1/topology call from the frontend; renderer stacks
-      // them vertically. We expose:
-      //   - "LAN" (Cisco/Others LLDP fleet) via Topology.lan dispatcher
+      // `topologies[]` becomes the view picker in the topology sidebar; selecting
+      // an entry fires its own POST /v1/topology. We expose:
+      //   - "LAN" (Cisco/Others LLDP fleet) via Topology.lan dispatcher;
+      //     with item_id set (per-switch page) it narrows the graph to the
+      //     target switch and its neighbors
+      //   - "Switch - Host" via Topology['lan-host'], which matches the ports'
+      //     forwarding databases against host MAC addresses; with item_id set it
+      //     narrows to that switch
       //   - "FortiGate" (FortiLink + FortiAP + IPsec fleet) via
-      //     Topology.fortigate dispatcher with no item_id (= buildAll).
-      // FortiGate fleet has no shared LLDP edges with the LAN fleet today,
-      // so the two topologies render independently. A future star-layout
+      //     Topology.fortigate dispatcher with no item_id (= buildAll),
+      //     fleet-wide page only.
+      //   - "F5 BIG-IP" (VS/Pool/PoolMember/Node + L2 Port/VLAN chain) via
+      //     Topology.f5loadbalancer dispatcher with no item_id (= buildAll),
+      //     fleet-wide page only.
+      // None of these fleets share LLDP/config edges with each other today,
+      // so the topologies render independently. A future star-layout
       // refactor (see TODO 15-Star-topology-roadmap.md) could merge them.
+      const topologies: TopologyRequestItem[] = [
+        {
+          label: "LAN Switch - Host",
+          type: "lan-host",
+          item_id: this.itemId ? this.itemId : undefined
+        },
+        {
+          label: "LAN Switch - Switch",
+          type: "lan",
+          item_id: this.itemId ? this.itemId : undefined
+        },
+      ];
+      // The FortiGate fleet graph belongs to the fleet-wide page only
+      if (!this.itemId) {
+        topologies.push({
+          label: "FortiGate",
+          type: HwTypeKey.FORTIGATE,
+          hw_type: HwTypeKey.FORTIGATE,
+        });
+        topologies.push({
+          label: "F5 BIG-IP",
+          type: HwTypeKey.F5LOADBALANCER,
+          hw_type: HwTypeKey.F5LOADBALANCER,
+        });
+      }
       tabs.push({
         title: 'Topology',
         content: [{
           type: BOX_TYPE.TopologyRequestBox,
           help: help,
-          topologies: [
-            {
-              label: "LAN",
-              type: "lan",
-              item_id: this.itemId ? this.itemId : undefined
-            },
-            {
-              label: "FortiGate",
-              type: HwTypeKey.FORTIGATE,
-              hw_type: HwTypeKey.FORTIGATE,
-            },
-          ]
+          topologies
         } as TopologyRequestBox],
+      });
+
+      tabs.push({
+        title: 'Table',
+        content: [table.generateBox()],
+        help: help
       });
     }
 

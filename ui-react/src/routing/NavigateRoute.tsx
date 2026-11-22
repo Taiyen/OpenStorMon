@@ -1,27 +1,30 @@
 import { ClassKey } from "@const/class.constants";
-import { HwTypeKey } from "@const/hwTypeKey.constants";
 import { BasicResponseDTO } from "@dto/basicResponse.dto";
 import { DefaultDashboardDTO, GroupDashboardFolder } from "@dto/dashboard.dto";
 import { MenuItem, MenuResponseDTO } from "@dto/menuResponse.dto";
 import { AxiosError } from "axios";
 import { isEqual, pick } from "lodash-es";
 import { Component, ReactNode } from "react";
-import { NavigateOptions, To } from "react-router-dom";
 import { useAppGlobStore } from "src/appGlobalStore";
 import { XmSpinner } from "src/component/spinner/XmSpinner";
 import { BasePage } from "src/content/basePage/BasePage";
 import { ErrorPage } from "src/content/errorBoundary/ErrorPage";
-import { API_URL } from "src/data/Api";
 import { AllType, RoutePath, isDevicesTree } from "src/data/Routes";
 import { menuItemsRight } from "src/data/menu-items";
-import { getHwTypeParent, mapParent } from "src/menu/left/SideNavBar";
 import { MenuNode } from "src/model/MenuNode";
 import { Log } from "src/service/log.service";
 import { MenuService } from "src/service/menu.service";
 import { GLOB } from "src/util/Glob";
 import { getApi } from "src/util/apiCalls";
 import { WithRouter, withRouter } from "src/util/router";
+import { findNavDomain } from "./domain";
+import { commitSelection, NavContext, NavResult } from "./domain/NavDomain";
+import { findLanGroupType, isLanGroupType } from "./domain/lan.domain";
+import { resolveDeviceTreeItem, resolveStorageRoot } from "./domain/storage.domain";
+import { findLastTopologyNode } from "src/boxParts/topology/topologyPrefs";
+import { resolveToolsTree } from "./domain/tools.domain";
 import { EmptyPage } from "./EmptyPage";
+import { getPathUrl } from "./pathUrl";
 
 export class NavRouteProps {
   clsName: string = null;
@@ -34,24 +37,11 @@ export class NavRouteProps {
 
 const NAV_ROUTE_PROPS = Object.keys(new NavRouteProps());
 
-class NavResult {
-  nav: { to: To, options?: NavigateOptions; };
-  tree: MenuNode;
-  item: MenuNode;
-}
-
 interface NavState {
   navItem: MenuNode;
   loading: boolean;
   search: string;
 }
-
-const toolsPathMappings = [
-  { contains: "cmdb", route: RoutePath.CMDB },
-  { contains: "custom-links", route: RoutePath.CMDB },
-  { contains: "topology", route: RoutePath.TOPOLOGY },
-  { contains: "advisor", route: RoutePath.ADVISOR },
-];
 
 export function itemsToNodes(items: MenuItem[], group?: string): MenuNode[] {
   if (!items) return;
@@ -85,7 +75,9 @@ export function mergeTree(current: MenuNode[], incoming: MenuItem[], group?: str
           }
         } else if (inc.children) {
           cur.children = itemsToNodes(inc.children, group);
-          if (selectedClass === RoutePath.CUSTOM_GROUPS || selectedClass === RoutePath.DASHBOARD)
+          if (selectedClass === RoutePath.CUSTOM_GROUPS)
+            cur.children.sort(MenuService.getFolderSorter(true));
+          else if (selectedClass === RoutePath.DASHBOARD)
             cur.children.sort(MenuService.getFolderSorter(false));
           current[i] = { ...cur };
           updated = true;
@@ -99,38 +91,6 @@ export function mergeTree(current: MenuNode[], incoming: MenuItem[], group?: str
     }
   }
   return updated;
-}
-
-export function getPathUrl(clsPath: RoutePath, allType: AllType, groupPath: string, typeOrDevicePath: string, itemSearch: string) {
-  let typePath = typeOrDevicePath;
-  if (isDevicesTree(allType)) {
-    const typeOrDevice = typeOrDevicePath?.substring(1);
-    const dev = GLOB.menuService.storagesBy.device.children.find(mn => mn.title === typeOrDevice);
-    typePath = dev ? '/' + dev.hwType : typeOrDevicePath;
-  } else if (allType as string === RoutePath.GROUP) {
-    typePath = "";
-  } else if (itemSearch === "/groupconfiguration" && clsPath as string !== "/virtualization" && clsPath as string !== "/serversp") {
-    typePath = "/lan";
-  }
-  switch (clsPath) {
-    case RoutePath.CUSTOM_GROUPS:
-      return API_URL.CUSTOM_GROUP_MENU + RoutePath.GET_PATH + itemSearch;
-    case RoutePath.DASHBOARD:
-      if (itemSearch === RoutePath.DEFAULT) {
-        return API_URL.DASHBOARD + RoutePath.DEFAULT;
-      } else
-        return API_URL.DASHBOARD_MENU + RoutePath.GET_PATH + itemSearch;
-    default:
-      if (!groupPath) {
-        return API_URL.MENU + RoutePath.GET_PATH + (typePath || '') + itemSearch;
-        // } else if (GLOB.selectedItem?.parent?.path === RoutePath.GROUP) {
-        //   urlGetPath = API_URL.MENU + RoutePath.GET_PATH + '/' + groupName + itemSearch;
-      } else {
-        const groupId = groupPath?.substring(1) || GLOB.getGroup(GLOB.selectedItem)?.itemId;
-        const sgroupId = itemSearch.includes('sgroup') || !groupId ? '' : ('&sgroup_id=' + groupId);
-        return API_URL.MENU + '/getpath' + RoutePath.SGROUP + itemSearch + sgroupId;
-      }
-  }
 }
 
 class NavigateRoute extends Component<WithRouter & NavRouteProps, NavState> {
@@ -210,23 +170,21 @@ class NavigateRoute extends Component<WithRouter & NavRouteProps, NavState> {
     const result = new NavResult();
     const { clsName, allType, groupName, typeOrDevice, itemName } = this.props;
     const clsPath = '/' + clsName as RoutePath;
+    const typeOrDevicePath = typeOrDevice ? '/' + typeOrDevice : null;
+    const itemPath = '/' + itemName;
+    const itemSearch = itemPath + this.props.location.search;
+    const itemHash = this.props.location.hash;
+    const ctx: NavContext = {
+      clsPath, allType, groupName, typeOrDevice, typeOrDevicePath, itemName, itemSearch, itemHash,
+      location: this.props.location,
+    };
 
-    // Tape always uses /tape/type/... — normalize legacy links from search/CG/tables.
-    if (clsPath === RoutePath.TAPE && allType !== RoutePath.TYPE && (typeOrDevice || itemName)) {
-      const loc = this.props.location;
-      const to = [
-        clsPath,
-        RoutePath.TYPE,
-        typeOrDevice ? '/' + typeOrDevice : '',
-        itemName ? '/' + itemName : '',
-      ].join('') + loc.search + loc.hash;
-      if (decodeURIComponent(loc.pathname + loc.search + loc.hash) !== decodeURIComponent(to)) {
-        result.nav = { to, options: { replace: true } };
-        return result;
-      }
+    const normalizedNav = findNavDomain(clsPath)?.normalize?.(ctx);
+    if (normalizedNav) {
+      result.nav = normalizedNav;
+      return result;
     }
 
-    const typeOrDevicePath = typeOrDevice ? '/' + typeOrDevice : null;
     if (!menuItemsRight) return result;
     let cls = menuItemsRight.find((mn) => mn.path === clsPath);
     if (!cls) {
@@ -248,74 +206,17 @@ class NavigateRoute extends Component<WithRouter & NavRouteProps, NavState> {
       });
     }
     const hwTypePath = allType && typeOrDevice ? typeOrDevicePath + '/' : null;
-    const itemPath = '/' + itemName;
-    const itemSearch = itemPath + this.props.location.search;
-    const itemHash = this.props.location.hash;
     let nodes: MenuNode[];
     let groupPath = '';
     let group: string;
     let groupNode: MenuNode;
     if (key === ClassKey.STORAGE && (GLOB.selectedAllType || allType)) {
-      switch (allType || GLOB.selectedAllType) {
-        case RoutePath.DEVICE:
-          cls = GLOB.selectedClass === clsPath && GLOB.selectedAllType === allType ? cls : GLOB.menuService.storagesBy.device;
-          break;
-        case RoutePath.GROUP:
-          cls = GLOB.selectedClass === clsPath && GLOB.selectedAllType === allType ? cls : GLOB.menuService.storagesBy.group;
-          group = allType ? groupName : GLOB.selectedGroup;
-          if (group) {
-            groupPath = '/' + group;
-            //groupNode = cls.children.flatMap(mn => mn.group_id ? mn.children : mn).find(mn => MenuNode.getGroupPathSegment(mn) === group);
-            //need to find it recursively, its now multilevel group nested
-            const findDeep = (nodes: MenuNode[]): MenuNode => {
-              for (const node of nodes) {
-                if (MenuNode.getGroupPathSegment(node) === group) {
-                  return node;
-                }
-                if (node.children) {
-                  const found = findDeep(node.children);
-                  if (found) return found;
-                }
-              }
-            };
-            for (const node of cls.children) {
-              if (MenuNode.getGroupPathSegment(node) === group) {
-                groupNode = node;
-                break;
-              }
-              if (node.children) {
-                groupNode = findDeep(node.children);
-              }
-              if (groupNode) break;
-            }
-            if (!groupNode) {
-              Log.warn(`No group "${group}" found.`);
-              result.nav = { to: [clsPath, allType].join('') };
-              return result;
-            }
-            nodes = groupNode.children;
-          } else {
-            nodes = cls.children;
-          }
-          break;
-        case RoutePath.TYPE:
-          cls = GLOB.selectedClass === clsPath && GLOB.selectedAllType === allType ? cls : GLOB.menuService.storagesBy.type;
-          break;
-        default:
-          Log.error('Unknown type ' + (allType || GLOB.selectedAllType));
+      const storageRoot = resolveStorageRoot(cls, ctx);
+      if (storageRoot.nav) {
+        result.nav = storageRoot.nav;
+        return result;
       }
-      const storages = GLOB.menuService.storagesBy;
-      switch (allType) {
-        case RoutePath.DEVICE:
-          cls.title = storages.device.title;
-          break;
-        case RoutePath.GROUP:
-          cls.title = storages.group.title;
-          break;
-        case RoutePath.TYPE:
-          cls.title = storages.type.title;
-          break;
-      }
+      ({ cls, nodes, group, groupPath, groupNode } = storageRoot);
     }
 
     if (!nodes) nodes = cls.children;
@@ -341,57 +242,13 @@ class NavigateRoute extends Component<WithRouter & NavRouteProps, NavState> {
       : typeOrDevice && !cls.hwType ? findTypeDeep(nodes)
         : cls;
     if (!typ && groupNode) typ = groupNode;
-    if (!typ && ([HwTypeKey.LANOTHERS, HwTypeKey.LANCISCO, HwTypeKey.FIREWALLCISCO] as string[]).includes(typeOrDevice)) {
-      const split = itemSearch.split(":::");
-      if (split.length > 1) {
-        for (const node of nodes) {
-          if (node.subsystem === "group" && node.itemId === split[1]) {
-            typ = node;
-            typ.hwType = typeOrDevice;
-          }
-        }
-      } else {
-        for (const node of nodes) {
-          if (node.subsystem === "group") {
-            typ = node;
-            typ.hwType = typeOrDevice;
-          }
-        }
-      }
+    if (!typ && isLanGroupType(typeOrDevice)) {
+      typ = findLanGroupType(nodes, typeOrDevice, itemSearch);
     }
-    if (GLOB.selectedClass === clsPath && isDevicesTree(GLOB.selectedAllType)
-      && typ?.title !== typeOrDevice && nodes?.length) {
-      typ = { key: 'dummyType', children: typeOrDevice ? nodes.filter(mn => mn.hwType === typeOrDevice) : typ.children };
-      if (!typ.children?.length) {
-        typ.children = [];
-        for (const grup of nodes) {
-          const types = grup.children?.filter(child => child.hwType === typeOrDevice);
-          if (types?.length) {
-            for (const t of types) {
-              t.parent = grup;
-            }
-            typ.children.push(...types);
-          }
-        }
-      }
-      const item = MenuNode.findDeepNode(typ.children, itemSearch, typeOrDevicePath + '/', group);
-      if (item) {
-        mapParent(cls.children, cls);
-        const device = getHwTypeParent(item);
-        const devicePath = device ? allType === RoutePath.TYPE ? device.path : ('/' + device.titleText) : '';
-        const path = clsPath + allType + groupPath + devicePath + itemSearch;
-        if (path !== (decodeURIComponent(this.props.location.pathname + this.props.location.search))) {
-          result.nav = { to: path + itemHash, options: { replace: true } };
-          return result;
-        }
-        GLOB.selectedClass = clsPath;
-        GLOB.selectedAllType = allType;
-        GLOB.selectedGroup = group;
-        GLOB.selectedType = typeOrDevicePath;
-        result.item = GLOB.selectedItem = item;
-        result.tree = cls;
-        return result;
-      }
+    const deviceTree = resolveDeviceTreeItem(ctx, cls, typ, nodes, group, groupPath);
+    if (deviceTree) {
+      typ = deviceTree.typ;
+      if (deviceTree.result) return deviceTree.result;
     }
     const root = (allType || group) ? cls : typ;
     if (!typ && GLOB.selectedClass) {
@@ -412,10 +269,7 @@ class NavigateRoute extends Component<WithRouter & NavRouteProps, NavState> {
         }
       }
 
-      GLOB.selectedClass = clsPath;
-      GLOB.selectedAllType = allType;
-      GLOB.selectedType = typeOrDevicePath;
-      GLOB.selectedGroup = group;
+      commitSelection(clsPath, allType, group, typeOrDevicePath);
       GLOB.selectedItem = null;
 
       result.tree = root;
@@ -431,29 +285,31 @@ class NavigateRoute extends Component<WithRouter & NavRouteProps, NavState> {
       if (item) {
         if (GLOB.selectedClass !== clsPath || !allType && GLOB.selectedType !== typeOrDevicePath
           || allType && (!GLOB.selectedAllType || allType !== GLOB.selectedAllType)) {
-          GLOB.selectedClass = clsPath;
-          GLOB.selectedType = typeOrDevice ? typeOrDevicePath : null;
           result.tree = root;
         }
-        GLOB.selectedGroup = group;
+        commitSelection(clsPath, allType, group, typeOrDevicePath);
         GLOB.selectedItem = item;
-        GLOB.selectedAllType = allType;
-        GLOB.selectedType = typeOrDevicePath;
         if (!result.tree) result.tree = root;
         if (typeOrDevicePath === RoutePath.TOOLS) {
-          if (result?.tree?.children.some(mn => mn.path === item.path)) {
-            result.tree = item;
-          }
-          const matchingTool = toolsPathMappings.find(tool =>
-            item.path.includes(tool.contains) &&
-            result?.tree?.children.some(mn => mn.path === tool.route)
-          );
-
-          if (matchingTool) {
-            result.tree = result.tree.children.find(mn => mn.path === matchingTool.route);
-          }
-
+          result.tree = resolveToolsTree(result.tree, item);
         }
+
+        if (item.key === RoutePath.TOPOLOGY) {
+          const topology = findLastTopologyNode(item.children);
+          if (topology) {
+            result.nav = { to: [clsPath, allType, typeOrDevicePath, MenuNode.getNodePath(topology)].join(''), options: { replace: true } };
+            return result;
+          }
+        }
+
+        if (item.key === RoutePath.TRENDS) {
+          const overview = item.children?.[0];
+          if (overview) {
+            result.nav = { to: [clsPath, allType, typeOrDevicePath, MenuNode.getNodePath(overview)].join(''), options: { replace: true } };
+            return result;
+          }
+        }
+
         if (item.component || item.url)
           result.item = item;
         return result;
@@ -474,14 +330,7 @@ class NavigateRoute extends Component<WithRouter & NavRouteProps, NavState> {
     }
     let reload = false;
     if (!item) {
-      // let typePath = typeOrDevicePath;
-      // if (isDevicesTree(allType)) {
-      //   const dev = GLOB.menuService.storagesBy.device.children.find(mn => mn.title === typeOrDevice);
-      //   typePath = dev ? '/' + dev.hwType : typeOrDevicePath;
-      // } else if (GLOB.selectedAllType === RoutePath.GROUP) {
-      //   typePath = null;
-      // }
-      const urlGetPath = getPathUrl(clsPath, allType, groupPath, typeOrDevicePath, itemSearch);
+      const urlGetPath = getPathUrl(clsPath, allType, group, typeOrDevicePath, itemSearch);
       await getApi<MenuResponseDTO | DefaultDashboardDTO>(urlGetPath, abortSignal).then(
         (response) => {
           if (abortSignal.aborted) return;
@@ -510,16 +359,20 @@ class NavigateRoute extends Component<WithRouter & NavRouteProps, NavState> {
           }
 
           if (mergeTree(rootTree.children, data, group, clsPath)) {
-            mapParent(rootTree.children, rootTree);
+            MenuNode.mapParent(rootTree.children, rootTree);
             tree.children = [...tree.children];
           }
           item = MenuNode.findDeepNode(tree.children, itemToSearch, hwTypePath, group);
+          if (!item) {
+            //chceks for if item not under group and url not contains group_id
+            item = MenuNode.findDeepNode(tree.children, itemToSearch, hwTypePath, group, true);
+          }
           tree = { ...tree };
           if (!item) {
             Log.error('Cannot find item in merged tree!', response);
           }
           else {
-            const deviceNode = getHwTypeParent(item);
+            const deviceNode = MenuNode.getHwTypeParent(item);
             const devicePath = deviceNode ? '/' + deviceNode.titleText : '';
             if (isDevicesTree(allType || GLOB.selectedAllType)
               && (typeOrDevicePath && devicePath != typeOrDevicePath || allType && GLOB.selectedAllType && allType !== GLOB.selectedAllType)
@@ -531,11 +384,13 @@ class NavigateRoute extends Component<WithRouter & NavRouteProps, NavState> {
         },
         (reason: AxiosError<BasicResponseDTO>) => {
           if (abortSignal.aborted) return;
-          if (reason instanceof AxiosError && (reason.response?.data?.message === "default dashboard not found"
-            || clsPath === RoutePath.DASHBOARD && !urlGetPath.endsWith(RoutePath.DEFAULT))) {
+          const fallback = reason instanceof AxiosError
+            ? findNavDomain(clsPath)?.loadErrorFallback?.(reason, urlGetPath)
+            : null;
+          if (fallback) {
             this.aborter.abort();
             setTimeout(() => {
-              this.props.navigate(RoutePath.DASHBOARD);
+              this.props.navigate(fallback);
             });
           } else Log.error('Failed to get menu path!', reason);
         }
@@ -545,24 +400,21 @@ class NavigateRoute extends Component<WithRouter & NavRouteProps, NavState> {
       if (clsPath !== GLOB.selectedClass) {
         result.tree = tree;
       }
-      GLOB.selectedAllType = allType;
-      GLOB.selectedClass = clsPath;
-      GLOB.selectedGroup = group;
-      GLOB.selectedType = typeOrDevicePath;
+      commitSelection(clsPath, allType, group, typeOrDevicePath);
     }
 
     if (!item) {
       Log.warn('Navigation failed, no item ' + itemSearch + ' in tree!');
     } else {
       if (reload) {
-        const deviceNode = getHwTypeParent(item);
+        const deviceNode = MenuNode.getHwTypeParent(item);
         const devicePath = deviceNode ? '/' + deviceNode.titleText : '';
         const parentNode = MenuNode.getTopParent(item);
         if (devicePath !== typeOrDevicePath || parentNode !== deviceNode && deviceNode && allType !== RoutePath.GROUP) {
-          const selectedGroup = GLOB.selectedGroup || group;
+          const groupId = GLOB.selectedGroupId || group;
           result.nav = {
             to:
-              [clsPath || GLOB.selectedClass, allType || GLOB.selectedAllType, selectedGroup ? '/' + selectedGroup : null, devicePath, itemSearch + itemHash]
+              [clsPath || GLOB.selectedClass, allType || GLOB.selectedAllType, groupId ? '/' + groupId : null, devicePath, itemSearch + itemHash]
                 .filter(s => s).join(''), options: { replace: true }
           };
           result.tree = tree;
@@ -572,10 +424,7 @@ class NavigateRoute extends Component<WithRouter & NavRouteProps, NavState> {
       if (clsPath !== GLOB.selectedClass || clsPath === RoutePath.STORAGE && allType !== GLOB.selectedAllType) {
         result.tree = tree;
       }
-      GLOB.selectedAllType = allType;
-      GLOB.selectedClass = clsPath;
-      GLOB.selectedGroup = group;
-      GLOB.selectedType = typeOrDevicePath;
+      commitSelection(clsPath, allType, group, typeOrDevicePath);
       if (item !== GLOB.selectedItem) {
         result.tree = tree;
         GLOB.selectedItem = item;

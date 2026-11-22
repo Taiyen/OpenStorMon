@@ -5,11 +5,12 @@ import axios, { AxiosError } from 'axios';
 import { cloneDeep } from 'lodash-es';
 import { createContext, FC, lazy, ReactElement, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { FaLayerGroup, FaUndo } from 'react-icons/fa';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router';
 import { RegroupedGraphBox, RegroupedGraphIntervalLabel } from 'src/component/graph/GraphTypes';
 import { XmSpinner } from 'src/component/spinner/XmSpinner';
 import XmTabsSticky from 'src/component/stickyTab/XmTabsSticky';
-import BoxPage, { getTabKey, hashRecordToStr, parseHash, TabLabel } from 'src/content/basePage/BoxPage';
+import BoxPage, { TabLabel } from 'src/content/basePage/BoxPage';
+import { getTabKey, hashRecordToStr, parseHash } from 'src/routing/tabHash';
 import { RoutePath } from 'src/data/Routes';
 import { Log } from 'src/service/log.service';
 import { GLOB } from 'src/util/Glob';
@@ -45,7 +46,7 @@ export const BasePage: FC<BasePageProps> = (props) => {
   const [page, setPage] = useState<Page>();
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [loading, setLoading] = useState(!props.url);
-  const aborter = useRef<AbortController>();
+  const aborter = useRef<AbortController>(undefined);
   const location = useLocation();
   const navigate = useNavigate();
   const [hash, setHash] = useState<{ subTab?: string; tab?: string; }>({});
@@ -121,7 +122,7 @@ export const BasePage: FC<BasePageProps> = (props) => {
 
   function isDurationTab(tab: string, loctabs = tabsRef.current) {
     return loctabs?.some(t => t.content?.some(c => c.type === 'FourGraphBox'))
-      && TABS_DURATION.some(t => getTabKey(t as Tab<RegroupedGraphBox>) === tab);
+      && TABS_DURATION.some(t => getTabKey(t) === tab);
   }
 
   function setActiveTab(tabKey: string, lochash = hashRef.current) {
@@ -200,6 +201,17 @@ export const BasePage: FC<BasePageProps> = (props) => {
     isRegroupActiveRef.current = false;
   }
 
+  // Pages whose content is sourced from another page type via a non-standard route (e.g. the
+  // Self Monitoring settings page reusing LinuxServerPage.getPage()) set `menuContext` so
+  // PerformanceBox sidebar filtering can resolve the right hw_type/type/item_id even though
+  // props.url doesn't follow the generic /page/{hw_type}/{type} pattern.
+  const boxUrl = page?.menuContext
+    ? `/api/menu/v1/page/${page.menuContext.hw_type}/${page.menuContext.type}?${new URLSearchParams({
+      ...(page.menuContext.item_id ? { item_id: page.menuContext.item_id } : {}),
+      ...(page.menuContext.group_id ? { group_id: page.menuContext.group_id } : {}),
+    }).toString()}`
+    : props.url;
+
   const tabItems = useMemo(
     () => tabs.map(t => ({
       key: getTabKey(t),
@@ -212,13 +224,13 @@ export const BasePage: FC<BasePageProps> = (props) => {
           && <Button className='xm-regroup-btn' type='text' title="Regroup tabs back by metric" onClick={regroupTabsBack}><FaUndo /></Button>}
         <Suspense fallback={<XmSpinner />}>
           <IsRegroupActive.Provider value={isRegroupActive}>
-            <BoxPage tab={t} url={props.url} />
+            <BoxPage tab={t} url={boxUrl} />
           </IsRegroupActive.Provider>
         </Suspense>
       </>
     })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tabs, isRegroupActive, props.url]
+    [tabs, isRegroupActive, boxUrl]
   );
 
   if (page?.formPage) {
@@ -227,33 +239,36 @@ export const BasePage: FC<BasePageProps> = (props) => {
     </Suspense>;
   }
 
+  // resolved key (hash or first tab) so the sticky tabs mark the visible pane for nested sub tabs
+  const activeTabKey = tabs.length ? getTabKey(getActiveTab()) : undefined;
+
   return <div className='xm-base-page'>{loading ? (
-    <XmSpinner delay={100} />
-  ) : page && !page.tabs ? (
-    <XmSpinner delay={1000} description={'No tab! ' + TextUtil.formatJSON(page)} />
-  ) : !page?.tabs?.length ? <Delayed>
-    <div className='xm-base-single'>
-      There is no data available for this page.&#32;
-      {props.url.includes("powervm") ? <span><br></br>To see performance data for this Power VM, install our OS Agent on this VM from: <a target="_blank" href='https://xormon.com/install-agent.php'>https://xormon.com/</a></span> : ""}
-      {GLOB.selectedClass === RoutePath.CUSTOM_GROUPS ? 'Please check definition of your custom group.' : ''}
-    </div>
-  </Delayed>
-    : tabs.length > 1 ? (
-      <TabsContext.Provider value={tabs}>
-        <XmTabsSticky activeKey={hash.tab}
-          onChange={setActiveTab}
-          className="xm-base-tabs"
-          items={tabItems} />
-      </TabsContext.Provider>
-    ) : page.tabs[0].content.some(c => c.type === BOX_TYPE.TopologyRequestBox) ? <Suspense fallback={<XmSpinner />}><BoxPage tab={page.tabs[0]} url={props.url} /></Suspense>
-      : <div className='xm-base-single'>
-        {tabs.filter(t => t.content?.some(c => c.type === 'RegroupButtonBox')).length >= 1
-          && <Button className='xm-regroup-btn' type='text' title="Regroup tabs by graph's time ranges" onClick={e => regroupTabs()}><FaLayerGroup /></Button>}
-        {tabs.some(t => t.content?.some(c => c.type === 'RegroupedGraphBox'))
-          && <Button className='xm-regroup-btn' type='text' title="Regroup tabs back by metric" onClick={regroupTabsBack}><FaUndo /></Button>}
-        <Suspense fallback={<XmSpinner />}><BoxPage tab={page.tabs[0]} url={props.url} /></Suspense>
+      <XmSpinner delay={100} />
+    ) : page && !page.tabs ? (
+      <XmSpinner delay={1000} description={'No tab! ' + TextUtil.formatJSON(page)} />
+    ) : !page?.tabs?.length ? <Delayed>
+      <div className='xm-base-single'>
+        There is no data available for this page.&#32;
+        {props.url.includes("powervm") ? <span><br></br>To see performance data for this Power VM, install our OS Agent on this VM from: <a target="_blank" href='https://xormon.com/install-agent.php'>https://xormon.com/</a></span> : ""}
+        {GLOB.selectedClass === RoutePath.CUSTOM_GROUPS ? 'Please check definition of your custom group.' : ''}
       </div>
-  }</div>;
+    </Delayed>
+      : tabs.length > 1 ? (
+        <TabsContext.Provider value={tabs}>
+          <XmTabsSticky activeKey={activeTabKey}
+            onChange={setActiveTab}
+            className="xm-base-tabs"
+            items={tabItems} />
+        </TabsContext.Provider>
+      ) : page.tabs[0].content.some(c => c.type === BOX_TYPE.TopologyRequestBox) ? <Suspense fallback={<XmSpinner />}><BoxPage tab={page.tabs[0]} url={boxUrl} /></Suspense>
+        : <div className='xm-base-single'>
+          {tabs.filter(t => t.content?.some(c => c.type === 'RegroupButtonBox')).length >= 1
+            && <Button className='xm-regroup-btn' type='text' title="Regroup tabs by graph's time ranges" onClick={e => regroupTabs()}><FaLayerGroup /></Button>}
+          {tabs.some(t => t.content?.some(c => c.type === 'RegroupedGraphBox'))
+            && <Button className='xm-regroup-btn' type='text' title="Regroup tabs back by metric" onClick={regroupTabsBack}><FaUndo /></Button>}
+          <Suspense fallback={<XmSpinner />}><BoxPage tab={page.tabs[0]} url={boxUrl} /></Suspense>
+        </div>
+    }</div>;
 };
 
 interface DelayedProps {

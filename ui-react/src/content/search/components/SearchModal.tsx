@@ -1,6 +1,6 @@
 import { Button, Modal, Space } from 'antd';
 import { FC, KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import { SearchHistoryNode, useSearchStore } from '../store/useSearchStore';
 import { FilterBadgeList } from './FilterBadgeList';
 import { KeyboardHintsFooter } from './KeyboardHintsFooter';

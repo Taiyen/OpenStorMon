@@ -1,6 +1,6 @@
 import { AbstractFolder } from '../../AbstractMenu';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { MenuFolder, MenuLink } from '@xormon/common/menuResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { MenuFolder, MenuLink } from '@dto/menuResponse.dto';
 import { MorpheusRepository } from '../repositories/MorpheusRepository';
 import { MorpheusDeviceFolder } from './MorpheusDeviceFolder';
 import { Request } from 'express';
@@ -19,9 +19,10 @@ export class MorpheusRootFolder extends AbstractFolder {
   async getChildren() {
     const menuItems: (MenuFolder | MenuLink)[] = [
       new MenuLink('Heatmap', `${HWTYPE}/heatmap`, 'heatmap'),
+      new MenuLink('Configuration', `${HWTYPE}/configuration`, 'configuration'),
       new MenuLink('Health Status', `${HWTYPE}/health-status`, 'health-status'),
       new MenuLink('VM TOP', `${HWTYPE}/top`, 'top'),
-      new MenuLink('Configuration', `${HWTYPE}/configuration`, 'configuration'),
+      new MenuLink('Performance View', `${HWTYPE}/vm-performance`, 'vm-performance'),
     ];
     const devices = await this.repository.findBySubsystem('device');
     devices.sort((a, b) =>

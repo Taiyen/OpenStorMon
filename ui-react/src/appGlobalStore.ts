@@ -10,6 +10,7 @@ import { subscribeWithSelector } from "zustand/middleware";
 
 const KEY_LEFT_TREE_WIDTH = "xm-left-tree-width";
 const DEFAULT_TREE_WIDTH = 200;
+const storedLeftTreeWidth = () => Number(localStorage.getItem(KEY_LEFT_TREE_WIDTH)) || DEFAULT_TREE_WIDTH;
 
 const isLeftTreeOpenOnInitialLoad = () => {
   if (typeof window !== "undefined") {
@@ -29,6 +30,9 @@ export class SyncBoxCtx {
   zoomEnd?: number;
 }
 
+/** What XmGraphControls sets, as opposed to the zoom the graphs add on top. */
+export type SyncBoxSlice = Pick<SyncBoxCtx, 'interval' | 'showLegend' | 'start' | 'end'>;
+
 interface AppGlobalStore {
 
   changeLogModalTimestamp: number;
@@ -44,13 +48,14 @@ interface AppGlobalStore {
   leftMenuExpandedKeys: Key[];
   leftTreeWidth: number;
   licenseStatus: PresetStatusColorType;
-  mainScrollRef: RefObject<HTMLDivElement>;
+  mainScrollRef: RefObject<HTMLDivElement | null>;
   menuFavorites: MenuFavorites[];
   showMenu: boolean;
   syncBoxCtx: SyncBoxCtx;
   topMenu: MenuNode[];
   topMenuSelectedKeys: string[];
   topologyMenu: MenuNode[];
+  trendsMenu: MenuNode[];
 
   // Actions
   addMenuFavorite: (favorite: MenuFavorites) => void;
@@ -85,11 +90,12 @@ export const useAppGlobStore = create<AppGlobalStore>()(subscribeWithSelector((s
 
   // LeftTree
   isLeftTreeOpen: isLeftTreeOpenOnInitialLoad(),
-  leftTreeWidth: isLeftTreeOpenOnInitialLoad() ? Number(localStorage.getItem(KEY_LEFT_TREE_WIDTH)) || DEFAULT_TREE_WIDTH : 0.5,
+  leftTreeWidth: isLeftTreeOpenOnInitialLoad() ? storedLeftTreeWidth() : 0.5,
   isMobileLeftTreeOpen: false,
 
   menuFavorites: [],
   topologyMenu: [],
+  trendsMenu: [],
 
   addMenuFavorite: (favorite: MenuFavorites) =>
     set((state) => ({ menuFavorites: [...state.menuFavorites, favorite].sort((a, b) => a.label.localeCompare(b.label)) })),
@@ -125,7 +131,7 @@ export const useAppGlobStore = create<AppGlobalStore>()(subscribeWithSelector((s
 
   // LeftTree
   openDesktopLeftTree: () => {
-    set(state => ({ isLeftTreeOpen: true, leftTreeWidth: state.isMobile ? window.innerWidth : DEFAULT_TREE_WIDTH, isMobileLeftTreeOpen: false }));
+    set(state => ({ isLeftTreeOpen: true, leftTreeWidth: state.isMobile ? window.innerWidth : storedLeftTreeWidth(), isMobileLeftTreeOpen: false }));
   },
   closeDesktopLeftTree: () => {
     set(state => ({ isLeftTreeOpen: false, leftTreeWidth: 1 }));

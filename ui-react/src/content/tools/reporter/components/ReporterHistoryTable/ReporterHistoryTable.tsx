@@ -6,8 +6,8 @@ import { Divider, Popconfirm } from 'antd';
 import { AxiosError } from 'axios';
 import { FC, useContext, useState } from 'react';
 import { saveBlobToFile } from 'src/component/apiDownloader/XmApiDownloader';
-import { GridScope } from 'src/component/grid/Grid';
-import { ColProps, IGridEntry } from "src/component/grid/gridTypes";
+import { XmTableScope } from 'src/component/table/XmTable';
+import { ColProps, XmTableEntry } from "src/component/table/tableTypes";
 import { Log } from 'src/service/log.service';
 import { GLOB } from 'src/util/Glob';
 import {
@@ -20,7 +20,7 @@ import './ReporterHistoryTable.less';
 
 const ReporterHistoryTable: FC = () => {
   const { dataReport, setDataReport } = useContext(ReporterContext);
-  const [gs] = useState(() => new GridScope<SavedReportFile>());
+  const [tscope] = useState(() => new XmTableScope<SavedReportFile>());
 
   const [isHistoryLoading, setIsHistoryLoading] = useState(false);
 
@@ -60,7 +60,7 @@ const ReporterHistoryTable: FC = () => {
     }
   };
 
-  const columns: ColProps<SavedReportFile & IGridEntry>[] = [
+  const columns: ColProps<SavedReportFile & XmTableEntry>[] = [
     {
       width: 260,
       className: 'xm-col',
@@ -125,8 +125,8 @@ const ReporterHistoryTable: FC = () => {
       <Divider titlePlacement='left' plain style={{ marginTop: 0, marginBottom: 4 }}>
         History
       </Divider>
-      <gs.Grid
-        className="xm-table-fill"
+      <tscope.XmTable
+        stretch
         columns={columns}
         dataSource={dataReport?.report_files}
         pagination={dataReport?.report_files?.length < 10 ? false : { position: ['bottomCenter'] }}

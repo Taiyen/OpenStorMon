@@ -1,4 +1,4 @@
-import {BOX_TYPE} from '@xormon/common/constants/pageResponse.constants';
+import { BOX_TYPE } from '@const/pageResponse.constants';
 import {
   SavingsConfig,
   TableCell,
@@ -8,11 +8,11 @@ import {
   TableHeaderGroupBox,
   TableStyleClass,
   UnitPrefix
-} from '@xormon/common/pageResponse.dto';
+} from '@dto/pageResponse.dto';
 import {ITableColumn} from './Table';
 import {TableBase} from './TableBase';
-import {Unit} from '@xormon/common/subsystemMetricsResponse.dto';
-import {SHORTCUT} from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { Unit } from '@dto/subsystemMetricsResponse.dto';
+import { SHORTCUT } from '@const/subsystemMetricsResponse.constants';
 
 
 class HeaderDefinition {

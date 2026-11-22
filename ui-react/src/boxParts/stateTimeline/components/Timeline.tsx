@@ -3,7 +3,7 @@ import { useStateTimelineContext } from "@parts/stateTimeline/components/StateTi
 import TimeAxis from "@parts/stateTimeline/components/TimeAxis";
 import TimeCursor from "@parts/stateTimeline/components/TimeCursor";
 import Tooltip from "@parts/stateTimeline/components/Tooltip";
-import { axisMarkers, coalesceRowItems, DEFAULT_TIMELINE_MAX_HEIGHT, EMPTY_TIMELINE_HEIGHT, getTimelineHeaderLabel, MERGE_THRESHOLD_PX, ROW_HEIGHT, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, StateTimelineOptions } from "@parts/stateTimeline/components/utils";
+import { axisMarkers, coalesceRowItems, DEFAULT_TIMELINE_MAX_HEIGHT, EMPTY_TIMELINE_HEIGHT, getTimelineHeaderLabel, MERGE_THRESHOLD_PX, ROW_HEIGHT, SIDEBAR_ACTION_WIDTH, SIDEBAR_BORDER_RIGHT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, SIDEBAR_PADDING, StateTimelineOptions } from "@parts/stateTimeline/components/utils";
 import {
   useVirtualizer
 } from "@tanstack/react-virtual";
@@ -25,7 +25,10 @@ interface TimelineProps {
   options?: StateTimelineOptions;
   labels?: Record<string, string>;
   itemUrls?: Record<string, string>; // URLs for each row/item
+  primaryRowIds?: string[]; // Rows to visually emphasize (bold label + divider)
   fillHeight?: boolean;
+  onRowAction?: (rowId: string) => void;
+  rowActionTitle?: string;
 }
 
 function Timeline(props: TimelineProps) {
@@ -117,14 +120,16 @@ function Timeline(props: TimelineProps) {
   }, [filteredData.rows.length, timelineRef, window.innerHeight, props.fillHeight]);
 
   const sidebarWidth = useMemo(() => {
+    const antApp = document.querySelector<HTMLElement>(".ant-app") ?? undefined;
     const largestWidth = Object.values(props.labels).reduce((acc, cur) => {
-      const labelWidth = TextUtil.measureText(cur);
-      if (labelWidth > acc) acc = labelWidth;
-      return acc;
+      const labelWidth = TextUtil.measureText(cur, undefined, antApp) ?? 0;
+      return labelWidth > acc ? labelWidth : acc;
     }, 0);
-    const clampedWidth = Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, largestWidth));
-    return clampedWidth;
-  }, [props.labels]);
+    const boxWidth = largestWidth + SIDEBAR_PADDING + SIDEBAR_BORDER_RIGHT_WIDTH + (props.onRowAction ? SIDEBAR_ACTION_WIDTH : 0);
+    return Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, boxWidth));
+  }, [props.labels, props.onRowAction]);
+
+  const primaryRowIdSet = useMemo(() => new Set(props.primaryRowIds ?? []), [props.primaryRowIds]);
 
   const label = getTimelineHeaderLabel(range.start, range.end);
 
@@ -172,6 +177,9 @@ function Timeline(props: TimelineProps) {
                   label={props.labels ? props.labels[row.id] : row.id}
                   url={props.itemUrls?.[row.id]}
                   sidebarWidth={sidebarWidth}
+                  onAction={props.onRowAction ? () => props.onRowAction(row.id) : undefined}
+                  actionTitle={props.rowActionTitle}
+                  primary={primaryRowIdSet.has(row.id)}
                   style={{
                     transform: `translateY(${virtualRow.start}px)`,
                   }}

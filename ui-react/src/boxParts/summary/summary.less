@@ -5,63 +5,6 @@ body #root .xm-summary {
   &-side {
     min-width: 150px;
     max-width: 20%;
-    text-align: initial;
-
-    .ant-collapse-header {
-      background-color: var(--xm-bg-color-table-header);
-    }
-
-    .ant-collapse-body {
-      padding: 0.2em 0.8em 0.6em;
-
-      .ant-list {
-        .xm-summary-data {
-          position: relative;
-
-          &:first-child {
-            margin: 0;
-          }
-
-          &.xm-default {
-            margin: 0.5em 0 0 0;
-
-            line-height: 1.5em;
-
-            h4 {
-              margin: 0;
-            }
-
-            div {
-              margin-left: 0.4em;
-
-              // Fix for overflowing texts
-              white-space: normal;
-              overflow-wrap: break-word;
-              word-break: keep-all;
-            }
-          }
-
-          &.xm-inline {
-            margin: 0.25em 0 0;
-
-            h4 {
-              display: inline-block;
-              margin: 0 0.5em 0 0;
-
-              &::after {
-                content: ":";
-              }
-            }
-
-            div {
-              float: right;
-            }
-          }
-        }
-
-        text-align: left;
-      }
-    }
   }
 
   &-content {
@@ -86,44 +29,11 @@ body #root .xm-summary {
     }
   }
 
-  &-controls {
+  &-controls-wrapper {
     display: flex;
-    justify-content: flex-end;
+    gap: 1em;
+    justify-content: space-between;
     align-items: center;
-    padding-bottom: 0.5em;
-    z-index: 9;
-
-    .ant-btn {
-      font-size: 1rem;
-      vertical-align: bottom;
-    }
-
-    // Drop the Custom item's relative positioning so the range input anchors to the segmented group, staying inside the scroll container and clear of the scrollbar.
-    // antd6 also puts an (identity) transform on the selected item — that alone makes it the containing block, so neutralize it too.
-    .ant-segmented-item:has(.xm-summary-range) {
-      position: static;
-      transform: none;
-    }
-
-    .xm-summary-range {
-      position: absolute;
-      top: 100%;
-      right: 0;
-      z-index: 9;
-      width: 340px;
-      margin-top: 4px;
-
-      .ant-picker {
-        width: 100%;
-      }
-    }
-
-    &-wrapper {
-      display: flex;
-      gap: 1em;
-      justify-content: space-between;
-      align-items: center;
-    }
   }
 
   .xm-graph-part {
@@ -134,7 +44,7 @@ body #root .xm-summary {
     }
 
     .xm-graph {
-      margin: 0;
+      margin: 0 2px;
       padding: 0;
     }
 
@@ -156,26 +66,52 @@ body #root .xm-summary {
   }
 }
 
-// Trim the body-portaled range dropdown's vertical padding (and hide its arrow) to pull the calendar closer to the input.
-.xm-summary-range-dropdown {
-  &.ant-picker-dropdown-range {
-    padding-top: 3px;
-    // The popup portals into the page scroll container, sharing a stacking context with the sticky tabs (z-index 88, TabSticky.less) — keep it underneath them, like its input (z-index 9).
-    z-index: 87;
-  }
+// The .xm-side-collapse shell is global (styles/_collapse.less); what follows is only the summary
+// side panel's section layout — the topology detail panel fills the same shell through XmListy.
+.xm-side-collapse .ant-collapse-body {
+  .xm-summary-section {
+    .xm-summary-data {
+      position: relative;
 
-  .ant-picker-range-arrow {
-    display: none;
-  }
+      &:first-child {
+        margin: 0;
+      }
 
-  // Keep the preset tags and the OK button on a single footer row (by default OK wraps under the presets in this narrow dropdown).
-  .ant-picker-ranges {
-    display: flex;
-    flex-wrap: nowrap;
-    align-items: center;
+      &.xm-default {
+        margin: 0.5em 0 0 0;
 
-    .ant-picker-ok {
-      margin-left: auto;
+        line-height: 1.5em;
+
+        h4 {
+          margin: 0;
+        }
+
+        div {
+          margin-left: 0.4em;
+
+          // Fix for overflowing texts
+          white-space: normal;
+          overflow-wrap: break-word;
+          word-break: keep-all;
+        }
+      }
+
+      &.xm-inline {
+        margin: 0.25em 0 0;
+
+        h4 {
+          display: inline-block;
+          margin: 0 0.5em 0 0;
+
+          &::after {
+            content: ":";
+          }
+        }
+
+        div {
+          float: right;
+        }
+      }
     }
   }
 }

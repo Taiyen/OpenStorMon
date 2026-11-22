@@ -152,3 +152,8 @@ func (ac *AgentClient) SendSysLogs(ctx context.Context, sysLogBatch *pb.SysLogEn
 	_, err := ac.client.SendSysLogEntries(ctx, sysLogBatch)
 	return err
 }
+
+func (ac *AgentClient) SendProcessSnapshots(ctx context.Context, batch *pb.ProcessSnapshotBatch) error {
+	_, err := ac.client.SendProcessSnapshots(ctx, batch)
+	return err
+}

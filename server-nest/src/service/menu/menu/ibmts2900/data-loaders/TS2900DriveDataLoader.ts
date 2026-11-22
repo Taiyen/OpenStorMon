@@ -1,7 +1,7 @@
 import { DriveDataLoader } from '../../tapelibrary/base/UnifiedDrivesConfigurationPage';
 import { TapeLibraryRepository } from '../../tapelibrary/repositories/TapeLibraryRepository';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 import { URL } from '../../URL';
 import { TapeLibraryConfigurationHelper as Helper } from '../../tapelibrary/helpers/TapeLibraryConfigurationHelper';
 

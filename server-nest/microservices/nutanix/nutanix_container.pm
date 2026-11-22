@@ -59,7 +59,7 @@ sub process_v4 {
     my $total_count = 0;
 
     while ($continue_loop) {
-        my $containers = $nutanix->getStorageContainers('v4', $page_max, $page);
+        my $containers = $nutanix->getStorageContainers('v4', $self->page_size('v4'), $page);
         Xormon::keepLastResponse($containers, 'nutanix', $ctx->{hostcfg_id}, 'containers_' . $page);
 
         # Check if we should continue
@@ -93,7 +93,7 @@ sub process_v4 {
 sub should_continue_pagination_container {
     my ($self, $response, $page) = @_;
 
-    my $page_max = $self->ctx->{page_max};
+    my $page_max = $self->page_size('v4');
 
     my $total = $response->{metadata}{totalAvailableResults};
     my $data = $response->{data};
@@ -112,7 +112,7 @@ sub should_continue_pagination_container {
 sub get_entity_count_for_log_container {
     my ($self, $response, $page) = @_;
 
-    my $page_max = $self->ctx->{page_max};
+    my $page_max = $self->page_size('v4');
 
     my $total = $response->{metadata}{totalAvailableResults};
     my $data = $response->{data};

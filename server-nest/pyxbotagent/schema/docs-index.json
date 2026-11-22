@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:xormon:pyxbot:agent:schema:docs-index",
+  "title": "Product documentation index and search result",
+  "description": "The agent's own index of the product manual: pages with their citation data and chunks with searchable text. Built from the manual's source directory by an agent script; the version (source generation date and digest) rides on every doc_answer claim. The shape keeps today's index keys so the builder can be ported, not rewritten.",
+  "$defs": {
+    "Page": {
+      "type": "object",
+      "properties": {
+        "file": { "type": "string" },
+        "title": { "type": "string" },
+        "url": { "type": [ "string", "null" ], "description": "Null = written in-house, not published; the citation says so." },
+        "internal": { "type": "boolean" },
+        "category": { "type": "string" },
+        "aliases": { "type": "array", "items": { "type": "string" } },
+        "dated": { "type": "string" },
+        "headings": { "type": "array", "items": { "type": "string" } },
+        "words": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt" },
+        "tabs": {
+          "type": "array",
+          "description": "The sections the site shows as tabs, one at a time: an answer quotes one of them only and links page url#anchor, which opens that tab.",
+          "items": { "type": "object", "properties": { "heading": { "type": "string" }, "anchor": { "type": "string" } },
+                     "required": [ "heading", "anchor" ], "additionalProperties": false }
+        }
+      },
+      "required": [ "file", "title", "url", "internal", "category", "aliases", "dated", "headings", "words" ],
+      "additionalProperties": false
+    },
+    "Chunk": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "page": { "type": "string" },
+        "heading": { "type": "string" },
+        "heading_path": { "type": "string" },
+        "level": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt" },
+        "words": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt" },
+        "text": { "type": "string" },
+        "search_text": { "type": "string" },
+        "images": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": [ "id", "page", "heading", "heading_path", "level", "words", "text", "search_text", "images" ],
+      "additionalProperties": false
+    },
+    "DocsIndex": {
+      "type": "object",
+      "properties": {
+        "version": { "const": "agent.docs-index/1" },
+        "generated": { "type": "string" },
+        "builder": { "type": "string" },
+        "source_dir": { "type": [ "string", "null" ] },
+        "source_generated": { "type": "string" },
+        "source_sha256": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Sha256Hex" },
+        "page_count": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt" },
+        "chunk_count": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt" },
+        "limits": { "type": "object", "additionalProperties": true },
+        "pages": { "type": "array", "items": { "$ref": "#/$defs/Page" } },
+        "chunks": { "type": "array", "items": { "$ref": "#/$defs/Chunk" } }
+      },
+      "required": [ "version", "generated", "builder", "source_dir", "source_generated", "source_sha256", "page_count", "chunk_count", "limits", "pages", "chunks" ],
+      "additionalProperties": false
+    },
+    "DocsConfig": {
+      "type": "object",
+      "description": "Measured thresholds live in data, never in code (the three bands: accept, clarify, nothing).",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "artifact": { "type": "string" },
+        "tokenizer": { "type": "object", "additionalProperties": true },
+        "retrieval": { "type": "object", "additionalProperties": true },
+        "bands": { "type": "object", "additionalProperties": true },
+        "language": { "type": "object", "additionalProperties": true },
+        "images": { "type": "object", "additionalProperties": true }
+      },
+      "required": [ "enabled", "artifact", "tokenizer", "retrieval", "bands" ],
+      "additionalProperties": false
+    },
+    "SearchHit": {
+      "type": "object",
+      "properties": {
+        "chunk_id": { "type": "string" },
+        "page": { "type": "string" },
+        "title": { "type": "string" },
+        "heading": { "type": [ "string", "null" ] },
+        "score": { "type": "number" },
+        "text": { "type": "string" },
+        "citation": { "type": "string", "description": "The ONE source line an answer may carry - built by code, never by a model." },
+        "images": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": [ "chunk_id", "page", "title", "heading", "score", "text", "citation", "images" ],
+      "additionalProperties": false
+    }
+  }
+}

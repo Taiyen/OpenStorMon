@@ -22,7 +22,7 @@ type SepareteInterval = Interval & { sourceLabel: string; };
 
 export class TableGenerator {
 
-    static allowedHwTypes = ['linux', 'docker', 'windows', 'timescaledb', 'as400', 'solaris', 'gpu', 'fortiswitch'];
+    static allowedHwTypes = ['linux', 'docker', 'windows', 'timescaledb', 'as400', 'solaris', 'gpu', 'fortiswitch', 'netflow'];
 
     // No own hostcfg — create perf tables when the owner has one (fortiswitch → fortigate).
     static derivedHwTypes: { [hwType: string]: string } = {

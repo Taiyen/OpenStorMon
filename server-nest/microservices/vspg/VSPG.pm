@@ -53,6 +53,7 @@ my $vsp_clidir;
 my $vspg_sample = "-0005:";
 my $performance_data_store = "";
 my %volumes;
+my %hg_name_by_id;
 my $index_data = 6;
 my %caches;
 my %volumes_gad;
@@ -301,6 +302,7 @@ sub collect {
   #$logger->info("Data start: timestamp global = $timestamp_global\n");
   if ($export_tool_version == 1){
     set_data_port();
+    build_hg_name_mapping();
     set_data_volume();
     set_data_cpu();
     set_data_cache();
@@ -319,6 +321,7 @@ sub collect {
       $index_data = 0;
     }
     set_data_port2();
+    build_hg_name_mapping();
     set_data_volume2();
     set_data_cpu2();
     set_data_cache2();
@@ -393,6 +396,7 @@ sub collect {
     }
     #print Dumper \%configuration_data;
     set_data_port_conf();
+    build_hg_name_mapping(1);
     set_data_volume_conf();
     set_data_pool_conf();
     set_data_node_conf();
@@ -1058,6 +1062,10 @@ sub set_data_device_conf{
       if ( $export_tool_version ne "" && defined $export_tool_version->{dkcMicroVersion} ) {
         $cfg->{"version"} = $export_tool_version->{dkcMicroVersion};
       }
+      my $export_tool_version_detail = cmd_api("v1/objects/storages/$device_id?detailInfoType=version", "GET", "version-detail",1,"");
+      if ( $export_tool_version_detail ne "" && defined $export_tool_version_detail->{detailDkcMicroVersion} ) {
+        $cfg->{"version"} = $export_tool_version_detail->{detailDkcMicroVersion};
+      }
     }
   }
   $cmd  = "v1/objects/snmp-settings/instance";
@@ -1216,6 +1224,18 @@ sub set_data_pool_conf{
 }
 
 
+sub build_hg_name_mapping {
+  my $execute = shift // 0;
+  %hg_name_by_id = () if $execute;  # refresh only on live fetch
+  my $data = cmd_api("v1/objects/host-groups","GET","host_groups",$execute,"");
+  return if $data eq "" || ref($data->{data}) ne "ARRAY";
+  foreach my $hg ( @{ $data->{data} } ) {
+    if ( defined $hg->{hostGroupId} && defined $hg->{hostGroupName} ) {
+      $hg_name_by_id{$hg->{hostGroupId}} = $hg->{hostGroupName};
+    }
+  }
+}
+
 sub set_data_host_conf{
   my $section = "host";
   my %host_groups;
@@ -1223,6 +1243,23 @@ sub set_data_host_conf{
   my $data       = cmd_api($cmd,"GET","host_groups",1,"");
   my $count_query = 0;
   if ( $data eq "" || ref( $data->{data} ) ne "ARRAY" ) {return;}
+
+  # --- Fallback: host groups with no WWN data ---
+  # When host-wwns API returns an empty array for a host group, create a host entry
+  # using the group name directly — but only if the group has volumes mapped in ldevs.
+  # This handles storage API bugs where WWN registration is missing.
+  # To disable: set $use_hg_fallback = 0
+  my $use_hg_fallback = 1;
+  my %groups_with_volumes;
+  if ( $use_hg_fallback ) {
+    foreach my $vol_uid (keys %volumes) {
+      foreach my $grp (@{$volumes{$vol_uid}{host_group} // []}) {
+        $groups_with_volumes{$grp} = 1;
+      }
+    }
+  }
+  # --- End fallback setup ---
+
   foreach my $host_group ( @{ $data->{data} } ) {
     if ( defined $host_group->{hostGroupId} ) {
       my ( $port, $id ) = split( ",", $host_group->{hostGroupId} );
@@ -1236,6 +1273,23 @@ sub set_data_host_conf{
           ## logout and login
         }
         if ($hosts eq "" || ref( $hosts->{data} ) ne "ARRAY"){next;}
+        # --- Fallback: empty host-wwns response ---
+        if ( $use_hg_fallback && scalar(@{$hosts->{data}}) == 0 ) {
+          my $group_name = $host_group->{hostGroupName};
+          if ( defined $group_name && $group_name ne "" && exists $groups_with_volumes{$group_name} ) {
+            my $uid = Xormon::create_hash_key($st_serial.$section.$group_name);
+            $configuration_data{$uid}{label}           = $group_name;
+            $configuration_data{$uid}{host_group_name} = $group_name;
+            $configuration_data{$uid}{TYPE}            = $section;
+            $configuration_data{$uid}{host_group_alias} = 1;
+            my $host_group_uid = Xormon::create_hash_key($st_serial."host_group".$group_name);
+            if (!defined $configuration_data{$uid}{parents} || !grep { $_ eq $host_group_uid } @{$configuration_data{$uid}{parents}}) {
+              push(@{$configuration_data{$uid}{parents}}, $host_group_uid);
+            }
+          }
+          next;
+        }
+        # --- End fallback ---
         my $host_group_alias = 0;
         foreach my $host (@{$hosts->{data}}){
           my $host_group_name = $host->{hostGroupName};
@@ -1281,6 +1335,17 @@ sub set_data_host_conf{
         }
       }
     }
+  }
+  # Hosts found in configuration but with no perf data would be removed from the arch
+  # (lines 421-439). Create a minimal empty entry so they survive the cleanup and
+  # appear in the architecture — e.g. HBSD host groups with registered WWNs but no I/O.
+  my $ts = int(time() / 300) * 300;
+  foreach my $uid (keys %configuration_data) {
+    next unless defined $configuration_data{$uid}{host_group_name};
+    next if defined $performance_data{$st_type}{host}{$uid};
+    $performance_data{$st_type}{host}{$uid}{$ts}{io_rate}   = "";
+    $performance_data{$st_type}{host}{$uid}{$ts}{data_rate} = "";
+    $performance_data{$st_type}{host}{$uid}{$ts}{resp_t}    = "";
   }
   #print Dumper \%configuration_data;
 }
@@ -1370,7 +1435,10 @@ sub set_data_volume_conf{
     my $ports = $volume->{ports};
     if (defined $ports && ref($ports) eq "ARRAY" ){
       foreach my $host_group (@{$ports}){
-        my $name = $host_group->{hostGroupName};
+        my $port_id = $host_group->{portId};
+        my $hg_num  = $host_group->{hostGroupNumber};
+        next unless defined $port_id && defined $hg_num;
+        my $name = $hg_name_by_id{"$port_id,$hg_num"};
         if (defined $name && $name ne ""){
           push(@{$volumes{$uid}{host_group}},$name);
         }
@@ -2798,7 +2866,10 @@ sub set_data_volume2{
       my $ports = $volume->{ports};
       if (defined $ports && ref($ports) eq "ARRAY" ){
         foreach my $host_group (@{$ports}){
-          my $name = $host_group->{hostGroupName};
+          my $port_id = $host_group->{portId};
+          my $hg_num  = $host_group->{hostGroupNumber};
+          next unless defined $port_id && defined $hg_num;
+          my $name = $hg_name_by_id{"$port_id,$hg_num"};
           if (defined $name && $name ne ""){
             push(@{$volumes{$uid}{host_group}},$name);
           }
@@ -2933,7 +3004,10 @@ sub set_data_volume {
       my $ports = $volume->{ports};
       if (defined $ports && ref($ports) eq "ARRAY" ){
         foreach my $host_group (@{$ports}){
-          my $name = $host_group->{hostGroupName};
+          my $port_id = $host_group->{portId};
+          my $hg_num  = $host_group->{hostGroupNumber};
+          next unless defined $port_id && defined $hg_num;
+          my $name = $hg_name_by_id{"$port_id,$hg_num"};
           if (defined $name && $name ne ""){
             push(@{$volumes{$uid}{host_group}},$name);
           }
@@ -3290,8 +3364,8 @@ sub set_data_host2{
       if ( defined $port && defined $id ) {
         my $hosts = cmd_api("v1/objects/host-wwns?portId=$port&hostGroupNumber=$id", "GET", "v1/objects/host-wwns--portId-$port-hostGroupNumber-$id", 0, "" );
         if ($hosts eq "" || ref( $hosts->{data} ) ne "ARRAY"){next;}
+        my $host_group_name = $hg_name_by_id{"$port,$id"} // $host_group->{hostGroupName};
         foreach my $host (@{$hosts->{data}}){
-          my $host_group_name = $host->{hostGroupName};
           my $host_wwn = $host->{hostWwn};
           if (!defined $host_group_name || $host_group_name eq "" || !defined $host_wwn || $host_wwn eq ""){next;}
           $host_wwn = uc($host_wwn);
@@ -3307,7 +3381,7 @@ sub set_data_host2{
   foreach my $volume (keys %volumes){
     foreach my $hs_group (@{$volumes{$volume}{"host_group"}}){
       foreach my $orginal_hs_group (keys %host_groups){
-        if ($orginal_hs_group =~ m/^$hs_group/){
+        if ($orginal_hs_group eq $hs_group){
           $volumes{$volume}{hosts} = $host_groups{$orginal_hs_group};
         }
       }
@@ -3571,8 +3645,8 @@ sub set_data_host{
       if ( defined $port && defined $id ) {
         my $hosts = cmd_api("v1/objects/host-wwns?portId=$port&hostGroupNumber=$id", "GET", "v1/objects/host-wwns--portId-$port-hostGroupNumber-$id", 0, "" );
         if ($hosts eq "" || ref( $hosts->{data} ) ne "ARRAY"){next;}
+        my $host_group_name = $hg_name_by_id{"$port,$id"} // $host_group->{hostGroupName};
         foreach my $host (@{$hosts->{data}}){
-          my $host_group_name = $host->{hostGroupName};
           my $host_wwn = $host->{hostWwn};
           if (!defined $host_group_name || $host_group_name eq "" || !defined $host_wwn || $host_wwn eq ""){next;}
           $host_wwn = uc($host_wwn);
@@ -4763,6 +4837,7 @@ sub get_time_range{
     return ("202309010000", "202309020000")
   }
   if (defined $data && ref($data) eq "ARRAY"){
+    @{$data} = grep { /^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}/ } @{$data};
     my $size = scalar @{$data};
     if ( !Xormon::isdigit($size) || $size < 1 ) {
       if ($connection_test == 1){
@@ -4773,9 +4848,9 @@ sub get_time_range{
         $logger->error("Export tool 2 does not provide historical data!") && return 0;
       }
     }
-    pop(@{$data});
-    pop(@{$data});
-    $size = scalar @{$data};
+    #pop(@{$data});
+    #pop(@{$data});
+    #$size = scalar @{$data};
     my $diff = 300;
     if (Xormon::isdigit($service_data_in->{last_perf_timestamp})){
       $diff = time() - $service_data_in->{last_perf_timestamp};
@@ -5201,6 +5276,9 @@ sub cmd_export_tool {
       }
     }
     $cmd = $cmd_new;
+    if (-f "$dir/SetupCertUnix.sh"){
+      $cmd .= " -security ignore";
+    }
   }
   if (!$enviroment){
     $cmd = "ls -l";
@@ -5411,6 +5489,10 @@ sub bash_file_export_tool2 {
       push( @data_out, "$line\n" );
     }
     write_to_file(\@data_out,$file);
+  }
+  # copy_file SetupCertUnix.sh
+  if (-f "$dir/SetupCertUnix.sh"){
+    copy_file( "$dir/SetupCertUnix.sh", "$wrkdir/SetupCertUnix.sh" );
   }
 }
 
@@ -5847,7 +5929,7 @@ sub set_data_journal{
   }
   #### check error status
   foreach my $item (@journals){
-    if (defined $item->{status} && $item->{status} ne "" && $item->{status} !~ m/PJNN|SJNN/){
+    if (defined $item->{status} && $item->{status} ne "" && $item->{status} !~ m/PJNN|SJNN|PJNS|SJNS|SMPL/){
       my $line = "Journal ";
       my @items = ("journal_id", "consistency_group_id","mirror_unit", "status");
       foreach my $i (@items){
@@ -5904,19 +5986,6 @@ sub set_data_local_mirror{
       }
     }
   }
-  #### check error status
-  foreach my $item (@local_mirrors){
-    if (defined $item->{status} && $item->{status} ne "" && $item->{status} !~ m/PAIR/){
-      my $line = "Local Mirror ";
-      my @items = ("source_volume_id", "target_volume_id", "status");
-      foreach my $i (@items){
-        $line .= "$i = $item->{$i};";
-      }
-      chomp $line;
-      push(@global_hs_message,"$line");
-    }
-  }
-  ####
 }
 
 sub set_data_mirror{
@@ -5981,15 +6050,16 @@ sub set_data_mirror{
       );
       if ($group_id ne ""){
         $mirror_hash{consistency_group_id} = $group_id;
+        $mirror_hash{consistency_group_label} = $group_id;
       }
-      #if ($group_id ne "" && !defined $group_hash_check{$group_id}){
-      #  my %group_hash = (
-      #    consistency_group_id => $group_id,
-      #    label => $group_id
-      #  );
-      #  push(@{$mirrors{'consistencyGroups'} }, \%group_hash);
-      #  $group_hash_check{$group_id} = 1;
-     #}
+      if ($group_id ne "" && !defined $group_hash_check{$group_id}){
+        my %group_hash = (
+          consistency_group_id => $group_id,
+          label => $group_id
+        );
+        push(@{$mirrors{'consistencyGroups'} }, \%group_hash);
+        $group_hash_check{$group_id} = 1;
+     }
      push(@{$mirrors{'mirrors'}},\%mirror_hash);
     }
   }

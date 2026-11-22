@@ -1,19 +1,24 @@
+-- doc: ../README.md#sqlplus-session-settings
+SET FEEDBACK OFF
+ALTER SESSION SET NLS_NUMERIC_CHARACTERS = '.,';
+SET NUMWIDTH 40
 SET LIN 999
 SET MARKUP CSV ON DELIMITER |
 
 prompt ##
 prompt Interconnect info
 
-select	b.host_name "Host name",
-	b.instance_name "Instance_name",
-	b.status "Status",
-	a.name "Bond name",
-	a.ip_address "IPaddress",
-	a.is_public "Is public"
-from	gv$cluster_interconnects a,
-	gv$instance b
-where a.inst_id = b.inst_id
-order by a.inst_id;
+-- doc: ../README.md#interconnect-info, ../README.md#first-column-fcnames
+select  b.instance_name "Instance",
+        b.host_name "Host name",
+        b.status "Status",
+        a.name "Interface",
+        a.ip_address "IP address",
+        a.is_public "Is public"
+from    gv$cluster_interconnects a,
+        gv$instance b
+where   a.inst_id = b.inst_id
+order by b.instance_name, a.name;
 
 prompt ##
 prompt Main info
@@ -72,6 +77,8 @@ order by a.inst_id,a.name;
 prompt ##
 prompt Tablespace info
 
+-- doc: ../README.md#capacity-metrics
+
 SELECT
   ts.ts_name "name",
   ts.ts_name "name",
@@ -79,7 +86,8 @@ SELECT
   ts.file_name "file_name",
   ts.allocated_size "allocated_size",
   ts.file_size "size",
-  ts.max_size "max_size"
+  ts.max_size "max_size",
+  ts.file_type "file_type"
 FROM (
   SELECT
     b.tablespace_name AS ts_name,
@@ -88,7 +96,8 @@ FROM (
     round(b.bytes) - round(NVL(a.bytes, 0)) AS allocated_size,
     round(b.bytes) AS file_size,
     CASE WHEN b.autoextensible = 'YES' THEN round(b.maxbytes)
-         ELSE round(b.bytes) END AS max_size
+         ELSE round(b.bytes) END AS max_size,
+    'DATA' AS file_type
   FROM (SELECT file_id, SUM(bytes) bytes FROM dba_free_space GROUP BY file_id) a
   RIGHT JOIN dba_data_files b ON a.file_id = b.file_id
   UNION ALL
@@ -99,44 +108,13 @@ FROM (
     round(b.bytes) - round(NVL(a.bytes, 0)),
     round(b.bytes),
     CASE WHEN b.autoextensible = 'YES' THEN round(b.maxbytes)
-         ELSE round(b.bytes) END
+         ELSE round(b.bytes) END,
+    'TEMP'
   FROM (SELECT tablespace_name, SUM(free_space) bytes FROM dba_temp_free_space GROUP BY tablespace_name) a
   RIGHT JOIN dba_temp_files b ON a.tablespace_name = b.tablespace_name
 ) ts;
 
 
-prompt ##
-prompt IO Read Write per datafile
-
-select  DF.NAME,
-     FS.PHYRDS "Physical Reads",
-     FS.PHYWRTS "Physical Writes",
-       (case
-              when (FS.PHYRDS+FS.PHYWRTS) = 0 then 0
-              else round((FS.PHYRDS/(FS.PHYRDS+FS.PHYWRTS))*100)
-       end) "Read/Write %",
-       (case
-              when (FS.PHYRDS+FS.PHYWRTS) = 0 then 0
-              else round((FS.PHYWRTS/(FS.PHYRDS+FS.PHYWRTS))*100)
-        end) "Write/Read %",
-        (case
-              when FS.PHYRDS = 0 then 0
-              else round((FS.READTIM/FS.PHYRDS)*10,2)
-        end) "Avg read wait ms",
-        (case
-              when FS.PHYWRTS = 0 then 0
-              else round((FS.WRITETIM/FS.PHYWRTS)*10,2)
-        end) "Avg write wait ms"
-from (
-     select
-		     sum(PHYRDS) PHYS_READS,
-         sum(PHYWRTS) PHYS_WRTS
-     from      v$filestat
-     ) pd,
-     v$datafile df,
-     v$filestat fs
-where     DF.FILE# = FS.FILE#
-order     by FS.PHYBLKRD+FS.PHYBLKWRT desc;
 
 prompt ##
 prompt Wait class Main
@@ -184,352 +162,18 @@ prompt PSU, patches info
 select  to_char(action_time,'YYYY-MM-DD HH24:MI:SS') "DATE", sys.registry$sqlpatch.* from sys.registry$sqlpatch order by action_time;
 
 prompt ##
-prompt Data rate per service name
+prompt Capacity
 
-select  b.instance_name,
-        a.service_name,
-        a.stat_name,
-        a.value "DB blocks"
-  from  gv$service_stats a, gv$instance b
-where   a.inst_id = b.inst_id
-  and   a.stat_name like 'physical%'
-  and   a.service_name not like 'SYS%'
-  and   a.service_name not like '%UNKNOW%'
-order by
-        a.stat_name,
-        b.instance_name;
+-- doc: ../README.md#capacity-metrics, ../README.md#capacity-stack
 
-prompt ##
-prompt db_used
+SELECT 'Capacity' "Capacity",
+       (SELECT NVL(SUM(bytes), 0) FROM v$log) "log_capacity",
+       (SELECT NVL(SUM(bytes), 0) FROM dba_temp_files) "temp_files",
+       (SELECT NVL(SUM(block_size * file_size_blks), 0) FROM v$controlfile) "control_files",
+       (SELECT NVL(SUM(space_limit), 0) FROM v$recovery_file_dest) "recoverysize",
+       (SELECT NVL(SUM(space_used), 0) FROM v$recovery_file_dest) "recoveryused"
+  FROM dual;
 
-SELECT 'filler',
-		sum(bytes) "db_used"
- FROM  dba_data_files;
-
-prompt ##
-prompt db_free
-
-SELECT 'filler',
-        sum(bytes) "db_free"
-  FROM  dba_free_space;
-
-prompt ##
-prompt db_log_used
-
-SELECT 'filler',
-        SUM(BYTES) "db_log",
-  FROM  V$LOG;
-
-prompt ##
-prompt gc cr block 2-way
-
-select  b.instance_name "Instance name",
-        a.event "Event name",
-        a.wait_time_milli "Wait time ms",
-        wait_count "Count"
-from    gv$event_histogram a, gv$instance b
-where   a.inst_id = b.inst_id
-and     a.event = 'gc cr block 2-way'
-order by 1,3;
-
-
-prompt ##
-prompt gc cr block 3-way
-
-select  b.instance_name "Instance name",
-        a.event "Event name",
-        a.wait_time_milli "Wait time ms",
-        wait_count "Count"
-from    gv$event_histogram a, gv$instance b
-where   a.inst_id = b.inst_id
-and     a.event = 'gc cr block 3-way'
-order by 1,3;
-
-
-prompt ##
-prompt gc current block 2-way
-
-select  b.instance_name "Instance name",
-        a.event "Event name",
-        a.wait_time_milli "Wait time ms",
-        wait_count "Count"
-from    gv$event_histogram a, gv$instance b
-where   a.inst_id = b.inst_id
-and     a.event =  'gc current block 2-way'
-order by 1,3;
-
-
-prompt ##
-prompt gc current block 3-way
-
-select  b.instance_name "Instance name",
-        a.event "Event name",
-        a.wait_time_milli "Wait time ms",
-        wait_count "Count"
-from    gv$event_histogram a, gv$instance b
-where   a.inst_id = b.inst_id
-and     a.event =  'gc current block 3-way'
-order by 1,3;
-
-
-prompt ##
-prompt gc cr block busy
-
-select  b.instance_name "Instance name",
-        a.event "Event name",
-        a.wait_time_milli "Wait time ms",
-        wait_count "Count"
-from    gv$event_histogram a, gv$instance b
-where   a.inst_id = b.inst_id
-and     a.event = 'gc cr block busy'
-order by 1,3;
-
-
-prompt ##
-prompt gc cr block congested
-
-select  b.instance_name "Instance name",
-        a.event "Event name",
-        a.wait_time_milli "Wait time ms",
-        wait_count "Count"
-from    gv$event_histogram a, gv$instance b
-where   a.inst_id = b.inst_id
-and     a.event = 'gc cr block congested'
-order by 1,3;
-
-
-prompt ##
-prompt gc cr grant 2-way
-
-select  b.instance_name "Instance name",
-        a.event "Event name",
-        a.wait_time_milli "Wait time ms",
-        wait_count "Count"
-from    gv$event_histogram a, gv$instance b
-where   a.inst_id = b.inst_id
-and     a.event = 'gc cr grant 2-way'
-order by 1,3;
-
-
-prompt ##
-prompt gc cr grant congested
-
-select  b.instance_name "Instance name",
-        a.event "Event name",
-        a.wait_time_milli "Wait time ms",
-        wait_count "Count"
-from    gv$event_histogram a, gv$instance b
-where   a.inst_id = b.inst_id
-and     a.event =  'gc cr grant congested'
-order by 1,3;
-
-
-prompt ##
-prompt gc current block busy
-
-select  b.instance_name "Instance name",
-        a.event "Event name",
-        a.wait_time_milli "Wait time ms",
-        wait_count "Count"
-from    gv$event_histogram a, gv$instance b
-where   a.inst_id = b.inst_id
-and     a.event =  'gc current block busy'
-order by 1,3;
-
-
-prompt ##
-prompt gc current block congested
-
-select  b.instance_name "Instance name",
-        a.event "Event name",
-        a.wait_time_milli "Wait time ms",
-        wait_count "Count"
-from    gv$event_histogram a, gv$instance b
-where   a.inst_id = b.inst_id
-and     a.event = 'gc current block congested'
-order by 1,3;
-
-
-prompt ##
-prompt gc current grant 2-way
-
-select  b.instance_name "Instance name",
-        a.event "Event name",
-        a.wait_time_milli "Wait time ms",
-        wait_count "Count"
-from    gv$event_histogram a, gv$instance b
-where   a.inst_id = b.inst_id
-and     a.event =  'gc current grant 2-way'
-order by 1,3;
-
-
-prompt ##
-prompt gc current grant congested
-
-select  b.instance_name "Instance name",
-        a.event "Event name",
-        a.wait_time_milli "Wait time ms",
-        wait_count "Count"
-from    gv$event_histogram a, gv$instance b
-where   a.inst_id = b.inst_id
-and     a.event =  'gc current grant congested'
-order by 1,3;
-
-
-prompt ##
-prompt gc cr block lost
-
-select  b.instance_name "Instance name",
-        a.event "Event name",
-        a.wait_time_milli "Wait time ms",
-        wait_count "Count"
-from    gv$event_histogram a, gv$instance b
-where   a.inst_id = b.inst_id
-and     a.event = 'gc cr block lost'
-order by 1,3;
-
-
-prompt ##
-prompt gc current block lost
-
-select  b.instance_name "Instance name",
-        a.event "Event name",
-        a.wait_time_milli "Wait time ms",
-        wait_count "Count"
-from    gv$event_histogram a, gv$instance b
-where   a.inst_id = b.inst_id
-and     a.event =  'gc current block lost'
-      order by 2;
-
-
-prompt ##
-prompt gc cr failure
-
-select  b.instance_name "Instance name",
-        a.event "Event name",
-        a.wait_time_milli "Wait time ms",
-        wait_count "Count"
-from    gv$event_histogram a, gv$instance b
-where   a.inst_id = b.inst_id
-and     a.event =  'gc cr failure'
-order by 1,3;
-
-
-prompt ##
-prompt gc current retry
-
-select  b.instance_name "Instance name",
-        a.event "Event name",
-        a.wait_time_milli "Wait time ms",
-        wait_count "Count"
-from    gv$event_histogram a, gv$instance b
-where   a.inst_id = b.inst_id
-and     a.event = 'gc current retry'
-order by 1,3;
-
-
-prompt ##
-prompt gc current split
-
-select  b.instance_name "Instance name",
-        a.event "Event name",
-        a.wait_time_milli "Wait time ms",
-        wait_count "Count"
-from    gv$event_histogram a, gv$instance b
-where   a.inst_id = b.inst_id
-and     a.event =  'gc current split'
-order by 1,3;
-
-
-prompt ##
-prompt gc current multi block request
-
-select  b.instance_name "Instance name",
-        a.event "Event name",
-        a.wait_time_milli "Wait time ms",
-        wait_count "Count"
-from    gv$event_histogram a, gv$instance b
-where   a.inst_id = b.inst_id
-and     a.event =  'gc current multi block request'
-order by 1,3;
-
-
-prompt ##
-prompt gc current grant busy
-
-select  b.instance_name "Instance name",
-        a.event "Event name",
-        a.wait_time_milli "Wait time ms",
-        wait_count "Count"
-from    gv$event_histogram a, gv$instance b
-where   a.inst_id = b.inst_id
-and     a.event =  'gc current grant busy'
-order by 1,3;
-
-
-prompt ##
-prompt gc cr disk read
-
-select  b.instance_name "Instance name",
-        a.event "Event name",
-        a.wait_time_milli "Wait time ms",
-        wait_count "Count"
-from    gv$event_histogram a, gv$instance b
-where   a.inst_id = b.inst_id
-and     a.event =  'gc cr disk read'
-order by 1,3;
-
-
-prompt ##
-prompt gc cr multi block request
-
-select  b.instance_name "Instance name",
-        a.event "Event name",
-        a.wait_time_milli "Wait time ms",
-        wait_count "Count"
-from    gv$event_histogram a, gv$instance b
-where   a.inst_id = b.inst_id
-and     a.event =  'gc cr multi block request'
-order by 1,3;
-
-
-prompt ##
-prompt gc buffer busy acquire
-
-select  b.instance_name "Instance name",
-        a.event "Event name",
-        a.wait_time_milli "Wait time ms",
-        wait_count "Count"
-from    gv$event_histogram a, gv$instance b
-where   a.inst_id = b.inst_id
-and     a.event = 'gc buffer busy acquire'
-order by 1,3;
-
-
-prompt ##
-prompt gc buffer busy release
-
-select  b.instance_name "Instance name",
-        a.event "Event name",
-        a.wait_time_milli "Wait time ms",
-        wait_count "Count"
-from    gv$event_histogram a, gv$instance b
-where   a.inst_id = b.inst_id
-and     a.event = 'gc buffer busy release'
-order by 1,3;
-
-
-prompt ##
-prompt gc remaster
-
-select  b.instance_name "Instance name",
-        a.event "Event name",
-        a.wait_time_milli "Wait time ms",
-        wait_count "Count"
-from    gv$event_histogram a, gv$instance b
-where   a.inst_id = b.inst_id
-and     a.event =  'gc remaster'
-order by 1,3;
 
 prompt ##
 prompt Alert History
@@ -552,5 +196,68 @@ SELECT lf.GROUP#,
 FROM   v$logfile lf
        JOIN v$log l ON l.group# = lf.group#
 ORDER BY l.thread#,lf.group#, lf.member;
+
+prompt ##
+prompt ASM diskgroups
+
+-- doc: ../README.md#asm-diskgroup-metrics, ../README.md#asm-diskgroup-status
+select  g.name                                   "Diskgroup",
+        g.name                                   "name",
+        nvl(g.state, 'UNKNOWN')                  "state",
+        nvl(g.type, 'UNKNOWN')                   "type",
+        nvl(g.offline_disks, 0)                  "offline_disks",
+        nvl(g.total_mb, 0) * 1048576             "capacity_total",
+        nvl(g.free_mb, 0) * 1048576              "capacity_free",
+        (nvl(g.total_mb, 0) - nvl(g.free_mb, 0)) * 1048576 "capacity_used",
+        case when nvl(g.total_mb, 0) > 0
+             then round((g.total_mb - nvl(g.free_mb, 0)) / g.total_mb * 100, 2)
+             else 0 end                          "capacity_percent",
+        nvl(g.usable_file_mb, 0) * 1048576       "usable_file",
+        nvl(g.required_mirror_free_mb, 0) * 1048576 "required_mirror_free"
+  from  v$asm_diskgroup_stat g
+order by 1;
+
+prompt ##
+prompt ASM disks
+
+-- doc: ../README.md#asm-disk-metrics, ../README.md#asm-disk-status, ../README.md#asm-gv-aggregate
+select  g.name || '/' || d.name                  "Disk",
+        d.name                                   "name",
+        g.name                                   "diskgroup",
+        nvl(min(d.path), 'UNKNOWN')              "path",
+        listagg(i.instance_name || '=' || nvl(d.path, 'UNKNOWN'), ';')
+          within group (order by i.instance_name) "paths",
+        nvl(max(d.failgroup), 'UNKNOWN')         "failgroup",
+        nvl(max(d.mode_status), 'UNKNOWN')       "mode_status",
+        nvl(max(d.state), 'UNKNOWN')             "state",
+        nvl(max(d.header_status), 'UNKNOWN')     "header_status",
+        nvl(max(d.redundancy), 'UNKNOWN')        "redundancy",
+        nvl(max(d.total_mb), 0) * 1048576        "capacity_total",
+        nvl(max(d.free_mb), 0) * 1048576         "capacity_free",
+        (nvl(max(d.total_mb), 0) - nvl(max(d.free_mb), 0)) * 1048576 "capacity_used",
+        case when nvl(max(d.total_mb), 0) > 0
+             then round((max(d.total_mb) - nvl(max(d.free_mb), 0)) / max(d.total_mb) * 100, 2)
+             else 0 end                          "capacity_percent",
+        nvl(sum(d.reads), 0)                     "read",
+        nvl(sum(d.writes), 0)                    "write",
+        nvl(sum(d.bytes_read), 0)                "bytes_read",
+        nvl(sum(d.bytes_written), 0)             "bytes_written",
+        round(nvl(sum(d.read_time), 0) / 100, 6) "read_time",
+        round(nvl(sum(d.write_time), 0) / 100, 6) "write_time",
+        nvl(sum(d.hot_reads), 0)                 "hot_read",
+        nvl(sum(d.hot_writes), 0)                "hot_write",
+        nvl(sum(d.hot_bytes_read), 0)            "hot_bytes_read",
+        nvl(sum(d.hot_bytes_written), 0)         "hot_bytes_written",
+        nvl(sum(d.cold_reads), 0)                "cold_read",
+        nvl(sum(d.cold_writes), 0)               "cold_write",
+        nvl(sum(d.cold_bytes_read), 0)           "cold_bytes_read",
+        nvl(sum(d.cold_bytes_written), 0)        "cold_bytes_written",
+        nvl(sum(d.read_errs), 0)                 "read_errs",
+        nvl(sum(d.write_errs), 0)                "write_errs"
+  from  gv$asm_disk_stat d
+        join gv$asm_diskgroup_stat g on g.inst_id = d.inst_id and g.group_number = d.group_number
+        join gv$instance i on i.inst_id = d.inst_id
+ group by g.name, d.name
+order by 1;
 
 exit;

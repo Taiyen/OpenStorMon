@@ -1,7 +1,7 @@
 import { DashboardGraph, DashboardGroup, DashboardItem, DashboardTable } from "@dto/dashboard.dto";
 import { GraphInterval } from "@dto/pageResponse.dto";
 import { GridStack } from "gridstack";
-import { createRef, MutableRefObject } from "react";
+import { createRef, RefObject } from "react";
 import { GraphRangeState } from "src/component/graph/GraphPlotUtil";
 
 export enum DASHBOARD_CLS {
@@ -11,7 +11,7 @@ export enum DASHBOARD_CLS {
 
 export class GroupRef extends DashboardGroup {
   parentId: string = null;
-  ref: React.MutableRefObject<HTMLDivElement> = null;
+  ref: React.RefObject<HTMLDivElement> = null;
   grid: GridStack;
   graphs: never[] = null;
   tables: never[] = null;
@@ -66,14 +66,21 @@ export function getStart(interval: GraphInterval, durations: GraphRangeState) {
   }
 }
 
+export function getEnd(interval: GraphInterval, durations: GraphRangeState) {
+  return interval === 'day' ? durations.endShort : durations.endLong;
+}
+
 interface IItemRef {
-  elRef: React.MutableRefObject<HTMLDivElement>;
+  elRef: React.RefObject<HTMLDivElement>;
   autoPosition?: boolean;
+  /** Bumped to remount the item content so it fetches its data again. */
+  reloadKey?: number;
 }
 
 export class ItemRef extends DashboardItem implements IItemRef {
-  elRef: React.MutableRefObject<HTMLDivElement>;
+  elRef: React.RefObject<HTMLDivElement>;
   autoPosition?: boolean;
+  reloadKey?: number;
 
   static isGraph(di: ItemRef): di is GraphRef {
     return di.type === 'graph' || di.type === 'custom_graph' || di.type === 'FourGraphBox';
@@ -85,13 +92,15 @@ export class ItemRef extends DashboardItem implements IItemRef {
 }
 
 export class GraphRef extends DashboardGraph implements IItemRef {
-  elRef: React.MutableRefObject<HTMLDivElement>;
+  elRef: React.RefObject<HTMLDivElement>;
   autoPosition?: boolean;
+  reloadKey?: number;
 }
 
 export class TableRef extends DashboardTable implements IItemRef {
-  elRef: MutableRefObject<HTMLDivElement>;
+  elRef: RefObject<HTMLDivElement>;
   autoPosition?: boolean;
+  reloadKey?: number;
 }
 
 export class GridStackXM extends GridStack {

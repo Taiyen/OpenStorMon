@@ -2,11 +2,21 @@ import { COLORS, COLORS_DIM } from "@const/healthStatus.constants";
 import { ThemeName } from "@dto/usersResponse.dto";
 import { parseJSON } from "@dto/util/util";
 
-const THEME_NAME = 'theme-name';
+/** localStorage key holding the JSON-encoded theme name */
+export const THEME_NAME = 'theme-name';
 
-const dmColor = '#ddd';
-const dmBgColor = '#333';
-const dmBgColorLight = '#444';
+/** Theme used until the user picks one */
+export const THEME_DEFAULT: ThemeName = 'blue';
+
+/** The only theme rendered with dark-mode colors */
+export const THEME_DARK: ThemeName = 'dark';
+
+/** Text and background colors substituted in dark mode */
+export const DARK_MODE_COLORS = {
+  color: '#ddd',
+  bgColor: '#333',
+  bgColorLight: '#444',
+} as const;
 
 export abstract class ThemeUtil {
 
@@ -21,7 +31,7 @@ export abstract class ThemeUtil {
   // } as const;
 
   static getThemeName() {
-    ThemeUtil.themeName ??= parseJSON<ThemeName>(localStorage.getItem(THEME_NAME)) || 'blue';
+    ThemeUtil.themeName ??= parseJSON<ThemeName>(localStorage.getItem(THEME_NAME)) || THEME_DEFAULT;
     return ThemeUtil.themeName;
   }
 
@@ -40,7 +50,7 @@ export abstract class ThemeUtil {
   }
 
   static isDarkMode() {
-    return ThemeUtil.getThemeName() === 'dark';
+    return ThemeUtil.getThemeName() === THEME_DARK;
   }
 
   static getHsColors() {
@@ -48,14 +58,14 @@ export abstract class ThemeUtil {
   }
 
   static getColor(lightColor?: string) {
-    return ThemeUtil.isDarkMode() ? dmColor : lightColor;
+    return ThemeUtil.isDarkMode() ? DARK_MODE_COLORS.color : lightColor;
   }
 
   static getBgColor(lightBgColor?: string) {
-    return ThemeUtil.isDarkMode() ? dmBgColor : lightBgColor;
+    return ThemeUtil.isDarkMode() ? DARK_MODE_COLORS.bgColor : lightBgColor;
   }
 
   static getBgColorLight() {
-    return ThemeUtil.isDarkMode() ? dmBgColorLight : undefined;
+    return ThemeUtil.isDarkMode() ? DARK_MODE_COLORS.bgColorLight : undefined;
   }
 }

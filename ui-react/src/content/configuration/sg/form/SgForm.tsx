@@ -18,6 +18,7 @@ import { GLOB } from "src/util/Glob";
 import { FolderSelect } from "../../cg/Columns";
 import { MenuDataNode } from "../../cg/CustomFolderContextMenu";
 import { getInitialExpandedFolderKeys, GroupFolderContextMenu } from "../GroupFolderContextMenu";
+import { isSameLabel, toFolderKey } from "../../FolderContextMenuBase";
 import { DataNode, FormData } from "../interface";
 
 interface Props {
@@ -28,7 +29,7 @@ interface Props {
 }
 
 const SgForm = ({ storageGroup, formType, finish }: Props) => {
-  const { storageGroups, devices, dispatch, folders, setStorageGroups, createdFolderId, setCreatedFolderId } = useContext(ContextSG);
+  const { storageGroups, devices, dispatch, folders, createdFolderId, setCreatedFolderId } = useContext(ContextSG);
   const [show, setShow] = useState(true);
   const [inputError, setInputError] = useState<{ value: string, msg?: string; }>({ value: storageGroup ? storageGroup.label : "" });
   const [selectedDevices, setSelectedDevices] = useState<Device[]>(storageGroup ? [...storageGroup.devices] : []);
@@ -40,7 +41,7 @@ const SgForm = ({ storageGroup, formType, finish }: Props) => {
     storageGroup.group_folder_id = storageGroup?.group_folder_id ? storageGroup?.group_folder_id + '' : storageGroup?.group?.group_id ? storageGroup?.group?.group_id?.toString() : "root";
   }
   /// Last deleted Node from selectedDevices Prewie. Dont need to cause re-rended. It`s changed at the same time as state selectedDevices
-  const deletedNode = useRef<DataNode>();
+  const deletedNode = useRef<DataNode>(undefined);
 
   // Check if the currently selected folder still exists when folders change
   useEffect(() => {
@@ -62,14 +63,6 @@ const SgForm = ({ storageGroup, formType, finish }: Props) => {
       if (!folderExists(folders, currentFolderId)) {
         // Reset to default folder if current selection doesn't exist
         const defaultFolder = storageGroup?.group?.group_id ? "/" + storageGroup.group.name : GroupFolderContextMenu.ROOT;
-        const sgs = storageGroups.map(sg => {
-          if (sg.group_folder_id === currentFolderId) {
-            sg.group_folder_id = null;
-            sg.path = defaultFolder;
-          }
-          return sg;
-        });
-        setStorageGroups([...sgs]);
         sgForm.setFieldValue('group_folder_id', defaultFolder);
       }
     }
@@ -122,12 +115,14 @@ const SgForm = ({ storageGroup, formType, finish }: Props) => {
       return;
     }
 
+    const folderKey = toFolderKey(formData.group_folder_id);
     const isDuplicate = storageGroups.some(sg =>
-      sg.storage_group_id !== storageGroup?.storage_group_id &&
-      sg.label?.trim().toLowerCase() === name.toLowerCase()
+      (formType !== 'EDIT' || sg.storage_group_id !== storageGroup?.storage_group_id) &&
+      toFolderKey(sg.group_folder_id) === folderKey &&
+      isSameLabel(sg.label, name)
     );
     if (isDuplicate) {
-      setInputError(prev => ({ ...prev, msg: "* Storage group with this name already exists!" }));
+      setInputError(prev => ({ ...prev, msg: "* Storage group with this name already exists in this folder!" }));
       return;
     }
 
@@ -203,7 +198,7 @@ const SgForm = ({ storageGroup, formType, finish }: Props) => {
           <Col span={24}>
             <Form.Item labelCol={{ span: 7 }} wrapperCol={{ span: 16, offset: 1 }} label="Group Folder">
               <Form.Item>
-                <FolderSelect isGroup initialValue={folders[1]} treeSelectProps={{ treeExpandedKeys: folderExpandedKeys, onTreeExpand: keys => setFolderExpandedKeys(keys), treeNodeLabelProp: 'fullPath' }} folders={folders} name='group_folder_id' rules={[{ required: true, message: 'Please select a storage folder' }]} />
+                {!!folders?.length && <FolderSelect isGroup initialValue={folders[1]} treeSelectProps={{ treeExpandedKeys: folderExpandedKeys, onTreeExpand: keys => setFolderExpandedKeys(keys), treeNodeLabelProp: 'fullPath' }} folders={folders} name='group_folder_id' rules={[{ required: true, message: 'Please select a storage folder' }]} />}
               </Form.Item>
             </Form.Item>
           </Col>

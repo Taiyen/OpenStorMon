@@ -1,6 +1,6 @@
-import { Tab, Box } from '@xormon/common/pageResponse.dto';
-import { METRIC_AGGREGATE } from '@xormon/common/constants/pageResponse.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { Tab, Box } from '@dto/pageResponse.dto';
+import { METRIC_AGGREGATE } from '@const/pageResponse.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { Color } from '@const/color.constants';
 import { In } from 'typeorm';
 import { MorpheusTotalsBase, GraphTabDef } from './MorpheusTotalsBase';

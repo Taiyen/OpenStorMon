@@ -1,5 +1,5 @@
 import { BOX_TYPE } from "@const/pageResponse.constants";
-import { FourGraphBox, Metric } from "@dto/pageResponse.dto";
+import { FourGraphBox } from "@dto/pageResponse.dto";
 import FourGraphPart from "@parts/graph/FourGraphPart";
 import { Form } from "antd";
 import { FC, useState } from "react";
@@ -15,7 +15,7 @@ interface RuleItem {
   hw_type: string;
 }
 
-const plotlyHolderEl = document.getElementById('xm-plotly-holder')
+const plotlyHolderEl = document.getElementById('xm-plotly-holder');
 
 const Sunburst: FC = () => {
   const [form] = Form.useForm<RuleItem>();
@@ -83,7 +83,7 @@ const Sunburst: FC = () => {
 
 
   </div>;
-}
+};
 
 const box: FourGraphBox = {
   "type": BOX_TYPE.FourGraphBox,
@@ -105,7 +105,7 @@ const box: FourGraphBox = {
       "stacked": false,
       "order": 0,
       "aggregate": "items"
-    } as Metric
+    }
   ],
   "uuids": [
     "vmware_32a32979-81a3-4f89-a276-f7a502fab7c5_9_esxi_host-7430",

@@ -9,6 +9,7 @@ use MicroService;
 use ServiceFactory;
 use Server;
 use Client;
+use IBMTSMClient;
 
 use FetchTask;
 use TestTask;
@@ -21,13 +22,13 @@ my $service = ServiceFactory->create_microservice(
   port       => 3702,
   host       => Xormon::getServiceHost(),
   reuse_port => 1,
-  listen     => 5
+  listen     => $Xormon::LISTEN_BACKLOG
 );
 
 # Define the client handler factory
 $service->{server}->{client_handler_factory} = sub {
   my ($client_socket) = @_;
-  return Client->new(
+  return IBMTSMClient->new(
     client => $client_socket,
     tasks  => {
       fetch    => 'FetchTask',

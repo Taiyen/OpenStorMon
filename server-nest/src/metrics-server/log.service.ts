@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { LogAix } from '@xormon/entity/logAix.entity';
-import { Log } from '@xormon/entity/log.entity';
+import { LogAix } from '@entity/logAix.entity';
+import { Log } from '@entity/log.entity';
 import { Repository } from 'typeorm';
 
 @Injectable()

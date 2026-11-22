@@ -1,6 +1,6 @@
-import { MenuFolder, MenuLink, MenuItem } from "@xormon/common/menuResponse.dto";
+import { MenuFolder, MenuLink, MenuItem } from "@dto/menuResponse.dto";
 import { VeeamFolder } from '../../base/VeeamFolder';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { VeeamBackupRepository } from '../../repositories/VeeamBackupRepository';
 import { VeeamBackupserverFolder } from '../server/VeeamBackupserverFolder';
 

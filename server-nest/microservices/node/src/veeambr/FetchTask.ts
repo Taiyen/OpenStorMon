@@ -46,12 +46,15 @@ export class FetchTask extends Task {
       let connectionStatus: string = 'error';
       let connectionMessage = '';
 
-      // Step 1: Connection Testing
+      collector = new VeeamBRCollector(taskInfo, this.serviceClient, logger);
+
+      // Step 1: Connection Testing (authenticates the collector's client)
       logger.debug('Phase 0: Connection Testing...', 1);
       const connectionTestResult = await ConnectionTester.performConnectionTests(
         this.serviceClient,
         taskInfo,
-        logger
+        logger,
+        collector.client
       );
 
       connectionStatus = connectionTestResult.connectionStatus;
@@ -68,22 +71,7 @@ export class FetchTask extends Task {
 
       logger.debug('Connection tests passed, ready for data collection', 1);
 
-      // Initialize collector
-      collector = new VeeamBRCollector(taskInfo, this.serviceClient, logger);
-
-      // Step 2: Authenticate
-      try {
-        logger.debug('Authenticating with Veeam B&R API...', 1);
-        await collector.authenticate();
-        logger.debug('Authentication successful', 1);
-      } catch (authError: any) {
-        logger.error(`Authentication failed: ${authError.message}`);
-        this.serviceClient.hasData(DataAvailability.No, `Authentication failed: ${authError.message}`);
-        status = JOB_STATUS.error;
-        return;
-      }
-
-      // Step 3: Collect all data
+      // Step 2: Collect all data
       let collectedData: any = null;
       try {
         logger.debug('Collecting data from Veeam B&R API...', 1);

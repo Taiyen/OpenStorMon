@@ -3,7 +3,7 @@ import { HEALTH_STATUS_ITEM_ID, HEATMAP_ITEM_ID } from '@const/healthStatus.cons
 import { AdminFeatures } from '@dto/groupsResponse.dto';
 import { IMenuItem, MenuItem } from '@dto/menuResponse.dto';
 import { DataNode } from 'antd/es/tree';
-import { ReactNode } from 'react';
+import { ReactNode, type JSX } from 'react';
 import { ClassType } from 'src/data/Class';
 import { GLOB } from 'src/util/Glob';
 
@@ -132,16 +132,41 @@ export abstract class MenuNode {
     return MenuNode.getFirstNodeParentNoLeaf(node.parent);
   }
 
-  static findDeepNode(nodes: MenuNode[], item: string, hwType?: string, group?: string): MenuNode {
+  /** Sets parent references on all nodes of the subtree. */
+  static mapParent(treeNodes: MenuNode[], parent: MenuNode) {
+    if (!treeNodes) return;
+    for (const tn of treeNodes) {
+      //if (!tn.parent)
+      tn.parent = parent;
+      MenuNode.mapParent(tn.children, tn);
+    }
+  }
+
+  /** Gets the closest ancestor (or the node itself) carrying a hwType, if any. */
+  static getHwTypeParent(node: MenuNode): MenuNode {
+    const result = MenuNode.getHwTypeParentRekur(node);
+    if (result?.hwType) return result;
+  }
+
+  private static getHwTypeParentRekur(node: MenuNode): MenuNode {
+    if (!node) return;
+    const parent = MenuNode.getHwTypeParent(node.parent);
+    if (parent?.hwType) return parent;
+    return node;
+  }
+
+  static findDeepNode(nodes: MenuNode[], item: string, hwType?: string, group?: string, ignoreGroupId = false): MenuNode {
     if (!nodes) return;
+    const strip = (value?: string) => ignoreGroupId && value ? value.split('&group_id=')[0] : value;
     for (const node of nodes) {
       if (group && !node.group_id && group !== MenuNode.getGroupPathSegment(node) && !node.key.toString().startsWith(group + '/') && !node.isGroupFolder) continue;
-      if (node.itemId === item || '/' + node.itemId === item) return node;
+      const nodeItemId = typeof node.itemId === 'string' ? strip(node.itemId) : node.itemId;
+      if (nodeItemId === item || '/' + nodeItemId === item) return node;
       if (node.pageType === item && (!hwType || !node.url || node.url.includes(hwType))) return node;
-      if (node.path?.endsWith(item)) return node;//check for groups
-      if (node.url?.endsWith(item)) return node;//check for groups
+      if (strip(node.path)?.endsWith(item)) return node;//check for groups
+      if (strip(node.url)?.endsWith(item)) return node;//check for groups
       if (node.children) {
-        const result = MenuNode.findDeepNode(node.children, item, hwType, group);
+        const result = MenuNode.findDeepNode(node.children, item, hwType, group, ignoreGroupId);
         if (result) {
           return result;
         }

@@ -728,29 +728,14 @@ sub print_data {
     }
   }
   # calculate block size
-  if ( Xormon::isdigit($io_rate) && Xormon::isdigit($data_rate) ) {
-    if ( $io_rate == 0 ) {
-      $block_size = 0;
-    }
-    else{
-      $block_size = Xormon::formatNumberByType("float4", ($data_rate / $io_rate));
-    }
+  if ( Xormon::isdigit($io_rate) && Xormon::isdigit($data_rate) && $io_rate != 0 ) {
+    $block_size = Xormon::formatNumberByType("float4", ($data_rate / $io_rate));
   }
-  if ( Xormon::isdigit($io_r) && Xormon::isdigit($data_r) ) {
-    if ( $io_r == 0 ) {
-      $block_size_r = 0;
-    }
-    else{
-      $block_size_r = Xormon::formatNumberByType("float4", ($data_r / $io_r));
-    }
+  if ( Xormon::isdigit($io_r) && Xormon::isdigit($data_r) && $io_r != 0 ) {
+    $block_size_r = Xormon::formatNumberByType("float4", ($data_r / $io_r));
   }
-  if ( Xormon::isdigit($io_w) && Xormon::isdigit($data_w) ) {
-    if ( $io_w == 0 ) {
-      $block_size_w = 0;
-    }
-    else{
-      $block_size_w = Xormon::formatNumberByType("float4", ($data_w / $io_w));
-    }
+  if ( Xormon::isdigit($io_w) && Xormon::isdigit($data_w) && $io_w != 0 ) {
+    $block_size_w = Xormon::formatNumberByType("float4", ($data_w / $io_w));
   }
   #resp_t
   if ( defined $perf_ref->{'userDataSdcReadLatency'} && $perf_ref->{'userDataSdcReadLatency'} ne ""){
@@ -1023,29 +1008,14 @@ sub print_data {
       }
     }
     # calculate block size
-    if ( Xormon::isdigit($io_rate) && Xormon::isdigit($data_rate) ) {
-      if ( $io_rate == 0 ) {
-        $block_size = 0;
-      }
-      else{
-        $block_size = Xormon::formatNumberByType("float4", ($data_rate / $io_rate));
-      }
+    if ( Xormon::isdigit($io_rate) && Xormon::isdigit($data_rate) && $io_rate != 0 ) {
+      $block_size = Xormon::formatNumberByType("float4", ($data_rate / $io_rate));
     }
-    if ( Xormon::isdigit($io_r) && Xormon::isdigit($data_r) ) {
-      if ( $io_r == 0 ) {
-        $block_size_r = 0;
-      }
-      else{
-        $block_size_r = Xormon::formatNumberByType("float4", ($data_r / $io_r));
-      }
+    if ( Xormon::isdigit($io_r) && Xormon::isdigit($data_r) && $io_r != 0 ) {
+      $block_size_r = Xormon::formatNumberByType("float4", ($data_r / $io_r));
     }
-    if ( Xormon::isdigit($io_w) && Xormon::isdigit($data_w) ) {
-      if ( $io_w == 0 ) {
-        $block_size_w = 0;
-      }
-      else{
-        $block_size_w = Xormon::formatNumberByType("float4", ($data_w / $io_w));
-      }
+    if ( Xormon::isdigit($io_w) && Xormon::isdigit($data_w) && $io_w != 0 ) {
+      $block_size_w = Xormon::formatNumberByType("float4", ($data_w / $io_w));
     }
     #resp_t
     if ( defined $perf_ref->{'userDataSdcReadLatency'} && $perf_ref->{'userDataSdcReadLatency'} ne ""){
@@ -1295,29 +1265,14 @@ sub print_data {
       }
     }
     # calculate block size
-    if ( Xormon::isdigit($io_rate) && Xormon::isdigit($data_rate) ) {
-      if ( $io_rate == 0 ) {
-        $block_size = 0;
-      }
-      else{
-        $block_size = Xormon::formatNumberByType("float4", ($data_rate / $io_rate));
-      }
+    if ( Xormon::isdigit($io_rate) && Xormon::isdigit($data_rate) && $io_rate != 0 ) {
+      $block_size = Xormon::formatNumberByType("float4", ($data_rate / $io_rate));
     }
-    if ( Xormon::isdigit($io_r) && Xormon::isdigit($data_r) ) {
-      if ( $io_r == 0 ) {
-        $block_size_r = 0;
-      }
-      else{
-        $block_size_r = Xormon::formatNumberByType("float4", ($data_r / $io_r));
-      }
+    if ( Xormon::isdigit($io_r) && Xormon::isdigit($data_r) && $io_r != 0 ) {
+      $block_size_r = Xormon::formatNumberByType("float4", ($data_r / $io_r));
     }
-    if ( Xormon::isdigit($io_w) && Xormon::isdigit($data_w) ) {
-      if ( $io_w == 0 ) {
-        $block_size_w = 0;
-      }
-      else{
-        $block_size_w = Xormon::formatNumberByType("float4", ($data_w / $io_w));
-      }
+    if ( Xormon::isdigit($io_w) && Xormon::isdigit($data_w) && $io_w != 0 ) {
+      $block_size_w = Xormon::formatNumberByType("float4", ($data_w / $io_w));
     }
     #resp_t
     if ( defined $perf_ref->{'userDataSdcReadLatency'} && $perf_ref->{'userDataSdcReadLatency'} ne ""){

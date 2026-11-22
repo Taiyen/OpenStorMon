@@ -1,4 +1,4 @@
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
 import { VeeamRepository } from './VeeamRepository';
 import { In } from 'typeorm';
 

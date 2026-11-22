@@ -1,18 +1,19 @@
 import { Dropdown, MenuProps } from "antd";
 import { FaRegFolder } from "react-icons/fa";
 import { RxDashboard, RxGroup } from 'react-icons/rx';
-import { MenuNode } from "src/model/MenuNode";
-import { GLOB } from "src/util/Glob";
 import { buildCreateItems, createDialogFor, deleteDialogFor, renameDialogFor, TreeMenuConfig } from "src/component/dashboardTree/TreeContextMenu";
 import { dashboardDomain } from "src/component/dashboardTree/dashboardDomain";
-import { DashboardMenuNode, menuDataNodeAccessors } from "src/component/dashboardTree/menuDataNodeAccessors";
 import { CreatableType, HierarchyAccessors, HierarchyAction } from "src/component/dashboardTree/hierarchyTypes";
-import { makeDashboardDefault } from "../dashboardService";
+import { DashboardMenuNode, menuDataNodeAccessors } from "src/component/dashboardTree/menuDataNodeAccessors";
+import { MenuNode } from "src/model/MenuNode";
+import { GLOB } from "src/util/Glob";
 import { Log } from '../../../service/log.service';
 import '../DashboardPart.less';
+import { makeDashboardDefault } from "../dashboardService";
 
 enum Context {
-  FOLDER = 'folder', DASHBOARD = 'dashboard', DEFAULT = 'default', GROUP = 'group', RENAME = 'rename', DELETE = 'delete'
+  FOLDER = 'folder', DASHBOARD = 'dashboard', DEFAULT = 'default', GROUP = 'group', RENAME = 'rename',
+  DELETE = 'delete'
 }
 
 interface ContextState {
@@ -57,7 +58,7 @@ export class DashboardContextMenu {
   }
 
   getIconTitle(item: MenuDataNode) {
-    return <div className="xm-dashboard-dropdown">
+    return <div className="xm-dashboard-dropdown" title={item.disabledReason}>
       {this.icons ? item.dashboard ? <RxDashboard title="Dashboard" />
         : item.group ? <RxGroup title="Group" />
           : <FaRegFolder title="Folder" />
@@ -76,8 +77,7 @@ export class DashboardContextMenu {
       return child;
     },
     insertChild: (parent, child) => {
-      // noGroup consumers don't show groups so skip optimistic insert for group children.
-      if (child.group && this.noGroup && MenuNode.getGroupId(parent) == null) return;
+      if (child.group && this.noGroup) return;
       if (parent.children?.[0]?.itemId === DashboardContextMenu.NO_GROUP) parent.children = [];
       menuDataNodeAccessors.insertChild(parent, child);
     },
@@ -128,7 +128,6 @@ export class DashboardContextMenu {
       { key: Context.RENAME, disabled: (readonly && belongsToGroup) || (item.itemId === DashboardContextMenu.ROOT) || !!item.group_id, label: 'Rename' },
       { key: Context.DELETE, disabled: (readonly && belongsToGroup) || (item.itemId === DashboardContextMenu.ROOT) || !!item.group_id, label: 'Delete' }
     );
-
     return {
       onClick: info => {
         info.domEvent.preventDefault();

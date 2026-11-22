@@ -1,8 +1,8 @@
 import { AbstractFolder } from '../../AbstractMenu';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { CommvaultRepository } from '../repositories/CommvaultRepository';
 import { Request } from 'express';
-import { MenuLink, MenuItem } from '@xormon/common/menuResponse.dto';
+import { MenuLink, MenuItem } from '@dto/menuResponse.dto';
 
 const HWTYPE = HwTypeKey.COMMVAULT || 'commvault';
 

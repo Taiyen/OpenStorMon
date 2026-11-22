@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpStatus, Param, Post, Put, Res } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { HealthStatusMirrorService } from './healtStatusMirror.service';
-import { BasicResponseDTO } from '@xormon/common/basicResponse.dto';
+import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import { MirrorsDTO } from "@dto/healthStatusMirror.dto"
 import { XormonException } from "@xormon/exception/xormon.exception";
 import { SaveSnapshotsDTO } from "@dto/snapshot.dto"

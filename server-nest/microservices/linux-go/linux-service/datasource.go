@@ -12,13 +12,13 @@ import (
 )
 
 type DatabaseConfig struct {
-	Host     string
-	Port     string
-	User     string
-	Password string
-	DBName   string
-	CaCert	 string
-	ClientKey string
+	Host       string
+	Port       string
+	User       string
+	Password   string
+	DBName     string
+	CaCert     string
+	ClientKey  string
 	ClientCert string
 }
 

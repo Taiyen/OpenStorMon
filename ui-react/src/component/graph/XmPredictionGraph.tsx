@@ -1,38 +1,29 @@
 import { Metric, PredictionGraphBox } from '@dto/pageResponse.dto';
 import { PredictionDTO, PredictionModel, TimeseriesItem } from '@dto/timeseriesResponse.dto';
-import { DateUtil } from '@dto/util/DateUtil';
 import { UnitUtil } from '@dto/util/UnitUtil';
 import { ColorMap } from '@parts/graph/AbstractGraphPart';
 import { MenuProps, Modal } from 'antd';
 import { ItemType } from 'antd/es/menu/interface';
 import { CompareFn } from 'antd/es/table/interface';
-import { Config, Layout, ModeBarButton, PlotData, PlotRelayoutEvent } from 'plotly.js';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type { Config, Layout, PlotRelayoutEvent, ScatterData } from 'plotly.js';
+import Plotly from 'plotly.js/lib/core';
+import React, { FC, useCallback, useEffect, useRef, useState } from 'react';
 import { FaExpand } from 'react-icons/fa';
-import Plot from 'react-plotly.js';
 import { useResizeDetector } from 'react-resize-detector';
-import { MenuNode } from 'src/model/MenuNode';
-import { ColorUtil } from 'src/util/ColorUtil';
+import { headerControlsWidth } from 'src/util/columnWidths';
 import { GLOB } from 'src/util/Glob';
+import { cellBorderPx, cellPaddingPx } from 'src/util/measureColumns';
 import { TextUtil } from 'src/util/TextUtil';
-import { GridScope } from '../grid/Grid';
+import Plot from '../../PlotlyFactory';
 import { XmHelp } from '../help/XmHelp';
 import { XmSpinner } from '../spinner/XmSpinner';
+import { XmTableScope } from '../table/XmTable';
 import './graph.less';
 import { GraphBtns } from './GraphBtns';
 import { GraphPlotUtil } from './GraphPlotUtil';
 import { colorSquare } from './GraphTable';
-import { GraphType, KTM, LayoutProps, PlotCmp, PropsKTM, createPlotlyLayout } from './GraphTypes';
-
-function getFullScreenTitle(props: XmPredictionGraphProps, graphName: string) {
-  if (props.type === GraphType.dashboard)
-    return graphName;
-
-  const path = MenuNode.getParentNodes(GLOB.selectedItem).map(mn => mn.titleText);
-  path.shift();
-  path.push(props.tabName, graphName);
-  return path.join(' : ');
-}
+import { GraphType, KTM, LayoutProps, PlotEl, PropsKTM, createPlotlyLayout } from './GraphTypes';
+import { COLOR_SQUARE_WIDTH } from './XmColorSquare';
 
 interface XmPredictionGraphProps extends PredictionDTO {
   box: PredictionGraphBox;
@@ -42,7 +33,7 @@ interface XmPredictionGraphProps extends PredictionDTO {
 
 interface PredKTMProps extends PropsKTM {
   real: boolean;
-  visible: boolean | "legendonly";
+  visible: boolean | 'legendonly';
   meta: Record<string, unknown>;
 }
 
@@ -51,55 +42,39 @@ function predSorter(key: string): CompareFn<KTM<PredKTMProps>> {
     if (a.props.real || b.props.real) return 0;
     return GLOB.naturalSort(a.props.meta[key], b.props.meta[key]);
   };
-};
+}
 
-export const XmPredictionGraph: React.FC<XmPredictionGraphProps> = (props) => {
-  const [gs] = useState(() => new GridScope<KTM<PredKTMProps>>());
-  const [state] = useState<{ updateTimeout: number; colorMap: Record<string, string>; }>({ updateTimeout: 0, colorMap: {} });
+export const XmPredictionGraph: FC<XmPredictionGraphProps> = (props) => {
+  const [tscope] = useState(() => new XmTableScope<KTM<PredKTMProps>>('plain'));
+  const colorMap = useRef<Record<string, string>>({});
   const [modalFullscreenVisible, setModalFullscreenVisible] = useState(false);
-  const [data, setData] = useState<Partial<PlotData>[]>([]);
+  const [data, setData] = useState<Partial<ScatterData>[]>([]);
   const [tableData, setTableData] = useState<KTM<PredKTMProps>[]>([]);
   const [plotVisible, setPlotVisible] = useState(true);
   const maxVal = useRef(0);
-  const plotlyRef = useRef<PlotCmp>();
+  const plotlyRef = useRef<PlotEl>(undefined);
 
-  const [onClick] = useState(() => {
-    let handler: React.MouseEventHandler<HTMLDivElement>;
-    if (props.type === GraphType.dashboard) {
-      handler = (event) => {
-        setModalFullscreenVisible(true);
-      };
-    }
-    return handler;
-  });
+  const [onClick] = useState((): React.MouseEventHandler<HTMLDivElement> =>
+    props.type === GraphType.dashboard ? () => setModalFullscreenVisible(true) : undefined);
 
   const [dropdownItems] = useState<MenuProps>(() => {
     const items: ItemType[] = [];
-
     if (props.type === GraphType.regular) {
       items.push({
         key: 'fullscreen',
         icon: <FaExpand />,
-        title: 'Fullscreen',
-        onClick: e => setModalFullscreenVisible(true)
+        label: 'Fullscreen',
+        title: 'Show graph in fullscreen',
+        onClick: () => setModalFullscreenVisible(true)
       });
-    };
-
+    }
     return { items };
   });
 
-  const [config] = useState(() => {
-    const modeBarButtonsToAdd: ModeBarButton[] = [];
-
-    const cfg: Partial<Config> = {
-      displaylogo: false, autosizable: true, responsive: true, displayModeBar: true,
-      modeBarButtons: [['resetScale2d'], modeBarButtonsToAdd],
-    };
-    if (props.type === GraphType.dashboard) {
-      cfg.displayModeBar = false;
-    }
-    return cfg;
-  });
+  const [config] = useState<Partial<Config>>(() => ({
+    displaylogo: false, autosizable: true, responsive: true, displayModeBar: props.type !== GraphType.dashboard,
+    modeBarButtons: [['resetScale2d']],
+  }));
 
   const [layoutProps] = useState<LayoutProps>(() => ({ ...props, box: { ...props.box, metrics: [props.box.metric] } }));
 
@@ -112,70 +87,42 @@ export const XmPredictionGraph: React.FC<XmPredictionGraphProps> = (props) => {
   });
 
   const onResize = useCallback(() => {
-    if (!plotlyRef.current?.el?._fullData?.length)
+    if (!plotlyRef.current?._fullData?.length)
       return;
-    if (!plotlyRef.current?.resizeHandler) return;
-    plotlyRef.current?.resizeHandler();
-  }, [plotlyRef.current]);
+    Plotly.Plots.resize(plotlyRef.current);
+  }, []);
   const { ref } = useResizeDetector<HTMLDivElement>({ onResize, skipOnMount: true });
 
   useEffect(() => {
     if (Object.keys(props.real).length || Object.keys(props.models).length)
       updateData();
-    return () => {
-      window.clearTimeout(state.updateTimeout);
-    };
   }, []);
 
+  const assignTickFormat = (tblData: KTM[], plotData?: Partial<ScatterData>[]) =>
+    GraphPlotUtil.assignTickFormat(tblData, plotData || data, layoutProps, layout, maxVal.current);
+
   function createPlotData(item: TimeseriesItem | PredictionModel, metric: string, tableData: Record<string, KTM<PredKTMProps>>) {
-    const pd: Partial<PlotData> = {};
-    const y: number[] = [];
-    const x: number[] = [];
-
-    if (item) {
-      for (const key in item.timeseries) {
-        y.push(item.timeseries[key]);
-      }
-    }
-
     const meta = item.metadata;
-    const datumEnd = meta.end * 1000 + DateUtil.OFFSET;
-    const datumStart = meta.start * 1000 + DateUtil.OFFSET;
-    const datumIncrement = meta.interval * 1000 * 60;
-    for (let datum = datumStart; datum <= datumEnd; datum += datumIncrement) {
-      x.push(datum);
-    }
-    pd.x = x;
-    pd.y = y;
-    pd.type = 'scatter';
-
-    pd.line = {};
-
-    let name: string;
-
     const metricObj = [props.box.metric, ...props.box.other_metrics].find(m => m.metric === metric);
-    const uid: string = name = meta['label'] || metricObj?.label || metric;
+    const name: string = meta['label'] || metricObj?.label || metric;
+    const uid = name;
     const otherName = GraphPlotUtil.SINGLE_ITEM;
 
-    pd.name = name;
-
-    if (metricObj?.color) {
-      pd.line.color = metricObj.color;
-    }
-    else if (state.colorMap) {
-      pd.line.color = state.colorMap[metric];
-    }
-
-    pd.meta = { uid, itemName: item?.metadata?.['name'] || meta['label'], metric: metricObj?.label || metric };
+    const y: number[] = Object.values(item.timeseries);
+    const pd: Partial<ScatterData> = {
+      x: GraphPlotUtil.timeAxis(meta),
+      y,
+      type: 'scatter',
+      name,
+      line: { color: metricObj?.color ?? colorMap.current[metric], width: 1 },
+      meta: { uid, itemName: meta['name'] || meta['label'], metric: metricObj?.label || metric },
+      visible: meta['display'] !== false || 'legendonly',
+    };
     GraphPlotUtil.assignHoverTemplate(pd, layout.hovermode);
-
-    pd.visible = meta['display'] !== false || 'legendonly';
-
-    pd.line.width = 1;
 
     const metro = metricObj || props.box.metric;
     const isBi = UnitUtil.isBiUnit(metro?.unit);
-    pd.customdata = pd.y.map(y => y == null ? null : UnitUtil.formatSI(Math.abs(y as number), 2, isBi, metro));
+    pd.customdata = y.map(v => v == null ? null : UnitUtil.formatSI(Math.abs(v), 2, isBi, metro));
 
     let ktm = tableData[uid];
     if (!ktm) {
@@ -185,74 +132,44 @@ export const XmPredictionGraph: React.FC<XmPredictionGraphProps> = (props) => {
       ktm.name = name;
       ktm.metric = metric;
       ktm.uid = uid;
-      ktm.props = {
-        visible: pd.visible,
-        meta: {}
-      };
+      ktm.props = { visible: pd.visible, meta: {} };
       for (const pm of props.box.metadata) {
         ktm.props.meta[pm.key] = meta[pm.key];
       }
     }
-
-    // compute metadata
-    const rendered: Record<string, string | number> = {};
-    if (item) {
-      ktm.data[otherName] = { ...item.metadata, name: meta['name'] || meta['label'] };
-    }
-
-    ktm.rendered[otherName] = rendered;
+    ktm.data[otherName] = { ...item.metadata, name: meta['name'] || meta['label'] };
+    ktm.rendered[otherName] = {};
 
     return pd;
   }
 
-  function isUniqueColor(color: string, colorMap: ColorMap) {
-    if (colorMap.colorIndex >= ColorUtil.colorPalette.length) return true;
-    return !Object.values(colorMap.colorPalette).includes(color);
-  }
-
-  function assignColors(metricKeys: string[], colorMap: ColorMap) {
-    for (const metric of metricKeys) {
-      if (colorMap.colorPalette[metric]) continue;
-      let color: string;
-      do {
-        color = ColorUtil.colorPalette[colorMap.colorIndex++];
-      } while (!isUniqueColor(color, colorMap));
-
-      colorMap.colorPalette[metric] = color;
-    }
-  }
-
   function updateData() {
-
-    const colorMap = new ColorMap();
-
+    const colors = new ColorMap();
     for (const metric of [props.box.metric, ...props.box.other_metrics]) {
       if (metric.color) {
-        colorMap.colorPalette[metric.metric] = metric.color;
+        colors.colorPalette[metric.metric] = metric.color;
       }
     }
-    assignColors(Object.keys(props.real), colorMap);
-    assignColors(Object.keys(props.models), colorMap);
-    state.colorMap = colorMap.colorPalette;
+    GraphPlotUtil.assignUniqueColors([...Object.keys(props.real), ...Object.keys(props.models)], colors);
+    colorMap.current = colors.colorPalette;
 
-    const plotData: Partial<PlotData>[] = [];
+    const plotData: Partial<ScatterData>[] = [];
     const tableData: Record<string, KTM<PredKTMProps>> = {};
 
     for (const key in props.real) {
       if (Object.hasOwn(props.real, key)) {
-        const tsi = props.real[key];
-        plotData.push(createPlotData(tsi, key, tableData));
+        plotData.push(createPlotData(props.real[key], key, tableData));
       }
     }
 
     const modelTable: Record<string, KTM<PredKTMProps>> = {};
-    const sortedModels = Object.entries(props.models).sort((a, b) => a[0].includes('trend') ? 1 : -1);
-    for (const model of sortedModels) {
-      plotData.push(createPlotData(model[1], model[0], modelTable));
+    const sortedModels = Object.entries(props.models).sort((a) => a[0].includes('trend') ? 1 : -1);
+    for (const [key, model] of sortedModels) {
+      plotData.push(createPlotData(model, key, modelTable));
     }
 
-    const x0 = plotData.map(pd => pd.x[0] as number).reduce((prev, current) => Math.min(prev, current), Number.MAX_SAFE_INTEGER);
-    const x1 = plotData.map(pd => pd.x.slice(-1)[0] as number).reduce((prev, current) => Math.max(prev, current), 0);
+    const x0 = Math.min(Number.MAX_SAFE_INTEGER, ...plotData.map(pd => pd.x[0] as number));
+    const x1 = Math.max(0, ...plotData.map(pd => pd.x.at(-1) as number));
     const totalTable: Record<string, KTM<PredKTMProps>> = {};
     const tsi = Object.values(props.real)[0];
     if (props.box.max && tsi) {
@@ -274,9 +191,9 @@ export const XmPredictionGraph: React.FC<XmPredictionGraphProps> = (props) => {
     for (const row of realTable) {
       row.props.real = true;
     }
-    const tdKtm = realTable.slice(-1);
-    if (tdKtm.length)
-      tdKtm[0].props.separator = true;
+    const lastReal = realTable.at(-1);
+    if (lastReal)
+      lastReal.props.separator = true;
 
     layout.shapes = [];
     if (props.box.lowerMax)
@@ -285,95 +202,79 @@ export const XmPredictionGraph: React.FC<XmPredictionGraphProps> = (props) => {
         y0: props.box.lowerMax,
         y1: props.box.lowerMax,
         x0, x1,
-        line: {
-          width: 1, dash: 'dash'
-        },
+        line: { width: 1, dash: 'dash' },
       });
 
-    const sortedTable = [...realTable, ...Object.values(modelTable).sort((a, b) => a.props.visible ? 1 : -1)];
+    const sortedTable = [...realTable, ...Object.values(modelTable).sort((a) => a.props.visible ? 1 : -1)];
 
-    maxVal.current = Math.max(props.box.max, plotData.map(pd => (pd.y as number[]).reduce((prev, cur) => Math.max(prev, cur), 0)).reduce((prev, cur) => Math.max(prev, cur), 0));
-    GraphPlotUtil.assignTickFormat(sortedTable, plotData, layoutProps, layout, maxVal.current);
+    maxVal.current = Math.max(props.box.max, GraphPlotUtil.maxY(plotData));
+    assignTickFormat(sortedTable, plotData);
     setData(plotData);
     setTableData(sortedTable);
   }
 
   function onRelayout(event: Readonly<PlotRelayoutEvent>) {
-    if (event.autosize) return;
-
-    if (event.hovermode) {
-      const mode = event.hovermode;
-      layout.hovermode = mode;
-      data.forEach(pd => GraphPlotUtil.assignHoverTemplate(pd, layout.hovermode));
-      setData([...data]);
-    }
+    if (event.autosize || !event.hovermode) return;
+    layout.hovermode = event.hovermode;
+    data.forEach(pd => GraphPlotUtil.assignHoverTemplate(pd, layout.hovermode));
+    setData([...data]);
   }
 
   return (
     <>
       <div ref={ref} className="xm-graph xm-prediction-graph" onClick={onClick}>
-
         {props.box.help && <XmHelp href={props.box.help.url} title={props.box.help.text} />}
 
         {props.type !== GraphType.dashboard &&
           <GraphBtns dropdownItems={dropdownItems} layout={layout} refresh={() => setData(prev => [...prev])} modebarBtns={config.modeBarButtons as [][]} />}
 
-        {plotVisible ? <Plot ref={r => plotlyRef.current = r as PlotCmp}
-          className={`xm-plotly js-plotly-plot`}
+        {plotVisible ? <Plot ref={r => { plotlyRef.current = r; }}
+          className="xm-plotly js-plotly-plot"
           data={data} layout={{ ...layout }} onRelayout={onRelayout}
-          useResizeHandler={true} config={config} />
+          useResizeHandler config={config} />
           : <div style={{ height: layout.height }}><XmSpinner /></div>}
 
-        {props.type === GraphType.dashboard ? null
-          : <gs.Grid
-            key='graph-grid'
+        {props.type !== GraphType.dashboard &&
+          <tscope.XmTable
+            key="graph-grid"
             dataSource={tableData}
-            rowClassName={(record) => record.props.separator ? 'xm-tr-separator' : ''}
+            rowClassName={record => record.props.separator ? 'xm-tr-separator' : ''}
             scroll={{ y: '140px' }}
             pagination={false}
-            bordered={true}
+            bordered
           >
             {[
-              <gs.Col key={'metriColor'} className='square-td' render={(value, record) => {
-                return colorSquare(record, undefined, {
-                  data, tableData, setData, setTableData, plotlyRef: plotlyRef.current, tblState: state, metricsCount: tableData.length, setPlotVisible,
-                  assignTickFormat: (tblData, plotData?) => GraphPlotUtil.assignTickFormat(tblData, plotData || data, layoutProps, layout, maxVal.current)
-                });
-              }} />,
+              <tscope.Col key="metricColor" className="square-td" width={COLOR_SQUARE_WIDTH}
+                render={(value, record) => colorSquare(record, undefined, { data, tableData, setData, setTableData, setPlotVisible, assignTickFormat })} />,
 
-              <gs.Col
-                key={'name'}
+              <tscope.Col
+                key="name"
                 className="xm-td-ellipsis"
                 title="Name"
                 dataIndex="name"
-                render={(value, record) => {
-                  return <div className='xm-ellipsis'><div>{value}</div></div>;
-                }}
+                width="auto"
+                render={value => <div className="xm-ellipsis"><div>{value}</div></div>}
               />,
 
-              ...props.box.metadata.map(pm => <gs.Col key={pm.key}
-                //className={pm.number ? '' : "xm-td-ellipsis"}
+              ...props.box.metadata.map(pm => <tscope.Col key={pm.key}
                 title={pm.label}
                 dataIndex={['props', 'meta', pm.key]}
                 align={pm.number ? 'right' : undefined}
                 sorter={predSorter(pm.key)}
-                minWidth={TextUtil.measureText(pm.label, 'max-content', ref.current?.querySelector('th') || ref.current) * 0.9 + GridScope.TH_PADDING_WIDTH}
+                width="auto"
+                // `width="auto"` makes the engine skip these columns, so the floor is built here.
+                minWidth={TextUtil.measureText(pm.label, 'max-content', ref.current?.querySelector('th') || ref.current) * 0.9
+                  + cellPaddingPx() + cellBorderPx() + headerControlsWidth({ hasTitle: true, hasSort: true })}
               />),
-
-            ].filter(c => c)}
-          </gs.Grid>
-        }
-
+            ]}
+          </tscope.XmTable>}
       </div>
 
       {props.type !== GraphType.modal &&
-        <Modal centered open={modalFullscreenVisible} onCancel={() => setModalFullscreenVisible(false)} destroyOnHidden={true}
+        <Modal centered open={modalFullscreenVisible} onCancel={() => setModalFullscreenVisible(false)} destroyOnHidden
           closable={false} footer={null} width="90%">
-          <XmPredictionGraph {...{
-            ...props,
-            box: { ...props.box, graphLabel: getFullScreenTitle(props, props.box.graphLabel) },
-          }}
-            type={GraphType.modal} />
+          <XmPredictionGraph {...props} type={GraphType.modal}
+            box={{ ...props.box, graphLabel: GraphPlotUtil.fullScreenTitle(props.tabName, props.box.graphLabel, props.type === GraphType.dashboard) }} />
         </Modal>}
     </>
   );

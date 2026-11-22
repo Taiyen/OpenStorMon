@@ -4,7 +4,25 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 )
+
+// RemapItemID re-prefixes an item id from `from` to `to`. Item ids are either
+// exactly the host id, "<hostid>_<suffix>" or "<hostid>.<suffix>" (AIX san/lan/sea,
+// matching the old agent), so replacing that prefix remaps both the server item
+// and its children.
+func RemapItemID(id, from, to string) string {
+	if from == "" || to == "" || from == to {
+		return id
+	}
+	if id == from {
+		return to
+	}
+	if strings.HasPrefix(id, from+"_") || strings.HasPrefix(id, from+".") {
+		return to + id[len(from):]
+	}
+	return id
+}
 
 type EntityType string
 
@@ -37,21 +55,21 @@ type Entity struct {
 }
 
 type Architecture struct {
-	item_id       string              `json:"item_id"`
-	label         string              `json:"label"`
-	object_id     string              `json:"object_id"`
-	hw_type       string              `json:"hw_type"`
-	subsystem     string              `json:"subsystem"`
-	parents       []string            `json:"parents,omitempty"`
-	children      []string            `json:"children,omitempty"`
-	agent_mapping string              `json:"agent_mapping,omitempty"`
-	hostcfg_id    string              `json:"hostcfg_id,omitempty"`
-	wwn           string              `json:"wwn,omitempty"`
-	wwns          []string            `json:"wwns,omitempty"`
-	target_wwn    string              `json:"target_wwn,omitempty"`
-	target_wwns   []string            `json:"target_wwns,omitempty"`
-	agent_type    string              `json:"agent_type,omitempty"`
-	interfaces    []ArchItemInterface `json:"interfaces,omitempty"`
+	item_id       string
+	label         string
+	object_id     string
+	hw_type       string
+	subsystem     string
+	parents       []string
+	children      []string
+	agent_mapping string
+	hostcfg_id    string
+	wwn           string
+	wwns          []string
+	target_wwn    string
+	target_wwns   []string
+	agent_type    string
+	interfaces    []ArchItemInterface
 }
 
 type SyslogEntry struct {
@@ -59,6 +77,32 @@ type SyslogEntry struct {
 	ItemId    string
 	Level     string
 	Message   string
+	// Metadata is an optional JSON blob of extra structured fields, stored in
+	// the logs.metadata jsonb column. Empty for Linux syslog; carries the AIX
+	// errpt fields for AIX errlog.
+	Metadata string
+}
+
+type ProcessInfo struct {
+	Pid     int     `json:"pid"`
+	Ppid    int     `json:"ppid"`
+	User    string  `json:"user"`
+	Cpu     float64 `json:"cpu"`
+	Mem     float64 `json:"mem"`
+	Vsz     int64   `json:"vsz"`
+	Rss     int64   `json:"rss"`
+	Tty     string  `json:"tty"`
+	Stat    string  `json:"stat"`
+	Start   string  `json:"start"`
+	Time    string  `json:"time"`
+	Command string  `json:"command"`
+}
+
+type ProcessSnapshot struct {
+	ItemId    string        `json:"item_id"`
+	Timestamp int64         `json:"timestamp"`
+	Reason    string        `json:"reason"`
+	Processes []ProcessInfo `json:"processes"`
 }
 
 //arch getters
@@ -166,6 +210,25 @@ func FilterDupliciateArchitectures(architectures []Architecture) []Architecture 
 	return result
 }
 
+func (a Architecture) RemapID(from, to string) Architecture {
+	a.item_id = RemapItemID(a.item_id, from, to)
+	if len(a.parents) > 0 {
+		ps := make([]string, len(a.parents))
+		for i, p := range a.parents {
+			ps[i] = RemapItemID(p, from, to)
+		}
+		a.parents = ps
+	}
+	if len(a.children) > 0 {
+		cs := make([]string, len(a.children))
+		for i, c := range a.children {
+			cs[i] = RemapItemID(c, from, to)
+		}
+		a.children = cs
+	}
+	return a
+}
+
 func (a *Architecture) AddParent(parentID string) {
 	a.parents = append(a.parents, parentID)
 }
@@ -217,11 +280,11 @@ func (a *Architecture) CleanInterfaces() {
 }
 
 type ArchItemInterface struct {
-	ItemId           string   `json:"item_id"`
-	InterfaceName    string   `json:"interface_name"`
-	InterfaceItemId  string   `json:"interface_item_id"`
-	Mac              string   `json:"mac"`
-	IPs              []string `json:"ips"`
+	ItemId          string   `json:"item_id"`
+	InterfaceName   string   `json:"interface_name"`
+	InterfaceItemId string   `json:"interface_item_id"`
+	Mac             string   `json:"mac"`
+	IPs             []string `json:"ips"`
 }
 
 // NewMetric creates a new metric with current timestamp

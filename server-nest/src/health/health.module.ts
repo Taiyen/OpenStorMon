@@ -6,7 +6,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { TerminusModule } from '@nestjs/terminus';
 import https from 'https';
 import { HealthMonitorEmail } from '../entity/healthMonitorEmail.entity';
-import { User } from '@xormon/entity/user.entity';
+import { User } from '@entity/user.entity';
 
 @Module({
   imports: [

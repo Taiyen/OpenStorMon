@@ -1,10 +1,11 @@
 import { DeleteOutlined } from "@ant-design/icons";
 import { BasicResponseDTO } from "@dto/basicResponse.dto";
 import { SsoRoleDTO, SsoRolesResponseDTO } from "@dto/groupsResponse.dto";
-import { Button, Form, Input, List, Popconfirm } from "antd";
+import { Button, Flex, Form, Input, Popconfirm } from "antd";
 import { useForm } from "antd/es/form/Form";
 import { FC, useEffect, useState } from "react";
 import { XmHelp } from "src/component/help/XmHelp";
+import { XmListy } from "src/component/list/XmListy";
 import { API_URL } from "src/data/Api";
 import { Log } from "src/service/log.service";
 import { deleteApi, getApi, putApi } from "src/util/apiCalls";
@@ -13,7 +14,7 @@ import "./ssoRoles.less";
 
 const INPUT_NAME = 'newRole';
 
-export const SsoRoles: FC = props => {
+export const SsoRoles: FC = () => {
   const selectedDataGroup = useGroupsStore(s => s.selectedDataGroup);
   const [loading, setLoading] = useState(true);
   const [roles, setRoles] = useState<string[]>([]);
@@ -57,23 +58,22 @@ export const SsoRoles: FC = props => {
     </Form>
     <Button onClick={onAdd}>Add</Button>
     <XmHelp href="https://xormon.com/sso.php" />
-    <List
-      bordered
-      loading={loading}
-      dataSource={roles}
-      header="Role list"
-      renderItem={item => (
-        <List.Item
-          actions={[<Popconfirm key="list-sso-remove"
+    <XmListy<string>
+      cardProps={{ title: "Role list", loading }}
+      items={roles}
+      rowKey={item => item}
+      itemRender={item => (
+        <Flex align="center" justify="space-between" gap="small">
+          <span style={{ minWidth: 0 }}>{item}</span>
+          <Popconfirm
             title={<span>Are you sure to remove role <strong>{item}</strong> from group {selectedDataGroup.label}?</span>}
-            okText="Delete" onConfirm={() => onRemove(item)}>
+            okText="Delete" onConfirm={() => onRemove(item)}
+          >
             <Button className="hover-danger" type="text" title="Remove role">
               <DeleteOutlined />
             </Button>
-          </Popconfirm>]}
-        >
-          {item}
-        </List.Item>
+          </Popconfirm>
+        </Flex>
       )}
     />
   </div>;

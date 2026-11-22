@@ -6,6 +6,7 @@ import { Button, Card, Form, Input, Space } from "antd";
 import { AxiosError } from "axios";
 import { FC, useContext, useEffect, useState } from "react";
 import { FaCheck } from "react-icons/fa";
+import { ColorUtil } from "src/util/ColorUtil";
 import { XmModal } from "src/component/modal/XmModal";
 import { XmSelect } from "src/component/select/XmSelect";
 import { XmSpinner } from "src/component/spinner/XmSpinner";
@@ -21,15 +22,8 @@ import { ProxyAgentContext } from "../useContext/useContext";
 
 const itemsToOptionProxyAgent = (item: HostCfgDTO) => ({
   ...item,
-  label: (
-    <div>
-      {item.label}
-      {getParentLabel(item.hw_type_label)}
-    </div>
-  ),
-  labelSearch: item.label
+  detail: item.hw_type_label
 });
-const getParentLabel = (parent: string) => <span className='xm-item-option-detail'>{parent}</span>;
 
 const WRONG_URL = "Wrong URL address or host not responding. Use format https://192.168.1.1:8443/dashboard/default";
 const WRONG_CREDENTIALS = "Wrong UI admin credentials.";
@@ -248,7 +242,6 @@ const ProxyAgentForm: FC = () => {
             onChange={onChangeDevice}
             allowClear
             fieldNames={{ value: "hostcfg_id" }}
-            showSearch={{ optionFilterProp: 'labelSearch' }}
             placeholder='Name of Device'
             ignoreReadonly
           />
@@ -276,8 +269,8 @@ const ProxyAgentForm: FC = () => {
           <Card
             title={`Destination Token`}
             {...HostCfgCardProps}
-            bodyStyle={{
-              paddingLeft: "1em",
+            styles={{
+              body: { paddingLeft: "1em" },
             }}
             style={{
               marginBottom: "8px",
@@ -320,7 +313,7 @@ const ProxyAgentForm: FC = () => {
           >
             <span>
               Successfuly fetched central site token.{" "}
-              <FaCheck className='xm-connection-status' color='darkgreen' />
+              <FaCheck className='xm-connection-status' color={ColorUtil.STATUS_COLOR.pass} />
             </span>
           </Form.Item>
         )}

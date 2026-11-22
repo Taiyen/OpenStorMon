@@ -5,6 +5,7 @@ import (
 	"myagent/logger"
 	"myagent/model"
 	"myagent/system/extendables"
+	"myagent/system/shared"
 	"myagent/utils"
 	"os/exec"
 	"strconv"
@@ -63,14 +64,14 @@ func (c *LinuxMemoryPagingCollector) Collect() (model.ConfigurationMetricsCollec
 			if val, ok := c.memoryMetricLabelMap[linesSplit[0]]; ok {
 				stat, err := strconv.ParseFloat(linesSplit[1], 64)
 				if err != nil {
-					fmt.Errorf("failed to parse stat %s: %w", linesSplit[1], err)
+					c.logger.Error("failed to parse stat %s: %v", linesSplit[1], err)
 					continue
 				}
 				metrics[val] = stat
 			}
 		}
 	} else {
-		c.logger.Error("failed to collect Memory metrics: %w", err)
+		c.logger.Error("failed to collect Memory metrics: %v", err)
 		return configuration, collection, nil, nil
 	}
 
@@ -83,6 +84,8 @@ func (c *LinuxMemoryPagingCollector) Collect() (model.ConfigurationMetricsCollec
 	metrics["mem_total"] = metrics["mem_total"] * 1024.0
 	metrics["mem_free"] = metrics["mem_free"] * 1024.0
 	metrics["mem_util"] = (metrics["mem_used"] / metrics["mem_total"]) * 100.0
+
+	shared.SetServerMemUtil(metrics["mem_util"])
 
 	c.logger.Debug("Calculated Memory metrics: %v", metrics)
 
@@ -117,7 +120,7 @@ func (c *LinuxMemoryPagingCollector) Collect() (model.ConfigurationMetricsCollec
 			if val, ok := c.pagingMetricLabelMap[linesSplit[0]]; ok {
 				stat, err := strconv.ParseFloat(linesSplit[1], 64)
 				if err != nil {
-					c.logger.Error("failed to parse stat %s: %w", linesSplit[1], err)
+					c.logger.Error("failed to parse stat %s: %v", linesSplit[1], err)
 					continue
 				}
 				c.logger.Debug("Parsed paging metric: %s=%f", val, stat)
@@ -145,7 +148,7 @@ func (c *LinuxMemoryPagingCollector) Collect() (model.ConfigurationMetricsCollec
 		c.prev = &snapshot
 		c.logger.Debug("Saving current paging snapshot: %v", c.prev)
 	} else {
-		c.logger.Error("failed to collect Memory metrics: %w", err)
+		c.logger.Error("failed to collect Memory metrics: %v", err)
 	}
 
 	if value, exists := metrics["mem_total"]; exists {

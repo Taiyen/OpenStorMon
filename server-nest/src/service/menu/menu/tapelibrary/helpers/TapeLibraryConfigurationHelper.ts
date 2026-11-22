@@ -1,9 +1,10 @@
 import { Table, ITableColumn } from '@xormon/service/menu/menu/Table';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { TABLE_STYLE_CLASS, BOX_TYPE, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
-import { TextBox } from '@xormon/common/pageResponse.dto';
-import { vendorsTape } from '@xormon/common/constants/vendors.constants';
-import { DateUtil } from '@xormon/common/util/DateUtil';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
+import { TABLE_STYLE_CLASS, BOX_TYPE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
+import { TextBox } from '@dto/pageResponse.dto';
+import { vendorsTape } from '@const/vendors.constants';
+import { DateUtil } from '@common/util/DateUtil';
+import { Color } from '@const/color.constants';
 
 /**
  * Centralized helper for tape library configuration pages
@@ -229,13 +230,13 @@ export class TapeLibraryConfigurationHelper {
 
     // Color coding based on utilization percentage
     if (utilization < 50) {
-      return '#d4edda'; // Light green - low utilization
+      return Color.tape.utilization.low; // Light green - low utilization
     } else if (utilization < 80) {
-      return '#fff3cd'; // Light yellow - medium utilization
+      return Color.tape.utilization.medium; // Light yellow - medium utilization
     } else if (utilization < 95) {
-      return '#f8d7da'; // Light red - high utilization
+      return Color.tape.utilization.high; // Light red - high utilization
     } else {
-      return '#f5c6cb'; // Dark red - critical utilization
+      return Color.tape.utilization.critical; // Dark red - critical utilization
     }
   }
 
@@ -243,11 +244,11 @@ export class TapeLibraryConfigurationHelper {
    * Get color for percentage values (performance metrics)
    */
   static getPercentageColor(percentage: number): string | undefined {
-    if (percentage >= 90) return '#d4edda'; // Light green - excellent
-    if (percentage >= 75) return '#fff3cd'; // Light yellow - good
-    if (percentage >= 60) return '#ffeaa7'; // Light orange - fair
-    if (percentage >= 40) return '#fab1a0'; // Light red - poor
-    return '#ff7675'; // Red - critical
+    if (percentage >= 90) return Color.tape.performance.excellent; // Light green - excellent
+    if (percentage >= 75) return Color.tape.performance.good; // Light yellow - good
+    if (percentage >= 60) return Color.tape.performance.fair; // Light orange - fair
+    if (percentage >= 40) return Color.tape.performance.poor; // Light red - poor
+    return Color.tape.performance.critical; // Red - critical
   }
 
   /**
@@ -255,18 +256,18 @@ export class TapeLibraryConfigurationHelper {
    */
   static getStateColor(state: string): string | undefined {
     const stateColors = {
-      'ok': '#d4edda',
-      'good': '#d4edda',
-      'online': '#d4edda',
-      'ready': '#d4edda',
-      'normal': '#d4edda',
-      'warning': '#fff3cd',
-      'degraded': '#fff3cd',
-      'error': '#f8d7da',
-      'critical': '#f8d7da',
-      'offline': '#f8d7da',
-      'failed': '#f8d7da',
-      'unknown': '#e2e3e5'
+      'ok': Color.tape.state.ok,
+      'good': Color.tape.state.good,
+      'online': Color.tape.state.online,
+      'ready': Color.tape.state.ready,
+      'normal': Color.tape.state.normal,
+      'warning': Color.tape.state.warning,
+      'degraded': Color.tape.state.degraded,
+      'error': Color.tape.state.error,
+      'critical': Color.tape.state.critical,
+      'offline': Color.tape.state.offline,
+      'failed': Color.tape.state.failed,
+      'unknown': Color.tape.state.unknown
     };
 
     return stateColors[state.toLowerCase()] || stateColors['unknown'];
@@ -278,20 +279,20 @@ export class TapeLibraryConfigurationHelper {
   static getSeverityColor(severity: string | undefined | null): string | undefined {
     // Handle undefined, null, or empty severity
     if (!severity || typeof severity !== 'string') {
-      return '#d1ecf1'; // Default to info color
+      return Color.tape.severity.info; // Default to info color
     }
 
     const severityColors = {
-      'info': '#d1ecf1',
-      'ok': '#d4edda',
-      'warning': '#fff3cd',
-      'minor': '#fff3cd',
-      'major': '#f8d7da',
-      'critical': '#f5c6cb',
-      'fatal': '#f5c6cb',
-      'error': '#f5c6cb', // Add error as alias for critical
-      'inactivewarning': '#fff3cd', // Add TS4300 specific severity
-      'configuration': '#d1ecf1' // Add TS4300 specific severity
+      'info': Color.tape.severity.info,
+      'ok': Color.tape.severity.ok,
+      'warning': Color.tape.severity.warning,
+      'minor': Color.tape.severity.minor,
+      'major': Color.tape.severity.major,
+      'critical': Color.tape.severity.critical,
+      'fatal': Color.tape.severity.fatal,
+      'error': Color.tape.severity.error, // Add error as alias for critical
+      'inactivewarning': Color.tape.severity.inactivewarning, // Add TS4300 specific severity
+      'configuration': Color.tape.severity.configuration // Add TS4300 specific severity
     };
 
     return severityColors[severity.toLowerCase()] || severityColors['info'];
@@ -425,12 +426,12 @@ export class TapeLibraryConfigurationHelper {
    */
   static getDriveStateColor(state: string): string {
     const stateColors = {
-      'null': "#95a5a6",     // Gray - drive not online
-      'empty': "#ecf0f1",    // Light gray - no cartridge
-      'loading': "#f39c12",  // Orange - loading cartridge
-      'ready': "#27ae60",    // Green - ready for operations
-      'unloading': "#9b59b6", // Purple - unloading cartridge
-      'unloaded': "#3498db"  // Blue - cartridge ejected
+      'null': Color.tape.status.null,     // Gray - drive not online
+      'empty': Color.tape.status.empty,    // Light gray - no cartridge
+      'loading': Color.tape.status.loading,  // Orange - loading cartridge
+      'ready': Color.tape.status.ready,    // Green - ready for operations
+      'unloading': Color.tape.status.unloading, // Purple - unloading cartridge
+      'unloaded': Color.tape.status.ejected  // Blue - cartridge ejected
     };
 
     return stateColors[state.toLowerCase()] || stateColors['null'];
@@ -441,12 +442,12 @@ export class TapeLibraryConfigurationHelper {
    */
   static getDoorStateColor(state: string): string | undefined {
     const doorStateColors = {
-      'closed': '#d4edda',    // Light green - closed
-      'open': '#fff3cd',      // Light yellow - open
-      'locked': '#d4edda',    // Light green - locked
-      'unlocked': '#fff3cd',  // Light yellow - unlocked
-      'error': '#f8d7da',     // Light red - error
-      'unknown': '#e2e3e5'    // Light gray - unknown
+      'closed': Color.tape.door.closed,    // Light green - closed
+      'open': Color.tape.door.open,      // Light yellow - open
+      'locked': Color.tape.door.locked,    // Light green - locked
+      'unlocked': Color.tape.door.unlocked,  // Light yellow - unlocked
+      'error': Color.tape.door.error,     // Light red - error
+      'unknown': Color.tape.door.unknown    // Light gray - unknown
     };
 
     return doorStateColors[state.toLowerCase()] || doorStateColors['unknown'];
@@ -505,20 +506,20 @@ export class TapeLibraryConfigurationHelper {
     // Optimal balance is around 50%
     const deviation = Math.abs(percentage - 50);
 
-    if (deviation <= 10) return '#d4edda'; // Light green - balanced
-    if (deviation <= 20) return '#fff3cd'; // Light yellow - slightly imbalanced
-    if (deviation <= 30) return '#ffeaa7'; // Light orange - imbalanced
-    return '#fab1a0'; // Light red - highly imbalanced
+    if (deviation <= 10) return Color.tape.gripper.balance.balanced; // Light green - balanced
+    if (deviation <= 20) return Color.tape.gripper.balance.slightlyImbalanced; // Light yellow - slightly imbalanced
+    if (deviation <= 30) return Color.tape.gripper.balance.imbalanced; // Light orange - imbalanced
+    return Color.tape.gripper.balance.highlyImbalanced; // Light red - highly imbalanced
   }
 
   /**
    * Get color for imbalance percentage
    */
   static getImbalanceColor(imbalance: number): string | undefined {
-    if (imbalance <= 10) return '#d4edda'; // Light green - low imbalance
-    if (imbalance <= 20) return '#fff3cd'; // Light yellow - moderate imbalance
-    if (imbalance <= 40) return '#ffeaa7'; // Light orange - high imbalance
-    return '#fab1a0'; // Light red - very high imbalance
+    if (imbalance <= 10) return Color.tape.gripper.imbalancePercentage.low; // Light green - low imbalance
+    if (imbalance <= 20) return Color.tape.gripper.imbalancePercentage.medium; // Light yellow - moderate imbalance
+    if (imbalance <= 40) return Color.tape.gripper.imbalancePercentage.high; // Light orange - high imbalance
+    return Color.tape.gripper.imbalancePercentage.veryHigh; // Light red - very high imbalance
   }
 
   // === LOGICAL LIBRARY SPECIFIC UTILITIES ===

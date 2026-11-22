@@ -1,14 +1,16 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
-import { LLMMessage, LLMResponse, LLMHistory as ILLMHistory, LLM_DEFAULT_URL } from '@xormon/common/llm.dto';
+import { LLMMessage, LLMResponse, LLMHistory as ILLMHistory, LLM_DEFAULT_URL } from '@dto/llm.dto';
+import { SettingsItem, llmProviderKey } from '@dto/settings.dto';
 import { Settings } from '../configuration/Settings';
+import { decryptLlmApiKey } from '../configuration/llmSettings';
 import { XormonException } from '@xormon/exception/xormon.exception';
 import { InputSchema, ToolDefinition } from './tools/ToolDefinition';
 import { ConfigurationTool } from './tools/configuration.tool';
 import { SearchTool } from './tools/search.tool';
 import { RequestBuilder, RequestMethod } from '@xormon/request/request.builder';
-import { PROTO } from '@xormon/common/hostcfgs/hostcfgData.types';
+import { PROTO } from '@common/hostcfgs/hostcfgData.types';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { TopTool } from './tools/top.tool';
 import { PerformanceTool } from './tools/performance.tool';
 import * as winston from 'winston';
@@ -18,9 +20,9 @@ import { DocumentationTool } from './tools/documentation.tool';
 import { PageTool } from './tools/page.tool';
 import { Request } from 'express';
 import { InjectRepository } from '@nestjs/typeorm';
-import { LLMHistory } from '@xormon/entity/llmHistory.entity';
+import { LLMHistory } from '@entity/llmHistory.entity';
 import { Repository } from 'typeorm';
-import { LLMHistoryMessage } from '@xormon/entity/llmHistoryMessage.entity';
+import { LLMHistoryMessage } from '@entity/llmHistoryMessage.entity';
 import { User } from '../users/User';
 import { HealthStatusTool } from './tools/healthStatus.tool';
 import { TagsTool } from './tools/tags.tool';
@@ -30,6 +32,7 @@ import { TechnologiesTool } from './tools/technology.tool';
 import { MetricsTool } from './tools/metrics.tool';
 import { App } from '../configuration/App';
 import { OutgoingHttpHeaders } from 'http';
+import { anthropicHeaders, anthropicMessagesUrl, fromAnthropicResponse, toAnthropicRequest } from './llm.anthropic';
 
 interface ILLMMessage {
   role: string; // 'system' | 'user' | 'assistant'
@@ -410,6 +413,10 @@ Your goal is to quickly and reliably deliver accurate information about the moni
     //this.winstonLogger.log('info', `[Request] ${JSON.stringify(request, null, 2)}`);
     //console.log(JSON.stringify(request, null, 2));
 
+    if (llmProviderKey(settings['LLM_PROVIDER']) === 'anthropic') {
+      return this.requestAnthropic(settings, request);
+    }
+
     let url = settings['LLM_ENDPOINT'];
     if (settings['LLM_PROVIDER'] === 'deepseek') {
       url = url ?? LLM_DEFAULT_URL.deepseek;
@@ -423,8 +430,10 @@ Your goal is to quickly and reliably deliver accurate information about the moni
       'Content-Type': 'application/json'
     };
 
-    if (settings['LLM_API_KEY'] && settings['LLM_API_KEY'].length >= 1) {
-      headers['Authorization'] = `Bearer ${settings['LLM_API_KEY']}`;
+    // The key is stored encrypted (an older plain one still works as it is).
+    const apiKey = await decryptLlmApiKey(settings['LLM_API_KEY']);
+    if (apiKey) {
+      headers['Authorization'] = `Bearer ${apiKey}`;
     }
 
     if (settings['LLM_PROVIDER'] === 'openai' && settings['LLM_PROJECT_ID'] && settings['LLM_PROJECT_ID'].length >= 1) {
@@ -461,6 +470,44 @@ Your goal is to quickly and reliably deliver accurate information about the moni
     }
 
     return parsed;
+  }
+
+  private async requestAnthropic(settings: SettingsItem, request: ILLMRequest): Promise<ILLMResponse> {
+    const body = toAnthropicRequest(request.model, request.messages, request.tools);
+    const url = anthropicMessagesUrl(settings['LLM_ENDPOINT']);
+    const apiKey = await decryptLlmApiKey(settings['LLM_API_KEY']);
+    const headers: OutgoingHttpHeaders = anthropicHeaders(apiKey, settings['LLM_WORKSPACE_ID']);
+
+    let responseBody: string;
+    try {
+      responseBody = (await RequestBuilder.simpleRequest({
+        protocol: url.toLowerCase().startsWith('https://') ? PROTO.HTTPS : PROTO.HTTP,
+        url: url,
+        body: JSON.stringify(body),
+        timeout: 120000,
+        method: RequestMethod.POST,
+        headers: headers
+      }, false)).body;
+    } catch(e) {
+      console.error('Error calling LLM API:', e);
+      throw new XormonException(`Error calling LLM API`, HttpStatus.INTERNAL_SERVER_ERROR, `Error calling LLM API: ${e.error}`);
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(responseBody);
+    } catch (e) {
+      this.winstonLogger.log('error', `[Response] ${responseBody}`);
+      console.log(`LLM response: ${responseBody}`);
+      throw new Error("Invalid JSON")
+    }
+
+    const response = fromAnthropicResponse(parsed);
+    if (response.error) {
+      const shown = { ...headers, 'x-api-key': apiKey ? '****' : 'Not set' };
+      this.winstonLogger.error(`[LLM Error] ${JSON.stringify(response.error, null, 2)}\n [Body] ${JSON.stringify(body, null, 2)}\n [Headers] ${JSON.stringify(shown, null, 2)}`);
+    }
+    return response as unknown as ILLMResponse;
   }
 
   async deleteHistory(topicId: number, userId: number) {

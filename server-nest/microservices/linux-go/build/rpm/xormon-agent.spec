@@ -38,6 +38,9 @@ install -m 644 %{source_dir}/build/etc/logrotate.d/xormon-agent                 
 
 sed -i 's/self_monitoring: true/self_monitoring: false/' %{buildroot}/opt/xormon-agent/agent.yaml
 
+# ps collection is self-monitoring only for now; comment out the ps: section for production
+awk '/^ps:/{c=1} c&&/^[A-Za-z]/&&!/^ps:/{c=0} {print (c?"#":"")$0}' %{buildroot}/opt/xormon-agent/agent.yaml > %{buildroot}/opt/xormon-agent/agent.yaml.tmp && mv %{buildroot}/opt/xormon-agent/agent.yaml.tmp %{buildroot}/opt/xormon-agent/agent.yaml
+
 %pre
 # On upgrade: back up customer's config and current service user before new files are installed
 # $1 is an integer on RPM (>=2 = upgrade), a string on alien-converted DEB ("upgrade")

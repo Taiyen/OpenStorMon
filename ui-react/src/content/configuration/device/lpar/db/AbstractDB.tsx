@@ -37,7 +37,7 @@ export abstract class AbstractDB<P extends AbstractDBProps> extends AbstractPlat
   protected getWhitelistCard() {
     let ops: FormListOperation;
     return <Card
-      {...HostCfgCardProps} bodyStyle={{ paddingLeft: '1em' }}
+      {...HostCfgCardProps} styles={{ body: { paddingLeft: '1em' } }}
       title={<span title="">
         <XmHelp title='Instead of monitoring the whole cluster, whitelist allows you to pick out only the databases that matter.' style={{ float: 'right' }} href="#" />
         <Form.Item labelCol={{ span: null }} name={this.path(t => t.data.use_whitelist)} label="Whitelist" valuePropName="checked"><Checkbox /></Form.Item>

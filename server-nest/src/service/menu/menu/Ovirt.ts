@@ -1,12 +1,13 @@
 import { In } from 'typeorm';
-import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE, UNIT_PREFIX } from '@xormon/common/constants/pageResponse.constants';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { MenuFolder, MenuItem, MenuLink, Newable } from '@xormon/common/menuResponse.dto';
-import { ChartType, FourGraphBox, Metric, MetricAggregate, Page, Tab, TextBox } from '@xormon/common/pageResponse.dto';
+import { CHART_TYPE, METRIC_AGGREGATE, UNIT_PREFIX } from '@const/pageResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
+import { MenuClassFolder, MenuFolder, MenuItem, MenuLink, Newable } from '@dto/menuResponse.dto';
+import { GraphTableProperty, Metric, Page, Tab } from '@dto/pageResponse.dto';
+import { User } from '@xormon/service/users/User';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import { Color } from '@const/color.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
 import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { Top } from './Top';
 import { URL } from './URL';
@@ -22,6 +23,9 @@ import { Summary } from './Summary';
 import { CustomTop } from './CustomTop';
 import { Advisor } from '@xormon/service/menu/menu/Advisor';
 import { CapacityTableBuilder } from './CapacityTableBuilder';
+import { Mapping } from "./Mapping";
+import { TabFactory } from './TabFactory';
+import { GraphBuilder } from './GraphBuilder';
 
 const cpu_peak_help = {
   url: "https://xormon.com/max_vrs_average.php",
@@ -178,7 +182,58 @@ export class OvirtHeatmapPage extends OvirtPage {
   }
 }
 
-export class OvirtTopPage extends OvirtPage {
+export class OvirtVmperformancePage extends OvirtPage {
+  title: string = 'Performance View';
+  withItemId: boolean = false;
+
+  protected async buildBoxIngredients(): Promise<{ itemIds: string[]; properties: GraphTableProperty[]; filterProperties: string[]; builder: GraphBuilder; }> {
+    let vms = await this.objectItemsRepository.findBy({
+      hw_type: HwTypeKey.OVIRT,
+      subsystem: 'vm',
+    });
+
+    // ACL filter
+    if (this.request) {
+      const user = await User.getUserByRequest(this.request, true);
+      const allowedIds = await ACLCheck.filterItems(user.groups.map(group => group.group_id), vms.map(vm => vm.item_id));
+      vms = vms.filter(vm => allowedIds.includes(vm.item_id));
+    }
+
+    const vmIds = vms.map(vm => vm.item_id);
+    const clusterProperty = await GraphBuilder.addParentAsProperty('Cluster', vmIds, 'cluster');
+    const hostProperty = await GraphBuilder.addParentAsProperty('Host', vmIds, 'host');
+
+    const filterProperties = ['Cluster', 'Host'];
+    const properties = [clusterProperty, hostProperty];
+
+    const builder = new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.OVIRT, 'vm')
+      .addMetric('cpu_utilization_percent', CHART_TYPE.line, false, 0, Color.metric.cpu.used)
+      .addMetric('cpu_utilization_cores', CHART_TYPE.line, false, 1, Color.metric.cpu.total)
+      .addMetric('mem_percent', CHART_TYPE.line, false, 0, Color.metric.memory.used)
+      .addItems(vmIds)
+      .setAggregated()
+      .setItemLabel('VMs')
+      .addProperty(clusterProperty)
+      .addProperty(hostProperty)
+      .setFilterProperties(filterProperties)
+      .addUrl();
+
+    return { itemIds: vmIds, properties, filterProperties, builder };
+  }
+
+  async getPage() {
+    const { builder } = await this.buildBoxIngredients();
+    const vmBox = await builder.generatePerformanceBox();
+
+    const tabs: Tab[] = [
+      { title: 'VM Performance', content: [vmBox] },
+    ];
+    this.page = new Page(this.title, tabs);
+    return this.page;
+  }
+}
+
+export class OvirtVmtopPage extends OvirtPage {
   title: string = 'VM TOP';
 
   async getPage() {
@@ -219,7 +274,7 @@ export class OvirtConfigurationPage extends OvirtPage {
       hw_type: HwTypeKey.OVIRT,
       subsystem: 'host'
     });
-    const hostTable = new ConfigurationTable(hosts.map(item => item.item_id), ['fqdn_or_ip', 'memory_size', 'swap_size', 'cpu_model', 'cpu_speed', 'number_of_cores', 'number_of_sockets', 'host_os', 'kernel_version', 'kvm_version', 'threads_per_core', 'hardware_product_name', 'hardware_serial_number'], ['datacenter', 'cluster']);
+    const hostTable = new ConfigurationTable(hosts.map(item => item.item_id), ['fqdn_or_ip', 'memory_size', 'swap_size', 'cpu_model', 'cpu_speed', 'number_of_cores', 'number_of_sockets', 'host_os', 'kernel_version', 'kvm_version', 'threads_per_core', 'hardware_product_name', 'hardware_serial_number', 'spm', 'iscsi_initiator', 'lun_count', 'lun_paths_min'], ['datacenter', 'cluster']);
     hostTable.setAcl(this.request);
     hostTable.setItemLabel('Host');
 
@@ -233,7 +288,7 @@ export class OvirtConfigurationPage extends OvirtPage {
       hw_type: HwTypeKey.OVIRT,
       subsystem: 'vm'
     });
-    const vmTable = new ConfigurationTable(vms.map(item => item.item_id), ['power_state', 'status', 'vm_type', 'memory_size', 'cpu_per_socket', 'number_of_sockets', 'operating_system'], ['datacenter', 'cluster']);
+    const vmTable = new ConfigurationTable(vms.map(item => item.item_id), ['power_state', 'status', 'ip_address', 'vm_type', 'memory_size', 'cpu_per_socket', 'number_of_sockets', 'operating_system', 'high_availability', 'stateless', 'template_name', 'time_zone', 'vm_pool_name'], ['datacenter', 'cluster']);
     vmTable.setAcl(this.request);
     vmTable.setItemLabel('VM');
 
@@ -247,7 +302,7 @@ export class OvirtConfigurationPage extends OvirtPage {
       hw_type: HwTypeKey.OVIRT,
       subsystem: 'storage_domain'
     });
-    const storageDomainTable = new ConfigurationTable(storageDomains.map(item => item.item_id), ['total_disk_size', 'free_disk_size', 'used_disk_size'], ['datacenter']);
+    const storageDomainTable = new ConfigurationTable(storageDomains.map(item => item.item_id), ['storage_domain_type', 'storage_type', 'total_disk_size', 'free_disk_size', 'used_disk_size', 'lun_serial'], ['datacenter']);
     storageDomainTable.setAcl(this.request);
     storageDomainTable.setItemLabel('Storage Domain');
 
@@ -261,7 +316,7 @@ export class OvirtConfigurationPage extends OvirtPage {
       hw_type: HwTypeKey.OVIRT,
       subsystem: 'disk'
     });
-    const diskTable = new ConfigurationTable(disks.map(item => item.item_id), ['vm_disk_size'], ['datacenter', 'storage_domain', 'vm']);
+    const diskTable = new ConfigurationTable(disks.map(item => item.item_id), ['vm_disk_size', 'vm_disk_format', 'is_shared'], ['datacenter', 'storage_domain', 'vm']);
     diskTable.setAcl(this.request);
     diskTable.setItemLabel('Disk');
 
@@ -422,16 +477,24 @@ export class OvirtRootFolder extends OvirtFolder {
 
     menuItems.push(new MenuLink('Heatmap', this.hwType + '/heatmap', 'heatmap'));
     menuItems.push(new MenuLink('Configuration', this.hwType + '/configuration', 'configuration'));
-    menuItems.push(new MenuLink('Advisor', this.hwType + '/advisor', 'advisor'));
     menuItems.push(new MenuLink('Capacity', this.hwType + '/global-capacity', 'capacity'));
+    menuItems.push(new MenuLink('Advisor', this.hwType + '/advisor', 'advisor'));
     menuItems.push(new MenuLink('Storage Domains', this.hwType + '/storage-domain-totals', 'storage-domain-totals'));
-    menuItems.push(new MenuLink('VM TOP', this.hwType + '/top', 'top'));
-    menuItems.push(new MenuLink('Overview', this.hwType + '/overview', 'overview'));
     menuItems.push(new MenuLink('Topology', this.hwType + '/topology', 'topology'));
 
     if (await LogWrapper.checkOsAgentLogPage(this.hwType)) {
       menuItems.push(new MenuLink(LogWrapper.LOG_PAGE_TITLE, this.hwType + '/logs', 'logs'));
     }
+
+    const reportsFolder = new MenuClassFolder('Reports', 'reports', true, this.hwType + '-reports');
+    reportsFolder.children = [
+      new MenuLink('Overview', this.hwType + '/overview', 'overview'),
+      new MenuLink('Performance View', this.hwType + '/vm-performance', 'vm-performance'),
+      new MenuLink('VM TOP', this.hwType + '/vm-top', 'vm-top'),
+    ];
+    menuItems.push(reportsFolder);
+
+    menuItems.push(new MenuLink('divider', 'divider-' + this.hwType + '-reports', 'divider', 'divider-' + this.hwType + '-reports'));
 
     const datacenters = await this.objectItemsRepository.findBy({
       hw_type: this.hwType,
@@ -847,8 +910,6 @@ export class OvirtClustertotalsPage extends OvirtSingleItemPage {
     });
     let title = 'Cluster ' + (item !== null ? item.label : this.itemId);
 
-    let tabs: Tab[] = [];
-
     let hosts = await this.objectItemsRepository.find({
       where: {
         hw_type: this.hwType,
@@ -862,69 +923,12 @@ export class OvirtClustertotalsPage extends OvirtSingleItemPage {
       }
     });
 
-    tabs.push({
-      title: 'CPU',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('host', 'cpu_utilization_cores')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: hosts.map(host => host.item_id),
-          aggregated: true,
-          label: 'Host',
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'CPU %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('host', 'cpu_utilization_percent')
-              .getAggrGraph(CHART_TYPE.line, false, 0)
-          ],
-          uuids: hosts.map(host => host.item_id),
-          aggregated: true,
-          label: 'Host',
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'Memory Used',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('host', 'used_mem')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: hosts.map(host => host.item_id),
-          aggregated: true,
-          label: 'Host',
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'Memory Free',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('host', 'free_mem')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: hosts.map(host => host.item_id),
-          aggregated: true,
-          label: 'Host',
-        } as FourGraphBox,
-      ],
-    });
+    const hostTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.OVIRT, 'host', hosts.map(host => host.item_id));
+    hostTabFactory.addTab('CPU', { metric: 'cpu_utilization_cores', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'Host' });
+    hostTabFactory.addTab('CPU %', { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'Host' });
+    hostTabFactory.addTab('Memory Used', { metric: 'used_mem', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'Host' });
+    hostTabFactory.addTab('Memory Free', { metric: 'free_mem', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'Host' });
+    hostTabFactory.addTab('Memory Used %', { metric: 'mem_percent', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'Host' });
 
     let vms = await this.objectItemsRepository.find({
       where: {
@@ -939,77 +943,13 @@ export class OvirtClustertotalsPage extends OvirtSingleItemPage {
       }
     });
 
-    tabs.push({
-      title: 'VM CPU',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('vm', 'cpu_utilization_cores')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: vms.map(vm => vm.item_id),
-          aggregated: true,
-          label: 'VM',
-          parent: {
-            label: 'Host',
-            subsystem: 'host'
-          }
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'VM CPU %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('vm', 'cpu_utilization_percent')
-              .getAggrGraph(CHART_TYPE.line, false, 0)
-          ],
-          uuids: vms.map(vm => vm.item_id),
-          aggregated: true,
-          label: 'VM',
-          parent: {
-            label: 'Host',
-            subsystem: 'host'
-          }
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'VM Memory Used',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('vm', 'used_mem')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: vms.map(vm => vm.item_id),
-          aggregated: true,
-          label: 'VM',
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'VM Memory Free',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('vm', 'free_mem')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: vms.map(vm => vm.item_id),
-          aggregated: true,
-          label: 'VM',
-        } as FourGraphBox,
-      ],
-    });
+    const vmTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.OVIRT, 'vm', vms.map(vm => vm.item_id));
+    const vmParent = { label: 'Host', subsystem: 'host' };
+    vmTabFactory.addTab('VM CPU', { metric: 'cpu_utilization_cores', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'VM', parent: vmParent });
+    vmTabFactory.addTab('VM CPU %', { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'VM', parent: vmParent });
+    vmTabFactory.addTab('VM Memory Used', { metric: 'used_mem', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'VM' });
+    vmTabFactory.addTab('VM Memory Free', { metric: 'free_mem', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'VM' });
+    vmTabFactory.addTab('VM Memory Used %', { metric: 'mem_percent', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'VM' });
 
     let nics = await this.objectItemsRepository.find({
       where: {
@@ -1024,23 +964,19 @@ export class OvirtClustertotalsPage extends OvirtSingleItemPage {
       },
     });
 
-    tabs.push({
-      title: "LAN",
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric("host_nic", "network_received").getAggrGraph(CHART_TYPE.area, true, -1),
-            new OvirtMetrics.Metric("host_nic", "network_transmitted").getAggrGraph(CHART_TYPE.area, true, 1),
-          ],
-          parent: { label: 'Host', subsystem: 'host' },
-          uuids: nics.map(nic => nic.item_id),
-          aggregated: true,
-          label: 'LAN',
-        } as FourGraphBox,
-      ],
-    });
+    const nicTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.OVIRT, 'host_nic', nics.map(nic => nic.item_id));
+    nicTabFactory.addTab('LAN', [
+      { metric: 'network_received', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+      { metric: 'network_transmitted', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+    ], { parent: vmParent, setAggregated: true, label: 'LAN' });
+    nicTabFactory.addTab('LAN dropped', [
+      { metric: 'network_received_dropped', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+      { metric: 'network_transmitted_dropped', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+    ], { parent: vmParent, setAggregated: true, label: 'LAN dropped' });
 
+    hostTabFactory.addTab('VMs', { metric: 'active_vms', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'Host' });
+
+    const tabs: Tab[] = [...hostTabFactory.getTabs(), ...vmTabFactory.getTabs(), ...nicTabFactory.getTabs()];
 
     this.page = new Page(title, tabs);
     return this.page;
@@ -1058,8 +994,6 @@ export class OvirtDatacentertotalsPage extends OvirtSingleItemPage {
       item_id: this.itemId,
     });
     let title = 'Datacenter ' + (item !== null ? item.label : this.itemId);
-
-    let tabs: Tab[] = [];
 
     let clusters = await this.objectItemsRepository.find({
       where: {
@@ -1088,69 +1022,12 @@ export class OvirtDatacentertotalsPage extends OvirtSingleItemPage {
       }
     }) : [];
 
-    tabs.push({
-      title: 'CPU',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('host', 'cpu_utilization_cores')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: hosts.map(host => host.item_id),
-          aggregated: true,
-          label: 'Host',
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'CPU %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('host', 'cpu_utilization_percent')
-              .getAggrGraph(CHART_TYPE.line, false, 0)
-          ],
-          uuids: hosts.map(host => host.item_id),
-          aggregated: true,
-          label: 'Host',
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'Memory Used',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('host', 'used_mem')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: hosts.map(host => host.item_id),
-          aggregated: true,
-          label: 'Host',
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'Memory Free',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('host', 'free_mem')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: hosts.map(host => host.item_id),
-          aggregated: true,
-          label: 'Host',
-        } as FourGraphBox,
-      ],
-    });
+    const hostTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.OVIRT, 'host', hosts.map(host => host.item_id));
+    hostTabFactory.addTab('CPU', { metric: 'cpu_utilization_cores', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'Host' });
+    hostTabFactory.addTab('CPU %', { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'Host' });
+    hostTabFactory.addTab('Memory Used', { metric: 'used_mem', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'Host' });
+    hostTabFactory.addTab('Memory Free', { metric: 'free_mem', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'Host' });
+    hostTabFactory.addTab('Memory Used %', { metric: 'mem_percent', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'Host' });
 
     let vms = clusterIds.length ? await this.objectItemsRepository.find({
       where: {
@@ -1165,77 +1042,13 @@ export class OvirtDatacentertotalsPage extends OvirtSingleItemPage {
       }
     }) : [];
 
-    tabs.push({
-      title: 'VM CPU',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('vm', 'cpu_utilization_cores')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: vms.map(vm => vm.item_id),
-          aggregated: true,
-          label: 'VM',
-          parent: {
-            label: 'Host',
-            subsystem: 'host'
-          }
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'VM CPU %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('vm', 'cpu_utilization_percent')
-              .getAggrGraph(CHART_TYPE.line, false, 0)
-          ],
-          uuids: vms.map(vm => vm.item_id),
-          aggregated: true,
-          label: 'VM',
-          parent: {
-            label: 'Host',
-            subsystem: 'host'
-          }
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'VM Memory Used',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('vm', 'used_mem')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: vms.map(vm => vm.item_id),
-          aggregated: true,
-          label: 'VM',
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'VM Memory Free',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('vm', 'free_mem')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: vms.map(vm => vm.item_id),
-          aggregated: true,
-          label: 'VM',
-        } as FourGraphBox,
-      ],
-    });
+    const vmTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.OVIRT, 'vm', vms.map(vm => vm.item_id));
+    const vmParent = { label: 'Host', subsystem: 'host' };
+    vmTabFactory.addTab('VM CPU', { metric: 'cpu_utilization_cores', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'VM', parent: vmParent });
+    vmTabFactory.addTab('VM CPU %', { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'VM', parent: vmParent });
+    vmTabFactory.addTab('VM Memory Used', { metric: 'used_mem', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'VM' });
+    vmTabFactory.addTab('VM Memory Free', { metric: 'free_mem', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'VM' });
+    vmTabFactory.addTab('VM Memory Used %', { metric: 'mem_percent', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'VM' });
 
     let storageDomains = await this.objectItemsRepository.find({
       where: {
@@ -1252,73 +1065,25 @@ export class OvirtDatacentertotalsPage extends OvirtSingleItemPage {
 
     let storageDomainIds = storageDomains.map(sd => sd.item_id);
 
+    const storageDomainTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.OVIRT, 'storage_domain', storageDomainIds);
+
     // Single storage domain -> combined used+free+total like the detail page;
     // multiple domains -> aggregated, used only (free is not shown in aggregate).
     if (storageDomainIds.length === 1) {
-      tabs.push({
-        title: 'Capacity',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new OvirtMetrics.Metric('storage_domain', 'used')
-                .getGraph(CHART_TYPE.area, true, 0, Color.metric.data.capacity.used),
-              new OvirtMetrics.Metric('storage_domain', 'capacity_free')
-                .getGraph(CHART_TYPE.area, true, 1, Color.metric.data.capacity.free),
-              new OvirtMetrics.Metric('storage_domain', 'total')
-                .getGraph(CHART_TYPE.line, false, 2, Color.metric.data.capacity.available),
-            ],
-            uuids: storageDomainIds,
-          } as FourGraphBox,
-        ],
-      });
-
-      tabs.push({
-        title: 'Capacity %',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new OvirtMetrics.Metric('storage_domain', 'capacity_used_percent')
-                .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-            ],
-            uuids: storageDomainIds,
-          } as FourGraphBox,
-        ],
-      });
+      storageDomainTabFactory.addTab('Capacity', [
+        { metric: 'used', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.data.capacity.used },
+        { metric: 'capacity_free', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.data.capacity.free },
+        { metric: 'total', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.data.capacity.available },
+      ]);
+      storageDomainTabFactory.addTab('Capacity %', { metric: 'capacity_used_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
     } else {
-      tabs.push({
-        title: 'Capacity used',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new OvirtMetrics.Metric('storage_domain', 'used')
-                .getAggrGraph(CHART_TYPE.area, true, 0),
-            ],
-            uuids: storageDomainIds,
-            aggregated: true,
-            label: 'Storage Domain',
-          } as FourGraphBox,
-        ],
-      });
-
-      tabs.push({
-        title: 'Capacity used %',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new OvirtMetrics.Metric('storage_domain', 'capacity_used_percent')
-                .getAggrGraph(CHART_TYPE.line, false, 0),
-            ],
-            uuids: storageDomainIds,
-            aggregated: true,
-            label: 'Storage Domain',
-          } as FourGraphBox,
-        ],
-      });
+      storageDomainTabFactory.addTab('Capacity used', { metric: 'used', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'Storage Domain' });
+      storageDomainTabFactory.addTab('Capacity used %', { metric: 'capacity_used_percent', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'Storage Domain' });
     }
+
+    hostTabFactory.addTab('VMs', { metric: 'active_vms', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'Host' });
+
+    const tabs: Tab[] = [...hostTabFactory.getTabs(), ...vmTabFactory.getTabs(), ...storageDomainTabFactory.getTabs()];
 
     this.page = new Page(title, tabs);
     return this.page;
@@ -1336,131 +1101,57 @@ export class OvirtHostPage extends OvirtSingleItemPage {
     });
     let title = 'Host ' + (item !== null ? item.label : this.itemId);
 
-    let tabs: Tab[] = [];
+    let extraTabs: Tab[] = [];
 
     const summary = await (new Summary(this.itemId, this.request)).gen();
     if (summary) {
-      tabs.push(summary);
+      extraTabs.push(summary);
     }
 
     const metricsWrapper = await (new MetricsWrapper(['cpu_cores'], [this.itemId])).getLastDailyValuesFromTable();
     const maxCpuCore = metricsWrapper[this.itemId]?.['cpu_cores'];
 
-    tabs.push({
-      title: 'CPU',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('host', 'cpu_cores')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.available),
-            new OvirtMetrics.Metric('host', 'cpu_utilization_cores')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)
-          ],
-          uuids: [item.item_id],
-        } as FourGraphBox,
-        await Prediction.generatePredictionBox({
-          item_id: this.itemId,
-          metric: new OvirtMetrics.Metric('host', 'cpu_utilization_cores').getGraph(CHART_TYPE.line, false, 0, Color.palette.redDark),
-          other_metrics: [],
-          frequency: '6h',
-          command: 'predict_cpu',
-          interval: 'year',
-          max: maxCpuCore,
-        }),
-        await Prediction.generatePredictionBox({
-          item_id: this.itemId,
-          metric: new OvirtMetrics.Metric('host', 'cpu_utilization_cores').getGraph(CHART_TYPE.line, false, 0, Color.palette.redDark),
-          other_metrics: [],
-          frequency: '5m',
-          command: 'predict_cpu',
-          interval: 'month',
-          max: maxCpuCore,
-        }),
-      ],
-    });
+    const hostTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.OVIRT, 'host', [item.item_id]);
 
-    tabs.push({
-      title: 'CPU max',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('host', 'cpu_cores')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.available),
-            new OvirtMetrics.Metric('host', 'cpu_utilization_cores_max')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)
-          ],
-          uuids: [item.item_id],
-        } as FourGraphBox,
+    await hostTabFactory.addTabWithPredictions(
+      'CPU',
+      [
+        { metric: 'cpu_cores', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.available },
+        { metric: 'cpu_utilization_cores', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary },
       ],
-      help: cpu_peak_help,
-    });
+      [
+        { metric: 'cpu_utilization_cores', color: Color.palette.redDark, frequency: '20m', command: 'predict_cpu', interval: 'month', max: maxCpuCore },
+        { metric: 'cpu_utilization_cores', color: Color.palette.redDark, frequency: '6h', command: 'predict_cpu', interval: 'year', max: maxCpuCore },
+      ],
+    );
 
-    tabs.push({
-      title: 'CPU %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('host', 'cpu_utilization_percent')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)
-          ],
-          uuids: [item.item_id],
-        } as FourGraphBox,
-        await Prediction.generatePredictionBox({
-          item_id: this.itemId,
-          metric: new OvirtMetrics.Metric('host', 'cpu_utilization_percent')
-            .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used),
-          other_metrics: [],
-          frequency: '6h',
-          command: 'predict_cpu',
-          interval: 'year',
-          max: 100
-        }),
-        await Prediction.generatePredictionBox({
-          item_id: this.itemId,
-          metric: new OvirtMetrics.Metric('host', 'cpu_utilization_percent')
-            .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used),
-          other_metrics: [],
-          frequency: '5m',
-          command: 'predict_cpu',
-          interval: 'month',
-          max: 100
-        }),
-      ],
-    });
+    hostTabFactory.addTab('CPU max', [
+      { metric: 'cpu_cores', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.available },
+      { metric: 'cpu_utilization_cores_max', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary },
+    ], { help: cpu_peak_help });
 
-    tabs.push({
-      title: 'CPU % max',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('host', 'cpu_utilization_percent_max')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)
-          ],
-          uuids: [item.item_id],
-        } as FourGraphBox,
+    await hostTabFactory.addTabWithPredictions(
+      'CPU %',
+      { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary },
+      [
+        { metric: 'cpu_utilization_percent', color: Color.metric.cpu.used, frequency: '20m', command: 'predict_cpu', interval: 'month', max: 100 },
+        { metric: 'cpu_utilization_percent', color: Color.metric.cpu.used, frequency: '6h', command: 'predict_cpu', interval: 'year', max: 100 },
       ],
-      help: cpu_peak_help,
-    });
+    );
 
-    tabs.push({
-      title: 'Memory',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('host', 'used_mem')
-              .getGraph(CHART_TYPE.area, true, 1, Color.metric.memory.used),
-            new OvirtMetrics.Metric('host', 'free_mem')
-              .getGraph(CHART_TYPE.area, true, 2, Color.metric.memory.free)
-          ],
-          uuids: [item.item_id],
-        } as FourGraphBox,
-      ],
-    });
+    hostTabFactory.addTab('CPU % max',
+      { metric: 'cpu_utilization_percent_max', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary },
+      { help: cpu_peak_help },
+    );
+
+    hostTabFactory.addTab('Memory', [
+      { metric: 'used_mem', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.memory.used },
+      { metric: 'free_mem', type: CHART_TYPE.area, stacked: true, order: 2, color: Color.metric.memory.free },
+    ]);
+
+    hostTabFactory.addTab('Memory Used %',
+      { metric: 'mem_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.memory.used },
+    );
 
     let vms = await this.objectItemsRepository.find({
       where: {
@@ -1475,77 +1166,13 @@ export class OvirtHostPage extends OvirtSingleItemPage {
       }
     });
 
-    tabs.push({
-      title: 'VM CPU',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('vm', 'cpu_utilization_cores')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: vms.map(vm => vm.item_id),
-          aggregated: true,
-          label: 'VM',
-          parent: {
-            label: 'Host',
-            subsystem: 'host'
-          }
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'VM CPU %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('vm', 'cpu_utilization_percent')
-              .getAggrGraph(CHART_TYPE.line, false, 0)
-          ],
-          uuids: vms.map(vm => vm.item_id),
-          aggregated: true,
-          label: 'VM',
-          parent: {
-            label: 'Host',
-            subsystem: 'host'
-          }
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'VM Memory Used',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('vm', 'used_mem')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: vms.map(vm => vm.item_id),
-          aggregated: true,
-          label: 'VM',
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'VM Memory Free',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('vm', 'free_mem')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: vms.map(vm => vm.item_id),
-          aggregated: true,
-          label: 'VM',
-        } as FourGraphBox,
-      ],
-    });
+    const vmTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.OVIRT, 'vm', vms.map(vm => vm.item_id));
+    const vmParent = { label: 'Host', subsystem: 'host' };
+    vmTabFactory.addTab('VM CPU', { metric: 'cpu_utilization_cores', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'VM', parent: vmParent });
+    vmTabFactory.addTab('VM CPU %', { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'VM', parent: vmParent });
+    vmTabFactory.addTab('VM Memory Used', { metric: 'used_mem', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'VM' });
+    vmTabFactory.addTab('VM Memory Free', { metric: 'free_mem', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'VM' });
+    vmTabFactory.addTab('VM Memory Used %', { metric: 'mem_percent', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'VM' });
 
     let nics = await this.objectItemsRepository.find({
       where: {
@@ -1560,22 +1187,25 @@ export class OvirtHostPage extends OvirtSingleItemPage {
       },
     });
 
+    const nicTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.OVIRT, 'host_nic', nics.map(nic => nic.item_id));
+    nicTabFactory.addTab('LAN', [
+      { metric: 'network_received', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+      { metric: 'network_transmitted', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+    ], { setAggregated: true, label: 'LAN' });
+    nicTabFactory.addTab('LAN utilization', [
+      { metric: 'network_received_percent', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+      { metric: 'network_transmitted_percent', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+    ], { setAggregated: true, label: 'LAN utilization' });
+    nicTabFactory.addTab('LAN dropped', [
+      { metric: 'network_received_dropped', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+      { metric: 'network_transmitted_dropped', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+    ], { setAggregated: true, label: 'LAN dropped' });
 
-    tabs.push({
-      title: "LAN",
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric("host_nic", "network_received").getAggrGraph(CHART_TYPE.area, true, -1),
-            new OvirtMetrics.Metric("host_nic", "network_transmitted").getAggrGraph(CHART_TYPE.area, true, 1),
-          ],
-          uuids: nics.map(nic => nic.item_id),
-          aggregated: true,
-          label: 'LAN',
-        } as FourGraphBox,
-      ],
-    });
+    hostTabFactory.addTab('VMs',
+      { metric: 'active_vms', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.palette.blueDark },
+    );
+
+    const tabs: Tab[] = [...extraTabs, ...hostTabFactory.getTabs(), ...vmTabFactory.getTabs(), ...nicTabFactory.getTabs()];
 
     this.page = new Page(title, tabs);
     return this.page;
@@ -1594,8 +1224,6 @@ export class OvirtHostnictotalsPage extends OvirtSingleItemPage {
     });
     let title = 'LAN ' + (item !== null ? item.label : this.itemId);
 
-    let tabs: Tab[] = [];
-
     let nics = await this.objectItemsRepository.find({
       where: {
         hw_type: this.hwType,
@@ -1609,25 +1237,17 @@ export class OvirtHostnictotalsPage extends OvirtSingleItemPage {
       }
     });
 
-    tabs.push({
-      title: 'LAN',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('host_nic', 'network_received')
-              .getAggrGraph(CHART_TYPE.area, true, -1),
-            new OvirtMetrics.Metric('host_nic', 'network_transmitted')
-              .getAggrGraph(CHART_TYPE.area, true, 1)
-          ],
-          uuids: nics.map(nic => nic.item_id),
-          aggregated: true,
-          label: 'LAN',
-        } as FourGraphBox,
-      ],
-    });
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.OVIRT, 'host_nic', nics.map(nic => nic.item_id));
+    tabFactory.addTab('LAN', [
+      { metric: 'network_received', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+      { metric: 'network_transmitted', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+    ], { setAggregated: true, label: 'LAN' });
+    tabFactory.addTab('LAN dropped', [
+      { metric: 'network_received_dropped', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+      { metric: 'network_transmitted_dropped', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+    ], { setAggregated: true, label: 'LAN dropped' });
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -1643,25 +1263,21 @@ export class OvirtHostnicPage extends OvirtSingleItemPage {
     });
     let title = 'LAN ' + (item !== null ? item.label : this.itemId);
 
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.OVIRT, 'host_nic', [this.itemId]);
+    tabFactory.addTab('LAN', [
+      { metric: 'network_received', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.network.throughput.read },
+      { metric: 'network_transmitted', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.network.throughput.write },
+    ]);
+    tabFactory.addTab('LAN utilization', [
+      { metric: 'network_received_percent', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.network.throughput.read },
+      { metric: 'network_transmitted_percent', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.network.throughput.write },
+    ]);
+    tabFactory.addTab('LAN dropped', [
+      { metric: 'network_received_dropped', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.network.error.read },
+      { metric: 'network_transmitted_dropped', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.network.error.write },
+    ]);
 
-    tabs.push({
-      title: 'LAN',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('host_nic', 'network_received')
-              .getGraph(CHART_TYPE.line, false, -1, Color.metric.network.throughput.read),
-            new OvirtMetrics.Metric('host_nic', 'network_transmitted')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.network.throughput.write)
-          ],
-          uuids: [this.itemId]
-        } as FourGraphBox,
-      ],
-    });
-
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -1678,138 +1294,59 @@ export class OvirtVmPage extends OvirtSingleItemPage {
     });
     let title = 'VM ' + (item !== null ? item.label : this.itemId);
 
-    let tabs: Tab[] = [];
+    let extraTabs: Tab[] = [];
 
     const summary = await (new Summary(this.itemId, this.request)).gen();
     if (summary) {
-      tabs.push(summary);
+      extraTabs.push(summary);
     }
 
     const metricsWrapper = await (new MetricsWrapper(['cpu_cores'], [this.itemId])).getLastDailyValuesFromTable();
     const maxCpuCore = metricsWrapper[this.itemId]?.['cpu_cores'];
 
-    tabs.push({
-      title: 'CPU',
-      content: [],
-      subTabs: [{
-        title: 'CPU',
-        tabId: 'cpu',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new OvirtMetrics.Metric('vm', 'cpu_cores')
-                .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.available),
-              new OvirtMetrics.Metric('vm', 'cpu_utilization_cores')
-                .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)
-            ],
-            uuids: [item.item_id],
-          } as FourGraphBox,
-          await Prediction.generatePredictionBox({
-            item_id: this.itemId,
-            metric: new OvirtMetrics.Metric('vm', 'cpu_utilization_cores').getGraph(CHART_TYPE.line, false, 0, Color.palette.redDark),
-            other_metrics: [],
-            frequency: '6h',
-            command: 'predict_cpu',
-            interval: 'year',
-            max: maxCpuCore,
-          }),
-          await Prediction.generatePredictionBox({
-            item_id: this.itemId,
-            metric: new OvirtMetrics.Metric('vm', 'cpu_utilization_cores').getGraph(CHART_TYPE.line, false, 0, Color.palette.redDark),
-            other_metrics: [],
-            frequency: '5m',
-            command: 'predict_cpu',
-            interval: 'month',
-            max: maxCpuCore,
-          }),
-        ],
-      }, {
-        title: 'CPU max',
-        tabId: 'cpu-max',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new OvirtMetrics.Metric('vm', 'cpu_cores')
-                .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.available),
-              new OvirtMetrics.Metric('vm', 'cpu_utilization_cores_max')
-                .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)
-            ],
-            uuids: [item.item_id],
-          } as FourGraphBox,
-        ],
-        help: cpu_peak_help,
-      }, {
-        title: 'CPU %',
-        tabId: 'cpu-percent',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new OvirtMetrics.Metric('vm', 'cpu_utilization_percent')
-                .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)
-            ],
-            uuids: [item.item_id],
-          } as FourGraphBox,
-          await Prediction.generatePredictionBox({
-            item_id: this.itemId,
-            metric: new OvirtMetrics.Metric('vm', 'cpu_utilization_percent')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used),
-            other_metrics: [],
-            frequency: '6h',
-            command: 'predict_vm',
-            interval: 'year',
-            max: 100
-          }),
-          await Prediction.generatePredictionBox({
-            item_id: this.itemId,
-            metric: new OvirtMetrics.Metric('vm', 'cpu_utilization_percent')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-            other_metrics: [],
-            frequency: '5m',
-            command: 'predict_vm',
-            interval: 'month',
-            max: 100
-          }),
-        ],
-      }, {
-        title: 'CPU % max',
-        tabId: 'cpu-percent-max',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new OvirtMetrics.Metric('vm', 'cpu_utilization_percent_max')
-                .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)
-            ],
-            uuids: [item.item_id],
-          } as FourGraphBox,
-        ],
-        help: cpu_peak_help,
-      }]
-    });
+    const vmTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.OVIRT, 'vm', [item.item_id]);
 
-    tabs.push({
-      title: 'Memory',
-      tabId: 'memory',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('vm', 'used_mem')
-              .getGraph(CHART_TYPE.area, true, 1, Color.ovirt.metric.memory.used),
-            new OvirtMetrics.Metric('vm', 'buffered_mem')
-              .getGraph(CHART_TYPE.area, true, 2, Color.ovirt.metric.memory.buffered),
-            new OvirtMetrics.Metric('vm', 'cached_mem')
-              .getGraph(CHART_TYPE.area, true, 3, Color.ovirt.metric.memory.cached),
-            new OvirtMetrics.Metric('vm', 'free_mem')
-              .getGraph(CHART_TYPE.area, true, 4, Color.ovirt.metric.memory.free),
-          ],
-          uuids: [item.item_id],
-        } as FourGraphBox,
+    await vmTabFactory.addSubtabWithPredictions(
+      'CPU', 'cpu', 'CPU',
+      [
+        { metric: 'cpu_cores', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.available },
+        { metric: 'cpu_utilization_cores', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary },
       ],
-    });
+      [
+        { metric: 'cpu_utilization_cores', color: Color.palette.redDark, frequency: '20m', command: 'predict_cpu', interval: 'month', max: maxCpuCore },
+        { metric: 'cpu_utilization_cores', color: Color.palette.redDark, frequency: '6h', command: 'predict_cpu', interval: 'year', max: maxCpuCore },
+      ],
+    );
+
+    vmTabFactory.addSubtab('CPU', 'cpu-max', 'CPU max', [
+      { metric: 'cpu_cores', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.available },
+      { metric: 'cpu_utilization_cores_max', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary },
+    ], { help: cpu_peak_help });
+
+    await vmTabFactory.addSubtabWithPredictions(
+      'CPU', 'cpu-percent', 'CPU %',
+      { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary },
+      [
+        { metric: 'cpu_utilization_percent', color: Color.metric.primary, frequency: '20m', command: 'predict_vm', interval: 'month', max: 100 },
+        { metric: 'cpu_utilization_percent', color: Color.metric.cpu.used, frequency: '6h', command: 'predict_vm', interval: 'year', max: 100 },
+      ],
+    );
+
+    vmTabFactory.addSubtab('CPU', 'cpu-percent-max', 'CPU % max',
+      { metric: 'cpu_utilization_percent_max', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary },
+      { help: cpu_peak_help },
+    );
+
+    vmTabFactory.addTab('Memory', [
+      { metric: 'used_mem', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.ovirt.metric.memory.used },
+      { metric: 'buffered_mem', type: CHART_TYPE.area, stacked: true, order: 2, color: Color.ovirt.metric.memory.buffered },
+      { metric: 'cached_mem', type: CHART_TYPE.area, stacked: true, order: 3, color: Color.ovirt.metric.memory.cached },
+      { metric: 'free_mem', type: CHART_TYPE.area, stacked: true, order: 4, color: Color.ovirt.metric.memory.free },
+    ], { tabId: 'memory' });
+
+    vmTabFactory.addTab('Memory Used %',
+      { metric: 'mem_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.ovirt.metric.memory.used },
+    );
 
     const nics = await this.objectItemsRepository.find({
       where: {
@@ -1823,24 +1360,20 @@ export class OvirtVmPage extends OvirtSingleItemPage {
       }
     });
 
-    tabs.push({
-      title: 'LAN',
-      tabId: 'lan',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('vm_nic', 'network_received')
-              .getAggrGraph(CHART_TYPE.line, true, -1),
-            new OvirtMetrics.Metric('vm_nic', 'network_transmitted')
-              .getAggrGraph(CHART_TYPE.line, true, 1)
-          ],
-          uuids: nics.map(item => item.item_id),
-          aggregated: true,
-          label: 'LAN',
-        } as FourGraphBox,
-      ],
-    });
+    const nicTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.OVIRT, 'vm_nic', nics.map(nic => nic.item_id));
+
+    nicTabFactory.addTab('LAN', [
+      { metric: 'network_received', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+      { metric: 'network_transmitted', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+    ], { tabId: 'lan', setAggregated: true, label: 'LAN' });
+    nicTabFactory.addTab('LAN utilization', [
+      { metric: 'network_received_percent', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+      { metric: 'network_transmitted_percent', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+    ], { tabId: 'lan-utilization', setAggregated: true, label: 'LAN utilization' });
+    nicTabFactory.addTab('LAN dropped', [
+      { metric: 'network_received_dropped', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+      { metric: 'network_transmitted_dropped', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+    ], { tabId: 'lan-dropped', setAggregated: true, label: 'LAN dropped' });
 
     const disks = await this.objectItemsRepository.find({
       where: {
@@ -1854,62 +1387,27 @@ export class OvirtVmPage extends OvirtSingleItemPage {
       }
     });
 
-    tabs.push({
-      title: 'IO',
-      tabId: 'io',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('disk', 'disk_read_iops')
-              .getAggrGraph(CHART_TYPE.area, true, -1),
-            new OvirtMetrics.Metric('disk', 'disk_write_iops')
-              .getAggrGraph(CHART_TYPE.area, true, 1)
-          ],
-          uuids: disks.map(item => item.item_id),
-          aggregated: true,
-          label: 'Disk',
-        } as FourGraphBox,
-      ],
-    });
+    const diskTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.OVIRT, 'disk', disks.map(disk => disk.item_id));
+    diskTabFactory.addTab('IO', [
+      { metric: 'disk_read_iops', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+      { metric: 'disk_write_iops', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+    ], { tabId: 'io', setAggregated: true, label: 'Disk' });
+    diskTabFactory.addTab('Data', [
+      { metric: 'disk_read', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+      { metric: 'disk_write', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+    ], { tabId: 'data', setAggregated: true, label: 'Disk' });
+    diskTabFactory.addTab('Latency', [
+      { metric: 'disk_read_latency', type: CHART_TYPE.line, stacked: false, order: -1, aggregate: METRIC_AGGREGATE.items },
+      { metric: 'disk_write_latency', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+    ], { tabId: 'latency', setAggregated: true, label: 'Disk' });
 
-    tabs.push({
-      title: 'Data',
-      tabId: 'data',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('disk', 'disk_read')
-              .getAggrGraph(CHART_TYPE.area, true, -1),
-            new OvirtMetrics.Metric('disk', 'disk_write')
-              .getAggrGraph(CHART_TYPE.area, true, 1)
-          ],
-          uuids: disks.map(item => item.item_id),
-          aggregated: true,
-          label: 'Disk',
-        } as FourGraphBox,
-      ],
-    });
+    // mapped volumes
+    let mapping = await Mapping.getMappingTab(this.itemId);
+    if (mapping) {
+      extraTabs.push(mapping);
+    }
 
-    tabs.push({
-      title: 'Latency',
-      tabId: 'latency',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('disk', 'disk_read_latency')
-              .getAggrGraph(CHART_TYPE.line, false, -1),
-            new OvirtMetrics.Metric('disk', 'disk_write_latency')
-              .getAggrGraph(CHART_TYPE.line, false, 1)
-          ],
-          uuids: disks.map(item => item.item_id),
-          aggregated: true,
-          label: 'Disk',
-        } as FourGraphBox,
-      ],
-    });
+    const tabs: Tab[] = [...extraTabs, ...vmTabFactory.getTabs(), ...nicTabFactory.getTabs(), ...diskTabFactory.getTabs()];
 
     this.page = new Page(title, tabs);
     return this.page;
@@ -1966,8 +1464,6 @@ export class OvirtStoragedomaintotalsPage extends OvirtSingleItemPage {
   async getPage() {
     let title = 'Storage domains';
 
-    let tabs: Tab[] = [];
-
     // This page serves two entry points: the root "Storage Domains" link
     // (no item_id -> aggregate across all storage domains) and a single
     // storage domain's "Totals" link (item_id -> just that domain).
@@ -1996,169 +1492,65 @@ export class OvirtStoragedomaintotalsPage extends OvirtSingleItemPage {
       }
     }) : [];
 
-    tabs.push({
-      title: 'IO',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('disk', 'disk_read_iops')
-              .getAggrGraph(CHART_TYPE.area, true, -1),
-            new OvirtMetrics.Metric('disk', 'disk_write_iops')
-              .getAggrGraph(CHART_TYPE.area, true, 1)
-          ],
-          uuids: disks.map(disk => disk.item_id),
-          aggregated: true,
-          label: 'Disk',
-        } as FourGraphBox,
-      ],
-    });
+    const diskTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.OVIRT, 'disk', disks.map(disk => disk.item_id));
+    diskTabFactory.addTab('IO', [
+      { metric: 'disk_read_iops', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+      { metric: 'disk_write_iops', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+    ], { setAggregated: true, label: 'Disk' });
+    diskTabFactory.addTab('Data', [
+      { metric: 'disk_read', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+      { metric: 'disk_write', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+    ], { setAggregated: true, label: 'Disk' });
+    diskTabFactory.addTab('Latency', [
+      { metric: 'disk_read_latency', type: CHART_TYPE.line, stacked: false, order: -1, aggregate: METRIC_AGGREGATE.items },
+      { metric: 'disk_write_latency', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+    ], { setAggregated: true, label: 'Disk' });
 
-    tabs.push({
-      title: 'Data',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('disk', 'disk_read')
-              .getAggrGraph(CHART_TYPE.area, true, -1),
-            new OvirtMetrics.Metric('disk', 'disk_write')
-              .getAggrGraph(CHART_TYPE.area, true, 1)
-          ],
-          uuids: disks.map(disk => disk.item_id),
-          aggregated: true,
-          label: 'Disk',
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'Latency',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('disk', 'disk_read_latency')
-              .getAggrGraph(CHART_TYPE.line, false, -1),
-            new OvirtMetrics.Metric('disk', 'disk_write_latency')
-              .getAggrGraph(CHART_TYPE.line, false, 1)
-          ],
-          uuids: disks.map(disk => disk.item_id),
-          aggregated: true,
-          label: 'Disk',
-        } as FourGraphBox,
-      ],
-    });
+    const storageDomainTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.OVIRT, 'storage_domain', storageDomainIds);
 
     // Single storage domain -> combined used+free+total like the detail page;
     // multiple domains -> aggregated, used only (free is not shown in aggregate).
     if (storageDomainIds.length === 1) {
-      tabs.push({
-        title: 'Capacity',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new OvirtMetrics.Metric('storage_domain', 'used')
-                .getGraph(CHART_TYPE.area, true, 0, Color.metric.data.capacity.used),
-              new OvirtMetrics.Metric('storage_domain', 'capacity_free')
-                .getGraph(CHART_TYPE.area, true, 1, Color.metric.data.capacity.free),
-              new OvirtMetrics.Metric('storage_domain', 'total')
-                .getGraph(CHART_TYPE.line, false, 2, Color.metric.data.capacity.available),
-            ],
-            uuids: storageDomainIds,
-          } as FourGraphBox,
-        ],
-      });
-
-      tabs.push({
-        title: 'Capacity %',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new OvirtMetrics.Metric('storage_domain', 'capacity_used_percent')
-                .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-            ],
-            uuids: storageDomainIds,
-          } as FourGraphBox,
-        ],
-      });
+      storageDomainTabFactory.addTab('Capacity', [
+        { metric: 'used', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.data.capacity.used },
+        { metric: 'capacity_free', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.data.capacity.free },
+        { metric: 'total', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.data.capacity.available },
+      ]);
+      storageDomainTabFactory.addTab('Capacity %', { metric: 'capacity_used_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
     } else {
-      tabs.push({
-        title: 'Capacity used',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new OvirtMetrics.Metric('storage_domain', 'used')
-                .getAggrGraph(CHART_TYPE.area, true, 0),
-            ],
-            uuids: storageDomainIds,
-            aggregated: true,
-            label: 'Storage Domain',
-          } as FourGraphBox,
-        ],
-      });
-
-      tabs.push({
-        title: 'Capacity used %',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new OvirtMetrics.Metric('storage_domain', 'capacity_used_percent')
-                .getAggrGraph(CHART_TYPE.line, false, 0),
-            ],
-            uuids: storageDomainIds,
-            aggregated: true,
-            label: 'Storage Domain',
-          } as FourGraphBox,
-        ],
-      });
+      storageDomainTabFactory.addTab('Capacity used', { metric: 'used', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'Storage Domain' });
+      storageDomainTabFactory.addTab('Capacity used %', { metric: 'capacity_used_percent', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, label: 'Storage Domain' });
     }
 
-    tabs.push({
-      title: 'Disk Capacity',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('disk', 'size')
-              .getAggrGraph(CHART_TYPE.area, true, 0),
-          ],
-          uuids: disks.map(disk => disk.item_id),
-          aggregated: true,
-          label: 'Disk',
-        } as FourGraphBox,
-      ],
-    });
+    diskTabFactory.addTab('Disk Capacity',
+      { metric: 'size', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: 'Disk' },
+    );
 
-    tabs.push({
-      title: 'Disk Capacity %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('disk', 'capacity_used_percent')
-              .getAggrGraph(CHART_TYPE.line, false, 0),
-          ],
-          uuids: disks.map(disk => disk.item_id),
-          aggregated: true,
-          label: 'Disk',
-        } as FourGraphBox,
-        await Prediction.generatePredictionBox({
-          item_id: this.itemId,
-          metric: new OvirtMetrics.Metric('storage_domain', 'capacity_used_percent')
-            .getGraph(CHART_TYPE.line, false, 0),
-          other_metrics: [],
-          frequency: '1d',
-          command: 'predict_capacity',
-          interval: 'year',
-          max: 100,
-        }),
-      ],
-    });
+    diskTabFactory.addTab('Disk Capacity %',
+      { metric: 'capacity_used_percent', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items },
+      { setAggregated: true, label: 'Disk' },
+    );
+    const diskCapacityPercentTab = diskTabFactory.getTabs()[diskTabFactory.getTabs().length - 1];
+    diskCapacityPercentTab.content!.push(
+      await Prediction.generatePredictionBox({
+        item_id: this.itemId,
+        metric: {
+          ...MetricsWrapper.getMetric(ClassKey.VIRTUALIZATION, HwTypeKey.OVIRT, 'storage_domain', 'capacity_used_percent'),
+          metric: 'capacity_used_percent',
+          type: CHART_TYPE.line,
+          stacked: false,
+          order: 0,
+        } as Metric,
+        other_metrics: [],
+        frequency: '1d',
+        command: 'predict_capacity',
+        interval: 'year',
+        max: 100,
+      }),
+    );
+
+    const tabs: Tab[] = [...diskTabFactory.getTabs(), ...storageDomainTabFactory.getTabs()];
 
     this.page = new Page(title, tabs);
     return this.page;
@@ -2176,8 +1568,6 @@ export class OvirtStoragedomainPage extends OvirtSingleItemPage {
     });
     let title = 'Storage domain ' + (item !== null ? item.label : this.itemId);
 
-    let tabs: Tab[] = [];
-
     let disks = await this.objectItemsRepository.find({
       where: {
         hw_type: this.hwType,
@@ -2191,91 +1581,29 @@ export class OvirtStoragedomainPage extends OvirtSingleItemPage {
       }
     });
 
-    tabs.push({
-      title: 'IO',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('disk', 'disk_read_iops')
-              .getAggrGraph(CHART_TYPE.area, true, -1),
-            new OvirtMetrics.Metric('disk', 'disk_write_iops')
-              .getAggrGraph(CHART_TYPE.area, true, 1)
-          ],
-          uuids: disks.map(disk => disk.item_id),
-          aggregated: true,
-          label: 'Disk',
-        } as FourGraphBox,
-      ],
-    });
+    const diskTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.OVIRT, 'disk', disks.map(disk => disk.item_id));
+    diskTabFactory.addTab('IO', [
+      { metric: 'disk_read_iops', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+      { metric: 'disk_write_iops', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+    ], { setAggregated: true, label: 'Disk' });
+    diskTabFactory.addTab('Data', [
+      { metric: 'disk_read', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+      { metric: 'disk_write', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+    ], { setAggregated: true, label: 'Disk' });
+    diskTabFactory.addTab('Latency', [
+      { metric: 'disk_read_latency', type: CHART_TYPE.line, stacked: false, order: -1, aggregate: METRIC_AGGREGATE.items },
+      { metric: 'disk_write_latency', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+    ], { setAggregated: true, label: 'Disk' });
 
-    tabs.push({
-      title: 'Data',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('disk', 'disk_read')
-              .getAggrGraph(CHART_TYPE.area, true, -1),
-            new OvirtMetrics.Metric('disk', 'disk_write')
-              .getAggrGraph(CHART_TYPE.area, true, 1)
-          ],
-          uuids: disks.map(disk => disk.item_id),
-          aggregated: true,
-          label: 'Disk',
-        } as FourGraphBox,
-      ],
-    });
+    const storageDomainTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.OVIRT, 'storage_domain', [this.itemId]);
+    storageDomainTabFactory.addTab('Capacity', [
+      { metric: 'used', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.data.capacity.used },
+      { metric: 'capacity_free', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.data.capacity.free },
+      { metric: 'total', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.data.capacity.available },
+    ]);
+    storageDomainTabFactory.addTab('Capacity %', { metric: 'capacity_used_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-    tabs.push({
-      title: 'Latency',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('disk', 'disk_read_latency')
-              .getAggrGraph(CHART_TYPE.line, false, -1),
-            new OvirtMetrics.Metric('disk', 'disk_write_latency')
-              .getAggrGraph(CHART_TYPE.line, false, 1)
-          ],
-          uuids: disks.map(disk => disk.item_id),
-          aggregated: true,
-          label: 'Disk',
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'Capacity',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('storage_domain', 'used')
-              .getGraph(CHART_TYPE.area, true, 0, Color.metric.data.capacity.used),
-            new OvirtMetrics.Metric('storage_domain', 'capacity_free')
-              .getGraph(CHART_TYPE.area, true, 1, Color.metric.data.capacity.free),
-            new OvirtMetrics.Metric('storage_domain', 'total')
-              .getGraph(CHART_TYPE.line, false, 2, Color.metric.data.capacity.available),
-          ],
-          uuids: [this.itemId]
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'Capacity %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('storage_domain', 'capacity_used_percent')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: [this.itemId],
-        } as FourGraphBox,
-      ],
-    });
+    const tabs: Tab[] = [...diskTabFactory.getTabs(), ...storageDomainTabFactory.getTabs()];
 
     this.page = new Page(title, tabs);
     return this.page;
@@ -2328,119 +1656,36 @@ export class OvirtDiskPage extends OvirtSingleItemPage {
     });
     let title = 'Disk ' + (item !== null ? item.label : this.itemId);
 
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.OVIRT, 'disk', [this.itemId]);
 
-    tabs.push({
-      title: 'IO',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('disk', 'disk_read_iops')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.iops.read),
-            new OvirtMetrics.Metric('disk', 'disk_write_iops')
-              .getGraph(CHART_TYPE.line, false, -1, Color.metric.iops.write)
-          ],
-          uuids: [this.itemId]
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('IO', [
+      { metric: 'disk_read_iops', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.iops.read },
+      { metric: 'disk_write_iops', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.iops.write },
+    ]);
 
-    tabs.push({
-      title: 'Data',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('disk', 'disk_read')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.throughput.read),
-            new OvirtMetrics.Metric('disk', 'disk_write')
-              .getGraph(CHART_TYPE.line, false, -1, Color.metric.data.throughput.write)
-          ],
-          uuids: [item.item_id],
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('Data', [
+      { metric: 'disk_read', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.data.throughput.read },
+      { metric: 'disk_write', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.data.throughput.write },
+    ]);
 
-    tabs.push({
-      title: 'Latency',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('disk', 'disk_read_latency')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.latency.read),
-            new OvirtMetrics.Metric('disk', 'disk_write_latency')
-              .getGraph(CHART_TYPE.line, false, -1, Color.metric.data.latency.write)
-          ],
-          uuids: [this.itemId]
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('Latency', [
+      { metric: 'disk_read_latency', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.data.latency.read },
+      { metric: 'disk_write_latency', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.data.latency.write },
+    ]);
 
-    tabs.push({
-      title: 'Capacity',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('disk', 'size')
-              .getGraph(CHART_TYPE.area, true, 0, Color.metric.data.capacity.used),
-            new OvirtMetrics.Metric('disk', 'capacity_free')
-              .getGraph(CHART_TYPE.area, true, 1, Color.metric.data.capacity.free),
-            new OvirtMetrics.Metric('disk', 'capacity_total')
-              .getGraph(CHART_TYPE.line, false, 2, Color.metric.data.capacity.available),
-          ],
-          uuids: [this.itemId]
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('Capacity', [
+      { metric: 'size', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.data.capacity.used },
+      { metric: 'capacity_free', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.data.capacity.free },
+      { metric: 'capacity_total', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.data.capacity.available },
+    ]);
 
-    tabs.push({
-      title: 'Capacity %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new OvirtMetrics.Metric('disk', 'capacity_used_percent')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: [this.itemId],
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('Capacity %',
+      { metric: 'capacity_used_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary },
+    );
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
-}
-
-export class OvirtMetrics {
-  static Metric = class extends Metric {
-    constructor(subsystem: string, metric: string) {
-      super();
-      this.metric = metric;
-
-      const definition = MetricsWrapper.getMetric(ClassKey.VIRTUALIZATION, HwTypeKey.OVIRT, subsystem, metric);
-      if (definition) {
-        Object.assign(this, definition);
-      }
-    }
-    getGraph(type: ChartType, stacked?: boolean, order?: number, color?: string) {
-      this.type = type;
-      this.stacked = stacked ? stacked : false;
-      this.order = order ? order : 0;
-      this.color = color ? color : undefined;
-      return this;
-    }
-    getAggrGraph(type: ChartType, stacked?: boolean, order?: number, aggregate?: MetricAggregate) {
-      this.type = type;
-      this.stacked = stacked ? stacked : false;
-      this.order = order ? order : 0;
-      this.aggregate = aggregate ? aggregate : METRIC_AGGREGATE.items;
-      return this;
-    }
-  };
 }
 
 export class OvirtGlobalcapacityPage extends OvirtPage {

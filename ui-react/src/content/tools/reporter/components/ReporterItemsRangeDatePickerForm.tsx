@@ -1,6 +1,7 @@
 import { Form } from "antd";
 import { FC } from "react";
-import XmRangeDatePicker, { RANGE_DATE_PICKER_EXPORT_REPORT_PRESETS } from "src/component/dataTimePicker/XmRangeDatePicker";
+import XmRangeDatePicker from "src/component/dataTimePicker/XmRangeDatePicker";
+import { RANGE_DATE_PICKER_EXPORT_REPORT_PRESETS } from "src/component/dataTimePicker/rangePickerPresets";
 import { NAMEPATH_ITEMS_FORM } from "../interface/constants";
 
 interface Props {

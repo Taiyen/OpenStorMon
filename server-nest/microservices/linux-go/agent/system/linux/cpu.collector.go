@@ -5,6 +5,7 @@ import (
 	"myagent/logger"
 	"myagent/model"
 	"myagent/system/extendables"
+	"myagent/system/shared"
 	"os/exec"
 	"runtime"
 	"strconv"
@@ -96,7 +97,7 @@ func (c *LinuxCPUCollector) Collect() (model.MetricsCollection, []model.Architec
 	for i := 0; i < 3; i++ {
 		err := <-errChan
 		if err != nil {
-			c.logger.Error("Error executing command: %w", err)
+			c.logger.Error("Error executing command: %v", err)
 			return collection, nil, fmt.Errorf("error executing command: %w", err)
 		}
 	}
@@ -147,6 +148,8 @@ func (c *LinuxCPUCollector) Collect() (model.MetricsCollection, []model.Architec
 	metrics["cpu_idle"] = 100 - (metrics["cpu_usr"] + metrics["cpu_sys"] + metrics["cpu_wait"])
 	metrics["cpu_util"] = metrics["cpu_usr"] + metrics["cpu_sys"]
 
+	shared.SetServerCpuUtil(float64(metrics["cpu_util"]))
+
 	//metrics["cpu_core"] =
 	c.logger.Debug("Collected CPU metrics: %v", metrics)
 
@@ -155,7 +158,7 @@ func (c *LinuxCPUCollector) Collect() (model.MetricsCollection, []model.Architec
 		metricSet.AddMetricValue(key, fmt.Sprintf("%d", value))
 	}
 	//add cpu_core cos its float
-	metricSet.AddMetricValue("cpu_core", fmt.Sprintf("%.2f", (float64(metrics["cpu_util"] + metrics["cpu_wait"]) * float64(coreCount)) / 100.0))
+	metricSet.AddMetricValue("cpu_core", fmt.Sprintf("%.2f", (float64(metrics["cpu_util"]+metrics["cpu_wait"])*float64(coreCount))/100.0))
 	collection.AddEntity(c.UUID, metricSet)
 
 	return collection, architectures, nil

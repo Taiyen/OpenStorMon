@@ -4,21 +4,22 @@ import { STATUS } from "@const/healthStatus.constants";
 import { AlertLevel } from "@dto/alerting.dto";
 import { ItemGroupConfigurationRequest, ItemGroupMetricRequest, MetricsResponseDTO, PropsResponseDTO } from "@dto/architecture.dto";
 import { ItemGroup } from "@dto/customGroup.dto";
-import { Form, InputNumber, Popconfirm, TimePicker, TimeRangePickerProps } from "antd";
+import { Form, InputNumber, Popconfirm, TimePicker, TimePickerProps, TimeRangePickerProps } from "antd";
 import { DefaultOptionType } from "antd/es/select";
 import { AxiosResponse } from "axios";
 import * as KeyCode from 'keycode-js';
-import { FC, useContext, useEffect, useRef, useState } from "react";
+import { ComponentProps, FC, JSX, memo, useContext, useEffect, useRef, useState } from "react";
 import { BsExclamationTriangle } from "react-icons/bs";
 import { XmButton } from "src/component/button/XmButton";
-import { GridScope } from "src/component/grid/Grid";
-import { ColProps, IGridEntry } from "src/component/grid/gridTypes";
 import { XmSelect } from "src/component/select/XmSelect";
 import type XmRule from "src/component/selectItems/XmRule";
 import { XmSelectProperties } from "src/component/selectProperties/XmSelectProperties";
 import { XmSpinner } from "src/component/spinner/XmSpinner";
+import { XmTableScope } from "src/component/table/XmTable";
+import { ColProps, XmTableEntry } from "src/component/table/tableTypes";
 import { API_URL } from "src/data/Api";
 import { Log } from "src/service/log.service";
+import { ColorUtil } from 'src/util/ColorUtil';
 import { GLOB } from 'src/util/Glob';
 import { TextUtil } from "src/util/TextUtil";
 import { UnitHelper } from "src/util/UnitHelper";
@@ -27,6 +28,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { AlertingGlobalContext } from "../Alerting";
 import { AlertTableData, AlertTriggerOn, AlertType, IntegrationTarget } from "../AlertingTypes";
 import { checkAnomaly } from "../alertingService";
+import { AlertItemTimelineButton } from "./AlertGroupTimelineModal";
 import { AlertingContext } from "./AlertingCfgBase";
 import { AlertGroupTableData, getHoursRangeEnd, getHoursRangeStart } from "./AlertingTable";
 
@@ -39,7 +41,34 @@ const ALERT_STATUS_OPTIONS: DefaultOptionType[] = [{ value: STATUS.CRITICAL, lab
 
 const TRIGGER_ON_OPTIONS: DefaultOptionType[] = Object.entries(AlertTriggerOn).map(([value, label]) => ({ value: label, label: <span title={value}>{label}</span> }));
 
-export const ALERT_WARN_ICON = <BsExclamationTriangle color='darkorange' />;
+export const ALERT_WARN_ICON = <BsExclamationTriangle color={ColorUtil.STATUS_COLOR.warn} />;
+
+const HOURS_MASK = 'HH';
+/** Mask format keeps rc-picker's keyboard editing - a plain string format attaches no key handlers. */
+const HOURS_FORMAT = { type: 'mask', format: HOURS_MASK } as const;
+
+const ARROW_REVERSE: Readonly<Partial<Record<string, string>>> = {
+  [KeyCode.CODE_UP]: KeyCode.CODE_DOWN,
+  [KeyCode.CODE_DOWN]: KeyCode.CODE_UP,
+};
+
+/** Hides the mask hint rc-picker writes into an empty focused field. */
+const HoursInput = ({ value, ...props }: ComponentProps<'input'>) =>
+  <input {...props} value={value === HOURS_MASK ? '' : value} />;
+
+const HOURS_COMPONENTS = { input: HoursInput } as const;
+const HOURS_POPUP_CLASS = 'xm-alert-hours-pop';
+
+/** rc-picker keeps a time panel open after a pick (multi-column semantics); close it on any panel click. */
+const HourPicker = (props: TimePickerProps) => {
+  const [open, setOpen] = useState(false);
+  return <TimePicker {...props} format={HOURS_MASK} showNow={false} needConfirm={false}
+    classNames={{ popup: { root: HOURS_POPUP_CLASS } }}
+    onCalendarChange={() => setOpen(false)}
+    open={open} onOpenChange={setOpen}
+  //panelRender={panel => <div onClick={() => setOpen(false)}>{panel}</div>}
+  />;
+};
 
 /**
  * Convert UI ItemGroup into BE notation
@@ -63,23 +92,25 @@ interface NestedAlertProps {
   tabIndex: number;
 }
 
-export const AlertTableNested: FC<NestedAlertProps> = ({ group, ...props }) => {
-  const aborter = useRef<AbortController>();
+const AlertTableNestedInner: FC<NestedAlertProps> = ({ group, ...props }) => {
+  const aborter = useRef<AbortController>(undefined);
 
   const [context, setContext] = useContext(AlertingContext);
   const [globCtx] = useContext(AlertingGlobalContext);
 
-  const [gs] = useState(() => new GridScope<AlertTableData>('plain'));
+  const [tscope] = useState(() => new XmTableScope<AlertTableData>('plain'));
   const [metricsLoading, setMetricsLoading] = useState(false);
   const [propsLoading, setPropsLoading] = useState(false);
 
   const form = Form.useFormInstance<AlertGroupTableData>();
 
-  const { alertTabs, mergeGroup, setGroup } = context.useStore();
+  const useStore = context.useStore;
+  const tabKey = useStore(s => s.alertTabs[props.tabIndex]?.key);
+  const mergeGroup = useStore(s => s.mergeGroup);
+  const setGroup = useStore(s => s.setGroup);
 
-  const tab = alertTabs[props.tabIndex];
-  const metricOptions = context.metricGroupOptionsByTab?.[tab.key]?.[group?.key];
-  const propertyOptions = context.propertyGroupOptionsByTab?.[tab.key]?.[group?.key];
+  const metricOptions = context.metricGroupOptionsByTab?.[tabKey]?.[group?.key];
+  const propertyOptions = context.propertyGroupOptionsByTab?.[tabKey]?.[group?.key];
 
   useEffect(() => {
     aborter.current = new AbortController();
@@ -111,10 +142,10 @@ export const AlertTableNested: FC<NestedAlertProps> = ({ group, ...props }) => {
       });
     }
     promise.then(resp => {
-      if (!context.metricGroupOptionsByTab[tab.key]) {
-        context.metricGroupOptionsByTab[tab.key] = {};
+      if (!context.metricGroupOptionsByTab[tabKey]) {
+        context.metricGroupOptionsByTab[tabKey] = {};
       }
-      context.metricGroupOptionsByTab[tab.key][group.key] = resp.data.data.map(UnitHelper.metric2option);
+      context.metricGroupOptionsByTab[tabKey][group.key] = resp.data.data.map(UnitHelper.metric2option);
       setContext({ ...context });
     }, (reason) => Log.error('Failed to get metrics!', reason)).finally(() => setMetricsLoading(false));
   }
@@ -135,10 +166,10 @@ export const AlertTableNested: FC<NestedAlertProps> = ({ group, ...props }) => {
       }, { signal: aborter.current.signal });
     }
     promise.then(resp => {
-      if (!context.propertyGroupOptionsByTab[tab.key]) {
-        context.propertyGroupOptionsByTab[tab.key] = {};
+      if (!context.propertyGroupOptionsByTab[tabKey]) {
+        context.propertyGroupOptionsByTab[tabKey] = {};
       }
-      context.propertyGroupOptionsByTab[tab.key][group.key] = resp.data.data.map(UnitHelper.property2option);
+      context.propertyGroupOptionsByTab[tabKey][group.key] = resp.data.data.map(UnitHelper.property2option);
       setContext({ ...context });
     }, (reason) => Log.error('Failed to get properties!', reason)).finally(() => setPropsLoading(false));
   }
@@ -166,17 +197,23 @@ export const AlertTableNested: FC<NestedAlertProps> = ({ group, ...props }) => {
 
   const { readonly } = GLOB.userInfo;
 
-  function hoursRangeCol(field: 'exclude' | 'ignore', title: JSX.Element): ColProps<AlertTableData & IGridEntry> {
+  function hoursRangeCol(field: 'exclude' | 'ignore', title: JSX.Element): ColProps<AlertTableData & XmTableEntry> {
     return {
       key: field, title, width: "8em",
       render: (value, record) => {
-        const index = getIndex(record);
-        return <Form.Item name={['alerts', index, field]} >
-          <RangePicker placeholder={[null, null]} format='HH' classNames={{ popup: { root: 'xm-alert-range-pop' } }} order={false} disabled={readonly}
+        const namePath: ['alerts', number, typeof field] = ['alerts', getIndex(record), field];
+        const getRange = (): TimeRangePickerProps['value'] => form.getFieldValue(namePath);
+        return <Form.Item name={namePath} rules={[{
+          validator: (rule, value: TimeRangePickerProps['value']) =>
+            !value || (!value[0] && !value[1]) || (value[0] && value[1]) ? Promise.resolve() : Promise.reject(new Error('Set both hours')),
+        }]}>
+          <RangePicker placeholder={[null, null]} format={HOURS_FORMAT} components={HOURS_COMPONENTS}
+            classNames={{ popup: { root: `xm-alert-range-pop ${HOURS_POPUP_CLASS}` } }} order={false} disabled={readonly}
+            allowEmpty
             disabledTime={(date, type) => {
               return {
                 disabledHours: () => {
-                  const range: TimeRangePickerProps['value'] = form.getFieldValue(['alerts', index, field]);
+                  const range = getRange();
                   if (!range) return [];
                   if (type === 'start') {
                     if (range[1])
@@ -191,9 +228,13 @@ export const AlertTableNested: FC<NestedAlertProps> = ({ group, ...props }) => {
               (event.target as HTMLInputElement).readOnly = true;
             })}
             onKeyDown={(event) => {
+              // rc-picker reads event.key after this callback, so rewriting it flips the arrow direction.
+              const reversed = ARROW_REVERSE[event.key];
+              if (reversed) event.key = reversed;
               if (event.key === KeyCode.CODE_DELETE || event.key === KeyCode.CODE_BACK_SPACE) {
-                if (document.querySelector<HTMLInputElement>('.ant-picker-focused .ant-picker-input-active input')?.value.length) {
-                  form.setFieldValue(['alerts', index, field], null);
+                const range = getRange();
+                if (range?.[0] || range?.[1]) {
+                  form.setFieldValue(namePath, null);
                 }
               }
             }}
@@ -204,7 +245,7 @@ export const AlertTableNested: FC<NestedAlertProps> = ({ group, ...props }) => {
               if (values[1])
                 values[1] = getHoursRangeEnd().hour(values[1].hour());
               if (values[0] == null || values[1] == null) // workaround for disable
-                form.setFieldValue(['alerts', index, field], values);
+                form.setFieldValue(namePath, values);
             }}
             onOpenChange={open => {
               if (!open) {
@@ -226,8 +267,9 @@ export const AlertTableNested: FC<NestedAlertProps> = ({ group, ...props }) => {
       }
     };
   }
+  const minPeak = context.type === AlertType.ping ? 1 : 5;
 
-  const cols: ColProps<AlertTableData & IGridEntry>[] = ([
+  const cols: ColProps<AlertTableData & XmTableEntry>[] = ([
     {
       key: 'active', dataIndex: 'active', width: '2em', render: (active, record) => !group.disabled && active
         && <div title={record.last_run_time}>{ALERT_WARN_ICON}</div>
@@ -235,7 +277,7 @@ export const AlertTableNested: FC<NestedAlertProps> = ({ group, ...props }) => {
 
     {
       key: "metric", title: "Metric", dataIndex: "metric", width: "8em", render: (metric, record) =>
-        <Form.Item name={['alerts', getIndex(record), "metric", 'metric']} rules={[{ required: true },
+        <Form.Item name={['alerts', getIndex(record), "metric", 'metric']} data-testid="alert-metric-select" rules={[{ required: true },
         {
           validator: (rule, value: string, callback) => {
             if (!value || getMetricOptions()?.some(o => o.value === value)) return Promise.resolve();
@@ -264,7 +306,7 @@ export const AlertTableNested: FC<NestedAlertProps> = ({ group, ...props }) => {
       key: 'status', dataIndex: 'status', width: "8em",
       title: 'Status',
       render: (mode, record) =>
-        <Form.Item name={['alerts', getIndex(record), "status"]} rules={[{ required: true }]}>
+        <Form.Item name={['alerts', getIndex(record), "status"]} data-testid="alert-status-select" rules={[{ required: true }]}>
           <XmSelect options={ALERT_STATUS_OPTIONS} style={{ width: '100%' }} />
         </Form.Item>
     },
@@ -274,14 +316,14 @@ export const AlertTableNested: FC<NestedAlertProps> = ({ group, ...props }) => {
       title: <abbr title='Alert for a higher ("≥") or ("≤") lower value than the specified threshold'>&lt;&gt;</abbr>,
       dataIndex: "triggerOn", render: (direction, record) =>
         <Form.Item name={['alerts', getIndex(record), "triggerOn"]}>
-          <XmSelect placeholder="Select trigger on direction" suffixIcon={null}
+          <XmSelect placeholder="Select trigger on direction" suffix={null}
             options={TRIGGER_ON_OPTIONS} />
         </Form.Item>
     },
     (context.type === AlertType.limit || context.type === AlertType.prediction) && {
       key: "limit", title: <abbr title='Threshold limit value'>Threshold</abbr>, dataIndex: "limit", width: "6em",
       render: (limit, record) =>
-        <Form.Item name={['alerts', getIndex(record), "limit"]}
+        <Form.Item name={['alerts', getIndex(record), "limit"]} data-testid="alert-threshold-input"
           rules={[{ required: true, min: 0, type: 'number' }]}>
           <InputNumber disabled={readonly} title={UnitHelper.getMetricShortcut(record.metric)}
             min={0} style={{ width: '100%' }} />
@@ -294,7 +336,7 @@ export const AlertTableNested: FC<NestedAlertProps> = ({ group, ...props }) => {
       width: "6em",
       title: <abbr title='Trigger alert if threshold limit value will be reached within the specified number of days'>Days to Threshold</abbr>,
       render: (daysToThreshold, record) =>
-        <Form.Item name={['alerts', getIndex(record), "daysToThreshold"]} rules={[{ required: true, min: 1, type: 'number' }]}>
+        <Form.Item name={['alerts', getIndex(record), "daysToThreshold"]} data-testid="alert-days-to-threshold-input" rules={[{ required: true, min: 1, type: 'number' }]}>
           <InputNumber disabled={readonly} title="Days" min={1} style={{ width: '100%' }} />
         </Form.Item>
     },
@@ -305,7 +347,7 @@ export const AlertTableNested: FC<NestedAlertProps> = ({ group, ...props }) => {
       width: "8em",
       title: <abbr title='Predictive model'>Model</abbr>,
       render: (predictiveModel, record) =>
-        <Form.Item name={['alerts', getIndex(record), "predictiveModel"]} rules={[{ required: true }]}>
+        <Form.Item name={['alerts', getIndex(record), "predictiveModel"]} data-testid="alert-predictive-model-select" rules={[{ required: true }]}>
           <XmSelect options={ALERT_PREDICTIVE_MODEL_OPTIONS} style={{ width: '100%' }} />
         </Form.Item>
     },
@@ -316,18 +358,18 @@ export const AlertTableNested: FC<NestedAlertProps> = ({ group, ...props }) => {
       width: "8em",
       title: <abbr title='Hour to recompute a prediction'>Hour to run</abbr>,
       render: (predictiveModel, record) =>
-        <Form.Item name={['alerts', getIndex(record), "runAtTime"]} rules={[{ required: true }]}>
-          <TimePicker format="HH" showNow={false} />
+        <Form.Item name={['alerts', getIndex(record), "runAtTime"]} data-testid="alert-run-at-input" rules={[{ required: true }]}>
+          <HourPicker />
         </Form.Item>
     },
 
     context.type !== AlertType.anomaly && context.type !== AlertType.prediction && {
       key: "peak", dataIndex: "peak", width: "6em",
-      title: <abbr title="How long the threshold must be exceeded to trigger the alert (in minutes, 5-120).
-If not specified, the default value is used (see Options).">Duration</abbr>,
+      title: <abbr title={`How long the threshold must be exceeded to trigger the alert (in minutes, ${minPeak}-120).
+If not specified, the default value is used (see Options).`}>Duration</abbr>,
       render: (peak, record) =>
-        <Form.Item name={['alerts', getIndex(record), 'peak']} rules={[{ min: 5, max: 120, type: 'number' }]}>
-          <InputNumber disabled={readonly} title="minutes" min={5} max={120} style={{ width: '100%' }} />
+        <Form.Item name={['alerts', getIndex(record), 'peak']} rules={[{ min: minPeak, max: 120, type: 'number' }]}>
+          <InputNumber disabled={readonly} title="minutes" min={minPeak} max={120} style={{ width: '100%' }} />
         </Form.Item>
     },
 
@@ -335,7 +377,7 @@ If not specified, the default value is used (see Options).">Duration</abbr>,
       key: 'mode', dataIndex: 'detectionMode', width: "8em",
       title: <abbr title='Mode'>Mode</abbr>,
       render: (mode, record) =>
-        <Form.Item name={['alerts', getIndex(record), "detectionMode"]} rules={[{ required: true }]}>
+        <Form.Item name={['alerts', getIndex(record), "detectionMode"]} data-testid="alert-mode-select" rules={[{ required: true }]}>
           <XmSelect options={ALERT_MODE_OPTIONS} style={{ width: '100%' }} />
         </Form.Item>
     },
@@ -343,7 +385,7 @@ If not specified, the default value is used (see Options).">Duration</abbr>,
       key: 'sensitivity', dataIndex: 'sensitivity', width: "6em",
       title: <abbr title='Sensitivity'>Sensitivity</abbr>,
       render: (sensitivity, record) =>
-        <Form.Item name={['alerts', getIndex(record), 'sensitivity']} rules={[{ min: 0, max: 100, type: 'number', required: true }]}>
+        <Form.Item name={['alerts', getIndex(record), 'sensitivity']} data-testid="alert-sensitivity-input" rules={[{ min: 0, max: 100, type: 'number', required: true }]}>
           <InputNumber disabled={readonly} min={0} max={100} style={{ width: '100%' }} />
         </Form.Item>
     },
@@ -404,7 +446,7 @@ If not specified, the default value is used (see Options).">Duration</abbr>,
         // ignored), so a 100%-wide select would grow with its tags and the
         // matched dropdown would grow with it.
         return <div style={{ width: '30em' }}>
-          <Form.Item name={['alerts', getIndex(record), "targets"]} >
+          <Form.Item name={['alerts', getIndex(record), "targets"]} data-testid="alert-targets-select">
             <XmSelect mode="multiple" options={opts} maxTagCount="responsive" allowClear
               style={{ width: '100%' }} showSearch={{ optionFilterProp: 'textLabel' }} placeholder="Select targets"
               popupMatchSelectWidth={true}
@@ -417,6 +459,8 @@ If not specified, the default value is used (see Options).">Duration</abbr>,
     {
       key: "actions", dataIndex: "alerting_id", render: (alertId, record) => <div style={{ textAlign: 'end' }}>
 
+        <AlertItemTimelineButton record={record} showGraph={context.type === AlertType.limit || context.type === AlertType.anomaly} />
+
         <Popconfirm title={<span>
           Delete alert<strong>{record.metric ? ` ${record.metric.label}` : ''}</strong>?
           <br /><span style={{ fontSize: '0.9em' }}>Note that you need to press &apos;Save alert&apos; button to persist changes.</span>
@@ -428,7 +472,7 @@ If not specified, the default value is used (see Options).">Duration</abbr>,
           }} onConfirm={e => {
             e.preventDefault();
             e.stopPropagation();
-            const formGroup: AlertGroupTableData = { ...form.getFieldsValue(true) };
+            const formGroup: AlertGroupTableData = { ...form.getFieldsValue(true), touched: true };
             formGroup.alerts = [...formGroup.alerts];
             formGroup.alerts.splice(getIndex(record), 1);
             setGroup(props.tabIndex, formGroup);
@@ -444,14 +488,14 @@ If not specified, the default value is used (see Options).">Duration</abbr>,
         </Popconfirm>
       </div>
     }
-  ] as ColProps<AlertTableData & IGridEntry>[]).filter(c => c);
+  ] as ColProps<AlertTableData & XmTableEntry>[]).filter(c => c);
 
   function getIndex(record: AlertTableData) {
     return group.alerts.indexOf(record);
   }
 
   return <div className="xm-alerting-nested">
-    <gs.Grid
+    <tscope.XmTable
       className="xm-table-fit"
       renderProps={{ noClipboard: true, noTooltip: true }}
       bordered={false}
@@ -464,7 +508,34 @@ If not specified, the default value is used (see Options).">Duration</abbr>,
   </div>;
 };
 
-const AddAlertButton: FC<{ record: AlertGroupTableData & IGridEntry, mergeGroup: (group: AlertGroupTableData) => void; }> = ({ record, ...props }) => {
+/**
+ * Alert form fields not depended by other to avoid unnecessary re-renders.
+ */
+const FORM_ONLY_ALERT_FIELDS = new Set<string>([
+  'peak', 'limit', 'daysToThreshold', 'predictiveModel', 'runAt', 'runAtTime',
+  'repeat', 'exclude', 'status', 'triggerOn', 'targets', 'property_keys',
+]);
+
+function nestedGroupSignature(g: AlertGroupTableData): string {
+  return JSON.stringify({
+    key: g.key, disabled: g.disabled, class: g.class, hw_type: g.hw_type,
+    subsystem: g.subsystem, custom_group_id: g.custom_group_id, rule: g.rule,
+    alerts: g.alerts?.map(a => {
+      const kept: Record<string, unknown> = {};
+      for (const k in a) if (!FORM_ONLY_ALERT_FIELDS.has(k)) kept[k] = a[k];
+      return kept;
+    }),
+  });
+}
+
+/**
+ * Re-render only when a render-relevant field changes; pure form-input edits are skipped.
+ */
+export const AlertTableNested = memo(AlertTableNestedInner, (prev, next) =>
+  prev.tabIndex === next.tabIndex && nestedGroupSignature(prev.group) === nestedGroupSignature(next.group)
+);
+
+const AddAlertButton: FC<{ record: AlertGroupTableData & XmTableEntry, mergeGroup: (group: AlertGroupTableData) => void; }> = ({ record, ...props }) => {
   const form = Form.useFormInstance<AlertGroupTableData>();
   const [context] = useContext(AlertingContext);
 
@@ -477,7 +548,7 @@ const AddAlertButton: FC<{ record: AlertGroupTableData & IGridEntry, mergeGroup:
     const alert = createAlert(context.type, record);
 
     const data: AlertGroupTableData = form.getFieldsValue(true);
-    const group = { ...data };
+    const group: AlertGroupTableData = { ...data, touched: true };
     group.alerts = [...group.alerts, alert];
     props.mergeGroup(group);
     form.setFieldsValue(group);
@@ -491,6 +562,9 @@ export function createAlert(type: AlertType, group: AlertGroupTableData) {
   alert.level = ALERT_LEVEL.undefined;
   if (type === AlertType.anomaly) {
     alert.repeat = 60;
+  }
+  if (type === AlertType.prediction) {
+    alert.runAtTime = getHoursRangeStart();
   }
   return alert;
 }

@@ -4,15 +4,15 @@ import { CustomLinkItem, CustomLinksFlatResponseDTO, CustomLinksResponseDTO, Cus
 import { Button, Card, Flex, Form, Modal, Popconfirm, TabsProps } from "antd";
 import { AxiosError } from "axios";
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { GridScope } from "src/component/grid/Grid";
-import { ColProps } from "src/component/grid/gridTypes";
+import { Link } from "react-router";
 import { XmHelp } from "src/component/help/XmHelp";
 import { XmSelect } from "src/component/select/XmSelect";
 import { makeItemLabelRoot } from "src/component/selectItems/children/Items";
 import { regexApi } from "src/component/selectItems/comp/preview/Preview";
 import { XmSpinner } from "src/component/spinner/XmSpinner";
 import XmTabsSticky from "src/component/stickyTab/XmTabsSticky";
+import { ColProps } from "src/component/table/tableTypes";
+import { XmTableScope } from "src/component/table/XmTable";
 import { CLASS_ORDER } from "src/content/configuration/cg/cgTypes";
 import { API_URL } from "src/data/Api";
 import useDebounce from "src/hook/useDebounce";
@@ -25,6 +25,7 @@ import { HwTypeSelect, HwTypeSelectProps } from "../../confChanges/CfgFilter/mod
 import CustomLink from "./CustomLink";
 import "./CustomLinks.less";
 import CustomLinksFormList, { CustomLinkEntry, makeEmptyLink } from "./CustomLinksFormList";
+import { sortCustomLinks } from "./sortCustomLinks";
 
 const CustomLinks = () => {
   const [isLoading, setIsLoading] = useState(true);
@@ -80,7 +81,7 @@ interface CustomLinksTableProps {
 }
 
 const CustomLinksTable = ({ cls, items, subs }: CustomLinksTableProps) => {
-  const [gs] = useState(() => new GridScope<ItemCustomLinksByItem>());
+  const [tscope] = useState(() => new XmTableScope<ItemCustomLinksByItem>());
   const [customLinks, setCustomLinks] = useState<ItemCustomLinksByItem[]>(() => items.map(i => toRow(i, subs)).sort(byLabel));
   const [modalOpen, setModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<ItemCustomLinksByItem | null>(null);
@@ -96,7 +97,7 @@ const CustomLinksTable = ({ cls, items, subs }: CustomLinksTableProps) => {
   };
 
   const handleModalOk = (values: { item: CustomLinkItem; links: ItemCustomLinksByItem['custom_links']; }) => {
-    const newItem = toRow({ ...values.item, custom_links: values.links }, subs);
+    const newItem = toRow({ ...values.item, custom_links: values.links, show_custom_links_config: true }, subs);
 
     setCustomLinks(prev => [...prev.filter(i => i.item_id !== values.item.item_id), newItem].sort(byLabel));
     setModalOpen(false);
@@ -148,7 +149,6 @@ const CustomLinksTable = ({ cls, items, subs }: CustomLinksTableProps) => {
     {
       title: 'Links',
       key: 'links',
-      width: 'auto',
       filter: { field: ['custom_links'] },
       onFilter: (value, record, isCaseSensitive, isRegex) => {
         const term = value as string;
@@ -170,7 +170,6 @@ const CustomLinksTable = ({ cls, items, subs }: CustomLinksTableProps) => {
     {
       title: 'Actions',
       key: 'actions',
-      width: '7.5em',
       render: (_: unknown, record: ItemCustomLinksByItem) => (
         <span style={{ display: 'flex', gap: '0.25em' }}>
           <Button type="text" size="small" icon={<EditOutlined />} onClick={() => openEditModal(record)} />
@@ -184,7 +183,7 @@ const CustomLinksTable = ({ cls, items, subs }: CustomLinksTableProps) => {
 
   const modalKey = editingItem ? `${editingItem.item_id}-${editingItem.custom_links.length}` : 'new';
   return (
-    <div style={{ position: "relative", width: "min-content" }}>
+    <div style={{ position: "relative", width: "min-content", maxWidth: "100%" }}>
       <Flex align="center" justify="space-between">
         <Button
           style={{ display: 'block', margin: '.5em 0' }}
@@ -192,13 +191,12 @@ const CustomLinksTable = ({ cls, items, subs }: CustomLinksTableProps) => {
         >Add Custom link</Button>
         <XmHelp href="https://xormon.com/external-links.php" />
       </Flex>
-      <gs.Grid
+      <tscope.XmTable
         dataSource={customLinks}
         columns={columns}
         rowKey={(r) => r.item_id}
         pagination={false}
-        size="small"
-
+        fillHeight
       />
       <CustomLinkModal
         key={modalKey}
@@ -233,6 +231,7 @@ const toRow = (item: ItemCustomLinksByItem, subs: Subsystem[]): ItemCustomLinksB
   ...item,
   subsystem: subsystemLabel(subs, item.subsystem, item.hw_type),
   hw_type: hwTypeLabel(item.hw_type),
+  custom_links: sortCustomLinks(item.custom_links),
 });
 
 const CustomLinkModal = (
@@ -294,9 +293,9 @@ const CustomLinkModal = (
 
     request.then(
       ({ data: { data } }) => {
+        setSearchText('');
         onOk({ item: data[0].item, links: data });
         Log.info(`${isUpdate ? 'Updated' : 'Created'} custom links for '${itemLabel}'`);
-        form.resetFields();
       },
       (reason: AxiosError) => Log.error(`Failed to ${isUpdate ? 'update' : 'create'} custom links for '${itemLabel}'`, reason)
     );
@@ -344,7 +343,7 @@ const CustomLinkModal = (
       title={editingItem ? 'Edit Custom link' : 'Add Custom link'}
       open={open}
       onOk={() => form.submit()}
-      onCancel={() => { form.resetFields(); onCancel(); }}
+      onCancel={() => { setSearchText(''); onCancel(); }}
       destroyOnHidden
     >
       <Form<FormDataCustomLink> className="xm-custom-link-form"
@@ -356,6 +355,7 @@ const CustomLinkModal = (
         labelAlign="right"
         style={{ display: 'flex', flexDirection: 'column', gap: '1em', marginBottom: '1em' }}
         initialValues={initialValues}
+        clearOnDestroy
       >
         <Card >
           <Form.Item
@@ -398,9 +398,7 @@ const CustomLinkModal = (
           >
             <XmSelect
               placeholder='Search item'
-              showSearch
-              filterOption={false}
-              onSearch={setSearchText}
+              showSearch={{ filterOption: false, onSearch: setSearchText }}
               loading={isLoadingSearch}
               disabled={isEditing || !subsystemValue}
               options={searchItems}
@@ -438,7 +436,7 @@ const SubsystemSelect = ({ cls, hwType, apiParams: _, ...rest }: SubsystemSelect
     `Failed to get subsystem list.`,
     [hwType, rest.disabled],
     undefined,
-    !hwType || rest.disabled ? 'NO' : 'YES',
+    !!hwType && !rest.disabled,
     undefined,
     { class: cls, active: true, type: 'customLinks' }
   );
@@ -450,8 +448,7 @@ const SubsystemSelect = ({ cls, hwType, apiParams: _, ...rest }: SubsystemSelect
       loading={isLoading}
       placeholder='Select Subsystem'
       allowClear
-      showSearch
-      optionFilterProp='label'
+      showSearch={{ optionFilterProp: 'label' }}
       fieldNames={{ value: 'subsystem' }}
       ignoreReadonly
     />

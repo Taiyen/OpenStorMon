@@ -21,6 +21,7 @@ my $BACKEND_PORT        = defined $ENV{'APP_PORT'} ? $ENV{'APP_PORT'} : 8443;
 my $METRICS_SERVER_PORT = defined $ENV{'METRICS_SERVER_PORT'} ? $ENV{'METRICS_SERVER_PORT'} : 3030;
 my $MICROSERVICE_HOST   = '127.0.0.1';
 my $DEFAULT_TIMEOUT     = 120;
+my $DESTINATION_TIMEOUT = 10;
 
 my $protocol_https = 'https://';
 #my $protocol_http = 'http://';
@@ -763,7 +764,7 @@ sub sendConfChunk {
   # target destinations
   if( defined $self->{'destinations'} ) {
     for my $destination ( @{$self->{'destinations'}} ) {
-      my $destUrl = $protocol_https . $destination->{'destination'} . ":" . $destination->{'port'} . "/api/configuration/v1/properties";
+      my $destUrl = $protocol_https . $destination->{'destination'} . ":" . $destination->{'port'} . "/api/configuration/v1/properties$query";
       # debug print
       print "[DestinationTarget] [Conf]: " . $destination->{'destination'} . " " . $destUrl;
 
@@ -1836,7 +1837,13 @@ sub log {
   # my $act_time = localtime();
   chomp($text);
 
+  # Task payloads are decoded to characters, so $text may hold wide chars while
+  # STDOUT stays a byte handle (raw device output is printed to it as well).
+  # Encode character strings only; byte strings are passed through untouched.
+  utf8::encode($text) if utf8::is_utf8($text);
+
   $| = 1;
+  binmode( STDOUT, ':utf8' );
   print STDOUT "$text\n";
   return 1;
 }
@@ -1846,7 +1853,10 @@ sub error {
   # my $act_time = localtime();
   chomp($text);
 
+  utf8::encode($text) if utf8::is_utf8($text);
+
   $| = 1;
+  binmode( STDERR, ':utf8' );
   print STDERR "$text\n";
   return 1;
 }
@@ -2353,6 +2363,9 @@ sub openssh_new {
           '-o'       => 'StrictHostKeyChecking=no',
           '-o'       => 'ConnectTimeout=80',
           '-o'       => 'PreferredAuthentications=keyboard-interactive,password',
+          '-o'       => 'HostKeyAlgorithms=+ssh-rsa',
+          '-o'       => 'PubkeyAcceptedKeyTypes=+ssh-rsa',
+          '-o'       => 'Ciphers=+aes128-cbc',
           '-tt'
         ],
         'login_handler' => \&mi_login_handler,
@@ -2641,6 +2654,33 @@ sub checkPrefixPort {
   return defined $prefix_port ? ( $prefix_port * 1000 ) + substr($default_port, 1) : $default_port;
 }
 
+# Listen backlog for collector sockets. The backend sends tasks one-way, so a connection dropped
+# by a full accept queue is lost without an error on either side; the kernel clamps this to
+# net.core.somaxconn.
+our $LISTEN_BACKLOG = 4096;
+
+# Read one task message from a backend connection. The backend writes the JSON followed by "\n"
+# and closes ~100 ms later, so a single recv() can return only part of a large payload.
+sub recvTask {
+  my ( $socket, $timeout ) = @_;
+  $timeout //= 10;
+
+  require IO::Select;
+  my $select   = IO::Select->new($socket);
+  my $data     = "";
+  my $deadline = time() + $timeout;
+
+  while ( index( $data, "\n" ) < 0 ) {
+    my $left = $deadline - time();
+    last if $left <= 0 || !$select->can_read($left);
+    my $read = sysread( $socket, my $chunk, 65536 );
+    last unless $read;    # EOF or error
+    $data .= $chunk;
+  }
+
+  return $data;
+}
+
 sub isPortOpen {
   my $port = shift;
   #my $netstat = `lsof -nP -i4TCP:$port | grep LISTEN`; # MacOS
@@ -2689,7 +2729,7 @@ sub sendPostData {
   }
 
   my $ua = LWP::UserAgent->new(
-    'timeout'  => $DEFAULT_TIMEOUT,
+    'timeout'  => $DESTINATION_TIMEOUT,
     'ssl_opts' => {'SSL_cipher_list' => 'DEFAULT:!DH', 'verify_hostname' => 0, 'SSL_verify_mode' => 0},
   );
 
@@ -2844,5 +2884,32 @@ sub get_tz_offset {
   return undef;
 }
 
+# Convert RFC 4122 big-endian UUID back to SMBIOS/DMI mixed-endian format.
+# (Inverse of smbiosUuidToRfc4122 — the transform is its own inverse,
+# since reversing byte order twice restores the original order.)
+sub rfc4122_to_smbios_uuid {
+    my ($uuid) = @_;
+    my @parts = split /-/, lc($uuid);
+    return undef unless scalar(@parts) == 5;
+
+    my $reverse_bytes = sub {
+        my ($hex) = @_;
+        return join('', reverse($hex =~ /(..)/g));
+    };
+
+    return join('-',
+        $reverse_bytes->($parts[0]),
+        $reverse_bytes->($parts[1]),
+        $reverse_bytes->($parts[2]),
+        $parts[3],
+        $parts[4],
+    );
+}
+
+sub shell_quote {
+  my $value = shift;
+  require Net::OpenSSH::ShellQuoter::POSIX;
+  return Net::OpenSSH::ShellQuoter::POSIX->quote( defined $value ? $value : "" );
+}
 
 1;

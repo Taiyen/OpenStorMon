@@ -97,6 +97,31 @@ sub getNodePerf {
   }
 }
 
+# Host network counters, for every host in one call. The v4 host stats resource
+# has no network metrics at all, so all deployment types read them here. Not the
+# .../hosts/<id>/stats/ time-series endpoint: that scales the counter by the
+# number of 30s windows per bucket without saying how many, while this snapshot
+# carries hypervisor_timespan_usecs.
+sub getHostsNetworkCounters {
+  my ($self) = @_;
+
+  return decode_json_eval($self->restCallv2("hosts/", " ", "GET"));
+}
+
+# Host NICs (MAC, link state, speed, MTU). V4 only -- there is no legacy
+# equivalent: /PrismGateway/.../hosts/<id>/host_nics exists but returns [] on AHV.
+# One flat list per cluster; callers group by the nodeUuid on each NIC.
+sub getHostNics {
+  my ($self, $page_max, $page) = @_;
+
+  # v4 API has max limit of 100, page is 0-based
+  my $v4_limit = defined $page_max ? ($page_max > 100 ? 100 : $page_max) : 100;
+  $page = $page // 1;
+  my $v4_page = $page - 1;
+
+  return decode_json_eval($self->restCallv4("clustermgmt/v4.0/config/host-nics?\$limit=$v4_limit&\$page=$v4_page"));
+}
+
 sub getVMs {
   my ( $self, $api, $page_max, $page ) = @_;
   my ( $data, $url );
@@ -585,10 +610,49 @@ sub authTest {
   my $response = $ua->request($request);
 
   if ( $response->is_success ) {
+    delete $self->{auth_failure};
     return 1;
-  } else {
-    return 0;
   }
+
+  # Keep why it failed. Every non-2xx used to surface as "Wrong credentials",
+  # which sends people to reset a password over a 403, a 503 or a timeout.
+  my $body = $response->content // '';
+  $body =~ s/\s+/ /g;
+  $body = substr($body, 0, 300) . '...' if length($body) > 300;
+
+  $self->{auth_failure} = {
+    url         => $request->uri->as_string,
+    code        => $response->code,
+    status_line => $response->status_line,
+    body        => $body,
+  };
+
+  return 0;
+}
+
+# Human-readable reason for the last failed authTest, for the connection test.
+sub authFailureText {
+  my ($self) = @_;
+
+  my $failure = $self->{auth_failure};
+  return "Authentication failed." if !defined $failure;
+
+  my $code = $failure->{code} // 0;
+  my $reason;
+  if ($code == 401) {
+    $reason = "Wrong credentials.";
+  } elsif ($code == 403) {
+    $reason = "The credentials are valid but the account is not authorized for this API. "
+            . "Check the user's role on the device.";
+  } else {
+    $reason = "The device did not answer the authentication request. "
+            . "This is not necessarily a credentials problem.";
+  }
+
+  my $text = "$reason\n" . $failure->{status_line} . " -- " . $failure->{url};
+  $text .= "\n" . $failure->{body} if length($failure->{body});
+
+  return $text;
 }
 
 sub createPerfRequest {

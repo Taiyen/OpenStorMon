@@ -1,14 +1,14 @@
-import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE, UNIT_PREFIX } from '@xormon/common/constants/pageResponse.constants';
-import { MenuFolder, MenuItem, MenuLink, Newable } from '@xormon/common/menuResponse.dto';
-import { ChartType, FourGraphBox, GraphBaseInterval, Metric, MetricAggregate, MultiGraphBox, Page, Tab } from '@xormon/common/pageResponse.dto';
+import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE, UNIT_PREFIX } from '@const/pageResponse.constants';
+import { MenuFolder, MenuItem, MenuLink, Newable } from '@dto/menuResponse.dto';
+import { ChartType, FourGraphBox, GraphBaseInterval, Metric, MetricAggregate, MultiGraphBox, Page, Tab } from '@dto/pageResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants'; import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants'; import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { Overview } from './Overview';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import { Table } from './Table';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 import { Top } from './Top';
 import { Heatmap } from './Heatmap';
 import { URL } from './URL';
@@ -603,19 +603,19 @@ export class GcloudHeatmapPage extends GcloudPage {
 
 const getComputeTotalsTabs = (computes: string[], subsystem: string) => {
   const tabFactory = new TabFactory(ClassKey.CLOUD, HwTypeKey.GCLOUD, subsystem, computes);
-  tabFactory.addTab("CPU", { metric: "cpu_util", default: MPDefault.LINE_AGGR }, undefined, undefined, true);
+  tabFactory.addTab("CPU", { metric: "cpu_util", default: MPDefault.LINE_AGGR }, { setAggregated: true });
   tabFactory.addTab("Disk", [
     { metric: "read_bytes", default: MPDefault.READ_LINE_AGGR },
     { metric: "write_bytes", default: MPDefault.WRITE_LINE_AGGR }
-  ], undefined, undefined, true);
+  ], { setAggregated: true });
   tabFactory.addTab("LAN", [
     { metric: "received_bytes", default: MPDefault.READ_LINE_AGGR },
     { metric: "sent_bytes", default: MPDefault.WRITE_LINE_AGGR }
-  ], undefined, undefined, true);
+  ], { setAggregated: true });
   tabFactory.addTab("IO", [
     { metric: "read_ops", default: MPDefault.READ_LINE_AGGR },
     { metric: "write_ops", default: MPDefault.WRITE_LINE_AGGR }
-  ], undefined, undefined, true);
+  ], { setAggregated: true });
   return tabFactory.getTabs();
 }
 export class GcloudComputetotalsPage extends GcloudSingleItemPage {
@@ -701,31 +701,31 @@ export class GcloudRegioncomputetotalsPage extends GcloudSingleItemPage {
 
 const getDatabaseTotalsTabs = (databases: string[], subsystem: string) => {
   const tabFactory = new TabFactory(ClassKey.CLOUD, HwTypeKey.GCLOUD, subsystem, databases);
-  tabFactory.addTab("CPU", { metric: "cpu_util", default: MPDefault.LINE_AGGR }, undefined, undefined, true);
+  tabFactory.addTab("CPU", { metric: "cpu_util", default: MPDefault.LINE_AGGR }, { setAggregated: true });
   tabFactory.addTab("IO", [
     { metric: "read_ops", default: MPDefault.READ_LINE_AGGR },
     { metric: "write_ops", default: MPDefault.WRITE_LINE_AGGR }
-  ], undefined, undefined, true);
+  ], { setAggregated: true });
   tabFactory.addTab("LAN", [
     { metric: "received_bytes", default: MPDefault.READ_LINE_AGGR },
     { metric: "sent_bytes", default: MPDefault.WRITE_LINE_AGGR }
-  ], undefined, undefined, true);
-  tabFactory.addTab("Connections", { metric: "connections", default: MPDefault.LINE_AGGR }, undefined, undefined, true);
-  tabFactory.addTab("Queries", { metric: "queries", default: MPDefault.LINE_AGGR }, undefined, undefined, true);
-  tabFactory.addTab("Questions", { metric: "questions", default: MPDefault.LINE_AGGR }, undefined, undefined, true);
-  tabFactory.addTab("Transactions", { metric: "transaction_count", default: MPDefault.LINE_AGGR }, undefined, undefined, true);
+  ], { setAggregated: true });
+  tabFactory.addTab("Connections", { metric: "connections", default: MPDefault.LINE_AGGR }, { setAggregated: true });
+  tabFactory.addTab("Queries", { metric: "queries", default: MPDefault.LINE_AGGR }, { setAggregated: true });
+  tabFactory.addTab("Questions", { metric: "questions", default: MPDefault.LINE_AGGR }, { setAggregated: true });
+  tabFactory.addTab("Transactions", { metric: "transaction_count", default: MPDefault.LINE_AGGR }, { setAggregated: true });
   tabFactory.addTab("InnoDB IO", [
     { metric: "innodb_read", default: MPDefault.READ_LINE_AGGR },
     { metric: "innodb_write", default: MPDefault.WRITE_LINE_AGGR }
-  ], undefined, undefined, true);
+  ], { setAggregated: true });
   tabFactory.addTab("InnoDB buffer", [
     { metric: "innodb_buffer_free", default: MPDefault.LINE_AGGR },
     { metric: "innodb_buffer_total", default: MPDefault.LINE_AGGR }
-  ], undefined, undefined, true);
+  ], { setAggregated: true });
   tabFactory.addTab("InnoDB Fsyncs", [
     { metric: "innodb_data_fsyncs", default: MPDefault.READ_LINE_AGGR },
     { metric: "innodb_os_fsyncs", default: MPDefault.WRITE_LINE_AGGR }
-  ], undefined, undefined, true);
+  ], { setAggregated: true });
 
   return tabFactory.getTabs();
 }

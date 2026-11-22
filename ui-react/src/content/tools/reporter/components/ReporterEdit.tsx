@@ -1,11 +1,13 @@
 import { Class, IHwTypeBase, Subsystem } from '@dto/architecture.dto';
 import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import { CustomGroup } from '@dto/customGroup.dto';
-import { Recurrence, UpdateReport } from '@dto/report.dto';
+import { UpdateReport } from '@dto/report.dto';
 import { Device } from '@dto/storageGroups.dto';
 import { Card, Col, Form, Row } from 'antd';
 import { AxiosError } from 'axios';
 import { FC, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { toFormValues } from 'src/component/recurrence/recurrenceValues';
+import { RecurrenceValues } from 'src/component/recurrence/types';
 import { Log } from 'src/service/log.service';
 import { REPORT_ITEM_TYPE } from "../../../../common/constants/reportItem.constants";
 import {
@@ -27,7 +29,7 @@ const ReporterEdit: FC = () => {
     useContext(ReporterContext);
 
   const [formReporter] = Form.useForm<ISavedReport>();
-  const [formRecurrence] = Form.useForm<Recurrence>();
+  const [formRecurrence] = Form.useForm<RecurrenceValues>();
   const [isFormValidate, setIsFormValidate] = useState(false);
   const [dataItems, setDataItems] = useState<FullReportItemWithID[]>([]);
   const [dataSaveReport, setDataSaveReport] = useState<UpdateReport>(null);
@@ -163,13 +165,13 @@ const ReporterEdit: FC = () => {
 
     if (dataReport) {
       formReporter.setFieldsValue(dataReport);
-      formRecurrence.setFieldsValue(dataReport.recurrence);
+      formRecurrence.setFieldsValue(toFormValues(dataReport.recurrence));
     }
   }, []);
 
   return (
     <FormContext.Provider value={contextValues}>
-      <Row gutter={[4, 4]}>
+      <Row gutter={[4, 4]} style={{ marginTop: 6 }}>
         <Col style={{ width: '544px', flexShrink: 0 }} >
           <Card >
             <ReportForm />

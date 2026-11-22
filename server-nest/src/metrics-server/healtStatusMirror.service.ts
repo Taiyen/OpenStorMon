@@ -1,18 +1,18 @@
 import { Injectable, OnModuleInit } from "@nestjs/common";
 import { InjectEntityManager, InjectRepository } from "@nestjs/typeorm";
-import { ConsistencyGroupMirrorMapDTO, HealthStatusMirrorDTO, HealthStatusMirrorRelDTO } from "@xormon/common/healthStatusMirror.dto";
-import { ConsistencyGroup } from "@xormon/entity/consistencyGroup.entity";
-import { HealthStatusMirror } from "@xormon/entity/healthStatusMirror.entity";
-import { HealthStatusMirrorRel } from "@xormon/entity/healthStatusMirrorRel.entity";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
+import { ConsistencyGroupMirrorMapDTO, HealthStatusMirrorDTO, HealthStatusMirrorRelDTO } from "@dto/healthStatusMirror.dto";
+import { ConsistencyGroup } from "@entity/consistencyGroup.entity";
+import { HealthStatusMirror } from "@entity/healthStatusMirror.entity";
+import { HealthStatusMirrorRel } from "@entity/healthStatusMirrorRel.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
 import { Any, EntityManager, In, IsNull, Not, Repository } from "typeorm";
 import { getDataSource } from "./dataSource";
 import { Cache, CacheKeys } from "@xormon/tasks-server/task-queue/taskServerCache";
 import { Cron, CronExpression } from "@nestjs/schedule";
-import { MirrorHwTypeMap } from "@xormon/common/constants/mirror.constants";
-import { Severity } from "@xormon/common/constants/healthStatusMirror.constants";
+import { MirrorHwTypeMap } from "@const/mirror.constants";
+import { Severity } from "@const/healthStatusMirror.constants";
 import { SaveSnapshotDTO, SaveSnapshotsDTO, SnapshotsDTO } from "@dto/snapshot.dto";
-import { SnapshotEntity } from "@xormon/entity/snapshot.entity";
+import { SnapshotEntity } from "@entity/snapshot.entity";
 import { group } from "console";
 
 type RelMap = {
@@ -364,7 +364,7 @@ export class HealthStatusMirrorService implements OnModuleInit {
 
         const itemIDs = await this.objectItemRepository.find({
             where: {
-                subsystem: Any(["volume", "pod"]),
+                subsystem: Any(["volume", "pod", "tdev"]),
                 hw_type: Any(Object.keys(MirrorHwTypeMap))
             },
             select: ["item_id"]

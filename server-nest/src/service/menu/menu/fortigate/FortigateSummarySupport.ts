@@ -1,5 +1,5 @@
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
 
 /** Ephemeral SSL VPN session rows under vpntunnel (hidden from VPN Tunnel menu). */
 export function isFortigateSslVpnItem(item: ObjectItem): boolean {

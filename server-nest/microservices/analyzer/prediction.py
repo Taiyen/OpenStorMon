@@ -720,7 +720,7 @@ def predict_cpu(data, start_time, multiply_key="5m", valid_map=[]):
 
             prediction_data.update(prediction_sample)
 
-    if ((multiply_key == "5m") and (len(data) > day_steps*4)):
+    if ((multiply_key == "5m" or multiply_key == "20m") and (len(data) > day_steps*4)):
         # TODO: change structure
         datas = data[int(len(data)/2):]
         """
@@ -1172,6 +1172,11 @@ def predict_vm(data, start_time, multiply_key="5m", valid_map=[]):
 
     # short/medium/long intervals by frequency
     if multiply_key == '5m':
+        short_interval_days     = 7
+        medium_interval_days    = 14
+        long_interval_days      = 30
+
+    if multiply_key == '20m':
         short_interval_days     = 7
         medium_interval_days    = 14
         long_interval_days      = 30

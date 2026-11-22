@@ -1,20 +1,14 @@
-import { FC, useEffect, useState } from "react";
-import { useLocation, useMatch } from "react-router-dom";
+import { FC } from "react";
+import { useMatch } from "react-router";
 import { RoutePath } from "src/data/Routes";
 import { GLOB } from "src/util/Glob";
-import NavigateRoute, { NavRouteProps } from "./NavigateRoute";
+import NavigateRoute from "./NavigateRoute";
+import { useNavProps } from "./useNavProps";
 
 export const RouteGroup: FC = () => {
-  const { search } = useLocation();
   const matchTop = useMatch(RoutePath.MATCH_GROUP_TOP);
   const matchAll = useMatch(RoutePath.MATCH_GROUP_TOP + '/' + RoutePath.MATCH_ITEM_ONLY);
-  const [navProps, setNavProps] = useState<NavRouteProps>();
-
-  useEffect(() => {
-    updateProps();
-  }, [matchTop?.params, matchAll?.params, search]);
-
-  function updateProps() {
+  const navProps = useNavProps(search => {
     const match = matchAll || matchTop;
     const cls = match.params.class;
     let group = decodeURI(match.params.group);
@@ -28,8 +22,8 @@ export const RouteGroup: FC = () => {
       item = type;
       type = null;
     }
-    setNavProps({ clsName: cls, allType: RoutePath.GROUP, groupName: group, typeOrDevice: type, itemName: item, search });
-  }
+    return { clsName: cls, allType: RoutePath.GROUP, groupName: group, typeOrDevice: type, itemName: item, search };
+  }, [matchTop?.params, matchAll?.params]);
 
   return navProps && <NavigateRoute {...navProps} />;
-}
+};

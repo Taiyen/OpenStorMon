@@ -153,7 +153,8 @@ sub process {
 
     # Store in cluster config
     if (defined $first_cluster_id) {
-        $ctx->set_conf($first_cluster_id, 'alerts', encode_json(\@sorted_alerts));
+        # utf8(0): the payload POST encodes this again, see nutanix_snapshot.pm
+        $ctx->set_conf($first_cluster_id, 'alerts', JSON->new->utf8(0)->encode(\@sorted_alerts));
     }
 
     return \@sorted_alerts;

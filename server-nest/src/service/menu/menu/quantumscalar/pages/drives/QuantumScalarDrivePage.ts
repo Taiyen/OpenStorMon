@@ -1,12 +1,12 @@
 import { TapeLibraryDriveChartGanttPage } from '../../../tapelibrary/base/TapeLibraryDriveChartGanttPage';
 import { Request } from 'express';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { TabFactory, MPDefault } from '../../../TabFactory';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { ClassKey } from '@const/class.constants';
 import { Color } from '@const/color.constants';
-import { Tab, Box, TextBox } from '@xormon/common/pageResponse.dto';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
 import { Table } from '@xormon/service/menu/menu/Table';
-import { BOX_TYPE, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
+import { BOX_TYPE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
 
 /**
  * Quantum Scalar Drive Page
@@ -148,7 +148,7 @@ export class QuantumScalarDrivePage extends TapeLibraryDriveChartGanttPage {
           default: MPDefault.LINE
         },
         60, // Use 1h data
-        tabTitle, undefined, false
+        { label: tabTitle }
       );
 
       const tabs = tabFactory.getTabs();

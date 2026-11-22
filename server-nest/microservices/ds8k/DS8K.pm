@@ -264,6 +264,7 @@ sub calculate_missing_data{
   foreach my $section (keys %{$data->{$st_type}}){
     foreach my $uid (keys %{$data->{$st_type}{$section}}){
       my @timestamps = sort { $a <=> $b } keys %{$data->{$st_type}{$section}{$uid}};
+      next unless @timestamps;
       my $new_timestamp = $timestamps[-1] - ($iteration * $fetch * 60);
       foreach my $metric (keys %{$data->{$st_type}{$section}{$uid}{$timestamps[-1]}}){
         $data->{$st_type}{$section}{$uid}{$new_timestamp}{$metric} = $data->{$st_type}{$section}{$uid}{$timestamps[-1]}{$metric};
@@ -716,8 +717,10 @@ sub prepare_perf {
         delete $data_out{$st_type}{$section}{$id}{$timestamp}{$metric};
       }
       #capacity
-      if (Xormon::isdigit($capacity{$section}{$id}{capacity_total})){
-        $data_out{$st_type}{$section}{$id}{$timestamp}{capacity_total} = $capacity{$section}{$id}{capacity_total};
+      if (defined $capacity{$section} && defined $capacity{$section}{$id}){
+        foreach my $item (keys %{$capacity{$section}{$id}}){
+          $data_out{$st_type}{$section}{$id}{$timestamp}{$item} = $capacity{$section}{$id}{$item};
+        }
       }
     }
   }
@@ -774,6 +777,26 @@ sub prepare_perf {
           else{
             my $pom = ($data_out{$st_type}{$section}{$id}{$timestamp}{$item_used} / $data_out{$st_type}{$section}{$id}{$timestamp}{$item_total}) * 100;
             $data_out{$st_type}{$section}{$id}{$timestamp}{$item_used_percent} = Xormon::round($pom,2);
+          }
+        }
+        if (Xormon::isdigit($data_out{$st_type}{$section}{$id}{$timestamp}{logical_capacity_total}) && Xormon::isdigit($data_out{$st_type}{$section}{$id}{$timestamp}{logical_capacity_used})){
+          if ($data_out{$st_type}{$section}{$id}{$timestamp}{logical_capacity_total} == 0){
+            $data_out{$st_type}{$section}{$id}{$timestamp}{logical_capacity_used_percent} = 0;
+          }
+          else{
+            my $pom = ($data_out{$st_type}{$section}{$id}{$timestamp}{logical_capacity_used} / $data_out{$st_type}{$section}{$id}{$timestamp}{logical_capacity_total}) * 100;
+            $data_out{$st_type}{$section}{$id}{$timestamp}{logical_capacity_used_percent} = Xormon::round($pom,2);
+          }
+        }
+        ### calculate oversubscription
+        if (Xormon::isdigit($data_out{$st_type}{$section}{$id}{$timestamp}{virtual_capacity_total}) && Xormon::isdigit($data_out{$st_type}{$section}{$id}{$timestamp}{$item_total})){
+          $data_out{$st_type}{$section}{$id}{$timestamp}{capacity_oversubscr} = $data_out{$st_type}{$section}{$id}{$timestamp}{virtual_capacity_total} - $data_out{$st_type}{$section}{$id}{$timestamp}{$item_total};
+          if ($data_out{$st_type}{$section}{$id}{$timestamp}{capacity_oversubscr} < 0){
+            $data_out{$st_type}{$section}{$id}{$timestamp}{capacity_oversubscr} = 0;
+            $data_out{$st_type}{$section}{$id}{$timestamp}{capacity_oversubscr_percent} = 0;
+          }
+          elsif ($data_out{$st_type}{$section}{$id}{$timestamp}{$item_total} > 0){
+            $data_out{$st_type}{$section}{$id}{$timestamp}{capacity_oversubscr_percent} = Xormon::round(($data_out{$st_type}{$section}{$id}{$timestamp}{virtual_capacity_total} / $data_out{$st_type}{$section}{$id}{$timestamp}{$item_total}) * 100, 0);
           }
         }
       }
@@ -834,7 +857,7 @@ sub prepare_perf {
   }
 
   $section = "device";
-  @met_aggregate    = ("io_rate","read_io","write_io","read","write","data_rate","capacity_total", "capacity_used","capacity_free","virtual_capacity_total");
+  @met_aggregate    = ("io_rate","read_io","write_io","read","write","data_rate","capacity_total","capacity_used","capacity_free","virtual_capacity_total","logical_capacity_total","logical_capacity_used","logical_capacity_free");
   my $values2avg;
   my $values2weighted_avg;
   foreach my $pool (keys %{$data_out{$st_type}{"pool"}}){
@@ -878,13 +901,19 @@ sub prepare_perf {
         $data_out{$st_type}{$section}{$id}{$timestamp}{$item_used_percent} = Xormon::round($pom,2);
       }
     }
+    ### logical capacity percent
+    if (Xormon::isdigit($data_out{$st_type}{$section}{$id}{$timestamp}{logical_capacity_total}) && Xormon::isdigit($data_out{$st_type}{$section}{$id}{$timestamp}{logical_capacity_used})){
+      if ($data_out{$st_type}{$section}{$id}{$timestamp}{logical_capacity_total} > 0){
+        $data_out{$st_type}{$section}{$id}{$timestamp}{logical_capacity_used_percent} = Xormon::round(($data_out{$st_type}{$section}{$id}{$timestamp}{logical_capacity_used} / $data_out{$st_type}{$section}{$id}{$timestamp}{logical_capacity_total}) * 100, 2);
+      }
+    }
     ### block size
     $data_out{$st_type}{$section}{$id}{$timestamp}{"block_size"} = calculate_block_size($data_out{$st_type}{$section}{$id}{$timestamp},"io_rate","data_rate");
     $data_out{$st_type}{$section}{$id}{$timestamp}{"block_size_r"} = calculate_block_size($data_out{$st_type}{$section}{$id}{$timestamp},"read_io","read");
     $data_out{$st_type}{$section}{$id}{$timestamp}{"block_size_w"} = calculate_block_size($data_out{$st_type}{$section}{$id}{$timestamp},"write_io","write");
   }
   ### create volume section
-  @met_aggregate    = ("io_rate","read_io","write_io","read","write","data_rate","read_io_b","write_io_b","io_rate_b","data_rate_b","read_b","write_b", "capacity_total");
+  @met_aggregate    = ("io_rate","read_io","write_io","read","write","data_rate","read_io_b","write_io_b","io_rate_b","data_rate_b","read_b","write_b", "capacity_total","capacity_used","capacity_free","logical_capacity_total","logical_capacity_used","logical_capacity_free");
   @met_weighted_avg = ( { count_key => 'cache', value_key => 'r_cache_hit' },{ count_key => 'cache', value_key => 'w_cache_hit' },{ count_key => 'read_io', value_key => 'resp_t_r' }, { count_key => 'write_io', value_key => 'resp_t_w' }, { count_key => 'io_rate', value_key => 'resp_t' }, { count_key => 'read_io_b', value_key => 'resp_t_r_b' }, { count_key => 'write_io_b', value_key => 'resp_t_w_b' }, { count_key => 'io_rate_b', value_key => 'resp_t_b' } );
   $section = "volume";
   $subsystem = "volume_group";
@@ -928,6 +957,16 @@ sub prepare_perf {
       $data_out{$st_type}{$subsystem}{$volume_id}{$timestamp}{"block_size"} = calculate_block_size($data_out{$st_type}{$subsystem}{$volume_id}{$timestamp},"io_rate","data_rate");
       $data_out{$st_type}{$subsystem}{$volume_id}{$timestamp}{"block_size_r"} = calculate_block_size($data_out{$st_type}{$subsystem}{$volume_id}{$timestamp},"read_io","read");
       $data_out{$st_type}{$subsystem}{$volume_id}{$timestamp}{"block_size_w"} = calculate_block_size($data_out{$st_type}{$subsystem}{$volume_id}{$timestamp},"write_io","write");
+      if (Xormon::isdigit($data_out{$st_type}{$subsystem}{$volume_id}{$timestamp}{capacity_total}) && Xormon::isdigit($data_out{$st_type}{$subsystem}{$volume_id}{$timestamp}{capacity_used})){
+        if ($data_out{$st_type}{$subsystem}{$volume_id}{$timestamp}{capacity_total} > 0){
+          $data_out{$st_type}{$subsystem}{$volume_id}{$timestamp}{capacity_used_percent} = Xormon::round(($data_out{$st_type}{$subsystem}{$volume_id}{$timestamp}{capacity_used} / $data_out{$st_type}{$subsystem}{$volume_id}{$timestamp}{capacity_total}) * 100, 2);
+        }
+      }
+      if (Xormon::isdigit($data_out{$st_type}{$subsystem}{$volume_id}{$timestamp}{logical_capacity_total}) && Xormon::isdigit($data_out{$st_type}{$subsystem}{$volume_id}{$timestamp}{logical_capacity_used})){
+        if ($data_out{$st_type}{$subsystem}{$volume_id}{$timestamp}{logical_capacity_total} > 0){
+          $data_out{$st_type}{$subsystem}{$volume_id}{$timestamp}{logical_capacity_used_percent} = Xormon::round(($data_out{$st_type}{$subsystem}{$volume_id}{$timestamp}{logical_capacity_used} / $data_out{$st_type}{$subsystem}{$volume_id}{$timestamp}{logical_capacity_total}) * 100, 2);
+        }
+      }
       #print Dumper \$data_out{$st_type}{$subsystem}{$volume_id}{$timestamp};
     }
   }
@@ -1085,7 +1124,7 @@ sub get_capacity_pool{
   if ($data{"extsize"} =~ m/MiB|GiB/ ){
     $data{"extsize"} =~ s/$&//g;
     if (Xormon::isdigit($data{extsize})){
-      return Xormon::returnBytes($data{$capacity} * $data{"extsize"},$&);
+      return int(Xormon::returnBytes($data{$capacity} * $data{"extsize"},$&));
     }
   }
   if ($data{"extsize"} =~ m/cyl/ ){
@@ -1212,11 +1251,29 @@ sub send_conf {
           "hostcfg_id" => $cfg->{'hostcfg_id'},
           "parents"    => [$cfg->{'hostcfg_id'}]
         );
-        $capacity{$section}{$id}{capacity_total} = get_capacity_pool($var,"exts");
-        $capacity{$section}{$id}{capacity_used} = get_capacity_pool($var,"usedexts");
-        $capacity{$section}{$id}{capacity_free} = get_capacity_pool($var,"available");
-        if (Xormon::isdigit($var->{"virtual_capacity_tib"})){
-          $capacity{$section}{$id}{virtual_capacity_total} = Xormon::returnBytes($var->{'virtual_capacity_total'},"TiB");
+        if (Xormon::isdigit($var->{"Total Logical Capacity TiB"})){
+          $capacity{$section}{$id}{logical_capacity_total} = int(Xormon::returnBytes($var->{"Total Logical Capacity TiB"},"TiB"));
+        }
+        if (Xormon::isdigit($var->{"Used Logical Capacity TiB"})){
+          $capacity{$section}{$id}{logical_capacity_used} = int(Xormon::returnBytes($var->{"Used Logical Capacity TiB"},"TiB"));
+        }
+        if (Xormon::isdigit($capacity{$section}{$id}{logical_capacity_total}) && Xormon::isdigit($capacity{$section}{$id}{logical_capacity_used})){
+          $capacity{$section}{$id}{logical_capacity_free} = $capacity{$section}{$id}{logical_capacity_total} - $capacity{$section}{$id}{logical_capacity_used};
+        }
+        if (Xormon::isdigit($var->{"Total Physical Capacity TiB"})){
+          $capacity{$section}{$id}{capacity_total} = int(Xormon::returnBytes($var->{"Total Physical Capacity TiB"},"TiB"));
+        }
+        if (Xormon::isdigit($var->{"Used Physical Capacity TiB"})){
+          $capacity{$section}{$id}{capacity_used} = int(Xormon::returnBytes($var->{"Used Physical Capacity TiB"},"TiB"));
+        }
+        if (Xormon::isdigit($capacity{$section}{$id}{capacity_total}) && Xormon::isdigit($capacity{$section}{$id}{capacity_used})){
+          $capacity{$section}{$id}{capacity_free} = $capacity{$section}{$id}{capacity_total} - $capacity{$section}{$id}{capacity_used};
+        }
+        if (Xormon::isdigit($var->{"Provisioned Capacity TiB"})){
+          $capacity{$section}{$id}{virtual_capacity_total} = int(Xormon::returnBytes($var->{"Provisioned Capacity TiB"},"TiB"));
+        }
+        if (Xormon::isdigit($var->{"Compression Ratio"})){
+          $capacity{$section}{$id}{compression_ratio} = $var->{"Compression Ratio"};
         }
         push(@architecture, \%arch);
       }
@@ -1442,7 +1499,28 @@ sub send_conf {
           }
         }
         if (exists $var->{'Volume Size'}){
-          $capacity{$section}{$id}{capacity_total} = Xormon::returnBytes($var->{'Volume Size'},"GiB");
+          $capacity{$section}{$id}{capacity_total} = int(Xormon::returnBytes($var->{'Volume Size'},"GiB"));
+        }
+        if (Xormon::isdigit($var->{"Total Logical Capacity MiB"})){
+          $capacity{$section}{$id}{logical_capacity_total} = int(Xormon::returnBytes($var->{"Total Logical Capacity MiB"},"MiB"));
+        }
+        if (Xormon::isdigit($var->{"Used Logical Capacity MiB"})){
+          $capacity{$section}{$id}{logical_capacity_used} = int(Xormon::returnBytes($var->{"Used Logical Capacity MiB"},"MiB"));
+        }
+        if (Xormon::isdigit($capacity{$section}{$id}{logical_capacity_total}) && Xormon::isdigit($capacity{$section}{$id}{logical_capacity_used})){
+          $capacity{$section}{$id}{logical_capacity_free} = $capacity{$section}{$id}{logical_capacity_total} - $capacity{$section}{$id}{logical_capacity_used};
+          if ($capacity{$section}{$id}{logical_capacity_total} > 0){
+            $capacity{$section}{$id}{logical_capacity_used_percent} = Xormon::round(($capacity{$section}{$id}{logical_capacity_used} / $capacity{$section}{$id}{logical_capacity_total}) * 100, 2);
+          }
+        }
+        if (Xormon::isdigit($var->{"Used Physical Capacity MiB"})){
+          $capacity{$section}{$id}{capacity_used} = int(Xormon::returnBytes($var->{"Used Physical Capacity MiB"},"MiB"));
+        }
+        if (Xormon::isdigit($capacity{$section}{$id}{capacity_total}) && Xormon::isdigit($capacity{$section}{$id}{capacity_used})){
+          $capacity{$section}{$id}{capacity_free} = $capacity{$section}{$id}{capacity_total} - $capacity{$section}{$id}{capacity_used};
+          if ($capacity{$section}{$id}{capacity_total} > 0){
+            $capacity{$section}{$id}{capacity_used_percent} = Xormon::round(($capacity{$section}{$id}{capacity_used} / $capacity{$section}{$id}{capacity_total}) * 100, 2);
+          }
         }
         if (exists $var->{"Volume UID"}){
           $conf{$id}{"lun_id"} = Xormon::formatWWN($var->{"Volume UID"});

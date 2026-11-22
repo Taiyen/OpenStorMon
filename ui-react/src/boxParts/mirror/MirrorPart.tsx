@@ -1,58 +1,41 @@
-import { MIRROR_COLORS, SeverityValues } from "@const/healthStatusMirror.constants";
+import { ColumnHeightOutlined } from "@ant-design/icons";
+import { MIRROR_COLORS, RelDirectionEnum, SeverityValues } from "@const/healthStatusMirror.constants";
 import { HealthStatusMirrorDTO, HealthStatusMirrorsDTOResponse } from "@dto/healthStatusMirror.dto";
-import { groupBy, map, pick } from "lodash-es";
-import { ReactNode, useEffect, useState } from "react";
-import { HiArrowNarrowLeft, HiArrowNarrowRight } from "react-icons/hi";
+import { FilterValue } from "antd/es/table/interface";
+import { groupBy, map, pick, uniq } from "lodash-es";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ImArrowLeft, ImArrowRight } from "react-icons/im";
-import { GridScope } from "src/component/grid/Grid";
-import { ColProps, IGridEntry } from "src/component/grid/gridTypes";
 import { XmLink } from "src/component/link/XmLink";
+import { ColProps, XmTableEntry } from "src/component/table/tableTypes";
+import { XmTableScope } from "src/component/table/XmTable";
 import { useAbortController } from "src/hook/useAbortController";
 import { getApi } from "src/util/apiCalls";
+import { DomUtil } from "src/util/DomUtil";
 import { GLOB } from "src/util/Glob";
-import { TextUtil } from "src/util/TextUtil";
 import "./MirrorPart.less";
 
 const mirrorApiURL = "/api/health_status_mirror/v1/mirrors";
+const CONSISTENCY_GROUP_LABEL = 'consistency_group_label';
+/** Space (px) kept free below the table body inside the scrollable page container. */
+const SCROLL_HEIGHT_RESERVE = 100;
 
-function getMinWidth(data: HealthStatusMirrorDTO[]) {
+type MirrorField = keyof HealthStatusMirrorDTO;
+type MirrorRow = HealthStatusMirrorDTO & XmTableEntry;
+type SortOrder = "ascend" | "descend";
 
-  let largestText = "";
-  for (const val of data) {
-    if (val.consistency_group_label && val.consistency_group_label.length > largestText.length) {
-      largestText = val.consistency_group_label;
-    }
-  }
-  return TextUtil.measureText(largestText as ReactNode, 'min-content') + GridScope.TH_PADDING_WIDTH * 8;
+interface SortInfo {
+  type?: string;
+  order?: SortOrder;
 }
 
-function groupData(data: HealthStatusMirrorDTO[], fields: string[]) {
-  const d = groupBy(data, d => JSON.stringify(pick(d, fields)));
-
-  return map(d, (children, key) => {
-    const parsed = JSON.parse(key);
-    return { ...parsed, key: parsed.consistency_group_label, children: children.map(c => { return { ...c, key: c.source_vol_id + c.target_vol_id }; }) };
-  });
-}
-
-class SortInfo {
-  type: string;
-  order: "ascend" | "descend";
-}
-
-class Filter {
+interface Filter {
   key: string;
-  value: string;
+  value: FilterValue;
 }
 
-class FilterInfo {
+interface FilterInfo {
   filterColumns: Filter[];
 }
-
-const relDirectionMap = {
-  left: <HiArrowNarrowLeft />,
-  right: <HiArrowNarrowRight />
-};
 
 interface HealthStatusMirrorProps {
   box?: {
@@ -60,397 +43,221 @@ interface HealthStatusMirrorProps {
   };
 }
 
+const rowKey = (m: HealthStatusMirrorDTO) => m.consistency_group_label + m.source_vol_id + m.target_vol_id;
 
-const MirrorPart = ({ box: { mirrors } }: HealthStatusMirrorProps) => {
+// Ordering is done manually on the flat data — antd sorters are stable no-ops
+const noopSorter = () => 0;
+
+/** Natural order on one field; rows without a value come first. */
+const compareField = (field: string) => (a: HealthStatusMirrorDTO, b: HealthStatusMirrorDTO) => {
+  const av = a[field];
+  const bv = b[field];
+  if (av == null || bv == null) return (av == null ? 0 : 1) - (bv == null ? 0 : 1);
+  return GLOB.naturalSort(av, bv);
+};
+
+const groupLabels = (data: HealthStatusMirrorDTO[]) => uniq(data.map(m => m.consistency_group_label));
+
+function groupData(data: HealthStatusMirrorDTO[], fields: MirrorField[]) {
+  const groups = groupBy(data, d => JSON.stringify(pick(d, fields)));
+
+  return map(groups, (children, key) => {
+    const parent = JSON.parse(key);
+    return { ...parent, key: parent.consistency_group_label, children: children.map(c => ({ ...c, key: rowKey(c) })) };
+  });
+}
+
+const TypeStateCell = ({ record }: { record: HealthStatusMirrorDTO; }) => {
+  if (!record.type_state) return null;
+  const Arrow = record.direction === RelDirectionEnum.LEFT ? ImArrowLeft : ImArrowRight;
+  return (
+    <span className="xm-mirror-state">
+      <Arrow className="xm-hs" style={{ color: MIRROR_COLORS[record.severity] }} />
+      {record.type_state}
+    </span>
+  );
+};
+
+const MirrorPart = ({ box: { mirrors } = {} }: HealthStatusMirrorProps) => {
 
   const [mirrorData, setMirrorData] = useState<HealthStatusMirrorDTO[]>([]);
   const [oldMirrorData, setOldMirrorData] = useState<HealthStatusMirrorDTO[]>([]);
   const { signal } = useAbortController();
-  const [gs] = useState(() => new GridScope<HealthStatusMirrorDTO>());
+  const [tscope] = useState(() => new XmTableScope<HealthStatusMirrorDTO>());
   const [consistencyGroupSorted, setConsistencyGroupSorted] = useState(true);
-  const [sortInfo, setSortInfo] = useState({ type: undefined, order: undefined });
-  const [oldSortInfo, setOldSortInfo] = useState<SortInfo>({ type: undefined, order: undefined });
+  const [sortInfo, setSortInfo] = useState<SortInfo>({});
   const [filtersInfo, setFiltersInfo] = useState<FilterInfo>({ filterColumns: [] });
+  const [expandedRowKeys, setExpandedRowKeys] = useState<string[]>([]);
 
-  const [expandedRowKeys, setExpandedRowKeys] = useState(mirrorData.map(({ consistency_group_label }) => consistency_group_label));
+  const mirrorDataRef = useRef<HealthStatusMirrorDTO[]>([]);
+  useEffect(() => { mirrorDataRef.current = mirrorData; }, [mirrorData]);
 
-  const columns: ColProps<HealthStatusMirrorDTO & IGridEntry>[] = [
-    {
-      title: 'Consistency Group',
-      dataIndex: 'consistency_group_label',
-      key: 'consistency_group_label',
-      filter: { field: ["consistency_group_label"], type: "string" },
-      sorter: (a, b) => {
-        return (a.consistency_group_label.localeCompare(b.consistency_group_label, 'en') < b.consistency_group_label.localeCompare(a.consistency_group_label, 'en') ? -1 : 1);
-      },
-      sortOrder: sortInfo.type === "consistency_group_label" ? sortInfo.order : undefined
-    },
-    {
-      title: 'Consistency Group ID',
-      dataIndex: 'consistency_group_id',
-      key: 'consistency_group_id',
-      filter: { field: ["consistency_group_id"], type: "string" },
-      sorter: (a, b) => {
-        return 0;
-      },
-      sortOrder: sortInfo.type === "consistency_group_id" ? sortInfo.order : undefined
-    },
-    {
-      title: 'Source Storage',
-      dataIndex: 'system_name',
-      key: 'system_name',
-      minWidth: 120,
-      filter: { field: ["system_name"], type: "string" },
-      sorter: (a, b) => {
-        return 0;
-      },
-      render: (val, record) => {
-        return record.s_device_url ? <XmLink to={GLOB.menuService.getRouteLink(record.s_device_url)}>{val}</XmLink> : <span>{val}</span>;
-      },
-      sortOrder: sortInfo.type === "system_name" ? sortInfo.order : undefined
+  const expandAllGroups = (data: HealthStatusMirrorDTO[]) => setExpandedRowKeys(groupLabels(data));
 
-    },
+  const consistencyGroupTitle = (
+    <span>
+      <ColumnHeightOutlined title="Expand/collapse all" style={{ marginRight: 8, cursor: "pointer" }}
+        onClick={e => {
+          e.stopPropagation();
+          setExpandedRowKeys(prev => prev.length ? [] : groupLabels(mirrorDataRef.current));
+        }} />
+      Consistency Group
+    </span>
+  );
+
+  const sortOrderOf = (key: string) => sortInfo.type === key ? sortInfo.order : undefined;
+
+  const linkColumn = (title: string, dataIndex: MirrorField, urlField: MirrorField): ColProps<MirrorRow> => ({
+    title,
+    dataIndex,
+    key: dataIndex,
+    minWidth: 120,
+    filter: { field: [dataIndex], type: "string" },
+    sorter: noopSorter,
+    sortOrder: sortOrderOf(dataIndex),
+    render: (val, record) => record[urlField]
+      ? <XmLink to={GLOB.menuService.getRouteLink(record[urlField] as string)}>{val}</XmLink>
+      : <span>{val}</span>
+  });
+
+  const columns: ColProps<MirrorRow>[] = [
     {
-      title: 'Source Volume',
-      dataIndex: 'source_item_label',
-      key: 'source_item_label',
-      minWidth: 120,
-      filter: { field: ["source_item_label"], type: "string" },
-      sorter: (a, b) => {
-        return 0;
-      },
-      render: (val, record) => {
-        return record.s_item_url ? <XmLink to={GLOB.menuService.getRouteLink(record.s_item_url)}>{val}</XmLink> : <span>{val}</span>;
-      },
-      sortOrder: sortInfo.type === "source_item_label" ? sortInfo.order : undefined
+      title: consistencyGroupTitle,
+      dataIndex: CONSISTENCY_GROUP_LABEL,
+      key: CONSISTENCY_GROUP_LABEL,
+      filter: { field: [CONSISTENCY_GROUP_LABEL], type: "string" },
+      minWidth: 150,
+      sorter: noopSorter,
+      sortOrder: sortOrderOf(CONSISTENCY_GROUP_LABEL)
     },
+    linkColumn('Source Storage', 'system_name', 's_device_url'),
+    linkColumn('Source Volume', 'source_item_label', 's_item_url'),
     {
       title: 'Type / State',
       dataIndex: 'type_state',
       key: 'type_state',
-      minWidth: 250,
+      minWidth: 200,
       filter: { field: ["type_state"], type: "string" },
-      sorter: (a, b) => {
-        return SeverityValues[a.severity] - SeverityValues[b.severity];
-      },
-      render: (val, record) => val ? record.direction === "left" ? <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "100%" }}><ImArrowLeft className={`xm-hs`} style={{ color: `${MIRROR_COLORS[record.severity]}`, marginRight: "4px" }} />{record.type_state}</span> : <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "100%" }}><ImArrowRight className={`xm-hs`} style={{ color: `${MIRROR_COLORS[record.severity]}`, marginRight: "4px", width: "40%" }} />{record.type_state}</span> : "",
-      sortOrder: sortInfo.type === "type_state" ? sortInfo.order : undefined
-
+      sorter: (a, b) => SeverityValues[a.severity] - SeverityValues[b.severity],
+      render: (_val, record) => <TypeStateCell record={record} />,
+      sortOrder: sortOrderOf('type_state')
     },
-    {
-      title: 'Target Storage',
-      dataIndex: 'remote_system_name',
-      key: 'remote_system_name',
-      minWidth: 120,
-      filter: { field: ["remote_system_name"], type: "string" },
-      sorter: (a, b) => {
-        return 0;
-      },
-      render: (val, record) => {
-        return record.t_device_url ? <XmLink to={GLOB.menuService.getRouteLink(record.t_device_url)}>{val}</XmLink> : <span>{val}</span>;
-      },
-      sortOrder: sortInfo.type === "remote_system_name" ? sortInfo.order : undefined
-
-    },
-    {
-      title: 'Target Volume',
-      dataIndex: 'target_item_label',
-      key: 'target_item_label',
-      minWidth: 120,
-      filter: { field: ["target_item_label"], type: "string" },
-      sorter: (a, b) => {
-        return 0;
-      },
-      render: (val, record) => {
-        return record.t_item_url ? <XmLink to={GLOB.menuService.getRouteLink(record.t_item_url)}>{val}</XmLink> : <span>{val}</span>;
-      },
-      sortOrder: sortInfo.type === "target_item_label" ? sortInfo.order : undefined
-
-    },
+    linkColumn('Target Storage', 'remote_system_name', 't_device_url'),
+    linkColumn('Target Volume', 'target_item_label', 't_item_url'),
     {
       title: 'Progress',
       dataIndex: 'progress',
       key: 'progress',
       minWidth: 80,
       filter: { field: ["progress"], type: "string" },
-      render: (val, record) => {
-        return val ? <meter value={val} min="0" max="100" optimum={0} low={80} high={95} style={{ width: '100%' }}
-          title={val + '% progress'}>{val}</meter> : "";
-      },
-      sorter: (a, b) => {
-        return 0;
-      },
-      sortOrder: sortInfo.type === "progress" ? sortInfo.order : undefined
+      render: val => val
+        ? <meter value={val} min="0" max="100" optimum={0} low={80} high={95} style={{ width: '100%' }} title={val + '% progress'}>{val}</meter>
+        : "",
+      sorter: noopSorter,
+      sortOrder: sortOrderOf('progress')
     },
     {
       title: 'Freeze Time',
       dataIndex: 'freeze_time',
       key: 'freeze_time',
       minWidth: 150,
-      sorter: (a, b) => {
-        return 0;
-      },
-      sortOrder: sortInfo.type === "freeze_time" ? sortInfo.order : undefined
+      sorter: noopSorter,
+      sortOrder: sortOrderOf('freeze_time')
     },
-
   ];
 
-  const [cols, setCols] = useState(columns);
+  // we do manual filtering on flat data, don't hide group parent and children
+  columns.forEach(c => { if (c.filter) c.onFilter = () => true; });
 
-  const updateExpandedRowKeys = ({ record }) => {
-    const rowKey = record.consistency_group_label;
-    const isExpanded = expandedRowKeys.some(key => key === rowKey);
-    let newExpandedRowKeys = [];
-    if (isExpanded) {
-      newExpandedRowKeys = expandedRowKeys.reduce((acc, key) => {
-        if (key !== rowKey) acc.push(key);
-        return acc;
-      }, []);
-    } else {
-      newExpandedRowKeys = expandedRowKeys;
-      newExpandedRowKeys.push(rowKey);
-    }
-    setExpandedRowKeys(newExpandedRowKeys);
+  const toggleGroup = (record: HealthStatusMirrorDTO) => {
+    const key = record.consistency_group_label;
+    setExpandedRowKeys(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]);
   };
 
-  const handleChange = (pagination, filters, sorter) => {
-    if (sorter.columnKey !== "consistency_group_label" && sorter.column) setConsistencyGroupSorted(false);
-    else setConsistencyGroupSorted(true);
+  const handleChange = (pagination, filters: Record<string, FilterValue | null>, sorter) => {
+    setConsistencyGroupSorted(!(sorter.column && sorter.columnKey !== CONSISTENCY_GROUP_LABEL));
 
-    const currentFilterMap: Record<string, string> = {};
-    for (const val of filtersInfo.filterColumns) {
-      currentFilterMap[val.key] = val.key;
-    }
-    let filterChanges = false;
-
-    const filterCols: Filter[] = [];
-    for (const key in filters) {
-      if (filters[key]) {
-        filterCols.push({
-          key: key,
-          value: filters[key]
-        });
-      }
-      if (!(key in currentFilterMap)) {
-        filterChanges = true;
-      }
-    }
-    if (filterChanges) {
-      setFiltersInfo({
-        filterColumns: filterCols
+    const filterCols: Filter[] = Object.entries(filters)
+      .filter(([, value]) => value)
+      .map(([key, value]) => ({ key, value }));
+    // Detect added, removed and changed filters
+    const filterChanges = filterCols.length !== filtersInfo.filterColumns.length
+      || filterCols.some(f => {
+        const current = filtersInfo.filterColumns.find(c => c.key === f.key);
+        return !current || "" + current.value !== "" + f.value;
       });
-    }
-    setSortInfo({
-      type: sorter.columnKey,
-      order: sorter.order
-    });
+    if (filterChanges) setFiltersInfo({ filterColumns: filterCols });
+    setSortInfo({ type: sorter.columnKey, order: sorter.order });
+  };
+
+  const sortData = (data: HealthStatusMirrorDTO[]) => {
+    if (!sortInfo.order) return data;
+    const sorted = [...data].sort(compareField(sortInfo.type));
+    return sortInfo.order === "descend" ? sorted.reverse() : sorted;
+  };
+
+  const applyFilters = (data: HealthStatusMirrorDTO[]) => {
+    if (!filtersInfo.filterColumns.length) return [...data];
+
+    return data.filter(mirror => filtersInfo.filterColumns.every(({ key, value }) =>
+      ("" + mirror[key]).toLowerCase().includes(("" + value).toLowerCase())));
   };
 
   const fetchData = async () => {
     const { data } = await getApi<HealthStatusMirrorsDTOResponse>(mirrorApiURL, signal);
-    setMirrorData(data?.data.sort((a, b) => {
-      return (a.consistency_group_label?.localeCompare(b.consistency_group_label, 'en') < b.consistency_group_label?.localeCompare(a.consistency_group_label, 'en') ? -1 : 1);
-    }));
+    setMirrorData([...(data?.data ?? [])].sort(compareField(CONSISTENCY_GROUP_LABEL)));
   };
 
   useEffect(() => {
-    if (sortInfo.type !== undefined) {
+    if (!oldMirrorData.length) return;
 
-      const columns: ColProps<HealthStatusMirrorDTO & IGridEntry>[] = [
-        {
-          title: 'Consistency Group',
-          dataIndex: 'consistency_group_label',
-          key: 'consistency_group_label',
-          filter: { field: ["consistency_group_label"], type: "string" },
-          minWidth: consistencyGroupSorted ? getMinWidth(oldMirrorData) : 150,
-          sorter: (a, b) => {
-            return 0;
-          },
-          sortOrder: sortInfo.type === "consistency_group_label" ? sortInfo.order : undefined
-        },
-        {
-          title: 'Consistency Group ID',
-          dataIndex: 'consistency_group_id',
-          key: 'consistency_group_id',
-          filter: { field: ["consistency_group_id"], type: "string" },
-          sorter: (a, b) => {
-            return 0;
-          },
-          sortOrder: sortInfo.type === "consistency_group_id" ? sortInfo.order : undefined
-        },
-        {
-          title: 'Source Storage',
-          dataIndex: 'system_name',
-          key: 'system_name',
-          minWidth: 120,
-          filter: { field: ["system_name"], type: "string" },
-          sorter: (a, b) => {
-            return 0;
-          },
-          render: (val, record) => {
-            return record.s_device_url ? <XmLink to={GLOB.menuService.getRouteLink(record.s_device_url)}>{val}</XmLink> : <span>{val}</span>;
-          },
-          sortOrder: sortInfo.type === "system_name" ? sortInfo.order : undefined
-
-        },
-        {
-          title: 'Source Volume',
-          dataIndex: 'source_item_label',
-          key: 'source_item_label',
-          minWidth: 120,
-          filter: { field: ["source_item_label"], type: "string" },
-          sorter: (a, b) => {
-            return 0;
-          },
-          render: (val, record) => {
-            return record.s_item_url ? <XmLink to={GLOB.menuService.getRouteLink(record.s_item_url)}>{val}</XmLink> : <span>{val}</span>;
-          },
-          sortOrder: sortInfo.type === "source_item_label" ? sortInfo.order : undefined
-        },
-        {
-          title: 'Type / State',
-          dataIndex: 'type_state',
-          key: 'type_state',
-          minWidth: 250,
-          filter: { field: ["type_state"], type: "string" },
-          sorter: (a, b) => {
-            return SeverityValues[a.severity] - SeverityValues[b.severity];
-          },
-          render: (val, record) => val ? record.direction === "left" ? <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "100%" }}><ImArrowLeft className={`xm-hs`} style={{ color: `${MIRROR_COLORS[record.severity]}`, marginRight: "4px" }} />{record.type_state}</span> : <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "100%" }}><ImArrowRight className={`xm-hs`} style={{ color: `${MIRROR_COLORS[record.severity]}`, marginRight: "4px" }} />{record.type_state}</span> : "",
-          sortOrder: sortInfo.type === "type_state" ? sortInfo.order : undefined
-
-        },
-        {
-          title: 'Target Storage',
-          dataIndex: 'remote_system_name',
-          key: 'remote_system_name',
-          minWidth: 120,
-          filter: { field: ["remote_system_name"], type: "string" },
-          sorter: (a, b) => {
-            return 0;
-          },
-          render: (val, record) => {
-            return record.t_device_url ? <XmLink to={GLOB.menuService.getRouteLink(record.t_device_url)}>{val}</XmLink> : <span>{val}</span>;
-          },
-          sortOrder: sortInfo.type === "remote_system_name" ? sortInfo.order : undefined
-
-        },
-        {
-          title: 'Target Volume',
-          dataIndex: 'target_item_label',
-          key: 'target_item_label',
-          minWidth: 120,
-          filter: { field: ["target_item_label"], type: "string" },
-          sorter: (a, b) => {
-            return 0;
-          },
-          render: (val, record) => {
-            return record.t_item_url ? <XmLink to={GLOB.menuService.getRouteLink(record.t_item_url)}>{val}</XmLink> : <span>{val}</span>;
-          },
-          sortOrder: sortInfo.type === "target_item_label" ? sortInfo.order : undefined
-
-        },
-        {
-          title: 'Progress',
-          dataIndex: 'progress',
-          key: 'progress',
-          minWidth: 80,
-          filter: { field: ["progress"], type: "string" },
-          render: (val, record) => {
-            return val ? <meter value={val} min="0" max="100" optimum={0} low={80} high={95} style={{ width: '100%' }}
-              title={val + '% progress'}>{val}</meter> : "";
-          },
-          sorter: (a, b) => {
-            return 0;
-          },
-          sortOrder: sortInfo.type === "progress" ? sortInfo.order : undefined
-        },
-        {
-          title: 'Freeze Time',
-          dataIndex: 'freeze_time',
-          key: 'freeze_time',
-          minWidth: 150,
-          sorter: (a, b) => {
-            return 0;
-          },
-          sortOrder: sortInfo.type === "freeze_time" ? sortInfo.order : undefined
-        },
-
-      ];
-
-      if (sortInfo.order === undefined) {
-        setMirrorData(oldMirrorData);
-      } else if (oldSortInfo.order === "ascend" && sortInfo.order === "descend" && oldSortInfo.type === sortInfo.type) {
-        setMirrorData([...mirrorData.reverse()]);
-      } else {
-        setMirrorData([...mirrorData.sort((a, b) => {
-          return (a[sortInfo.type] ? GLOB.naturalSort(a[sortInfo.type], b[sortInfo.type]) ? -1 : 1 : -1);
-        })]);
-      }
-
-      setCols(columns);
-      setOldSortInfo(sortInfo);
-    }
+    const newData = sortData(applyFilters(oldMirrorData));
+    setMirrorData(newData);
+    if (sortInfo.type !== CONSISTENCY_GROUP_LABEL) expandAllGroups(newData);
   }, [sortInfo]);
 
   useEffect(() => {
-    const filterMap: Record<string, string | number> = {};
+    if (!oldMirrorData.length) return;
 
-    for (const val of filtersInfo.filterColumns) {
-      filterMap[val.key] = val.value;
-    }
-
-    if (filtersInfo.filterColumns.length) {
-
-      setMirrorData(oldMirrorData.filter((mirror) => {
-        for (const key in filterMap) {
-          if (!(("" + mirror[key]).toLowerCase().includes(("" + filterMap[key]).toLowerCase()))) {
-            return false;
-          }
-        }
-        return true;
-      }));
-    } else {
-      const cols = columns;
-      cols[0].minWidth = getMinWidth(oldMirrorData);
-    }
-
+    const newData = sortData(applyFilters(oldMirrorData));
+    setMirrorData(newData);
+    if (filtersInfo.filterColumns.some(f => f.key !== CONSISTENCY_GROUP_LABEL)) expandAllGroups(newData);
   }, [filtersInfo]);
 
   useEffect(() => {
-    if (mirrorData?.length && !oldMirrorData.length) {
-      const cs = cols;
-      //setExpandedRowKeys(mirrorData.map(({ consistency_group_label }) => consistency_group_label));
-      cs[0].minWidth = getMinWidth(mirrorData);
-      setCols([...cs]);
-      setOldMirrorData(mirrorData);
-    }
+    if (mirrorData.length && !oldMirrorData.length) setOldMirrorData([...mirrorData]);
   }, [mirrorData]);
 
   useEffect(() => {
-    if (!mirrors) {
-      void fetchData();
-    } else {
-      setMirrorData(mirrors.sort((a, b) => GLOB.naturalSort(a?.consistency_group_label, b?.consistency_group_label)));
-    }
+    if (mirrors) setMirrorData([...mirrors].sort(compareField(CONSISTENCY_GROUP_LABEL)));
+    else void fetchData();
   }, []);
 
+  const dataSource = useMemo(() => consistencyGroupSorted
+    ? groupData(mirrorData, [CONSISTENCY_GROUP_LABEL])
+    : mirrorData.map(m => ({ ...m, key: rowKey(m) })),
+    [mirrorData, consistencyGroupSorted]);
 
-  return (
-    mirrorData?.length ?
-      <gs.Grid
+  const divRef = useRef<HTMLDivElement>(null);
+
+  return (<div ref={divRef}>
+    {(mirrorData.length || oldMirrorData.length) ?
+      <tscope.XmTable
+        forceVirtual
         onChange={handleChange}
         expandable={{
-          expandedRowKeys: expandedRowKeys,
-          onExpand: (expanded, record) => updateExpandedRowKeys({ record })
+          expandedRowKeys,
+          onExpand: (_expanded, record) => toggleGroup(record)
         }}
         style={{ minWidth: "200px" }}
         className='xm-mirror'
-        dataSource={mirrorData ? consistencyGroupSorted ? groupData(mirrorData, ["consistency_group_label"]) : mirrorData : []}
-        columns={cols}
+        dataSource={dataSource}
+        columns={columns}
+        scroll={{ y: DomUtil.closestScrollable(divRef.current)?.clientHeight - SCROLL_HEIGHT_RESERVE }}
       />
       :
-      <div>No mirroring relationships found.<br></br><a href="https://xormon.com/copyservices-monitoring.php" target="_blank" rel="noopener noreferrer">Supported Technology</a></div>
+      <div>No mirroring relationships found.<br /><a href="https://xormon.com/copyservices-monitoring.php" target="_blank" rel="noopener noreferrer">Supported Technology</a></div>
+    }</div>
   );
 };
 

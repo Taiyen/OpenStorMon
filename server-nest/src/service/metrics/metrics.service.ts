@@ -1,11 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectEntityManager, InjectRepository } from '@nestjs/typeorm';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { getDataSource } from '@xormon/config/dataSource';
-import { Aggregation } from '@xormon/entity/aggregation.entity';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { Aggregation } from '@entity/aggregation.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { EntityManager, In, Repository } from 'typeorm';
 
 @Injectable()

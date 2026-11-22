@@ -17,6 +17,8 @@ const swatchStyle: CSSProperties = {
   cursor: 'pointer',
 };
 
+const centerStyle: CSSProperties = { display: 'grid', placeItems: 'center' };
+
 interface Props extends Pick<ColorPickerProps, 'value' | 'onChange'> {
   colors: CustomLinkColor[];
   loading: boolean;
@@ -44,9 +46,12 @@ const ColorTrigger = ({ value, onChange, colors: colorsProp, loading, onChangeCo
   const pickPreset = (hex: string) => onChange?.(new AggregationColor(hex), hex);
   const removeColor = (id: string) => setColors(prev => prev.filter(c => c.id !== id));
 
+  const currentHex = typeof value === 'string' ? value : undefined;
+  const colorAlreadySaved = !!currentHex && colors.some(c => c.color.toLowerCase() === currentHex.toLowerCase());
+
   const addCurrentColor = () => {
-    const hex = typeof value === 'string' ? value : undefined;
-    if (!hex || addingColor || colors.some(c => c.color.toLowerCase() === hex.toLowerCase()))
+    const hex = currentHex;
+    if (!hex || addingColor || colorAlreadySaved)
       return;
 
     setAddingColor(true);
@@ -119,18 +124,24 @@ const ColorTrigger = ({ value, onChange, colors: colorsProp, loading, onChangeCo
                   );
                 })}
                 {!editMode &&
-                <Tooltip title="Add current color">
-                  <button
-                    type="button"
-                    aria-label="Add current color"
-                    onClick={addCurrentColor}
-                    style={{ ...swatchStyle, background: 'transparent', border: '1px solid var(--ant-color-border)' }}
-                  >
-                      <Spin spinning={addingColor} delay={500} indicator={<LoadingOutlined spin style={{ fontSize: '0.8em' }} />}>
+                  <Tooltip title={colorAlreadySaved ? 'Color is already saved' : 'Add current color'}>
+                    <button
+                      type="button"
+                      aria-label="Add current color"
+                      aria-disabled={colorAlreadySaved}
+                      onClick={addCurrentColor}
+                      style={{
+                        ...swatchStyle,
+                        background: 'transparent',
+                        border: '1px solid var(--ant-color-border)',
+                        ...(colorAlreadySaved && { color: 'var(--ant-color-text-disabled)', background: 'var(--ant-color-bg-container-disabled)', cursor: 'not-allowed' }),
+                      }}
+                    >
+                      <Spin spinning={addingColor} delay={500} styles={{ root: centerStyle, container: centerStyle }} indicator={<LoadingOutlined spin style={{ fontSize: '0.8em' }} />}>
                         <PlusOutlined style={{ fontSize: '0.8em' }} />
                       </Spin>
-                  </button>
-                </Tooltip>
+                    </button>
+                  </Tooltip>
                 }
               </div>}
           </div>

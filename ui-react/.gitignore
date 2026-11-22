@@ -44,4 +44,5 @@ yarn.lock
 .superpowers/
 docs/
 .claude/worktrees/
-
+.claude/*.local.md
+.worktrees/

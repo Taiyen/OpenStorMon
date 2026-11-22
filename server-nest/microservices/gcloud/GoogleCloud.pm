@@ -185,6 +185,13 @@ sub listInstances {
           }
         }
 
+        if ( $item->{status} eq "TERMINATED" || $item->{status} eq "STOPPED" || $item->{status} eq "SUSPENDED" ) {
+          $data{specification}{compute}{ $item->{id} }{power_state} = "off";
+        }
+        else {
+          $data{specification}{compute}{ $item->{id} }{power_state} = "on";
+        }
+
         my $diskSize = 0;
         for ( @{ $item->{disks} } ) {
           my $disk = $_;

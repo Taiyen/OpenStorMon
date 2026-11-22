@@ -112,6 +112,22 @@ export class IBMCloudDataType extends IBMCloudProps implements DataPropsType {
   //SOME_OTHER_VAR?: string;
 }
 
+const REGION_DISPLAY_NAMES: Record<string, string> = {
+  "us-east": "Washington DC",
+  "us-south": "Dallas",
+  "ca-tor": "Toronto",
+  "ca-mon": "Montreal",
+  "br-sao": "Sao Paulo",
+  "eu-de": "Frankfurt",
+  "eu-es": "Madrid",
+  "eu-gb": "London",
+  "au-syd": "Sydney",
+  "jp-osa": "Osaka",
+  "jp-tok": "Tokyo",
+  "in-che": "Chennai",
+  "in-mum": "Mumbai",
+};
+
 export class IBMCloud extends CoreRequestHandler<IBMCloudDataType, IBMPCloudAccount> {
 
   private powerWorkspaceHierarchy: SubsystemHierarchy = {
@@ -425,6 +441,25 @@ export class IBMCloud extends CoreRequestHandler<IBMCloudDataType, IBMPCloudAcco
       }
       //TODO: addd item:id slice for linux ids
     }
+  }
+
+  async regions(): Promise<IBMCloudVPCRegion[]> {
+    await this.setToken();
+
+    const { regions } = await this.processRequest<{ regions: { name: string, endpoint: string }[] }>(
+      {
+        url: "https://us-south.iaas.cloud.ibm.com/v1/regions?version=2024-10-01&generation=2",
+        dataPaths: [["body", "regions"]],
+        accessKeys: ["regions"]
+      },
+      RequestMethod.GET,
+    );
+
+    return (regions || []).map(region => ({
+      label: region.name,
+      name: REGION_DISPLAY_NAMES[region.name] || region.name,
+      url: `${region.endpoint}/v1`
+    }));
   }
 
   async getWorkspaces() {

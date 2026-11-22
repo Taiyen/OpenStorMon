@@ -1,28 +1,31 @@
 import { HEATMAP_FOLDER_ITEM_ID } from "@const/dashboard.constants";
+import { CustomLinksByItemResponseDTO, CustomLinksFlatResponseDTO, ItemCustomLinksByItem, UpdateCustomLinkDTO } from "@dto/customLinks.dto";
 import { Breadcrumb, BreadcrumbProps, Button, Card, Dropdown, Form, Modal, Tooltip } from "antd";
 import { ItemType } from "antd/es/breadcrumb/Breadcrumb";
+import { AxiosError } from "axios";
 import { FC, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BsBookmarkStar, BsBookmarkStarFill, BsLink45Deg } from "react-icons/bs";
 import { FaShare } from "react-icons/fa";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { useAppGlobStore } from "src/appGlobalStore";
 import { XmCgHeatmapFavorite } from "src/component/breadcrumb/XmCgHeatmapFavorite";
+import CustomLink from "src/content/tools/cmdb/customLinks/CustomLink";
+import CustomLinksFormList, { CustomLinkEntry } from "src/content/tools/cmdb/customLinks/CustomLinksFormList";
+import { sortCustomLinks } from "src/content/tools/cmdb/customLinks/sortCustomLinks";
+import { API_URL } from "src/data/Api";
 import { RoutePath } from "src/data/Routes";
 import { MenuNode } from "src/model/MenuNode";
 import { Log } from "src/service/log.service";
+import { getApi, putApi } from "src/util/apiCalls";
 import { GLOB } from "src/util/Glob";
 import './Breadcrumb.less';
 import { addOrDeleteMenuFavorite } from "./menuFavoritesService";
-import { API_URL } from "src/data/Api";
-import { getApi, putApi } from "src/util/apiCalls";
-import { CustomLinksByItemResponseDTO, CustomLinksFlatResponseDTO, ItemCustomLinksByItem, UpdateCustomLinkDTO } from "@dto/customLinks.dto";
-import { AxiosError } from "axios";
-import CustomLink from "src/content/tools/cmdb/customLinks/CustomLink";
-import CustomLinksFormList, { CustomLinkEntry } from "src/content/tools/cmdb/customLinks/CustomLinksFormList";
 
 const heatmap = 'Heatmap';
 const tabHeatmap = '#tab=' + heatmap;
 const tabSubHeatmap = `${tabHeatmap}&subTab=${heatmap}`;
+
+export const BREADCRUMB_CLASS = 'xm-breadcrumb' as const;
 
 export const XmBreadcrumb: FC<{ bread?: BreadcrumbProps; } & { isSummary?: boolean; }> = props => {
   const params = new URLSearchParams(GLOB.location?.search);
@@ -36,7 +39,8 @@ export const XmBreadcrumb: FC<{ bread?: BreadcrumbProps; } & { isSummary?: boole
     menuFavorites.some(mf => mf.url === GLOB.location?.pathname + GLOB.location?.search)
   );
 
-  const [customLinks, setCustomLinks] = useState<ItemCustomLinksByItem['custom_links']>([]);
+  const [customLinks, setCustomLinksState] = useState<ItemCustomLinksByItem['custom_links']>(undefined);
+  const setCustomLinks = (links: ItemCustomLinksByItem['custom_links']) => setCustomLinksState(sortCustomLinks(links));
   const [isLoadingCustomLinks, setIsLoadingCustomLinks] = useState(true);
   const [isCustomLinksModalOpen, setIsCustomLinksModalOpen] = useState(false);
 
@@ -47,7 +51,7 @@ export const XmBreadcrumb: FC<{ bread?: BreadcrumbProps; } & { isSummary?: boole
 
   useLayoutEffect(() => {
     const container = containerRef.current;
-    if (!container || customLinks.length === 0)
+    if (!container || customLinks?.length === 0)
       return;
 
     const measure = () => {
@@ -56,8 +60,8 @@ export const XmBreadcrumb: FC<{ bread?: BreadcrumbProps; } & { isSummary?: boole
       if (!nav || !links)
         return;
 
-      // title is centered, so the free space on each side is (container - title) / 2
-      const rightGap = (container.clientWidth - nav.offsetWidth) / 2;
+      // the links' right edge is set by CSS, so measure from where they end to where the title ends
+      const rightGap = links.getBoundingClientRect().right - nav.getBoundingClientRect().right;
       setAreLinksCollapsed(links.scrollWidth + 8 > rightGap);
     };
 
@@ -76,7 +80,7 @@ export const XmBreadcrumb: FC<{ bread?: BreadcrumbProps; } & { isSummary?: boole
     (() => {
       getApi<CustomLinksByItemResponseDTO>(`${API_URL.CONFIGURATION}/custom-links/${itemId}`, controller.signal).then(
         ({ data: { data } },) => {
-          if (data?.custom_links)
+          if (data?.show_custom_links_config && data?.custom_links)
             setCustomLinks(data.custom_links);
         },
         (reason: AxiosError) => {
@@ -131,19 +135,19 @@ export const XmBreadcrumb: FC<{ bread?: BreadcrumbProps; } & { isSummary?: boole
   const items: ItemType[] = [
     ...MenuNode.getParentNodes(GLOB.selectedItem).map((mn, index, array) => ({
       key: mn.url || mn.key,
-      title: index === array.length - 1 ? <a onClick={GLOB.scrollSelectedItemIntoView}>{mn.titleText || mn.title}</a>
+      title: index === array.length - 1 ? <a title="Scroll this item into left menu view" onClick={GLOB.scrollSelectedItemIntoView}>{mn.titleText || mn.title}</a>
         : mn.titleText || mn.title
     })),
     ...(props.isSummary ? [{
-    key: 'summary',
-    title: <Tooltip title="Adds this summary page to your favorites for easy access in the top right corner.">
-      <Button disabled={isLoadingFavorites} onClick={addSummaryFavorite} data-testid="favorite-btn" aria-pressed={isFavorite}>{
-        isFavorite
-          ? <BsBookmarkStarFill size={"0.8rem"} />
-          : <BsBookmarkStar size={"0.8rem"} style={{ strokeWidth: 0.3 }} />
-      }</Button></Tooltip>
+      key: 'summary',
+      title: <Tooltip title="Adds this summary page to your favorites for easy access in the top right corner.">
+        <Button disabled={isLoadingFavorites} onClick={addSummaryFavorite} data-testid="favorite-btn" aria-pressed={isFavorite}>{
+          isFavorite
+            ? <BsBookmarkStarFill size={"0.8rem"} />
+            : <BsBookmarkStar size={"0.8rem"} style={{ strokeWidth: 0.3 }} />
+        }</Button></Tooltip>
     }] : []),
-    ...(itemId ? [{
+    ...(itemId && customLinks ? [{
       key: 'customLinks',
       title: <Tooltip title="Manage custom links for this item.">
         <Button data-testid="custom-links-btn" disabled={isLoadingCustomLinks} onClick={() => setIsCustomLinksModalOpen(true)}>
@@ -153,13 +157,13 @@ export const XmBreadcrumb: FC<{ bread?: BreadcrumbProps; } & { isSummary?: boole
     }] : [])
   ];
 
-  return <div ref={containerRef} className="xm-breadcrumb xm-breadcrumb-center" style={{ flexWrap: 'wrap' }}>
+  return <div ref={containerRef} className={`${BREADCRUMB_CLASS} ${BREADCRUMB_CLASS}-center`} style={{ flexWrap: 'wrap' }}>
     <Breadcrumb separator="|" {...props.bread} className={` ${props.bread?.className || ''}`} items={items} />
     {GLOB.selectedClass === RoutePath.CUSTOM_GROUPS && (GLOB.location.hash === tabHeatmap || GLOB.location.hash === tabSubHeatmap) && <XmCgHeatmapFavorite className="xm-bread-side star" />}
     {GLOB.selectedClass === RoutePath.DASHBOARD && GLOB.selectedItem.parent?.itemId === HEATMAP_FOLDER_ITEM_ID
       && <Link className="hover-info xm-bread-side" title="Jump to related page"
         to={`${RoutePath.CUSTOM_GROUPS}/${GLOB.selectedItem.itemId}`}><FaShare /></Link>}
-    {customLinks.length > 0 && <>
+    {customLinks?.length > 0 && <>
       <div ref={linksMeasureRef} className="xm-bread-links xm-bread-links-measure" aria-hidden>
         {customLinks.map(link => <CustomLink key={link.id} {...link} />)}
       </div>
@@ -174,7 +178,7 @@ export const XmBreadcrumb: FC<{ bread?: BreadcrumbProps; } & { isSummary?: boole
           : customLinks.map(link => <CustomLink key={link.id} {...link} />)}
       </div>
     </>}
-    {itemId && <CustomLinksModal
+    {itemId && customLinks && <CustomLinksModal
       key={`${customLinks.length}`}
       open={isCustomLinksModalOpen}
       itemId={itemId}

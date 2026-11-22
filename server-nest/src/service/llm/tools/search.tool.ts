@@ -1,8 +1,8 @@
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { propertyHelpers, sharedProperties, ToolDefinition } from './ToolDefinition';
 import { getDataSource } from '@xormon/config/dataSource';
 import { ILike, In, FindOptionsRelations, Any } from 'typeorm';
-import { TagValueItem } from '@xormon/entity/tagValueItem.entity';
+import { TagValueItem } from '@entity/tagValueItem.entity';
 import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { getParentsData, getVendors, getWwnData } from './configuration.tool';
 import { Item } from '@xormon/service/configuration/Item';
@@ -93,8 +93,8 @@ export const handleTechnology = (subsystem: string, technology: string, os?: str
     technology = 'power';
   }
 
-  _class = ['pool', 'volume', 'device'].includes(subsystem) 
-    ? 'storage' 
+  _class = ['pool', 'volume', 'device'].includes(subsystem)
+    ? 'storage'
     : ['vm', 'ec2', 'server'].includes(subsystem)
       ? 'virtualization'
       : undefined;
@@ -134,7 +134,7 @@ export const findItems = async <T = string | ObjectItem[]>(props: {subsystem: st
   }
 
   let { subsystems, hwType, _class, properties } = handleTechnology(props.subsystem, props.technology, props.os);
-  
+
   //console.log("Searching items with", { subsystems, hwType, _class, properties });
 
   let relations:FindOptionsRelations<ObjectItem> = {};
@@ -150,15 +150,15 @@ export const findItems = async <T = string | ObjectItem[]>(props: {subsystem: st
   if (properties || props.withProperties) {
     relations.properties = true;
   }
-  
+
   //console.log(hwType, subsystems, _class, props.parent, properties)
-  
+
   let items = (
     await getDataSource()
       .getRepository(ObjectItem)
       .find({
-        relations: Object.keys(relations).length > 0 
-          ? relations 
+        relations: Object.keys(relations).length > 0
+          ? relations
           : undefined,
         where: {
           label: props.labels
@@ -167,16 +167,16 @@ export const findItems = async <T = string | ObjectItem[]>(props: {subsystem: st
               : ILike(`%${props.labels}%`)
             : undefined,
 
-          // label: props.labels 
+          // label: props.labels
           //   //? props.labels.includes(",")
-          //     ? Any(props.labels.split(",").map(l => l.trim()).filter(l => l.length > 0)) 
+          //     ? Any(props.labels.split(",").map(l => l.trim()).filter(l => l.length > 0))
           //     //: ILike(`%${props.labels}%`)
           //   : undefined,
           hw_type: hwType,
           subsystem: subsystems.length > 0  && subsystems[0] !== undefined ? In(subsystems) : undefined,
           parents: props.parent ? {
             _parent: {
-              //label: ILike(`%${props.parent}%`),  
+              //label: ILike(`%${props.parent}%`),
               label: props.parent,
             }
           } : undefined,
@@ -253,7 +253,7 @@ export const findItems = async <T = string | ObjectItem[]>(props: {subsystem: st
     configurations = { ...configurations, ...Storage.configurations};
   }
 
-  // const configurations = items.length >= 1 && !props.returnObjectItem 
+  // const configurations = items.length >= 1 && !props.returnObjectItem
   //   ? await MetricsWrapper.getConfigurationFindClass(items[0].hw_type, items[0].subsystem)
   //   : undefined
 

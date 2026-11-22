@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
 import { createHash } from "@xormon/util/crypto";
 
 @Injectable()

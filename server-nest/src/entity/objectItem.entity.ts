@@ -42,6 +42,8 @@ import { SnapshotEntity } from './snapshot.entity';
 import { ItemInterface } from './itemInterface.entity';
 import { ItemIp } from './itemIp.entity';
 import { Event } from './event.entity';
+import { ProcessSnapshot } from './processSnapshot.entity';
+import { AgentMappingCandidate } from "./agentMappingCandidate.entity";
 
 @Entity({ name: 'object_items', synchronize: false })
 @Index(['hw_type', 'subsystem'])
@@ -111,6 +113,9 @@ export class ObjectItem {
 
   @OneToOne(() => AgentMapping, (agentMappings) => agentMappings._agent)
   agent_host?: AgentMapping;
+
+  @OneToOne(() => AgentMappingCandidate, (agentMappingCandidate) => agentMappingCandidate._item)
+  mapping_candidate?: AgentMappingCandidate;
 
   @OneToMany(() => HostcfgRelation, (hostcfgRelations) => hostcfgRelations._item)
   hostcfg_relations?: HostcfgRelation[];
@@ -183,4 +188,7 @@ export class ObjectItem {
 
   @OneToMany(() => Event, (event) => event._item)
   _events?: Event[];
+
+  @OneToMany(() => ProcessSnapshot, (processSnapshot) => processSnapshot._item)
+  process_snapshots?: ProcessSnapshot[];
 }

@@ -36,6 +36,8 @@ use JSON;
 use Cwd qw( abs_path );
 use File::Basename qw( dirname );
 use lib dirname( abs_path( $0 ) );
+use LWP::UserAgent;
+use HTTP::Request;
 
 # use XoruxEdition;
 
@@ -563,7 +565,12 @@ my $date     = "";
 my $act_time = localtime();
 print "Vmware    start: $host $act_time PID " . $$ . " ScriptSize $actprogsize\n" if $DEBUG;
 
-print "Perl version   : $] \n";
+use Net::Domain qw (hostname hostfqdn hostdomain);
+my $fqdn = hostfqdn();
+# print "my fqdn is $fqdn\n";
+my $machine_user = $ENV{LOGNAME} || $ENV{USER} || getpwuid($<);
+
+print "Perl version   : $] User:$machine_user, fqdn = $fqdn\n";
 # sleep 120; # when testing
 
 # $host looks like atom from VMWARE_LIST="XoruX|vmware|lpar2rrd"
@@ -612,6 +619,8 @@ sub load_hmc {
   # return if $alias eq "<your alias>"; # testing purposes
   # return if $alias eq "cl_test"; # testing purposes
 
+  # get_vcenter_version_with_restapi();
+
   eval {
     # 1st connect
 
@@ -631,6 +640,8 @@ sub load_hmc {
     my $ret = $@;
     chomp($ret);
     error( "vmw2rrd failed during connect for username='$host_username', host='$host_ip' : $ret " . __FILE__ . ":" . __LINE__ ); # password='$host_password'
+    # try using REST API
+	get_vcenter_version_with_restapi();
     exit(1);
   }
 
@@ -1140,7 +1151,8 @@ sub load_hmc {
       # fetch datastores
       $datastore_list = Vim::find_entity_views( view_type => "Datastore", properties => [ 'name', 'summary', 'vm', 'host', 'info', 'parent' ], begin_entity => $datacenter );
       if ( ! @$datastore_list ) {
-		error( "Undefined datastore_list in vmware $host $alias: datacenter " . $datacenter->name . "(skip it) " . __FILE__ . ":" . __LINE__ ) && next;
+		# error( "Undefined datastore_list in vmware $host $alias: datacenter " . $datacenter->name . "(skip it) " . __FILE__ . ":" . __LINE__ ) && next;
+		error( "Undefined datastore_list in vmware $host $alias: datacenter " . $datacenter->name . "(skip it) " . __FILE__ . ":" . __LINE__ );
       }
 
       # print Dumper("907",$datastore_list);
@@ -1317,12 +1329,13 @@ sub load_hmc {
         }
 	  }
       $group_list = ""; #clear ram memory 
-      $host = $h_name;
 
-      init_perf_counter_info($et_VirtualMachine);    # get counter IDS
-                                                     # print Dumper (@$all_counters); # this for some reason blocked next line and made finish of script
-      datastore_perf($datacenter_uuid);
-      $host = $host_orig;
+      if ( @$datastore_list ) {
+        $host = $h_name;
+        init_perf_counter_info($et_VirtualMachine);    # get counter IDS
+        datastore_perf($datacenter_uuid);
+        $host = $host_orig;
+	  }
     }
   }
   else {
@@ -1895,28 +1908,28 @@ sub cluster_perf_engine {
 	    # try_vsan_perf($cluster, $st_date, $end_date); # not here -> must be later
 
 	  }
-      if ($cluster_name eq "CL-Merit") {
-        $cluster_conf{"$managedname"."_"."$host"}{Total_SSD_Capacity} = 2800000000000;
-        $cluster_conf{"$managedname"."_"."$host"}{Total_SSD_Capacity_Reserved} = 280000000000;
+      if ($cluster_name eq "CL-Merit") { # it goes to TiB
+        $cluster_conf{"$managedname"."_"."$host"}{Total_SSD_Capacity} = 2800000000;
+        $cluster_conf{"$managedname"."_"."$host"}{Total_SSD_Capacity_Reserved} = 280000000;
         $cluster_conf{"$managedname"."_"."$host"}{Total_SSD_Capacity_Reserved_Proc} = 10;
-        $cluster_conf{"$managedname"."_"."$host"}{Total_SSD_Capacity_Used} = 1400000000000;
+        $cluster_conf{"$managedname"."_"."$host"}{Total_SSD_Capacity_Used} = 1400000000;
         $cluster_conf{"$managedname"."_"."$host"}{Total_SSD_Capacity_Used_Proc} = 50;
-        $cluster_conf{"$managedname"."_"."$host"}{Total_MD_Capacity} = 176660000000000;
-        $cluster_conf{"$managedname"."_"."$host"}{Total_MD_Capacity_Reserved} = 1110000000000;
+        $cluster_conf{"$managedname"."_"."$host"}{Total_MD_Capacity} = 176660000000;
+        $cluster_conf{"$managedname"."_"."$host"}{Total_MD_Capacity_Reserved} = 1110000000;
         $cluster_conf{"$managedname"."_"."$host"}{Total_MD_Capacity_Reserved_Proc} = 0.6;
-        $cluster_conf{"$managedname"."_"."$host"}{Total_MD_Capacity_Used} = 81150000000000;
+        $cluster_conf{"$managedname"."_"."$host"}{Total_MD_Capacity_Used} = 81150000000;
         $cluster_conf{"$managedname"."_"."$host"}{Total_MD_Capacity_Used_Proc} = 46.5;
         $cluster_conf{"$managedname"."_"."$host"}{vcente_name} = $alias;
         $cluster_conf{"$managedname"."_"."$host"}{vsan_name} = $cluster_name;
-		$totalSsdCapacity = 2800000000000;
-		$totalSsdCapacityReserved = 280000000000;
+		$totalSsdCapacity = 2800000000;
+		$totalSsdCapacityReserved = 280000000;
 		$totalSsdCapacityReservedPercent = 10;
-		$totalSsdCapacityUsed = 1400000000000;
+		$totalSsdCapacityUsed = 1400000000;
 		$totalSsdCapacityUsedPercent = 50;
-		$totalMdCapacity = 176660000000000;
-		$totalMdCapacityReserved = 1110000000000;
+		$totalMdCapacity = 176660000000;
+		$totalMdCapacityReserved = 1110000000;
 		$totalMdCapacityReservedPercent = 0.6;
-		$totalMdCapacityUsed = 81150000000000;
+		$totalMdCapacityUsed = 81150000000;
 		$totalMdCapacityUsedPercent = 46.5;
 
         # try_vsan_perf_cl_merit($cluster $st_date, $end_date); # just for my test # here -> must be later
@@ -3839,10 +3852,10 @@ sub datastore_perf_engine {
               next if ($readAveraged[$i] eq "U" and $writAveraged[$i]) eq "U"; # not necessary to send to rrd file
               $update_string .= "$vm_time_stamps[$i],$readAveraged[$i],$writAveraged[$i] ";
             }
-            if ($readAveraged_string ne "") {
+            if (($readAveraged_string ne "") and (($readAveraged_string =~ tr/ //) > 1)) { # do not print if only one minus is detected
               print "minus detected :for $dstr_uuid $vm_uuid:$readAveraged_string\n";
             }
-            if ($writAveraged_string ne "") {
+            if (($writAveraged_string ne "") and (($writAveraged_string =~ tr/ //) > 1)) { # do not print if only one minus is detected
               print "minus detected :for $dstr_uuid $vm_uuid:$writAveraged_string\n";
             }
 
@@ -4235,7 +4248,7 @@ sub hostsystem_perf {
         $fibre_channel_configuration{$fibrechannel_item_id}{portType} = $info->{'portType'}->{'val'};
         $fibre_channel_configuration{$fibrechannel_item_id}{portWorldWideName} = sprintf("%X",$info->{'portWorldWideName'});
         $fibre_channel_configuration{$fibrechannel_item_id}{wwn} = sprintf("%X",$info->{'portWorldWideName'});
-        $fibre_channel_configuration{$fibrechannel_item_id}{speed} = $info->{'speed'};
+        $fibre_channel_configuration{$fibrechannel_item_id}{speed} = $info->{'speed'} * 1000 * 1000 * 1000;
         $fibre_channel_configuration{$fibrechannel_item_id}{status} = $info->{'status'};
         $fibre_channel_configuration{$fibrechannel_item_id}{storageProtocol} = $info->{'storageProtocol'};
 		
@@ -4971,6 +4984,11 @@ sub hostsystem_perf {
           "hostcfg_id" => $hostcfg_id,
           "parents" => [@vm_parents]
         );
+
+        if (defined $vm_configuration{$vm_uuid}{os_uuid}) {
+          $vm_arch{mapping_value} = $vm_configuration{$vm_uuid}{os_uuid};
+        }
+
 		if (@vm_wwn) {
           $vm_arch{wwns} = \@vm_wwn;
 		}
@@ -5530,7 +5548,7 @@ sub print_fork_output {
     }
     close($fh);
 
-    print "$alias jak casto zde jsem OUT ".localtime()." \$total_length_of_pipe $total_length_of_pipe\n";
+    print "$alias print_fork_output OUT ".localtime()." \$total_length_of_pipe $total_length_of_pipe\n";
   }
   @returns = ();    # clear the filehandle list
   close $FH;
@@ -8583,6 +8601,7 @@ print Dumper ("173",@f_arr);
         if ($@) {
           error( "vmw2rrd failed, let \$values = \"\";: $@ " . __FILE__ . ":" . __LINE__ );
 		  $values = "";
+		  return;
           # exit(1);
         }
 
@@ -8759,13 +8778,17 @@ print Dumper ("310_ses_id",$session_id,"api_type",$api_type);
         $path = "vsan";
     }
 
+    # Use the actual connection port (defaults to 443 for a real vCenter, but a
+    # simulator/proxy may run on a non-standard port) instead of hardcoding 443,
+    # so the vSAN Health endpoint is reached on the same host:port as /sdk.
+    my $vsan_port = $url->port || 443;
     $options{connector}->{vsan_vim} = Vim->new(
         service_url =>
-        'https://' . $url->host . '/' . $service_url_path,
+        'https://' . $url->host . ':' . $vsan_port . '/' . $service_url_path,
         server => $url->host,
         protocol => "https",
         path => $path,
-        port => '443'
+        port => $vsan_port
     );
 #print Dumper ("327",$options{connector}->{vsan_vim});
 
@@ -9061,4 +9084,54 @@ for ( my $ix = 0; $ix < scalar @sampleInfo; $ix++ ) {
 #print "throughputWrite\n";
 #print Dumper (\@throughputWriteValues,@cl_vsan_throughput_write) ;
 
+}
+
+sub get_vcenter_version_with_restapi {
+
+# create HTTP client
+  my $ua = LWP::UserAgent->new;
+# Ignore non valid/self-signed SSL certificates
+	$ua->ssl_opts(
+				verify_hostname => 0,
+				SSL_verify_mode => 0
+				);
+  my $login_url = "https://$host_ip/api/session";
+	print "Autentization through RESTAPI for vCenter: $host_ip ...\n";
+# create POST request with Basic Authentication
+  my $req_login = HTTP::Request->new(POST => $login_url);
+	$req_login->authorization_basic($host_username, $host_password);
+	my $res_login = $ua->request($req_login);
+	if (!$res_login->is_success) {
+		print "Error when autentization: " . $res_login->status_line . "\n" . $res_login->decoded_content;
+		return;
+	}
+# Decode JSON answer and get token # vCenter API returns token directly as string in "" or as JSON object
+  my $session_id = JSON->new->allow_nonref->decode($res_login->decoded_content);
+	print " Success. Get info about version...\n";
+# URL endpoint to get version of appliance
+  my $version_url = "https://$host_ip/api/appliance/system/version";
+# create GET request
+  my $req_version = HTTP::Request->new(GET => $version_url);
+# add token into HTTP heading
+	$req_version->header('vmware-api-session-id' => $session_id);
+	my $res_version = $ua->request($req_version);
+	if (!$res_version->is_success) {
+		print "Error when getting version: " . $res_version->status_line;
+		return;
+	}
+# print result
+  my $version_data = decode_json($res_version->decoded_content);
+	print "--- Info about vCenter (REST API) ---\n";print "Product:    " . $version_data->{product} . "\n";print "Version:      " . $version_data->{version} . "\n";print "Build:      " . $version_data->{build} . "\n";print "Released:     " . $version_data->{releasedate} . "\n";print "Type:        " . $version_data->{type} . "\n";print "--------------------------------------\n";
+# check version if > 9.0 
+  my $act_version = $version_data->{version};
+  $act_version =~ s/\s//g;
+  (my $main, my $minor, undef) = split(/\./, $act_version);
+  print "this vcenter version $main.$minor\n";
+  if ($main > 8 and $minor > 0) {
+	print "ATTENTION, this vcenter version $main . $minor is not supported, ask XORUX help\n";
+  }
+# end session in vCenter (if necessary)
+  my $logout_req = HTTP::Request->new(DELETE => $login_url);
+	$logout_req->header('vmware-api-session-id' => $session_id);
+	$ua->request($logout_req);
 }

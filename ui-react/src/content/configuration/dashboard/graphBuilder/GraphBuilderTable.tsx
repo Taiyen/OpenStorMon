@@ -7,12 +7,12 @@ import { FormProviderProps } from 'antd/lib/form/context';
 import axios, { AxiosError } from 'axios';
 import { Attributes, PropsWithChildren, ReactElement, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { TreeMenuConfig } from 'src/component/dashboardTree/TreeContextMenu';
-import { GridScope } from 'src/component/grid/Grid';
-import { ColProps, IGridEntry } from "src/component/grid/gridTypes";
 import { XmHelp } from "src/component/help/XmHelp";
+import { XmTableScope } from 'src/component/table/XmTable';
+import { ColProps, XmTableEntry } from "src/component/table/tableTypes";
 import { createCustomGraph, deleteCustomGraph, getCustomGraph, updateCustomGraph } from 'src/content/configuration/dashboard/graphBuilder/dashboardCustomGraphService';
 import { API_URL } from 'src/data/Api';
-import { isClassLPAR } from 'src/data/Class';
+import { isClassWithHwType } from 'src/data/Class';
 import { usePrompt } from 'src/hook/usePrompt';
 import { Log } from 'src/service/log.service';
 import { GLOB } from 'src/util/Glob';
@@ -20,8 +20,6 @@ import './GraphBuilder.less';
 import { ActionsCell, DashboardGroupCell, HwTypeCell, NameCell, SubsystemCell, SubsystemLparCell } from './GraphBuilderColumns';
 import GraphBuilderRowDetail from './GraphBuilderRowDetail';
 import { FormGraph, GraphBuilderFormValues, IndexedGraph, SubsPromise, customGraphToFormValues, emptyFormValues, formValuesToDTO, resetFormTouched, subTypes, type GbTreeNode as TreeNode } from './graphBuilderTypes';
-
-const TOP_OFFSET = 150;
 
 // Errors live inside the collapsed Items / Metrics rows — table expands the row on failure.
 const ValidationFailedContext = createContext<((rowKey: string) => void) | null>(null);
@@ -54,7 +52,7 @@ export default function GraphBuilderTable({ cls, items, dashGroupTree, ancestors
   );
   // Client keys for unsaved rows — a counter (not list length) so rapid Adds can't collide.
   const newRowSeq = useRef(0);
-  const [gs] = useState(() => new GridScope<IndexedGraph>());
+  const [tscope] = useState(() => new XmTableScope<IndexedGraph>('plain'));
   const [activeRows, setActiveRows] = useState<string[]>([]);
   const [isLoadingDelete, setIsLoadingDelete] = useState(false);
 
@@ -69,9 +67,9 @@ export default function GraphBuilderTable({ cls, items, dashGroupTree, ancestors
   }, []);
   usePrompt({ message: 'You have unsaved custom graph!' }, dirtyKeys.size > 0);
 
-  const isLpar = isClassLPAR(cls);
+  const hasHwType = isClassWithHwType(cls);
   const [hwTypes, setHwTypes] = useState<IHwTypeBase[] | undefined>(undefined);
-  const [hwTypesLoading, setHwTypesLoading] = useState<boolean>(isLpar);
+  const [hwTypesLoading, setHwTypesLoading] = useState<boolean>(hasHwType);
   const [lparSubsystemLabels, setLparSubsystemLabels] = useState<Record<string, string>>({});
 
   const subsPromises = useRef<{ promises: Record<string, SubsPromise>; controller: AbortController; }>({
@@ -80,7 +78,7 @@ export default function GraphBuilderTable({ cls, items, dashGroupTree, ancestors
   });
 
   useEffect(() => {
-    if (!isLpar) return;
+    if (!hasHwType) return;
     const controller = new AbortController();
     const subsCache = { promises: {} as Record<string, SubsPromise>, controller: new AbortController() };
     subsPromises.current = subsCache;
@@ -99,7 +97,7 @@ export default function GraphBuilderTable({ cls, items, dashGroupTree, ancestors
       controller.abort();
       subsCache.controller.abort();
     };
-  }, [cls, isLpar]);
+  }, [cls, hasHwType]);
 
   const getSubsPromise = useCallback((hwType: string): SubsPromise | undefined => {
     if (!hwType) return undefined;
@@ -175,7 +173,7 @@ export default function GraphBuilderTable({ cls, items, dashGroupTree, ancestors
             Log.warn('Select items and metrics for the changed subsystem before saving.');
             return;
           }
-          const patch = { rule: detail.rule, metrics: detail.metrics, per_item: detail.per_item, __hydrated: true };
+          const patch = { rule: detail.rule, metrics: detail.metrics, per_item: detail.per_item, interval: detail.interval, legend: detail.legend, __hydrated: true };
           form.setFieldsValue(patch);
           save({ ...values, ...patch });
         },
@@ -227,6 +225,7 @@ export default function GraphBuilderTable({ cls, items, dashGroupTree, ancestors
         metrics: vals.metrics,
         per_item: vals.per_item,
         interval: vals.interval,
+        legend: vals.legend,
       };
       setGraphs(prev => [{
         class: vals.class ?? cls,
@@ -254,10 +253,9 @@ export default function GraphBuilderTable({ cls, items, dashGroupTree, ancestors
 
   const subsystemTextFor = useCallback((s: string | undefined) => {
     if (!s) return '';
-    return isLpar
-      ? lparSubsystemLabels[s] ?? s
-      : (subTypes[cls] ?? []).find(e => e.subsystem === s)?.label ?? s;
-  }, [isLpar, lparSubsystemLabels, cls]);
+    // A legacy LAN row keeps a class-wide subsystem, so the class list is the fallback.
+    return lparSubsystemLabels[s] ?? (subTypes[cls] ?? []).find(e => e.subsystem === s)?.label ?? s;
+  }, [lparSubsystemLabels, cls]);
 
   const hwTypeTextFor = useCallback((ht: string | undefined) => {
     if (!ht) return '';
@@ -276,8 +274,8 @@ export default function GraphBuilderTable({ cls, items, dashGroupTree, ancestors
     () => uniqueFilterOpts(graphs, g => g.dashboard_group_label, l => l),
     [graphs]);
 
-  const columns: ColProps<IndexedGraph & IGridEntry>[] = useMemo(() => {
-    const subsystemColumn: ColProps<IndexedGraph & IGridEntry> = {
+  const columns: ColProps<IndexedGraph & XmTableEntry>[] = useMemo(() => {
+    const subsystemColumn: ColProps<IndexedGraph & XmTableEntry> = {
       title: 'Subsystem',
       dataIndex: 'subsystem',
       minWidth: '12em',
@@ -286,12 +284,12 @@ export default function GraphBuilderTable({ cls, items, dashGroupTree, ancestors
       sorter: (a, b) => GLOB.naturalSort(subsystemTextFor(a.subsystem), subsystemTextFor(b.subsystem)),
       filters: subsystemFilterOpts,
       onFilter: (value, record) => record.subsystem === value,
-      render: () => isLpar
-        ? <SubsystemLparCell getSubsPromise={getSubsPromise} onSubsystemsLoaded={handleSubsystemsLoaded} />
+      render: () => hasHwType
+        ? <SubsystemLparCell cls={cls} getSubsPromise={getSubsPromise} onSubsystemsLoaded={handleSubsystemsLoaded} />
         : <SubsystemCell cls={cls} />,
     };
 
-    const typeColumn: ColProps<IndexedGraph & IGridEntry> = {
+    const typeColumn: ColProps<IndexedGraph & XmTableEntry> = {
       title: 'Type',
       dataIndex: 'hw_type',
       minWidth: '12em',
@@ -300,7 +298,7 @@ export default function GraphBuilderTable({ cls, items, dashGroupTree, ancestors
       sorter: (a, b) => GLOB.naturalSort(hwTypeTextFor(a.hw_type), hwTypeTextFor(b.hw_type)),
       filters: hwTypeFilterOpts,
       onFilter: (value, record) => record.hw_type === value,
-      render: () => <HwTypeCell hwTypes={hwTypes} loading={hwTypesLoading} />,
+      render: () => <HwTypeCell cls={cls} hwTypes={hwTypes} loading={hwTypesLoading} />,
     };
 
     return [
@@ -326,7 +324,7 @@ export default function GraphBuilderTable({ cls, items, dashGroupTree, ancestors
         onFilter: (value, record) => record.dashboard_group_label === value,
         render: (_, record) => <DashboardGroupCell treeData={dashGroupTree} ancestorsByGroupId={ancestorsByGroupId} treeComplete={treeComplete} treeMenu={treeMenu} fallbackLabel={record.dashboard_group_label} />,
       },
-      ...(isLpar ? [typeColumn] : []),
+      ...(hasHwType ? [typeColumn] : []),
       subsystemColumn,
       {
         key: 'actions',
@@ -336,7 +334,7 @@ export default function GraphBuilderTable({ cls, items, dashGroupTree, ancestors
       },
     ];
   }, [
-    isLpar, cls, hwTypes, hwTypesLoading, dashGroupTree, ancestorsByGroupId, treeComplete, treeMenu,
+    hasHwType, cls, hwTypes, hwTypesLoading, dashGroupTree, ancestorsByGroupId, treeComplete, treeMenu,
     getSubsPromise, handleSubsystemsLoaded, subsystemTextFor, hwTypeTextFor,
     subsystemFilterOpts, hwTypeFilterOpts, groupFilterOpts, handleDelete, handleClone,
   ]);
@@ -354,15 +352,13 @@ export default function GraphBuilderTable({ cls, items, dashGroupTree, ancestors
       <ValidationFailedContext.Provider value={handleValidationFailed}>
         <DirtyChangeContext.Provider value={handleDirtyChange}>
           <Form.Provider onFormFinish={handleSave}>
-            <gs.Grid
+            <tscope.XmTable
               loading={isLoadingDelete}
               className="xm-graph-builder-table"
               columns={columns}
               dataSource={graphs}
               rowKey={(g: IndexedGraph) => g.rowKey}
-              // No inner scroll: scroll={{y}} reserves a scrollbar column that shows as an
-              // empty trailing column where the scrollbar has width (e.g. Firefox).
-              noScrollY
+              fillHeight
               onRow={() => ({ 'aria-disabled': true })}
               expandable={{
                 expandedRowRender: g => <GraphBuilderRowDetail cls={g.class ?? cls} seed={g.__seed} />,
@@ -370,7 +366,6 @@ export default function GraphBuilderTable({ cls, items, dashGroupTree, ancestors
                 onExpand: (isOpen, g) => setActiveRows(isOpen ? [g.rowKey] : []),
               }}
               components={{ body: { wrapper: BodyWrapper } }}
-              topOffset={TOP_OFFSET}
             />
           </Form.Provider>
         </DirtyChangeContext.Provider>
@@ -395,6 +390,8 @@ function BodyWrapper(props: Readonly<PropsWithChildren>) {
 }
 
 function FormRow({ children, formData }: PropsWithChildren<{ formData: IndexedGraph; }>) {
+  // react compiler cannot track form.isFieldsTouched()
+  'use no memo';
   const [form] = Form.useForm<FormGraph>();
   const [isFormTouched, setIsFormTouched] = useState(form.isFieldsTouched());
   const onValidationFailed = useContext(ValidationFailedContext);

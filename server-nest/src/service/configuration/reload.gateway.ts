@@ -1,105 +1,68 @@
 import { BeforeApplicationShutdown, OnModuleInit } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
 import {
   MessageBody,
   OnGatewayConnection,
-  OnGatewayDisconnect,
-  OnGatewayInit,
   SubscribeMessage,
-  WebSocketGateway,
   WebSocketServer,
   WsResponse,
 } from '@nestjs/websockets';
-import { WebsocketGrafanaData, WebsocketLicenseData, WebsocketLLMData, WebsocketMessage, WebsocketReloadData, WebsocketSessionTimeoutData, WS_TOKEN_PARAM } from '@xormon/common/websocketMessage.dto';
-import { Server } from 'socket.io';
-import { PM2, PM2Message } from './PM2';
+import { WebsocketGrafanaData, WebsocketLicenseData, WebsocketLLMData, WebsocketMessage, WebsocketReloadData, WsReloadEventsFromServer, WebsocketSessionTimeoutData, WS_NS_RELOAD, WS_TOKEN_PARAM } from '@dto/websocketMessage.dto';
+import { DefaultEventsMap, Namespace, Socket } from 'socket.io';
+import { PM } from './PM';
 import { Grafana } from '../dashboard/Grafana';
-import { IncomingMessage } from 'http';
-import { User } from '../users/User';
-import { LLMService } from '../llm/llm.service';
+import { SOCKET_IO_OPTIONS, SocketIoGateway } from './StickySession';
+import { LLMService } from "../llm/llm.service";
+import { User } from "../users/User";
+import { WS_LOG } from "@xormon/gateway/WsLog";
 
-@WebSocketGateway({
-  cors: {
-    origin: '*',
-  },
-  path: '/websocket/reload'
+type ReloadSocket = Socket<DefaultEventsMap, WsReloadEventsFromServer>;
+
+@SocketIoGateway({
+  ...SOCKET_IO_OPTIONS,
+  namespace: WS_NS_RELOAD,
 })
-export class ReloadGateway implements OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit, OnModuleInit, BeforeApplicationShutdown {
+export class ReloadGateway implements OnGatewayConnection<ReloadSocket>, OnModuleInit, BeforeApplicationShutdown {
 
   constructor(
     private readonly llmService: LLMService
   ) { }
 
-  private readonly TOKEN_KEY = 'token';
-
   @WebSocketServer()
-  server: Server;
+  server: Namespace<DefaultEventsMap, WsReloadEventsFromServer>;
 
-  private readonly wsClients = new Map<number, Map<string, WebSocket>>();
+  /** Replayed on connect, since nothing recomputes the status between cron ticks. */
+  private lastLicense?: WebsocketLicenseData;
 
-  afterInit() {
-    // for testing, every 5 minutes
-    setInterval(async () => {
-      this.broadcast(undefined, {
-        event: 'reload',
-        data: {
-          type: 'health-status'
-        }
-      });
-    }, 5 * 60 * 1000);
+  private static userRoom(userId: number) {
+    return `user:${userId}`;
+  }
+
+  private static tokenRoom(wsToken: string) {
+    return `token:${wsToken}`;
   }
 
   async onModuleInit() {
-    // listen
-    process.on('message', (data: PM2Message) => {
-      const parsed = PM2.parseMessage(data);
-
-      switch (parsed.action) {
-        case 'refresh-menu':
-          this.handleReloadEvent({
-            type: 'menu'
-          }, data.data.userId);
-          break;
-        case 'refresh-top-menu':
-          this.handleReloadEvent({
-            type: 'top-menu'
-          });
-          break;
-        case 'refresh-dashboard':
-          this.handleReloadEvent({
-            type: 'dashboard'
-          }, data.data.userId, data.data.excludeWsToken);
-          break;
-        case 'refresh-health-status':
-          this.handleReloadEvent({
-            type: 'health-status'
-          }, data.data.userId);
-          break;
-        case 'limit':
-          const limitData = data.data.data as WebsocketLicenseData;
-          this.handleLimitEvent({
-            status: limitData.status,
-            type: limitData.type
-          })
-          break;
-        case 'grafana':
-          this.handleGrafanaEvent({
-            active: (data.data.data as WebsocketGrafanaData).active
-          })
-          break;
-        case 'llm':
-          this.handleLLMEvent({
-            active: (data.data.data as WebsocketLLMData).active
-          })
-          break;
-        case 'session-timeout':
-          const timeoutData = data.data.data as WebsocketSessionTimeoutData;
-          console.log("[ReloadGateway] session-timeout message received:", timeoutData);
-          process.env['SESSION_TIMEOUT'] = timeoutData.timeout.toString();
-          break;
-        default:
-          break;
-      }
+    PM.onAction('refresh-menu', (d) => this.handleReloadEvent({ type: 'menu' }, d.userId));
+    PM.onAction('refresh-top-menu', () => this.handleReloadEvent({ type: 'top-menu' }));
+    PM.onAction('refresh-dashboard', (d) => this.handleReloadEvent({ type: 'dashboard' }, d.userId, d.excludeWsToken));
+    PM.onAction('refresh-health-status', (d) => this.handleReloadEvent({ type: 'health-status' }, d.userId));
+    PM.onAction('limit', (d) => {
+      const limitData = d.data as WebsocketLicenseData;
+      this.handleLimitEvent({
+        status: limitData.status,
+        type: limitData.type
+      });
+    });
+    PM.onAction('grafana', (d) => this.handleGrafanaEvent({
+      active: (d.data as WebsocketGrafanaData).active
+    }));
+    PM.onAction('llm', (d) => this.handleLLMEvent({
+      active: (d.data as WebsocketLLMData).active
+    }));
+    PM.onAction('session-timeout', (d) => {
+      const timeoutData = d.data as WebsocketSessionTimeoutData;
+      WS_LOG.info(`[ReloadGateway] session timeout set to ${timeoutData.timeout}`);
+      process.env['SESSION_TIMEOUT'] = timeoutData.timeout.toString();
     });
   }
 
@@ -109,104 +72,75 @@ export class ReloadGateway implements OnGatewayConnection, OnGatewayDisconnect, 
     });
   }
 
-  @OnEvent('reload')
   handleReloadEvent(payload: WebsocketReloadData, userId?: number, excludeWsToken?: string) {
-    if (userId) {
-      this.sendMessage(userId, {
-        event: 'reload',
-        data: payload
-      }, excludeWsToken);
-    } else {
-      this.broadcast(undefined, {
-        event: 'reload',
-        data: payload
-      });
-    }
+    this.sendMessage({
+      event: 'reload',
+      data: payload
+    }, userId, excludeWsToken);
   }
 
   // @OnEvent('logout')
-  // handleLogoutEvent(token: string) {
-  //   for (const userClients of this.wsClients.values()) {
-  //     const tokenClients = userClients.filter(c => c[this.TOKEN_KEY] === token)
-  //     if (tokenClients.length) {
-  //       tokenClients.forEach(c => c.close());
-  //       break;
-  //     }
-  //   }
+  // handleLogoutEvent(wsToken: string) {
+  //   this.server.in(ReloadGateway.tokenRoom(wsToken)).disconnectSockets(true);
   // }
 
-  handleConnection(client: WebSocket, data: IncomingMessage) {
-    const wsToken = new URL(data.url, 'http://localhost').searchParams.get(WS_TOKEN_PARAM);
-    User.getUserIdByWsToken(wsToken).then(userId => {
+  async handleConnection(client: ReloadSocket) {
+    try {
+      // namespaces share one engine.io query, auth travels per namespace
+      const wsToken = client.handshake.auth[WS_TOKEN_PARAM] as string;
+      const userId = await User.getUserIdByWsToken(wsToken);
       if (!userId) {
-        client.close(1003, 'Invalid token');
+        WS_LOG.warn(`[ReloadGateway] rejected client ${client.id}, ws token unknown or expired`);
+        client.disconnect();
         return;
       }
 
-      let userClients = this.wsClients.get(userId);
-      if (userClients) {
-        userClients.set(wsToken, client);
-      } else {
-        const newUserClients = new Map<string, WebSocket>();
-        newUserClients.set(wsToken, client);
-        this.wsClients.set(userId, newUserClients);
-      }
+      await client.join([ReloadGateway.userRoom(userId), ReloadGateway.tokenRoom(wsToken)]);
+      WS_LOG.debug(`[ReloadGateway] client ${client.id} joined as user ${userId}`);
 
       // send grafana status after connection
       Grafana.check().then((status) => {
-        client.send(JSON.stringify({
+        client.emit('message', {
           event: 'grafana',
           data: {
             active: status
           }
-        }));
+        });
       });
 
       // send AI Chat status after connection
       this.llmService.checkLLM().then((isConfigured) => {
-        client.send(JSON.stringify({
+        client.emit('message', {
           event: 'llm',
           data: {
             active: isConfigured
           }
-        }));
+        });
       });
 
-    }).catch(e => {
-      console.error(`[ReloadGateway] handleConnection error: ${e}`);
-      client.close(1003, 'Error');
-      return;
-    })
-  }
-
-  handleDisconnect(client) {
-    for (const userClients of this.wsClients.values()) {
-      for (const [wsToken, wsClient] of userClients) {
-        if (wsClient === client) {
-          userClients.delete(wsToken);
-        }
+      // nothing recomputes the status between cron ticks
+      if (this.lastLicense) {
+        client.emit('message', {
+          event: 'license',
+          data: this.lastLicense
+        });
       }
+
+    } catch (e) {
+      WS_LOG.error(`[ReloadGateway] connection of client ${client.id} failed`, e);
+      client.disconnect();
     }
   }
 
-  private broadcast(event, message: WebsocketMessage) {
-    const broadCastMessage = JSON.stringify(message);
-    for (let uc of this.wsClients.values()) {
-      uc.forEach(c => c.send(broadCastMessage));
-    }
-  }
-
-  private sendMessage(userId: number, message: any, excludeWsToken?: string) {
-    const userClients = this.wsClients.get(userId);
-    console.log("[ReloadGateway] sendMessage to userId:", userId, "excludeWsToken:", excludeWsToken, "message:", message);
-    if (userClients) {
-      for (const [wsToken, wsClient] of userClients) {
-        if (excludeWsToken && excludeWsToken === wsToken) {
-          continue
-        }
-        wsClient.send(JSON.stringify(message));
-      }
-    }
+  /**
+   * Emits message to all clients, or to all clients of a user when userId is given,
+   * optionally excluding the connection identified by excludeWsToken
+   */
+  private sendMessage(message: WebsocketMessage, userId?: number, excludeWsToken?: string) {
+    this.server
+      .to(userId ? [ReloadGateway.userRoom(userId)] : [])
+      .except(excludeWsToken ? [ReloadGateway.tokenRoom(excludeWsToken)] : [])
+      .emit('message', message);
   }
 
   @SubscribeMessage('events')
@@ -215,29 +149,25 @@ export class ReloadGateway implements OnGatewayConnection, OnGatewayDisconnect, 
     return { event, data };
   }
 
-  @OnEvent('limit')
   handleLimitEvent(payload: WebsocketLicenseData) {
-    this.broadcast(undefined, {
+    this.lastLicense = payload;
+    this.sendMessage({
       event: 'license',
       data: payload
     });
   }
 
-  @OnEvent('grafana')
   handleGrafanaEvent(payload: WebsocketGrafanaData) {
-    this.broadcast(undefined, {
+    this.sendMessage({
       event: 'grafana',
       data: payload
     });
   }
 
-  @OnEvent('llm')
   handleLLMEvent(payload: WebsocketLLMData) {
-    this.broadcast(undefined, {
+    this.sendMessage({
       event: 'llm',
       data: payload
     });
   }
 }
-
-

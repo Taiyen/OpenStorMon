@@ -1,32 +1,58 @@
+-- doc: ../README.md#sqlplus-session-settings
+SET FEEDBACK OFF
+ALTER SESSION SET NLS_NUMERIC_CHARACTERS = '.,';
+SET NUMWIDTH 40
 SET LIN 999
 SET MARKUP CSV ON DELIMITER |
 
+-- doc: ../README.md#dataguard-gating, ../README.md#dataguard-metrics
 
 prompt ##
-prompt Identify Primary/Standby
-select dest_role,db_unique_name,current_scn from v$dataguard_config;
+prompt DG destinations
+
+-- error text is sanitised: a newline or a pipe in it would break the CSV parse
+select  d.db_unique_name                       "Destination",
+        d.db_unique_name                       "db_unique_name",
+        d.dest_id                              "dest_id",
+        d.status                               "status",
+        nvl(d.gap_status,'NO GAP')             "gap_status",
+        nvl(d.recovery_mode,'UNKNOWN')         "recovery_mode",
+        nvl(translate(d.error, chr(10)||chr(13)||chr(124), '   '), ' ') "error",
+        nvl(d.archived_seq#,0)                 "archived_seq",
+        nvl(d.applied_seq#,0)                  "applied_seq",
+        -- how many sequences the standby has not applied yet. Clamped: a negative gap is
+        -- meaningless, and these counters can cross transiently.
+        greatest(nvl(d.archived_seq#,0) - nvl(d.applied_seq#,0), 0) "apply_gap",
+        -- how many the primary has archived locally but the standby has not received
+        greatest(nvl((select max(nvl(l2.archived_seq#,0))
+                        from v$archive_dest_status l2
+                       where l2.type = 'LOCAL'
+                         and l2.status = 'VALID'), 0)
+                 - nvl(d.archived_seq#,0), 0)  "transport_gap",
+        -- seconds since the newest redo the standby confirmed applying. sysdate when
+        -- nothing has been applied yet, which yields 0 rather than a false huge lag.
+        round((sysdate - nvl((select max(l.next_time)
+                                from v$archived_log l
+                               where l.dest_id = d.dest_id
+                                 and l.applied = 'YES'), sysdate)) * 86400) "apply_lag"
+  from  v$archive_dest_status d
+where   d.target = 'STANDBY'
+  and   d.status <> 'INACTIVE'
+  and   d.db_unique_name is not null
+  and   d.db_unique_name <> 'NONE'
+order by 1;
 
 prompt ##
-prompt Check service
+prompt DG database
 
-select db_unique_name,decode(status,'VALID','OK','ERROR') as STBY_DEST from V$ARCHIVE_DEST where target = 'STANDBY';
-
-prompt ##
-prompt Identify service
-
-select db_unique_name,type,database_mode,status,recovery_mode,protection_mode,destination,archived_seq#,applied_seq# from v$archive_dest_status where type = 'PHYSICAL';
-
-prompt ##
-prompt Transport delay
-
-select  b.db_unique_name,
-        a.archived_seq# as "PRIMARY_seq",
-        b.archived_seq# as "DG_trans_seq",
-        b.applied_seq# as "DG_app_seq",
-        decode((sign(a.archived_seq# - b.archived_seq#)),1,'Error',0,'OK','OK') as "Transport_seq__diff",
-        decode((sign(a.archived_seq# - (b.applied_seq#+1))),1,'Error',0,'OK','OK') as "Applied_seq_diff"
-    from v$archive_dest_status a,v$archive_dest_status b
-    where a.type = 'LOCAL' and a.database_mode = 'OPEN'
-    and b.type = 'PHYSICAL';
+select  d.db_unique_name    "Database",
+        d.database_role     "Role",
+        d.protection_mode   "Protection mode",
+        d.protection_level  "Protection level",
+        d.switchover_status "Switchover status",
+        d.open_mode         "Open mode",
+        d.force_logging     "Force logging",
+        d.flashback_on      "Flashback"
+  from  v$database d;
 
 exit;

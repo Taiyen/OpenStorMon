@@ -1,11 +1,11 @@
 import { HwTypeKey } from "@const/hwTypeKey.constants";
 import { EseriesProps } from "@hostcfgs/eseries.data";
-import { Card } from "antd";
+import { Card, Form, Input } from "antd";
 import { ReactNode } from 'react';
 import { Label } from "src/data/Label";
 import { XmHelp } from "../../../../../component/help/XmHelp";
 import { HostCfgCardProps } from "../../../../../data/props";
-import { AbstractRestDevice } from "../AbstractRestDevice";
+import { AbstractRestDevice, path } from "../AbstractRestDevice";
 import { DeviceRegisterDecorator } from "../deviceRegister";
 
 @DeviceRegisterDecorator
@@ -23,9 +23,12 @@ export class DS5K_Eseries extends AbstractRestDevice<EseriesProps> {
     return <Card {...HostCfgCardProps}
       title={Label.REST_API}
       extra={<XmHelp title="REST API supported models" href="https://xormon.com/NetApp_E-series-REST-API.php" />}>
-      {
-        this.restSlice()
-      }
+      {AbstractRestDevice.getHostSlice(this.dataClass, this, undefined, "Host name or IP 1")}
+      <Form.Item label="Host name or IP 2" name={path<EseriesProps>(t => t.data.apiHost2)}>
+        <Input />
+      </Form.Item>
+      {this.portSlice()}
+      {this.userPasSlice()}
     </Card>;
   }
 }

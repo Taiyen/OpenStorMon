@@ -8,11 +8,11 @@ import axios, { AxiosError } from 'axios';
 import { FC, useContext, useEffect, useMemo, useState } from 'react';
 import { useAppGlobStore } from 'src/appGlobalStore';
 import { getEmailLabelWithShareGroup } from 'src/component/emailGroups/XmEmailGroups';
-import { GridScope } from 'src/component/grid/Grid';
-import { IGridEntry } from 'src/component/grid/gridTypes';
 import { XmHelp } from "src/component/help/XmHelp";
 import MiddleEllipsisLabel from 'src/component/select/MiddleEllipsisLabel';
 import XmTagReadOnlySelect from 'src/component/select/XmTagReadOnlySelect';
+import { XmTableEntry } from 'src/component/table/tableTypes';
+import { XmTableScope } from 'src/component/table/XmTable';
 import { Log } from 'src/service/log.service';
 import { postApi } from 'src/util/apiCalls';
 import { GLOB } from 'src/util/Glob';
@@ -84,7 +84,7 @@ const AlertingHwTable: FC = () => {
 
   const [globCtx] = useContext(AlertingGlobalContext);
 
-  const [gs] = useState(() => new GridScope<DeviceGroup>());
+  const [tscope] = useState(() => new XmTableScope<DeviceGroup>());
 
   const [isLoadingSwitchData, setIsLoadingSwitchData] = useState(false);
   const [deviceGroupId, setDeviceGroupId] = useState('');
@@ -128,7 +128,7 @@ const AlertingHwTable: FC = () => {
             enabled: checked
           };
           setDataDevices((prev) =>
-            gs
+            tscope
               .updateRow({ ...data, key: record.device_group_id }, prev)
               .map((obj) => ({ ...obj, key: obj.device_group_id }))
           );
@@ -140,7 +140,7 @@ const AlertingHwTable: FC = () => {
         }
       };
 
-  const handleEdit = (dataObj: DeviceGroup & IGridEntry) => {
+  const handleEdit = (dataObj: DeviceGroup & XmTableEntry) => {
     const rest = dataObj as DeviceGroup;
 
     setEditedValues(rest);
@@ -192,21 +192,22 @@ const AlertingHwTable: FC = () => {
         </Button>
         <XmHelp href='https://xormon.com/alerting.php#Event' />
       </div>
-      <gs.Grid
+      <tscope.XmTable
         dataSource={dataDevices}
         loading={isLoadingData}
         pagination={false}
+        fillHeight
       >
-        <gs.Col
+        <tscope.Col
           title='Group Name'
           dataIndex='label'
           minWidth={150}
           filter={{ field: ['label'] }}
           sorter={(a, b) => GLOB.naturalSort(a.label, b.label)}
         />
-        <gs.Col
+        <tscope.Col
           title='Class / HW Type'
-          minWidth='12em'
+          minWidth='17em'
           align='center'
           filter={{ field: ['class'] }}
           onFilter={(value, record, isCaseSensitive, isRegex) => {
@@ -224,9 +225,9 @@ const AlertingHwTable: FC = () => {
             );
           }}
         />
-        <gs.Col
+        <tscope.Col
           title='Targets'
-          minWidth='12em'
+          minWidth='30em'
           align='center'
           filter={{ field: ['integrations'] }}
           onFilter={(value, record, isCaseSensitive, isRegex) => {
@@ -239,7 +240,7 @@ const AlertingHwTable: FC = () => {
             return <TargetsCell items={[...tagged, ...emailItems]} />;
           }}
         />
-        <gs.Col
+        <tscope.Col
           title='Group Shared'
           minWidth={130}
           align='center'
@@ -250,7 +251,7 @@ const AlertingHwTable: FC = () => {
           render={(_, record) => record.group?.name ?? '—'}
           sorter={(a, b) => GLOB.naturalSort(a.group?.name ?? '', b.group?.name ?? '')}
         />
-        <gs.Col
+        <tscope.Col
           title='Enabled'
           minWidth='5em'
           align='center'
@@ -265,13 +266,13 @@ const AlertingHwTable: FC = () => {
             </div>
           )}
         />
-        <gs.Col
+        <tscope.Col
           title='Actions'
           key='actions'
-          minWidth={70}
+          minWidth={100}
           align='center'
           render={(_, record) => (
-            <div style={{ textAlign: 'end' }}>
+            <div style={{ textAlign: 'center' }}>
               <Button
                 title='Edit alert'
                 type='text'
@@ -308,7 +309,7 @@ const AlertingHwTable: FC = () => {
             </div>
           )}
         />
-      </gs.Grid>
+      </tscope.XmTable>
     </div>
   );
 };

@@ -1,12 +1,12 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { HealthStatusMirrorDTO } from "@xormon/common/healthStatusMirror.dto";
-import { HealthStatusMirrorRel } from "@xormon/entity/healthStatusMirrorRel.entity";
+import { HealthStatusMirrorDTO } from "@dto/healthStatusMirror.dto";
+import { HealthStatusMirrorRel } from "@entity/healthStatusMirrorRel.entity";
 import { Repository } from "typeorm";
 import { URL } from "../menu/menu/URL";
-import { RelDirectionEnum } from "@xormon/common/constants/healthStatusMirror.constants";
-import { SnapshotEntity } from "@xormon/entity/snapshot.entity";
-import { SnapshotDTO, SnapshotsDTO } from "@xormon/common/snapshot.dto";
+import { RelDirectionEnum } from "@const/healthStatusMirror.constants";
+import { SnapshotEntity } from "@entity/snapshot.entity";
+import { SnapshotDTO, SnapshotsDTO } from "@dto/snapshot.dto";
 
 @Injectable()
 export class HealthStatusMirrorService {
@@ -99,12 +99,19 @@ export class HealthStatusMirrorService {
                     created_at: s.created_at,
                     source_item_id: s.source_item_id,
 
-                    s_item_url: s._source_item ? new URL().generateFromObject(s._source_item) : undefined,
-                    t_item_url: s._target_item ? new URL().generateFromObject(s._target_item) : undefined,
+                    s_item_url: HealthStatusMirrorService.snapshotItemUrl(s._source_item),
+                    t_item_url: HealthStatusMirrorService.snapshotItemUrl(s._target_item),
                     s_device_url: s._source_hostcfg ? new URL().generateFromObject({ ...s._source_item, item_id: s._source_hostcfg.hostcfg_id, subsystem: "device" }) : undefined,
                 }
             })
         }
+    }
+
+    private static snapshotItemUrl(item: SnapshotEntity["_source_item"]): string {
+        if (!item || item.subsystem === "snapshot_volume") {
+            return undefined;
+        }
+        return new URL().generateFromObject(item);
     }
 
 }

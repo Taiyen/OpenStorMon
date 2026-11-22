@@ -30,25 +30,35 @@ export const ENDPOINT_FALLBACK_PATHS: Readonly<Record<string, readonly string[]>
     '/api/v2/monitor/system/sensor-info',
   ],
   managedSwitchPortStats: [
+    '/api/v2/monitor/switch-controller/managed-switch/port-stats?vdom=*&start=0&count=1000',
     '/api/v2/monitor/switch-controller/managed-switch/port-stats?start=0&count=1000',
     '/api/v2/monitor/switch-controller/managed-switch/port-stats',
   ],
-  // Inventory: light status first (same inventory, no wasted FG work; `port_stats`
-  // is empty on 7.4+). The heavy legacy URL (vdom=* + port_stats=true) stays last
-  // for older FW that carries inline counters.
+  managedSwitchHealth: [
+    '/api/v2/monitor/switch-controller/managed-switch/health?vdom=*',
+    '/api/v2/monitor/switch-controller/managed-switch/health',
+  ],
+  // Inventory: cross-VDOM light status first. `vdom=*` is required to see switches
+  // managed in a non-management VDOM (a bare call returns an empty 200 there). Bare
+  // variants and the legacy heavy URL (inline counters on older FW) follow and are
+  // tried when a variant errors.
   managedSwitches: [
+    '/api/v2/monitor/switch-controller/managed-switch/status?vdom=*&start=0&count=1000',
     '/api/v2/monitor/switch-controller/managed-switch/status?start=0&count=1000',
     '/api/v2/monitor/switch-controller/managed-switch/status?count=1000',
     '/api/v2/monitor/switch-controller/managed-switch/status?vdom=*&start=0&poe=true&port_stats=true&transceiver=true&count=1000',
   ],
 };
 
-/** Operations whose cached path must be ignored when it points at a known-heavy
- *  variant, so a light-first reorder applies after upgrade without clearing
- *  saved-data. Keyed by operation id -> substring that marks the heavy path. */
-const IGNORE_CACHED_PATH_MARKER: Readonly<Record<string, string>> = {
-  managedSwitches: 'port_stats=true',
-};
+/** Operations where a cached working path is only trusted if it is cross-VDOM
+ *  (`vdom=*`). A bare managed-switch path resolves to the management VDOM only,
+ *  so a device with switches in another VDOM would have cached the bare path
+ *  from a prior build and keep getting an empty HTTP 200 (the cached path is
+ *  tried first and short-circuits the fallback). Ignoring a non-`vdom=*` cached
+ *  path forces the `vdom=*` variant to be re-probed first, so such devices
+ *  self-heal without clearing saved-data; devices that genuinely resolve to a
+ *  `vdom=*` path (light or heavy) keep their cache. */
+const REQUIRE_VDOM_WILDCARD_CACHE = new Set<string>(['managedSwitches']);
 
 export function pathsForOperation(
   operationId: string,
@@ -57,9 +67,9 @@ export function pathsForOperation(
 ): string[] {
   const variants = ENDPOINT_FALLBACK_PATHS[operationId];
   if (!variants || variants.length === 0) return [defaultUrl];
-  const heavyMarker = IGNORE_CACHED_PATH_MARKER[operationId];
-  const usableCache =
-    cachedPath && heavyMarker && cachedPath.includes(heavyMarker) ? undefined : cachedPath;
+  const cacheDistrusted =
+    REQUIRE_VDOM_WILDCARD_CACHE.has(operationId) && !!cachedPath && !cachedPath.includes('vdom=*');
+  const usableCache = cacheDistrusted ? undefined : cachedPath;
   const ordered = usableCache && variants.includes(usableCache)
     ? [usableCache, ...variants.filter(p => p !== usableCache)]
     : [...variants];

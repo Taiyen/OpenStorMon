@@ -62,7 +62,7 @@ export const deviceMetrics = {
     metric: 'capacity_used_percent',
     label: 'Used',
     longLabel: 'Capacity Used Percent',
-    color: Color.metric.available,
+    color: capacity.used,
   },
   jobs_success: {
     ...metricTypes.jobs,
@@ -130,7 +130,7 @@ export const proxyMetrics = {
     ...metricTypes.load,
     metric: 'current_tasks_count',
     label: 'Current Tasks',
-    color: Color.metric.available,
+    color: Color.metric.used,
   },
   utilization_percent: {
     ...metricTypes.percent,
@@ -253,7 +253,7 @@ export const METRIC_SETS = {
       {
         title: 'Capacity Used %',
         metrics: [
-          { metric: 'capacity_used_percent', color: Color.metric.available, chartType: MPDefault.LINE }
+          { metric: 'capacity_used_percent', color: capacity.used, chartType: MPDefault.LINE }
         ]
       }
     ]

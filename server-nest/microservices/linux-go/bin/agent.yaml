@@ -9,7 +9,7 @@ agent:
   verbose: false # Enable verbose logging
   uuid: "selfmonitoring" # Unique identifier for the agent instance
   self_monitoring: true # This Means the agent is self-monitoring agent
-  version: "1.0.3" # Agent version
+  version: "1.2.2" # Agent version
 
 # Target XorMon servers
 servers:
@@ -31,6 +31,9 @@ logging:
   file: "" # Log file path (empty = stdout)
   format: text # Options: text, json
   timestamp: false # Include timestamps in logs
+  # Trim the log files to the last N lines at start and once a day (0 = off).
+  # Defaults to 10000 on AIX (no logrotate) and 0 on Linux (logrotate is used).
+  # max_lines: 10000
   # Enable DEBUG level for specific components by name.
   # Use collector names (e.g. linux_cpu, linux_memory_paging, linux_jobs)
   # or other component names (e.g. manager, collector_manager).
@@ -55,6 +58,19 @@ logging:
   #  - docker_container
   #  - docker_volume
   #  - overview
+  #  - aix_baseconf
+  #  - aix_cpu
+  #  - aix_memory
+  #  - aix_paging
+  #  - aix_filesystem
+  #  - aix_lvm
+  #  - aix_sea
+  #  - aix_multipath
+  #  - aix_san
+  #  - aix_lan
+  #  - aix_process
+  #  - aix_errlog
+  #  - linux_ps
 
 # include LAN interfaces that dont have an IP address assigned
 network:
@@ -69,3 +85,6 @@ process_collection:
   blacklist_regex:
   #  - "^kworker/.*" # Example: exclude all kworker threads
   #  - "^rcu_sched$" # Example: exclude rcu_sched thread
+
+ps:
+  cpu: 80

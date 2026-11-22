@@ -36,10 +36,14 @@ my $span      = "span=hour&granularity=minute";
 
 my %stats;
 my %pools;
-my %disks;
+my %drives;           # serial => { label, chassis, chassis_serial, disk_data, disk_iops, timestamp }, summed over both nodes
+my %disk_lookup;      # per node: analytics [disk] key candidate => serial
 my %devices;
 my %igs;
 my %datasets;
+my %worksheet_uuid;
+my %volume_pool;      # lunguid => pool stats id, survives the per-node reset of %pools
+my %volume_hosts;     # lunguid => [ host stats ids ]
 my %chassis;          #%chassis  = get_chassis();
 my %node_info;
 my $cookie    = "";   #$cookie = login();
@@ -78,14 +82,15 @@ my %stor = (
   "STOR2RRD_iscsi" => [
     "iscsi.ops",            "iscsi.ops[op]",      "iscsi.ops[lun]",         "iscsi.ops[initiator]",
     "iscsi.bytes",          "iscsi.bytes[lun]",   "iscsi.bytes[initiator]", "iscsi.avglatency",
-    "iscsi.avglatency[op]", "iscsi.ops[latency]", "iscsi.ops[latency]"
+    "iscsi.avglatency[op]", "iscsi.ops[latency]"
   ],
 
   #"iscsi.avglatency[pool]",
 
   "STOR2RRD_fc" => [
     "fc.ops",        "fc.ops[op]",          "fc.ops[lun]",   "fc.ops[initiator]", "fc.bytes",
-    "fc.bytes[lun]", "fc.bytes[initiator]", "fc.avglatency", "fc.avglatency[op]", "fc.ops[latency]"
+    "fc.bytes[lun]", "fc.bytes[initiator]", "fc.avglatency", "fc.avglatency[op]", "fc.ops[latency]",
+    "fc.ops[target]", "fc.bytes[target]"
   ],
 
   "STOR2RRD_nfs" => [
@@ -130,7 +135,9 @@ while ($client = $server->accept()) {
   my $pid;
   unless ( defined( $pid = fork() ) ) {
       Xormon::error("Wait for fork");
+      $client->close();
       sleep 5;
+      next;
   }
 
   if ($pid == 0) {
@@ -152,7 +159,7 @@ while ($client = $server->accept()) {
     my $data = "";
     $client->recv($data, 2048);
 
-    my $decoded = from_json($data);
+    my $decoded = decode_json($data);
     my $cfg = $decoded->{data};
     $logger = XormonLogger->new( 'oraclezfs', $cfg->{hostcfg_id}, $cfg->{hostalias} );
     $logger->info("Connection from $client_address:$client_port");
@@ -233,6 +240,7 @@ sub api2json {
   my $iptwo        = $data->{node2Host};
   my $alias        = $data->{hostalias};
   my $hostcfg_id   = $data->{hostcfg_id};
+  my $api_port     = $data->{apiPort} || 215;
   $starttime       = start_time($time);
   $endtime         = end_time($time);
   $time            = time();
@@ -281,19 +289,22 @@ sub api2json {
   }
 
   my $connected = 0;
+  my $nodes_collected = 0;
+  my $nodes_expected  = grep { defined $_ and $_ ne "" } @ips;
   $device_conf{ip_address} = join(",", @ips);
   foreach my $currentip (@ips) {
     next if (!defined $currentip);
-    $ip = "$currentip".":215";
-    if ( $ip eq ":215" ) {
-      $connected = Test::connTest($currentip, "215");
+    $ip = "$currentip".":$api_port";
+    if ( $ip eq ":$api_port" ) {
+      $connected = Test::connTest($currentip, $api_port);
       next;
     }
     $connected = 1;
+    my ( $login_code, $conn_error ) = ( 0, "" );
     foreach my $c_version (@versions) {
       $version = $c_version;
-      my $message = lc( login($username, $password, 1) );
-      if ( $message ne "not found" ) {
+      ( $login_code, $conn_error ) = login($username, $password, 1);
+      if ( $login_code != 404 ) {
         $api_check = 1;
         last;
       }
@@ -304,6 +315,12 @@ sub api2json {
     if ( $api_check == 0 ) {
       $logger->error("Probably no REST API support. IP: $ip");
       next;
+    }
+    if ( $conn_error ne "" ) {
+      $logger->error("Can't connect to API: $conn_error. IP: $ip");
+    }
+    elsif ( $login_code == 401 ) {
+      $logger->error("Login to API failed: invalid username or password. IP: $ip");
     }
 
     #>debug
@@ -328,6 +345,10 @@ sub api2json {
     }
 
     $nodename = get_nodename();
+    if ( !defined $nodename ) {
+      logout();
+      next;
+    }
     %chassis  = get_chassis();
     $node_info{$nodename}{ip_address} = $currentip;
     $device_conf{serial_number} = defined $device_conf{serial_number} ? $device_conf{serial_number}.", ".$node_info{$nodename}{serial} : $node_info{$nodename}{serial};
@@ -383,7 +404,6 @@ sub api2json {
 
     #>
     get_poolinfo();
-    get_listofdisks( \%pools, $ms_data );
 
     #api call takes ages
     get_diskserial();
@@ -419,8 +439,8 @@ sub api2json {
     luncap_level_statistics();
     cache_level_statistics();
     node_level_statistics();
-    disk_level_statistics();
     port_level_statistics();
+    fcport_level_statistics();
     cpu_level_statistics();
 
     $cluster_conf = get_clusterconf();
@@ -446,13 +466,12 @@ sub api2json {
     #warn Dumper get_projects_aggr();
 
     #warn Dumper \%pools;
-    warn Dumper \%disks;
     #warn Dumper \%devices;
     #warn Dumper \%datasets;
     #warn Dumper \%chassis;
-    %ms_data_out = (%ms_data_out, %disks);
+    $nodes_collected++;
     undef %pools;
-    undef %disks;
+    undef %disk_lookup;
     undef %devices;
     undef %datasets;
     undef %chassis;
@@ -464,6 +483,27 @@ sub api2json {
     $nodename  = "";
     $api_check = "";
     $analytics = "";
+  }
+
+  disk_level_statistics();
+  for my $serial ( keys %drives ) {
+    $ms_data_out{$serial} = { serial_number => $serial, label => drive_label($serial), timestamp => $drives{$serial}{timestamp} };
+  }
+
+  if ( ref($ms_data) eq "HASH" and $nodes_collected == $nodes_expected ) {
+    for my $key ( keys %{$ms_data} ) {
+      my $last   = $ms_data->{$key};
+      my $serial = $last->{serial_number};
+      next if ( !$serial
+              || defined $ms_data_out{$serial}
+              || !defined $last->{timestamp}
+              || $last->{timestamp} < ( time() - 60 * 60 * 24 ) );
+
+      # entries saved before the serial keying are keyed by the label
+      my $label = $last->{label} // $key;
+      $ms_data_out{$serial} = { serial_number => $serial, label => $label, timestamp => $last->{timestamp} };
+      push( @{ $stats{"Disk Level Statistics"}{body} }, "$serial,$endtime,$label,0,0" );
+    }
   }
 
   if ($connected == 1) {
@@ -486,6 +526,7 @@ sub api2json {
     'CPU Level Statistics' => "CPU",
     'Host Level Statistics' => "HOST",
     'Disk Level Statistics' => "DRIVE",
+    'FC Port Level Statistics' => "FCPORT",
     'Filesystem Level Statistics' => "FS",
   );
 
@@ -540,7 +581,7 @@ sub api2json {
         'fc_latency_write' => 'fc_resp_t_w',
 #
         'smb_data' => 'smb_data_rate',
-#        'fc_latency' => 'fc_',
+        'fc_latency' => 'fc_resp_t',
         'fc_data' => 'fc_data_rate',
         'fc_io' => 'fc_io_rate',
         'nfs_data' => 'nfs_data_rate',
@@ -560,7 +601,11 @@ sub api2json {
   );
   my %perf;
   my %wip_perf;
+  my %node_conf;
   my @architecture;
+  # volumes may only reference hosts that become items in this run
+  my %host_ids = map { ( split( /,/, $_ ) )[0] => 1 } @{ $stats{'Host Level Statistics'}{body} // [] };
+  my %pool_ids = map { ( split( /,/, $_ ) )[0] => 1 } @{ $stats{'Pool Level Statistics'}{body} // [] };
 
   push(@architecture, create_arc_hash($hostcfg_id, $alias."neviemus", "neviemus", [], $hostcfg_id));
   push(@architecture, create_arc_hash($parent_id, $alias, "DEVICE", [$hostcfg_id], $hostcfg_id));
@@ -614,12 +659,19 @@ sub api2json {
       delete $perf{oraclezfs}{$act_subsystem}{$new_id}{$ntime}{name};
       if ($act_subsystem eq "NODE") {
         push(@architecture, create_arc_hash($new_id, $label, $act_subsystem, [$hostcfg_id, $parent_id], $hostcfg_id, $id));
-          my %node_conf;
-          $node_conf{$new_id} = \%device_conf;
-          $node_conf{$new_id}{label} = $label;
-          $node_conf{$new_id}{serial_number} = $node_info{$label}{serial};
-          $node_conf{$new_id}{ip_address} = $node_info{$label}{ip_address};
-          $xormon->saveConfJSON( \%node_conf, 1 );
+        # a copy, the device keeps the serials and IPs of both nodes
+        $node_conf{$new_id} = {
+          %device_conf,
+          label         => $label,
+          serial_number => $node_info{$label}{serial},
+          serial        => $node_info{$label}{serial},
+          ip_address    => $node_info{$label}{ip_address},
+        };
+      } elsif ($act_subsystem eq "VOLUME") {
+        my @parents = ($parent_id);
+        push(@parents, OracleZFS::md5_string("$volume_pool{$id}-$alias")) if ( defined $volume_pool{$id} and $pool_ids{ $volume_pool{$id} } );
+        push(@parents, map { OracleZFS::md5_string("$_-$alias") } grep { $host_ids{$_} } @{ $volume_hosts{$id} // [] });
+        push(@architecture, create_arc_hash($new_id, $label, $act_subsystem, \@parents, $hostcfg_id, $id));
       } else {
         push(@architecture, create_arc_hash($new_id, $label, $act_subsystem, [$parent_id], $hostcfg_id, $id));
       }
@@ -641,9 +693,11 @@ sub api2json {
     $parent_id => \%device_conf
   );
 
-  $xormon->saveConfJSON( \%new_device_info, 1 );
+  # architecture first, configuration rows reference its items
   my $rc_a = $xormon->saveArchitecture(\@architecture);
   $logger->info("Save Architecture for host  to DB. RC : $rc_a\n");
+  $xormon->saveConfJSON( \%new_device_info, 1 );
+  $xormon->saveConfJSON( \%node_conf, 1 ) if (%node_conf);
 
   #warn Dumper \@health_status;
   my $rc = $xormon->saveStatus(\@health_status);
@@ -677,9 +731,8 @@ sub create_arc_hash {
     "parents" => @parents,
     "hostcfg_id" => $hostcfg_id,
   );
-  if ($subsystem eq "VOLUME"){
+  if ($subsystem eq "VOLUME" or $subsystem eq "FCPORT"){
      $arch{wwn} = $wwn;
-     $device_conf{wwn} = $wwn;
   }
 
   return \%arch;
@@ -742,16 +795,21 @@ sub add_statistic {
   my $foo       = shift;
   my $worksheet = "STOR2RRD_" . "$foo";
   my @arr       = @{ $stor{$worksheet} };
-  my $uuid      = pop @arr;
+  my $uuid      = $worksheet_uuid{$worksheet};
+
+  if ( !defined $uuid ) {
+    $logger->error("No uuid for worksheet $worksheet, skipping its datasets");
+    return;
+  }
 
   for my $i ( 0 .. $#arr ) {
     if ( !exists $datasets{ $arr[$i] } ) {
       my $fullstat = { statistic => $arr[$i] };
-      post_data( $url, $fullstat ); 
+      post_data( $url, $fullstat );
     }
-    my $bool = stat_to_worksheet( $arr[$i], $worksheet, $uuid );
+    my $bool = stat_to_worksheet( $arr[$i], $uuid );
     my $purl = "https://$ip/api/analytics/$version/datasets/$arr[$i]/data";
-    if ( $bool eq "0" ) {
+    if ( defined $bool and $bool eq "0" ) {
       put_data($purl);
     }
   }
@@ -759,7 +817,6 @@ sub add_statistic {
 
 sub stat_to_worksheet {
   my $stat      = shift;
-  my $worksheet = shift;
   my $uuid      = shift;
   my $foo       = { name => $stat };#, seconds => 600 };
   my $url       = "https://$ip/api/analytics/$version/worksheets/$uuid/datasets";
@@ -773,25 +830,23 @@ sub stat_to_worksheet {
     post_data( $url, $foo );
     return $bool;
   }
-  my @arr     = @{ $data->{datasets} };
-  my @storarr = @{ $stor{$worksheet} };
-  if ( $#arr < $#storarr - 1 ) {
-    $bool = "0";
-    for my $i ( 0 .. $#arr ) {
-      if ( $arr[$i]->{name} eq $stat ) {
-        $bool = "1";
-        last;
-      }
+  my @arr = @{ $data->{datasets} };
+  $bool = "0";
+  for my $i ( 0 .. $#arr ) {
+    if ( $arr[$i]->{name} eq $stat ) {
+      $bool = "1";
+      last;
     }
-    if ( $bool eq "0" ) {
-      post_data( $url, $foo );
-    }
+  }
+  if ( $bool eq "0" ) {
+    post_data( $url, $foo );
   }
   return $bool;
 }
 
 sub add_worksheets {
   my $url  = "https://$ip/api/analytics/$version/worksheets";
+  %worksheet_uuid = ();
   my $data = get_data($url);
   if ( $data eq "" ) { $logger->error("Couldnt get worksheets"); return; }
 
@@ -809,9 +864,9 @@ sub add_worksheets {
   }
   my $dat = get_data($url);
   if ( $dat eq "" ) { return; }
-  my @wsarr = @{ $dat->{worksheets} };
-  for my $k ( 0 .. $#wsarr ) {
-    push( @{ $stor{ $arr[$k]{name} } }, $arr[$k]->{uuid} );
+  # re-read so the worksheets created above get their uuids
+  for my $sheet ( @{ $dat->{worksheets} } ) {
+    $worksheet_uuid{ $sheet->{name} } = $sheet->{uuid} if ( exists $stor{ $sheet->{name} } );
   }
 
   #print Dumper \%stor;
@@ -840,9 +895,12 @@ sub write_out {
 
 sub poolcap_level_statistics {
   my %foo         = get_pools_aggr();
-  my $header      = "id,time,name,fc_data_rate,fc_ops_rate,data_rate,io_rate,iscsi_bytes,iscsi_ops,nfs3_data_rate,nfs4_data_rate,smb2_data_rate,smb3_data_rate,capacity_total,capacity_free,capacity_used,capacity_data,capacity_used_percent,snapshot_capacity_used,virtual_capacity_total,capacity_oversubscr_percentage,replication_capacity_used,capacity_available,usage_metasize,compression,usage_child_reservation,dedupsize,usage_reservation,usage_total,dedupratio,usage_metaused,total";
-  my $perfhr      = "fc_data_rate,fc_ops_rate,data_rate,io_rate,iscsi_bytes,iscsi_ops,nfs3_data_rate,nfs4_data_rate,smb2_data_rate,smb3_data_rate,";
-  my @perfheaders = split( ",", $perfhr );
+  my $header      = "id,time,name,fc_data_rate,fc_ops_rate,data_rate,io_rate,iscsi_bytes,iscsi_ops,nfs3_data_rate,nfs4_data_rate,smb2_data_rate,smb3_data_rate,capacity_total,capacity_free,capacity_used,capacity_used_data,capacity_used_percent,snapshot_capacity_used,virtual_capacity_total,capacity_oversubs_percent,replication_capacity_used,capacity_available,usage_metasize,compression,usage_child_reservation,dedupsize,usage_reservation,usage_total,dedupratio,usage_metaused,total,capacity_oversubscr";
+  # column => keys of get_pools_aggr summed into it
+  my @perfheaders = (
+    [ "fc_bytes" ], [ "fc_ops" ], [ "data_rate" ], [ "io_rate" ], [ "iscsi_bytes" ], [ "iscsi_ops" ],
+    [ "nfs3_bytes" ], [ "nfs4_bytes", "nfs4-1_bytes" ], [ "smb2_bytes" ], [ "smb3_bytes" ]
+  );
   my $name        = "Pool Level Statistics";
 
   if ( !defined $stats{$name}{body} ) {
@@ -850,15 +908,12 @@ sub poolcap_level_statistics {
   }
   for my $pool ( keys %pools ) {
     my $body = "$pools{$pool}{asn}" . "-" . "$pool" . ",$endtime,$pool";
-    foreach my $phead (@perfheaders) {
-      if ( defined $foo{$pool}{$phead} ) {
-        $body .= ",$foo{$pool}{$phead}";
-      }
-      else {
-        $body .= ",";
-      }
+    foreach my $keys (@perfheaders) {
+      $body .= "," . sum_defined( $foo{$pool}, @{$keys} );
     }
     $body .= ",$pools{$pool}{data}{size},$pools{$pool}{data}{free},$pools{$pool}{data}{used},$pools{$pool}{data}{data},$pools{$pool}{data}{used_percentage},$pools{$pool}{data}{snapshots},$pools{$pool}{data}{subscription},$pools{$pool}{data}{subscription_percentage},$pools{$pool}{data}{usage_replication},$pools{$pool}{data}{available},$pools{$pool}{data}{usage_metasize},$pools{$pool}{data}{compression},$pools{$pool}{data}{usage_child_reservation},$pools{$pool}{data}{dedupsize},$pools{$pool}{data}{usage_reservation},$pools{$pool}{data}{usage_total},$pools{$pool}{data}{dedupratio},$pools{$pool}{data}{usage_metaused},$pools{$pool}{data}{total}";
+    my $oversubscr = ( $pools{$pool}{data}{subscription} // 0 ) - ( $pools{$pool}{data}{size} // 0 );
+    $body .= "," . ( $oversubscr > 0 ? $oversubscr : 0 );
     if ( !defined $stats{$name}{header} ) {
       $stats{$name}{header} = $header;
     }
@@ -876,7 +931,7 @@ sub poolcap_level_statistics {
 sub luncap_level_statistics {
   my %lunaggr     = get_luns_aggr();
   #thin,status,encryption,reduction,dedup,compression,exported,
-  my $header      = "id,time,name,data_rate,io_rate,capacity_total,capacity_used_percent,capacity_data,capacity_used,snapshot_capacity_used";
+  my $header      = "id,time,name,data_rate,io_rate,capacity_total,capacity_used_percent,capacity_data,capacity_used,snapshot_capacity_used,capacity_free";
   my $name        = "Volume Level Statistics";
   my $perfhr      = "data_rate,io_rate";
   my @perfheaders = split( ",", $perfhr );
@@ -888,6 +943,14 @@ sub luncap_level_statistics {
       for my $lun ( keys %{ $pools{$pool}{projects}{$project}{luns} } ) {
         my %foo  = %{ $pools{$pool}{projects}{$project}{luns} };
         my $body = "$foo{$lun}{uuid},$endtime,$lun";
+        $volume_pool{ $foo{$lun}{uuid} } = "$pools{$pool}{asn}-$pool";
+        # older firmware returns a single group name, newer an array
+        my $groups = $foo{$lun}{initiatorgroup} // [];
+        $groups = [$groups] if ( ref($groups) ne "ARRAY" );
+        for my $group ( grep { exists $igs{$_} } @{$groups} ) {
+          my $host_id = "$asn-$group";
+          push( @{ $volume_hosts{ $foo{$lun}{uuid} } }, $host_id ) if ( !grep { $_ eq $host_id } @{ $volume_hosts{ $foo{$lun}{uuid} } // [] } );
+        }
         foreach my $phead (@perfheaders) {
           if ( defined $lunaggr{$lun}{p_data}{$phead} ) {
             $body .= ",$lunaggr{$lun}{p_data}{$phead}";
@@ -898,6 +961,8 @@ sub luncap_level_statistics {
         }
         #$foo{$lun}{thin},status,$foo{$lun}{reduction},$foo{$lun}{dedup},$foo{$lun}{encryption},$foo{$lun}{compression},$foo{$lun}{exported},
         $body .= ",$foo{$lun}{size},$foo{$lun}{used_percentage},$foo{$lun}{data},$foo{$lun}{used},$foo{$lun}{snapshots}";
+        my $lun_free = ( $foo{$lun}{size} // 0 ) - ( $foo{$lun}{used} // 0 );
+        $body .= "," . ( $lun_free > 0 ? $lun_free : 0 );
         if ( !defined $stats{$name}{header} ) {
           $stats{$name}{header} = $header;
         }
@@ -910,9 +975,9 @@ sub luncap_level_statistics {
 sub filesystemcap_level_statistics {
   my %shareaggr   = get_filesystems_aggr();
   my $header      = "id,time,name,data_rate,nfs3_data_rate,nfs4_data_rate,smb2_data_rate,smb3_data_rate,capacity_quota,capacity_data,encryption,reduction,compression,capacity_used,snapshot_capacity_used";
-  my $perfhr      = "data_rate,nfs3_data_rate,nfs4_data_rate,smb2_data_rate,smb3_data_rate";
+  # column => keys of get_filesystems_aggr summed into it
+  my @perfheaders = ( [ "data_rate" ], [ "nfs3_bytes" ], [ "nfs4_bytes", "nfs4-1_bytes" ], [ "smb2_bytes" ], [ "smb3_bytes" ] );
   my $caphr       = "quota,data,encryption,reduction,compression,used,snapshots";
-  my @perfheaders = split( ",", $perfhr );
   my @capheaders  = split( ",", $caphr );
   my $name        = "Filesystem Level Statistics";
   if ( !defined $stats{$name}{body} ) {
@@ -923,13 +988,8 @@ sub filesystemcap_level_statistics {
       for my $share ( keys %{ $pools{$pool}{projects}{$project}{filesystems} } ) {
         my %foo  = %{ $pools{$pool}{projects}{$project}{filesystems} };
         my $body = "$foo{$share}{id},$endtime,$share";
-        foreach my $phead (@perfheaders) {
-          if ( defined $shareaggr{$share}{p_data}{$phead} ) {
-            $body .= ",$shareaggr{$share}{p_data}{$phead}";
-          }
-          else {
-            $body .= ",";
-          }
+        foreach my $keys (@perfheaders) {
+          $body .= "," . sum_defined( $shareaggr{$share}{p_data}, @{$keys} );
         }
         foreach my $chead (@capheaders) {
           if ( defined $foo{$share}{$chead} ) {
@@ -984,6 +1044,8 @@ sub node_level_statistics {
     get_rw( "smb2", "bytes" ), get_rw( "smb3",   "bytes" ),
     get_latency("fc"), get_latency("iscsi")
   );
+  $node{fc_data}    = $node{fc_bytes}    if ( defined $node{fc_bytes} );
+  $node{iscsi_data} = $node{iscsi_bytes} if ( defined $node{iscsi_bytes} );
 
   #print Dumper \%node;
   my $header  = "id,time,name,cpu_system,device_in,device_out,fc_io_read,fc_io_write,fc_data,fc_latency_read,fc_latency_write,iscsi_io_read,iscsi_io_write,iscsi_data,iscsi_latency_read,iscsi_latency_write,nfs_data_read,nfs_data_write,smb_data_read,smb_data_write,fc_latency,iscsi_latency,nfs_data,smb_data,fc_io_rate,iscsi_io_rate,data_rate,io_rate,read,write,read_io,write_io";
@@ -1007,6 +1069,8 @@ sub node_level_statistics {
   my $nfs4dr     = defined $node{"nfs4-1_data_read"}  ? $node{"nfs4-1_data_read"}  : 0;
   my $nfs3dw     = defined $node{"nfs3_data_write"}   ? $node{"nfs3_data_write"}   : 0;
   my $nfs4dw     = defined $node{"nfs4-1_data_write"} ? $node{"nfs4-1_data_write"} : 0;
+  my $nfs40dr    = defined $node{"nfs4_data_read"}    ? $node{"nfs4_data_read"}    : 0;
+  my $nfs40dw    = defined $node{"nfs4_data_write"}   ? $node{"nfs4_data_write"}   : 0;
   my $snb2dr     = defined $node{"smb2_data_read"}    ? $node{"smb2_data_read"}    : 0;
   my $snb2dw     = defined $node{"smb2_data_write"}   ? $node{"smb2_data_write"}   : 0;
   my $snb3dr     = defined $node{"smb3_data_read"}    ? $node{"smb3_data_read"}    : 0;
@@ -1020,8 +1084,8 @@ sub node_level_statistics {
   my $iscsi_resp = defined $node{"iscsi_latency"}     ? $node{"iscsi_latency"}     : 0;
   my $fc_resp    = defined $node{"fc_latency"}        ? $node{"fc_latency"}        : 0;
 
-  my $nfs_read    = $nfs3dr     + $nfs4dr;
-  my $nfs_write   = $nfs3dw     + $nfs4dw;
+  my $nfs_read    = $nfs3dr     + $nfs4dr + $nfs40dr;
+  my $nfs_write   = $nfs3dw     + $nfs4dw + $nfs40dw;
   my $nfs_total   = $nfs_read   + $nfs_write;
   my $smb_read    = $snb2dr     + $snb3dr;
   my $smb_write   = $snb2dw     + $snb3dw;
@@ -1055,62 +1119,46 @@ sub node_level_statistics {
 }
 
 sub disk_level_statistics {
-  my %rw      = ( get_rw("io"), get_rw( "io", "bytes" ) );
   my $name    = "Disk Level Statistics";
-  my $header  = "id,time,name,data_rate,io_rate,data_read,data_write,io_read,io_write";
-  my $hr      = "io_data_read,io_data_write,io_io_read,io_io_write";
+  my $header  = "id,time,name,data_rate,io_rate";
 
-  my @headers = split( ",", $hr );
   if ( !defined $stats{$name}{body} ) {
     $stats{$name}{body} = [];
   }
+  $stats{$name}{header} = $header;
 
-  for my $disk ( keys %disks ) {
-    for my $metric (keys %rw){
-      $disks{$disk}{$metric} = $rw{$metric};
-    }
-
-    my $disk_iops = "";
-    if ( defined $disks{$disk}->{'disk_iops'} ) {
-      $disk_iops = $disks{$disk}{'disk_iops'};
-    }
-    my $disk_data = "";
-    if ( defined $disks{$disk}->{'disk_data'} ) {
-      $disk_data = $disks{$disk}{'disk_data'};
-    }
-    my $body = "$disks{$disk}{serial_number},$endtime,$disk,$disk_iops,$disk_data";
-    foreach my $head (@headers) {
-      if ( defined $disks{$disk}{$head} ) {
-        $body .= ",$disks{$disk}{$head}";
-      }
-      else {
-        $body .= ",";
-      }
-    }
-    if ( !defined $stats{$name}{header} ) {
-      $stats{$name}{header} = $header;
-    }
-    push( @{ $stats{$name}->{body} }, $body );
+  for my $serial ( keys %drives ) {
+    my $label = drive_label($serial);
+    $label =~ s/,/ /g;
+    push( @{ $stats{$name}->{body} }, "$serial,$endtime,$label,$drives{$serial}{disk_data},$drives{$serial}{disk_iops}" );
   }
+}
+
+# bare label when unique, chassis-qualified when the same label exists in several chassis #
+sub drive_label {
+  my $serial = shift;
+  my $label  = $drives{$serial}{label};
+  my $shared = grep { $drives{$_}{label} eq $label } keys %drives;
+  return $shared > 1 && defined $drives{$serial}{chassis} ? "$drives{$serial}{chassis} $label" : $label;
 }
 
 sub initiator_level_statistics {
   my $name    = "Host Level Statistics";
-  my $header  = "id,time,name,fc_kilobytes,fc_ops,iscsi_kilobytes,iscsi_ops";
-  my $hr      = "fc_bytes,fc_ops,iscsi_bytes,iscsi_ops";
-  my @headers = split( ",", $hr );
+  # [io]/[initiator] values are already bytes/s and ops/s, summed over protocols
+  my $header  = "id,time,name,io_rate,data_rate";
+  my @headers = ( [ "fc_ops", "iscsi_ops" ], [ "fc_bytes", "iscsi_bytes" ] );
   $stats{$name}{body} = [];
   #print Dumper \%igs;
   for my $key ( keys %igs ) {
     my $id   = "$asn" . "-" . "$key";
     my $body = "$id,$endtime,$key";
 
-    foreach my $head (@headers) {
+    foreach my $keys (@headers) {
       my $current_position_data = 0;
       for my $akey ( keys %{ $igs{$key} } ) {
         if ( $akey eq "node" ) { next; }
-        if ( $igs{$key}{$akey}{$head} ) {
-          $current_position_data += $igs{$key}{$akey}{$head};
+        for my $head ( @{$keys} ) {
+          $current_position_data += $igs{$key}{$akey}{$head} if ( $igs{$key}{$akey}{$head} );
         }
       }
       $body .= ",$current_position_data";
@@ -1134,7 +1182,7 @@ sub port_level_statistics {
     if ( $key ne "summary_port" ) {
       my $nic_k = 0;
       if ( $devices{$key}{nic_kilobytes} ) {
-        $nic_k = $devices{$key}{nic_kilobytes};
+        $nic_k = $devices{$key}{nic_kilobytes} * 1024;
       }
       my $id = "$key-$nodename";
       my $body = "$id,$endtime,$key,$nic_k";
@@ -1143,10 +1191,53 @@ sub port_level_statistics {
   }
 }
 
+# FC target ports, the stats id is the port WWN so the SAN topology can pair it with the switch #
+sub fcport_level_statistics {
+  my $name   = "FC Port Level Statistics";
+  my $header = "id,time,name,data_rate,io_rate";
+  my $url    = "https://$ip/api/san/$version/fc/targets";
+  my $data   = get_data($url);
+
+  if ( $data eq "" or ref( $data->{targets} ) ne "ARRAY" ) { return; }
+
+  # analytics keys the [target] breakdown by WWN as well, normalize both sides
+  my %fc_bytes = get_keyvaluedata( "fc", "bytes", "[target]" );
+  my %fc_ops   = get_keyvaluedata( "fc", "ops",   "[target]" );
+  my ( %rate, %ops );
+  for my $key ( keys %fc_bytes ) {
+    next if ( $key eq "summary_port" );
+    $rate{ fc_wwn($key) } = $fc_bytes{$key}{fc_bytes};
+  }
+  for my $key ( keys %fc_ops ) {
+    next if ( $key eq "summary_port" );
+    $ops{ fc_wwn($key) } = $fc_ops{$key}{fc_ops};
+  }
+
+  if ( !defined $stats{$name}{body} ) {
+    $stats{$name}{body} = [];
+  }
+  $stats{$name}{header} = $header;
+  for my $target ( @{ $data->{targets} } ) {
+    next if ( defined $target->{mode} and $target->{mode} ne "target" );
+    my $wwn = fc_wwn( $target->{wwn} );
+    next if ( $wwn eq "" );
+    my $label = defined $target->{port} ? "$nodename $target->{port}" : "$nodename $wwn";
+    $label =~ s/,/ /g;
+    push( @{ $stats{$name}{body} }, "$wwn,$endtime,$label," . ( $rate{$wwn} // 0 ) . "," . ( $ops{$wwn} // 0 ) );
+  }
+}
+
+# "wwn.2101001B32A11639" / "21:01:00:1b:32:a1:16:39" => "2101001B32A11639" #
+sub fc_wwn {
+  my $wwn = shift // "";
+  $wwn =~ s/^wwn\.//i;
+  return Xormon::formatWWN($wwn);
+}
+
 sub cache_level_statistics {
   my $name    = "Cache Level Statistics";
   my $header  = "id,time,prefetched_data_hits,prefetched_metadata_hits,data_misses,metadata_misses,metadata_hits,ARC_headers,ARC_other,ARC_data,arc_size,arc_hitratio,data_hits";
-  my $hr      = "prefetched_data_hits,prefetched_metadata_hits,data_misses,metadata_misses,ARC_headers,ARC_other,ARC_data,arc_size,arc_hitratio,data_hits,metadata_hits";
+  my $hr      = "prefetched_data_hits,prefetched_metadata_hits,data_misses,metadata_misses,metadata_hits,ARC_headers,ARC_other,ARC_data,arc_size,arc_hitratio,data_hits";
   my @headers = split( ",", $hr );
   my %cache   = ( get_cachesize(), get_cachehitratio(), get_cache() );
   if ( !defined $stats{$name}{body} ) {
@@ -1212,7 +1303,7 @@ sub add_filesystems_aggr {
   my %fsa;
   my @whats      = ( "nfs4",  "nfs3",  "nfs4-1", "smb2", "smb3" );
   my @operations = ( "bytes", "bytes", "bytes",  "bytes", "bytes" );
-  for my $i ( 0 .. 3 ) {
+  for my $i ( 0 .. $#whats ) {
     my %shareaggr = get_keyvaluedata( $whats[$i], $operations[$i], "[share]" );
 #    print Dumper %shareaggr;
     for my $key ( keys %shareaggr ) {
@@ -1555,6 +1646,16 @@ sub get_projects_aggr {
   return %proj;
 }
 
+# sum of the defined values under @keys, "" when none is defined #
+sub sum_defined {
+  my $hash = shift;
+  my @vals = grep { defined } map { $hash->{$_} } @_;
+  return "" if ( !@vals );
+  my $sum = 0;
+  $sum += $_ for (@vals);
+  return $sum;
+}
+
 sub get_pools_aggr {
   my %proj;
   for my $pool ( keys %pools ) {
@@ -1681,24 +1782,29 @@ sub get_cache {
   return %lns;
 }
 
-# calculates iops for every disk stored in  global hash disks #
+# adds io.bytes[disk] / io.ops[disk] of this node to %drives #
 sub get_diskdata {
-  my %disk_data = get_keyvaluedata( "io", "bytes", "[disk]" );
-  my %disk_ops  = get_keyvaluedata( "io", "ops",   "[disk]" );
+  my %disk_data = get_keyvaluedata( "io", "bytes", "[disk]", 1 );
+  my %disk_ops  = get_keyvaluedata( "io", "ops",   "[disk]", 1 );
+  my %unmatched;
 
-  for my $key ( keys %disks ) {
-    if ( exists $disk_data{$key} ) {
-      $disks{$key}->{disk_data} = $disk_data{$key}{io_bytes};
+  for my $set ( [ \%disk_data, "io_bytes", "disk_data" ], [ \%disk_ops, "io_ops", "disk_iops" ] ) {
+    my ( $values, $from, $to ) = @{$set};
+    for my $key ( keys %{$values} ) {
+      next if ( $key eq "summary_port" );
+      my $serial = $disk_lookup{$key} // $disk_lookup{ basename( $key, "/" ) };
+      if ( !defined $serial ) {
+        $unmatched{$key} = 1;
+        next;
+      }
+      $drives{$serial}{$to} += $values->{$key}{$from};
     }
-    else {
-      $disks{$key}->{disk_data} = 0;
-    }
-    if ( exists $disk_ops{$key} ) {
-      $disks{$key}->{disk_iops} = $disk_ops{$key}{io_ops};
-    }
-    else {
-      $disks{$key}->{disk_iops} = 0;
-    }
+  }
+
+  # the analytics key format was never seen on a multi-chassis system, this is what tells us
+  if (%unmatched) {
+    $logger->info( "IP: $ip disk analytics keys without a drive: " . join( "; ", sort keys %unmatched )
+                 . " | known keys: " . join( "; ", sort keys %disk_lookup ) );
   }
 }
 
@@ -1816,6 +1922,7 @@ sub get_keyvaluedata {
   my $what     = shift;
   my $option   = shift;
   my $brackets = shift;
+  my $full_key = shift;    # keep "chassis/HDD 0" instead of cutting it to "HDD 0"
   my %rwops;
   my $foo = "";
 
@@ -1827,14 +1934,14 @@ sub get_keyvaluedata {
   $url = "https://$ip/$analytics/$foo/data?start=$datatime&span=hour&granularity=minute";
   my $data = get_data($url);
   if ( $data eq "" ) { return; }
-  return work_keyvaluedata( $data, $what, $option );
+  return work_keyvaluedata( $data, $what, $option, $full_key );
 }
 
 sub work_keyvaluedata {
   my $data   = shift;
   my $what   = shift;
-  my $option = shift;
-  my $type   = shift;
+  my $option   = shift;
+  my $full_key = shift;
   my %lunstat;
   my $denom = 1;
   my $check = 0;
@@ -1852,7 +1959,8 @@ sub work_keyvaluedata {
     my @innerarr = @{ $arr[$i]->{data}->{data} };
     for my $k ( 0 .. $#innerarr ) {
       if ( defined $innerarr[$k]->{key} ) {
-        $lunstat{ basename( $innerarr[$k]->{key}, '/' ) }->{ $what . "_" . $option } += $innerarr[$k]->{value};
+        my $key = $full_key ? $innerarr[$k]->{key} : basename( $innerarr[$k]->{key}, '/' );
+        $lunstat{$key}->{ $what . "_" . $option } += $innerarr[$k]->{value};
         $check++;
       }
     }
@@ -2146,86 +2254,44 @@ sub get_initiatorgroups {
   }
 }
 
-# adds disk serial number to %disks #
+# adds the present disks of every chassis to %drives and fills %disk_lookup #
 sub get_diskserial {
-  for my $key ( keys %chassis ) {
+  my %label_serials;
+  for my $key ( sort keys %chassis ) {
     my $url  = "https://$ip/api/hardware/$version/chassis/$key/disk";
     my $data = get_data($url);
 
     if ( $data eq "" ) { return; }
 
-    my @dt = @{ $data->{disk} };
-    for my $i ( 0 .. $#dt ) {
-      if ( $dt[$i]->{present} == 1 and $dt[$i]->{serial} ) {
-        $disks{ $dt[$i]->{label} }->{serial_number} = $dt[$i]->{serial};
-        $disks{ $dt[$i]->{label} }->{timestamp} = time();
+    for my $disk ( @{ $data->{disk} } ) {
+      next if ( !$disk->{present} or !$disk->{serial} or !defined $disk->{label} );
+      my $serial = $disk->{serial};
+      $drives{$serial}{label}          = $disk->{label};
+      $drives{$serial}{chassis}        = $chassis{$key}{name} // $key;
+      $drives{$serial}{chassis_serial} = $chassis{$key}{serial};
+      $drives{$serial}{timestamp}      = time();
+      $drives{$serial}{disk_data}    //= 0;
+      $drives{$serial}{disk_iops}    //= 0;
+
+      for my $prefix ( grep { defined and $_ ne "" } ( $chassis{$key}{name}, $chassis{$key}{serial}, $key ) ) {
+        $disk_lookup{"$prefix/$disk->{label}"} = $serial;
       }
+      push( @{ $label_serials{ $disk->{label} } }, $serial );
     }
+  }
+
+  # a bare label only identifies a disk when no other chassis on this node has it
+  for my $label ( keys %label_serials ) {
+    $disk_lookup{$label} = $label_serials{$label}[0] if ( @{ $label_serials{$label} } == 1 );
   }
 }
 
-# returns hash of all disks from given array of pools #
-sub get_listofdisks {
-  my @arr;
-  my $lop         = shift;
-  my $last_disks  = shift;
-  my %listofpools = %$lop;
-  for my $key ( keys %listofpools ) {
-    my %listofdisk;
-    my $url  = "https://$ip/$storpath/$version/pools/$key";
-    my $data = get_data($url);
-
-    if ( $data eq "" ) { return; }
-
-    @arr = @{ $data->{pool}->{vdev} };
-    for my $j ( 0 .. $#arr ) {
-      if ( $data->{pool}->{status} eq "exported" ) {
-        next;
-      }
-      if ( !defined( $arr[$j]->{children} ) ) {
-        if ( $arr[$j]->{label} ) {
-          $disks{ $arr[$j]->{label} }{disk_data}      = 0;
-          $disks{ $arr[$j]->{label} }{disk_iops}      = 0;
-          $disks{ $arr[$j]->{label} }{timestamp}      = time();
-          $listofdisk{ $arr[$j]->{label} }{disk_data} = 0;
-          $listofdisk{ $arr[$j]->{label} }{disk_iops} = 0;
-        }
-      }
-      else {
-        my @childrenarr = @{ $arr[$j]->{children} };
-        for my $k ( 0 .. $#childrenarr ) {
-          if ( $childrenarr[$k]->{label} ) {
-            $disks{ $childrenarr[$k]->{label} }{disk_data}      = 0;
-            $disks{ $childrenarr[$k]->{label} }{disk_iops}      = 0;
-            $disks{ $childrenarr[$k]->{label} }{timestamp}      = time();
-            $listofdisk{ $childrenarr[$k]->{label} }{disk_data} = 0;
-            $listofdisk{ $childrenarr[$k]->{label} }{disk_iops} = 0;
-          }
-        }
-      }
-    }
-
-    $pools{$key}->{disks} = {%listofdisk};
-  }
-
-  for my $disk (keys %{$last_disks}) {
-    next if (defined $disks{$disk});
-            #|| !defined $last_disks->{$disk}{timestamp} ||
-            # (defined $last_disks->{$disk}{timestamp} and $last_disks->{$disk}{timestamp} < (time() - 60 * 60 * 24)));
-
-    for my $metric (keys %{$last_disks->{$disk}}) {
-      if ($metric eq "timestamp") {
-        $disks{$disk}{$metric} = $last_disks->{$disk}{$metric};
-      } else {
-        $disks{$disk}{$metric} = 0;
-      }
-    }
-  }
-}
 
 sub get_nodename {
   my $url  = "https://$ip/api/system/$version/version";
   my $node = get_data($url);
+
+  if ( $node eq "" ) { $logger->error("Couldnt get system version"); return; }
 
   $asn = $node->{version}->{asn};
   $device_conf{model} = $node->{version}{'product'};
@@ -2245,6 +2311,7 @@ sub get_chassis {
   for my $i ( 0 .. $#arr ) {
     my $chasnumber = basename( $arr[$i]{href}, "/" );
     $chas{$chasnumber}{serial} = $arr[$i]{serial};
+    $chas{$chasnumber}{name}   = $arr[$i]{name};
     $node_info{$arr[$i]{name}}{serial} = $arr[$i]{serial};
   }
   return %chas;
@@ -2300,7 +2367,7 @@ sub post_data {
   $req->content( encode_json($content) );
 
   my $res = $ua->request($req);
-  if ( !defined $res->is_success ) {
+  if ( !$res->is_success ) {
     $logger->error("ERROR:POST failed \n");
     $logger->error( $res->content );
     return "";
@@ -2329,7 +2396,7 @@ sub put_data {
   $req->header( 'X-Auth-Session' => $cookie );
 
   my $res = $ua->request($req);
-  if ( !defined $res->is_success ) {
+  if ( !$res->is_success ) {
     $logger->error("ERROR:PUT failed \n");
     $logger->error( $res->content );
     return "";
@@ -2339,7 +2406,20 @@ sub put_data {
   }
 }
 
-# logs in with credentials and returns session if successful #
+sub connection_error {
+  my $res = shift;
+  return "" if ( ( $res->header('Client-Warning') // "" ) ne "Internal response" );
+
+  my $reason = $res->message;
+  if ( $reason =~ /SSL connect attempt failed/ ) {
+    $reason = "TLS handshake failed: $reason";
+    if ( $reason =~ /unsupported protocol|handshake failure|no protocols available|dh key too small/ ) {
+      $reason .= ". The appliance probably offers only TLS 1.0/1.1 or legacy ciphers, which OpenSSL on this host refuses; update the appliance TLS settings or firmware";
+    }
+  }
+  return $reason;
+}
+
 sub login {
   my $username = shift;
   my $password = shift;
@@ -2356,19 +2436,22 @@ sub login {
   $req->header( 'Content-Type' => 'application/json' );
   $req->header( 'Accept'       => 'application/json' );
   $req->header( 'Connection'   => 'keep-alive' );
-  $req->authorization_basic( $username, $password );
+  # decode_json gave us characters; Basic auth needs the UTF-8 bytes
+  my ( $user_bytes, $pass_bytes ) = ( $username, $password );
+  utf8::encode($user_bytes);
+  utf8::encode($pass_bytes);
+  $req->authorization_basic( $user_bytes, $pass_bytes );
   my $res = $ua->request($req);
 
-  if ( !$res->is_success ) {
+  if ($check) {
+    logout( $res->headers->{"x-auth-session"} ) if ( $res->is_success );
+    return ( $res->code, connection_error($res) );
+  }
 
-    if ($check) {
-      return $res->message;
-    }
-    else {
-      $logger->error("ERROR: Login to API failed\n");
-      $logger->error( $res->content );
-      return "";
-    }
+  if ( !$res->is_success ) {
+    $logger->error( "ERROR: Login to API failed: " . $res->status_line . "\n" );
+    $logger->error( $res->content );
+    return "";
   }
   else {
     my $cookie = $res->headers->{"x-auth-session"};
@@ -2378,6 +2461,7 @@ sub login {
 
 # logs out and closes session access #
 sub logout {
+  my $session = shift // $cookie;
   my $url = "https://$ip/api/access/$version";
   my $ua  = LWP::UserAgent->new(
     ssl_opts => {
@@ -2390,7 +2474,7 @@ sub logout {
   $req->header( 'Content-Type'   => 'application/json' );
   $req->header( 'Accept'         => 'application/json' );
   $req->header( 'Connection'     => 'keep-alive' );
-  $req->header( 'X-Auth-Session' => $cookie );
+  $req->header( 'X-Auth-Session' => $session );
 
   my $res = $ua->request($req);
   if ( !$res->is_success ) {
@@ -2511,6 +2595,7 @@ sub apitest {
   my $iptwo        = $data->{node2Host};
   my $alias        = $data->{hostalias};
   my $hostcfg_id   = $data->{hostcfg_id};
+  my $api_port     = $data->{apiPort} || 215;
   $starttime       = start_time($time);
   $endtime         = end_time($time);
   $time            = time();
@@ -2540,21 +2625,22 @@ my $test = Test->new($client);
 my @rows;
 
 foreach my $currentip (@ips) {
-  $ip = "$currentip".":215";
-  if ( $ip eq ":215" ) {
+  $ip = "$currentip".":$api_port";
+  if ( $ip eq ":$api_port" ) {
     next;
   }
 
-  my ($code, $text) = Xormon::conntest_tcp($currentip, "215");
+  my ($code, $text) = Xormon::conntest_tcp($currentip, $api_port);
   $test->addSection("API host network connection", $code, $text);
   if ($code == 0){
     return $test->stop();
   }
 
+  my ( $login_code, $conn_error ) = ( 0, "" );
   foreach my $c_version (@versions) {
     $version = $c_version;
-    my $message = lc( login($username,$password,1) );
-    if ( $message ne "not found" ) {
+    ( $login_code, $conn_error ) = login($username,$password,1);
+    if ( $login_code != 404 ) {
       $api_check = 1;
       last;
     }
@@ -2567,6 +2653,16 @@ foreach my $currentip (@ips) {
     $test->addSection("API versions test", 0, \@rows);
     #return $test->stop();
     next;
+  }
+  if ( $conn_error ne "" ) {
+    push(@rows, "$conn_error. IP: $ip");
+    $test->addSection("API connection test", 0, \@rows);
+    return $test->stop();
+  }
+  if ( $login_code == 401 ) {
+    push(@rows, "Invalid username or password. IP: $ip");
+    $test->addSection("API login test", 0, \@rows);
+    return $test->stop();
   }
   $cookie = login($username,$password);
   if ( !defined $cookie || $cookie eq "" ) {

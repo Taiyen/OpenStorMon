@@ -1,20 +1,20 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { LOG_TYPE } from '@xormon/common/constants/log.constants';
-import { AgentLogRow, AgentLogsRequest, AixLogRow, LogItem } from '@xormon/common/log.dto';
+import { LOG_TYPE } from '@const/log.constants';
+import { AgentLogRow, AgentLogsRequest, AixLogRow, LogItem } from '@dto/log.dto';
 import { App } from '../configuration/App';
-import { Microservice } from '@xormon/entity/microservice.entity';
+import { Microservice } from '@entity/microservice.entity';
 import { Any, Between, In, Repository } from 'typeorm';
 import { InjectRepository } from '@nestjs/typeorm';
-import { PM2 } from '../configuration/PM2';
-import { Log } from '@xormon/entity/log.entity';
+import { PM } from '../configuration/PM';
+import { Log } from '@entity/log.entity';
 import { ACLCheck } from '../acl/ACLCheck';
 import { User } from '../users/User';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { URL } from '../menu/menu/URL';
 import { Request } from 'express';
 import { addRootParent, ObjectItemToArchItem } from '../metrics/Definitions';
-import { Item } from '@xormon/common/architecture.dto';
-import { LogAix } from '@xormon/entity/logAix.entity';
+import { Item } from '@dto/architecture.dto';
+import { LogAix } from '@entity/logAix.entity';
 
 @Injectable()
 export class LogService {
@@ -112,7 +112,7 @@ export class LogService {
       path: App.LOGS_PATH + "/microservices-error.log"
     });
 
-    const microservices: any = await PM2.listServices();
+    const microservices: any = await PM.listServices();
     const servicesFromDB = await this.microservicesRepository.find();
     const nonMicroservices = [
       "backend", "metrics-server", "tasks-server", "analyzer", "health-monitor",
@@ -197,8 +197,8 @@ export class LogService {
           label: parent.label,
           url: URL.generate(parent.hw_type, parent.subsystem, parent.item_id)
         } : undefined
-      }
-    })
+      };
+    });
   }
 
   async getLogs(logRequest: AgentLogsRequest, request: Request): Promise<AgentLogRow[]> {
@@ -271,7 +271,7 @@ export class LogService {
           : undefined,
         severity: (logRequest.severity && logRequest.severity !== "all") ? logRequest.severity : undefined
       }
-    })
+    });
 
     // fetching items for the logs, faster than with relations
     const items = await this.objectItemsRepository.find({

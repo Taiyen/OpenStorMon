@@ -150,8 +150,23 @@ export function patchTableMeasurements(): void {
           // alwaysClamp=true (the gBR-channel's integer-dpr skip would let the
           // loop through here). Using the unpatched `original` avoids double
           // clamping through the patched getBoundingClientRect.
-          if (isInTable(this))
-            return clampGrowth(this, original.call(this).width, offsetWidthCache, true);
+          if (isInTable(this)) {
+            const gbrWidth = original.call(this).width;        // fractional border-box — but transform-scaled
+            const layoutWidth = origGet.call(this) as number;  // rounded border-box — transform-INDEPENDENT
+            // A CSS transform on an ancestor (e.g. antd modal zoom:
+            // scale(0.2)->scale(1)) scales getBoundingClientRect but NOT
+            // offsetWidth. Returning the scaled gBR here would feed rc-table's
+            // header colgroup transient scaled widths at mount and desync it from
+            // the body (measured off-screen on document.body, unscaled), with no
+            // ResizeObserver firing on transform-end to correct it — a
+            // non-deterministic desync that differs each modal open. When
+            // untransformed, gBR and the layout width differ by <1px (sub-pixel
+            // rounding only); a larger gap means a scale transform is active, so
+            // fall back to the transform-independent layout width and keep
+            // measurements correct mid-animation.
+            if (Math.abs(gbrWidth - layoutWidth) > 1) return layoutWidth;
+            return clampGrowth(this, gbrWidth, offsetWidthCache, true);
+          }
           return origGet.call(this) as number;
         },
       });

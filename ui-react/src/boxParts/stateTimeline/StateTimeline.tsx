@@ -10,7 +10,7 @@ import { useStateTimelineClamper } from "@parts/stateTimeline/useStateTimelineCl
 import type { RangePickerProps } from "antd/es/date-picker";
 import dayjs from "dayjs";
 import { Range, RowDefinition, TimelineContext } from "dnd-timeline";
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { FaList } from "react-icons/fa";
 import { PiArrowsOutLineHorizontalFill } from "react-icons/pi";
 import { useAppGlobStore } from "src/appGlobalStore";
@@ -30,6 +30,9 @@ interface Props<TState extends string | number> {
   rows?: RowDefinition[];
   items?: ItemStateDefinition<number | string>[];
   options?: StateTimelineOptions;
+  onRowAction?: (rowId: string, range: Range, label: string) => void; // Optional row action icon (e.g. open a graph modal)
+  rowActionTitle?: string;
+  helpUrl?: string;
 }
 
 function getRows(data: Record<string, string>): RowDefinition[] {
@@ -58,7 +61,7 @@ function getItems<TState extends string | number>(data: StateTimelineData<TState
   return result;
 }
 
-const StateTimeline = <TState extends string | number>({ data, onDateChange, metadata, range, isLoading, options, stateConfig }: Props<TState>) => {
+const StateTimeline = <TState extends string | number>({ data, onDateChange, metadata, range, isLoading, options, stateConfig, onRowAction, rowActionTitle, helpUrl = "https://xormon.com/timeline.php" }: Props<TState>) => {
   const isMobile = useAppGlobStore(s => s.isMobile);
   const rows = useMemo(
     () => getRows(metadata.itemLabels),
@@ -73,6 +76,14 @@ const StateTimeline = <TState extends string | number>({ data, onDateChange, met
   const [visibleRange, setVisibleRange] = useState(calculateVisibleRange(range, items, options.initialZoom ?? InitialZoom.LastTwoDays));
   const defferedVisibleRange = useDeferredValue(visibleRange);
   const { normalizeRange } = useStateTimelineClamper(items, range);
+
+  // Kept fresh every render so handleRowAction (stable via useCallback) always reads the
+  // currently visible/zoomed range at click time, rather than closing over a stale value.
+  const visibleRangeRef = useRef(visibleRange);
+  visibleRangeRef.current = visibleRange;
+  const handleRowAction = useCallback((rowId: string) => {
+    onRowAction?.(rowId, visibleRangeRef.current, metadata?.itemLabels?.[rowId] ?? rowId);
+  }, [onRowAction, metadata]);
   const [isLegendDrawerOpen, setIsLegendDrawerOpen] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
   const [isDateChanged, setIsDateChanged] = useState(false);
@@ -199,7 +210,7 @@ const StateTimeline = <TState extends string | number>({ data, onDateChange, met
               </div>
 
               <div className="toolbar">
-                <XmHelp href="https://xormon.com/timeline.php" />
+                <XmHelp href={helpUrl} />
                 {/* {canEnableFillSpaceMode && <ToolbarButton
                   icon={isInFillSpaceMode ? <AiOutlineFullscreenExit /> : <AiOutlineFullscreen />}
                   tooltip={isInFillSpaceMode ? "Restore default height" : "Dynamic height (Performance Heavy)"}
@@ -219,7 +230,10 @@ const StateTimeline = <TState extends string | number>({ data, onDateChange, met
               options={options}
               labels={metadata?.itemLabels}
               itemUrls={metadata?.itemUrls}
+              primaryRowIds={metadata?.primaryRowIds}
               fillHeight={isInFillSpaceMode}
+              onRowAction={onRowAction ? handleRowAction : undefined}
+              rowActionTitle={rowActionTitle}
             />
             <LegendDrawer stateConfig={stateConfig} open={isLegendDrawerOpen} setOpen={setIsLegendDrawerOpen} />
             <div className="footer">

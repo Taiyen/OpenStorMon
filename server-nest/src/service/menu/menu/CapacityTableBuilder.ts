@@ -1,21 +1,21 @@
-import { IMetric } from "@xormon/common/architecture.dto";
-import { CapacityTableBox, CapacityTableColumn, CapacityTableHeader, HtmlTextBox, Metric, PredictionGraphBox, TextBox } from "@xormon/common/pageResponse.dto";
+import { IMetric } from "@dto/architecture.dto";
+import { CapacityTableBox, CapacityTableColumn, CapacityTableHeader, HtmlTextBox, Metric, PredictionGraphBox, TextBox } from "@dto/pageResponse.dto";
 import { getDataSource } from "@xormon/config/dataSource";
-import { HwType } from "@xormon/entity/hwType.entity";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
+import { HwType } from "@entity/hwType.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
 import { ILastMetricItem, MetricsWrapper } from "@xormon/service/metrics/MetricsWrapper";
 import { In } from "typeorm";
 import { CapacityTable } from "./CapacityTable";
-import { CHART_TYPE, UNIT_PREFIX } from "@xormon/common/constants/pageResponse.constants";
+import { CHART_TYPE, UNIT_PREFIX } from "@const/pageResponse.constants";
 import { Request } from 'express';
 import { User } from "@xormon/service/users/User";
 import { ACLCheck } from "@xormon/service/acl/ACLCheck";
-import { User as UserEntity } from "@xormon/entity/user.entity";
+import { User as UserEntity } from "@entity/user.entity";
 import { AnalyzerPredictCapacityResponse, Prediction } from "@xormon/service/metrics/Prediction";
 import { URL } from "./URL";
-import { StorageGroup } from "@xormon/entity/storageGroup.entity";
-import { ClassKey } from "@xormon/common/constants/class.constants";
-import { SHORTCUT, UNIT } from "@xormon/common/constants/subsystemMetricsResponse.constants";
+import { StorageGroup } from "@entity/storageGroup.entity";
+import { ClassKey } from "@const/class.constants";
+import { SHORTCUT, UNIT } from "@const/subsystemMetricsResponse.constants";
 
 type GrowthRateItem = Record<string, {
     growthRate: number;
@@ -61,6 +61,7 @@ export class CapacityTableBuilder {
     #isAnalyzerActive = false;
     #lastMetrics: ILastMetricItem | {} = {};
     #url = false;
+    #hideParentColumn = false;
     #withoutPerPool = false;
     #storageGroups: StorageGroup[];
     #customHeaders: CustomCapacityTableHeader[] = [];
@@ -80,6 +81,7 @@ export class CapacityTableBuilder {
     #hwType: string;
     #classKeyPromise: Promise<void>;
     #urlParentSubsystem: string | null = null;
+    #parentColumnHeader: string = "Device";
     #deviceSubsystem: string = 'device';
 
     constructor(private id: string, subsystem: string, request: Request) {
@@ -88,7 +90,7 @@ export class CapacityTableBuilder {
             this.setSortIndex(1);
         }
         this.#request = request;
-        this.#hwType = this.#request.query.hw_type as string;
+        this.#hwType = this.#request?.query?.hw_type as string;
         this.#classKeyPromise = this.#initClassKey();
 
         if (subsystem === "pool") {
@@ -162,6 +164,13 @@ export class CapacityTableBuilder {
         return this;
     }
 
+    /** Keeps item links from addUrl() but omits the parent (Device) column. */
+    public hideParentColumn() {
+        this.#hideParentColumn = true;
+        this.setSortIndex(0);
+        return this;
+    }
+
     public addItems(itemIds: string[]) {
         this.#itemIds = itemIds;
         return this;
@@ -195,7 +204,7 @@ export class CapacityTableBuilder {
             where: {
                 item_id: In(this.#itemIds),
             },
-            relations: this.#url ? {
+            relations: this.#url && !this.#hideParentColumn ? {
                 parents: {
                     _parent: true
                 }
@@ -204,16 +213,11 @@ export class CapacityTableBuilder {
         await this.#aclFilter();
     }
 
-    #detectUrlParentSubsystem(): string {
-        for (const item of this.#items) {
-            const sub = (item.parents ?? [])[0]?._parent?.subsystem;
-            if (sub) return sub;
-        }
-        return 'device';
-    }
-
-    public setUrlParentSubsystem(subsystem: string) {
+    public setUrlParentSubsystem(subsystem: string, columnHeader?: string) {
         this.#urlParentSubsystem = subsystem;
+        if (columnHeader) {
+            this.#parentColumnHeader = columnHeader;
+        }
         return this;
     }
 
@@ -314,7 +318,7 @@ export class CapacityTableBuilder {
     #applyCapacityDefaults(): void {
         if (!this.#hwType) return;
         const subsystemDef = MetricsWrapper.getSubsystemDefinition(this.#classKey, this.#hwType, this.#subsystem);
-        let capacity = (subsystemDef as any)?.capacity as DefaultMetrics | undefined;
+        let capacity = (subsystemDef as any)?.prediction?.capacity as DefaultMetrics | undefined;
         if (!capacity) return;
 
         const tabName = capacity.tabName ? encodeURIComponent(capacity.tabName.replace(/\s/g, '')) : undefined;
@@ -346,8 +350,8 @@ export class CapacityTableBuilder {
             await this.#initClassKey();
         }
         this.#applyCapacityDefaults();
-        if (this.#url && this.#urlParentSubsystem === null) {
-            this.#urlParentSubsystem = this.#detectUrlParentSubsystem();
+        if (this.#url && !this.#hideParentColumn && this.#urlParentSubsystem === null) {
+            this.#urlParentSubsystem = 'device';
         }
         // load metrics
         await this.#loadMetrics();
@@ -397,8 +401,13 @@ export class CapacityTableBuilder {
                 continue;
             }
             const definition = this.#metricsDefinitions.find(m => m.metric === metric.metric);
+            const isVirtualCapacityMetric = metric.metric === "virtual_capacity_total" || metric.metric === "capacity_oversubscr";
+            const isRatioMetric = metric.metric === "data_reduction_ratio";
             const value = metric.label ?? definition?.label ?? metric.metric;
-            this.#headers.push({ value: value, wrappedValue: definition?.wrappedLabel, shortcut: definition ? definition.shortcut : undefined, number: true, prefix: definition ? definition.defaultPrefix : UNIT_PREFIX.tebi, decimal: definition ? definition.defaultPrecision : metric.metric === "capacity_oversubscr" ? 1 : metric.metric === "data_reduction_ratio" ? 1 : 0, thermometer: metric.thermometer ? metric.thermometer : undefined });
+            const shortcut = definition ? definition.shortcut : isVirtualCapacityMetric ? SHORTCUT.bytes : isRatioMetric ? SHORTCUT.ratio : undefined;
+            const prefix = definition ? definition.defaultPrefix : isRatioMetric ? undefined : UNIT_PREFIX.tebi;
+            const decimal = definition ? definition.defaultPrecision : metric.metric === "capacity_oversubscr" ? 1 : metric.metric === "data_reduction_ratio" ? 1 : 0;
+            this.#headers.push({ value: value, wrappedValue: definition?.wrappedLabel, shortcut: shortcut, number: true, prefix: prefix, decimal: decimal, thermometer: metric.thermometer ? metric.thermometer : undefined });
         }
 
         if (this.#predictionData) {
@@ -436,17 +445,27 @@ export class CapacityTableBuilder {
             }
             let i = 1;
             if (this.#url) {
-                i = 2;
-                const device = item.parents.find(parent => parent._parent.subsystem === this.#urlParentSubsystem);
-                row = [{
-                    order: 0,
-                    value: device ? device._parent.label : ' ',
-                    url: device ? URL.generate(device._parent.hw_type, 'capacity', device._parent.item_id) : undefined
-                }, {
-                    order: 1,
-                    value: item.label,
-                    url: (() => { const tabLabel = this.#capTabLabelPerHwType[item.hw_type] || this.#defaults.tabName; return tabLabel ? URL.generate(item.hw_type, item.subsystem, item.item_id + "#tab=" + tabLabel) : URL.generate(item.hw_type, item.subsystem, item.item_id); })()
-                }];
+                const tabLabel = this.#capTabLabelPerHwType[item.hw_type] || this.#defaults.tabName;
+                const itemUrl = tabLabel ? URL.generate(item.hw_type, item.subsystem, item.item_id + "#tab=" + tabLabel) : URL.generate(item.hw_type, item.subsystem, item.item_id);
+                if (this.#hideParentColumn) {
+                    row = [{
+                        order: 0,
+                        value: item.label,
+                        url: itemUrl
+                    }];
+                } else {
+                    i = 2;
+                    const device = item.parents.find(parent => parent._parent.subsystem === this.#urlParentSubsystem);
+                    row = [{
+                        order: 0,
+                        value: device ? device._parent.label : ' ',
+                        url: device ? URL.generate(device._parent.hw_type, 'capacity', device._parent.item_id) : undefined
+                    }, {
+                        order: 1,
+                        value: item.label,
+                        url: itemUrl
+                    }];
+                }
             }
 
             for (const customHeader of this.#customHeaders) {
@@ -543,7 +562,7 @@ export class CapacityTableBuilder {
                 value: "Total"
             }];
             let i = 1;
-            if (this.#url) {
+            if (this.#url && !this.#hideParentColumn) {
                 totalRow.push({
                     order: i++,
                     value: null
@@ -650,13 +669,14 @@ export class CapacityTableBuilder {
         headers.push({ value: "Group" });
         for (const metric of this.#metrics) {
             const definition = this.#metricsDefinitions.find(m => m.metric === metric.metric);
-            headers.push({ value: metric.label ? metric.label : definition ? definition.label : metric.metric, shortcut: definition ? definition.shortcut : undefined, number: true, prefix: definition ? definition.defaultPrefix : UNIT_PREFIX.tebi, decimal: definition ? definition.defaultPrecision : metric.metric === "capacity_oversubscr" ? 1 : 0, thermometer: metric.thermometer ? metric.thermometer : undefined });
+            const isVirtualCapacityMetric = metric.metric === "virtual_capacity_total" || metric.metric === "capacity_oversubscr";
+            headers.push({ value: metric.label ? metric.label : definition ? definition.label : metric.metric, shortcut: definition ? definition.shortcut : isVirtualCapacityMetric ? SHORTCUT.bytes : undefined, number: true, prefix: definition ? definition.defaultPrefix : UNIT_PREFIX.tebi, decimal: definition ? definition.defaultPrecision : metric.metric === "capacity_oversubscr" ? 1 : 0, thermometer: metric.thermometer ? metric.thermometer : undefined });
         }
         headers.push({ value: "Usage", number: true, thermometer: true });
         headers.push({ value: "Description" });
 
         for (const storageGroup of this.#storageGroups) {
-            let row: CapacityTableColumn[] = [{ order: 0, value: storageGroup.label }];
+            let row: CapacityTableColumn[] = [{ order: 0, value: storageGroup.label, url: URL.generate('sgroup', 'total', storageGroup.storage_group_id) }];
             summedMetrics[storageGroup.storage_group_id] = {};
             for (const groupDevice of storageGroup.storage_group_devices) {
                 for (const metric of this.#metrics) {
@@ -758,8 +778,8 @@ export class CapacityTableBuilder {
     private generateTable() {
 
         this.#capacityTable = new CapacityTable(this.id);
-        if (this.#url) {
-            this.#capacityTable.addHeader({ value: "Device" });
+        if (this.#url && !this.#hideParentColumn) {
+            this.#capacityTable.addHeader({ value: this.#parentColumnHeader });
         }
         this.#capacityTable.addHeader({ value: this.#itemLabel ? this.#itemLabel : "Item" });
         this.#capacityTable.addHeaders(this.#headers);

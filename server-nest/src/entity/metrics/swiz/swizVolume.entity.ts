@@ -30,6 +30,10 @@ export const SwizVolume = createSchema({
     logical_capacity_free: {},
     logical_capacity_used: {},
     logical_capacity_used_percent: {},
+    logical_capacity_provisioned: {},
+    logical_capacity_real: {},
+    thin_saving_bytes: {},
+    logical_capacity_used_before_reduction: {},
   },
-  tmpColumns: { avg: [5, 11] },
+  tmpColumns: { avg: [9, 11] },
 });

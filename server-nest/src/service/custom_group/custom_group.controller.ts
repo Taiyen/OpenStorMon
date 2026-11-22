@@ -15,8 +15,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IMetric, MetricsResponseDTO, PropsResponseDTO } from '@xormon/common/architecture.dto';
-import { BasicResponseDTO } from '@xormon/common/basicResponse.dto';
+import { IMetric, MetricsResponseDTO, PropsResponseDTO } from '@dto/architecture.dto';
+import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import {
   CreateCustomGroupDTO,
   CreateCustomGroupFolder, CustomGroupFavoriteResponseDTO, CustomGroupFolderResponseDTO,
@@ -32,9 +32,9 @@ import {
   GroupCustomGroupFoldersDTO,
   GroupCustomGroupFoldersTreeDTO,
   UpdateCustomGroupDTO
-} from '@xormon/common/customGroup.dto';
-import { MenuItem, MenuResponseDTO } from '@xormon/common/menuResponse.dto';
-import { FourGraphBox, HtmlTextBox, Metric, Page, PageResponseDTO, Tab, TextBox } from '@xormon/common/pageResponse.dto';
+} from '@dto/customGroup.dto';
+import { MenuItem, MenuResponseDTO } from '@dto/menuResponse.dto';
+import { FourGraphBox, HtmlTextBox, Metric, Page, PageResponseDTO, Tab, TextBox } from '@dto/pageResponse.dto';
 import { License } from '@xormon/config/License';
 import { XormonException } from '@xormon/exception/xormon.exception';
 import { ArchitectureService } from '@xormon/service/architecture/architecture.service';
@@ -42,22 +42,30 @@ import { Request } from 'express';
 import { MetricTypeKey, ObjectItemToArchItem, addRootParent } from '../metrics/Definitions';
 import { ILastMetricItem, MetricsWrapper } from '../metrics/MetricsWrapper';
 import { User } from '../users/User';
-import { CustomGroupWrapper } from './CustomGroupWrapper';
+import { CustomGroupDefinition, CustomGroupWrapper } from './CustomGroupWrapper';
 import { CustomGroupService } from './custom_group.service';
 import { getStorageCustomGroupMetrics } from '../menu/menu/Stor';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { ClassKey } from '@const/class.constants';
 import { getLinuxCustomGroupMetrics, getLinuxCustomGroupSubsystems, getLinuxMappedChildren, getLinuxMapping, getLinuxServers } from '../menu/menu/Linux';
 import { Heatmap, HeatmapLan, HeatmapSan, HeatmapStorage } from '../menu/menu/Heatmap';
-import { BOX_TYPE } from '@xormon/common/constants/pageResponse.constants';
+import { BOX_TYPE } from '@const/pageResponse.constants';
 import { ItemGroupWrapper } from './ItemGroupWrapper';
 import { UserModifyGuard } from '@xormon/guard/userModify.guard';
 import { Audit } from '@xormon/service/configuration/Audit';
-import { auditEventId } from '@xormon/entity/auditEvent.entity';
+import { auditEventId } from '@entity/auditEvent.entity';
+import { CustomGroupFolder } from '@entity/customGroupFolder.entity';
 
 @ApiTags('Custom Group')
 @ApiBearerAuth()
 @Controller('api/custom_group')
 export class CustomGroupController {
+  private static readonly THROUGHPUT_METRIC_TYPES: string[] = [
+    MetricTypeKey.THROUGHPUT,
+    MetricTypeKey.THROUGHPUT_TOTAL,
+    MetricTypeKey.THROUGHPUT_LAN,
+    MetricTypeKey.DATA,
+  ];
+
   constructor(private readonly customGroupService: CustomGroupService,
     private readonly architectureService: ArchitectureService) { }
 
@@ -236,7 +244,7 @@ export class CustomGroupController {
   async getFolder(@Req() request: Request, @Param('custom_group_folder_id') custom_group_folder_id: string): Promise<CustomGroupFolderResponseDTO> {
     const user = await User.getUserByRequest(request, true);
 
-    if (!this.customGroupService.checkCustomGroupFolderOwner(custom_group_folder_id, user.user_id, user.groups.map(g => g.group_id))) {
+    if (!(await this.customGroupService.checkCustomGroupFolderOwner(custom_group_folder_id, user.user_id, user.groups.map(g => g.group_id)))) {
       throw new ForbiddenException();
     }
 
@@ -266,7 +274,7 @@ export class CustomGroupController {
   ): Promise<BasicResponseDTO> {
     const user = await User.getUserByRequest(request, true);
 
-    if (!this.customGroupService.checkCustomGroupFolderOwner(custom_group_folder_id, user.user_id, user.groups.map(g => g.group_id))) {
+    if (!(await this.customGroupService.checkCustomGroupFolderOwner(custom_group_folder_id, user.user_id, user.groups.map(g => g.group_id)))) {
       throw new ForbiddenException();
     }
 
@@ -288,7 +296,7 @@ export class CustomGroupController {
   async deleteFolder(@Req() request: Request, @Param('custom_group_folder_id') custom_group_folder_id: string): Promise<BasicResponseDTO> {
     const user = await User.getUserByRequest(request, true);
 
-    if (!this.customGroupService.checkCustomGroupFolderOwner(custom_group_folder_id, user.user_id, user.groups.map(g => g.group_id))) {
+    if (!(await this.customGroupService.checkCustomGroupFolderOwner(custom_group_folder_id, user.user_id, user.groups.map(g => g.group_id)))) {
       throw new ForbiddenException();
     }
 
@@ -713,24 +721,22 @@ export class CustomGroupController {
       lastValues = await metricsWrapper.getLastDailyValuesFromTable();
     }
 
-    for (const metric of metrics) {
-      // gen tabs - overrideInterval will be auto-detected in genTab based on hwType and subsystem
-      tabs.push(
-        await CustomGroupWrapper.genTab(
-          items,
-          metric,
-          customGroupInfo.parentType,
-          customGroupInfo.subsystemLabel,
-          isFree,
-          undefined,
-          lastValues,
-          licensedTechnologies,
-          undefined, // let genTab auto-detect overrideInterval
-          customGroup.hw_type,
-          customGroup.subsystem
-        )
-      );
-    }
+    // gen tabs - overrideInterval will be auto-detected in genTab based on hwType and subsystem
+    tabs = await Promise.all(metrics.map(metric =>
+      CustomGroupWrapper.genTab(
+        items,
+        metric,
+        customGroupInfo.parentType,
+        customGroupInfo.subsystemLabel,
+        isFree,
+        undefined,
+        lastValues,
+        licensedTechnologies,
+        undefined, // let genTab auto-detect overrideInterval
+        customGroup.hw_type,
+        customGroup.subsystem
+      )
+    ));
 
     // add custom tabs
     tabs = await CustomGroupWrapper.addCustomTabs(tabs, items, customGroup.subsystem, customGroup.hw_type, customGroup.class);
@@ -750,14 +756,13 @@ export class CustomGroupController {
             ? await getLinuxServers(agentIds)
             : await getLinuxMappedChildren(agentIds, subsystem.subsystem);
           const subsystemMetrics = metrics[subsystem.subsystem];
-          for (const subsystemMetric of subsystemMetrics) {
-            tabs.push(
-              await CustomGroupWrapper.genTab(subsystemItems, subsystemMetric as IMetric, subsystem.subsystem !== 'server' ? {
-                label: customGroupInfo.subsystemLabel,
-                subsystem: 'server'
-              } : undefined, subsystem.subsystem !== 'server' ? subsystem.label : customGroupInfo.subsystemLabel, isFree)
-            );
-          }
+          const subsystemTabs = await Promise.all(subsystemMetrics.map(subsystemMetric =>
+            CustomGroupWrapper.genTab(subsystemItems, subsystemMetric as IMetric, subsystem.subsystem !== 'server' ? {
+              label: customGroupInfo.subsystemLabel,
+              subsystem: 'server'
+            } : undefined, subsystem.subsystem !== 'server' ? subsystem.label : customGroupInfo.subsystemLabel, isFree)
+          ));
+          tabs.push(...subsystemTabs);
         }
       }
     }
@@ -818,13 +823,25 @@ export class CustomGroupController {
   async getCustomGroupFolderMenu(@Req() request: Request, @Param('custom_group_folder_id') custom_group_folder_id: string): Promise<MenuResponseDTO> {
     const user = await User.getUserByRequest(request, true);
 
-    if (!this.customGroupService.checkCustomGroupFolderOwner(custom_group_folder_id, user.user_id, user.groups.map(g => g.group_id))) {
+    if (!(await this.customGroupService.checkCustomGroupFolderOwner(custom_group_folder_id, user.user_id, user.groups.map(g => g.group_id)))) {
       throw new ForbiddenException();
     }
 
     let items: MenuItem[] = [];
     const folder = await this.customGroupService.getFolder(custom_group_folder_id);
     const customGroups = await this.customGroupService.getCustomGroups(folder);
+
+    if (customGroups.length >= 1) {
+      items.push({
+        isLeaf: true,
+        isDefault: true,
+        itemId: folder.custom_group_folder_id,
+        pageType: 'custom_group',
+        url: '/api/custom_group/v1/menu/folder/' + folder.custom_group_folder_id + '/total?custom_group_folder_id=' + folder.custom_group_folder_id,
+        title: 'Totals',
+      });
+    }
+
     customGroups.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));
     for (const customGroup of customGroups) {
       items.push({
@@ -853,24 +870,132 @@ export class CustomGroupController {
     };
   }
 
+  @Get('v1/menu/folder/:custom_group_folder_id/total')
+  async getCustomGroupFolderTotal(@Req() request: Request, @Param('custom_group_folder_id') custom_group_folder_id: string): Promise<PageResponseDTO> {
+    const user = await User.getUserByRequest(request, true);
+
+    if (!(await this.customGroupService.checkCustomGroupFolderOwner(custom_group_folder_id, user.user_id, user.groups.map(g => g.group_id)))) {
+      throw new ForbiddenException();
+    }
+
+    const folder = await this.customGroupService.getFolder(custom_group_folder_id);
+    if (!folder) {
+      throw new NotFoundException();
+    }
+
+    const customGroups = await this.customGroupService.getCustomGroups(folder);
+
+    const definitions = await CustomGroupWrapper.getFolderDefinitions(customGroups, request);
+
+    const distinctSubsystems = new Set(definitions.map(d => d.subsystem)).size;
+
+    let tabs: Tab[] = [];
+    for (const definition of definitions) {
+      const prefixLabel = definition.hwTypeLabel ?? definition.classLabel;
+      const title = distinctSubsystems > 1 && prefixLabel
+        ? `${prefixLabel} - ${definition.subsystemLabel}`
+        : definition.subsystemLabel;
+
+      const subTabs = await this.genFolderDefinitionTabs(definition, request);
+      if (subTabs.length === 0) {
+        continue;
+      }
+
+      tabs.push({
+        title: title,
+        content: [],
+        subTabs: subTabs,
+      });
+    }
+
+    tabs.sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' }));
+
+    if (tabs.length === 0) {
+      tabs.push({
+        title: 'Total',
+        content: [{
+          type: BOX_TYPE.TextBox,
+          text: 'No custom groups in this folder',
+        } as TextBox],
+      });
+    }
+
+    const page = new Page(folder.label, tabs);
+
+    return {
+      statusCode: HttpStatus.OK,
+      data: page,
+    };
+  }
+
+  private async genFolderDefinitionTabs(definition: CustomGroupDefinition, request: Request): Promise<Tab[]> {
+    let metrics: IMetric[] = [];
+    const seenMetrics = new Set<string>();
+    for (const customGroup of definition.customGroups) {
+      const cgMetrics: IMetric[] = await CustomGroupWrapper.getMetrics(customGroup.custom_group_id, true, request);
+      for (const metric of cgMetrics) {
+        if (!seenMetrics.has(metric.metric)) {
+          seenMetrics.add(metric.metric);
+          metrics.push(metric);
+        }
+      }
+    }
+
+    metrics = metrics.filter(m => MetricsWrapper.isStacked(m));
+
+    metrics = metrics.filter(m => !CustomGroupController.THROUGHPUT_METRIC_TYPES.includes(m.metricType));
+
+    if (definition.class == ClassKey.STORAGE && ['pool', 'volume', 'host', 'node', 'device'].includes(definition.subsystem)) {
+      const storageCustomGroupMetrics = getStorageCustomGroupMetrics();
+      metrics = storageCustomGroupMetrics.filter(metric => metrics.find(cgMetric => cgMetric.metric === metric.metric));
+    } else if (definition.hw_type === 'linux') {
+      // exclude power agent metrics
+      metrics = metrics.filter(m => !['cpu_physical', 'phys_processors', 'cpu_stolen', 'read_iops', 'write_iops', 'read_data', 'write_data', 'read_latency', 'write_latency'].includes(m.metric));
+    }
+
+    if (metrics.length === 0) {
+      return [];
+    }
+
+    let tabs: Tab[] = metrics.map(metric => CustomGroupWrapper.genAggregatedDefinitionTab(definition, metric));
+
+    tabs = await CustomGroupWrapper.addCustomTabs(tabs, definition.items, definition.subsystem, definition.hw_type, definition.class);
+
+    return tabs;
+  }
+
   /** getPath */
   @Get('v1/menu/getpath/:custom_group_id')
   async getPath(
     @Req() request: Request,
-    @Param('custom_group_id') custom_group_id: string
+    @Param('custom_group_id') custom_group_id: string,
+    @Query('custom_group_folder_id') custom_group_folder_id?: string
   ): Promise<MenuResponseDTO> {
     const user = await User.getUserByRequest(request, true);
 
-    if (!this.customGroupService.checkCustomGroupOwner(custom_group_id, user.user_id, user.groups.map(g => g.group_id))) {
-      throw new ForbiddenException();
+    let customGroupFolder: CustomGroupFolder;
+    if (custom_group_folder_id) {
+      // folder Totals page: the :custom_group_id segment is the stripped "total"
+      // marker, the real target is the folder from the query param
+      if (!(await this.customGroupService.checkCustomGroupFolderOwner(custom_group_folder_id, user.user_id, user.groups.map(g => g.group_id)))) {
+        throw new ForbiddenException();
+      }
+      customGroupFolder = await this.customGroupService.getFolder(custom_group_folder_id);
+      if (!customGroupFolder) {
+        throw new NotFoundException();
+      }
+    } else {
+      if (!this.customGroupService.checkCustomGroupOwner(custom_group_id, user.user_id, user.groups.map(g => g.group_id))) {
+        throw new ForbiddenException();
+      }
+      const customGroup = await this.customGroupService.getCustomGroup(custom_group_id);
+      if (!customGroup.custom_group_folder_id) {
+        return this.getCustomGroupsMenu(request);
+      }
+      customGroupFolder = await this.customGroupService.getFolder(customGroup.custom_group_folder_id);
     }
 
     let menuItems: MenuItem[] = [];
-    const customGroup = await this.customGroupService.getCustomGroup(custom_group_id);
-    if (!customGroup.custom_group_folder_id) {
-      return this.getCustomGroupsMenu(request);
-    }
-    const customGroupFolder = await this.customGroupService.getFolder(customGroup.custom_group_folder_id);
     const parentsIds = await this.customGroupService.getParentsIds(customGroupFolder);
 
     if (customGroupFolder.group_id) {

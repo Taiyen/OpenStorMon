@@ -50,7 +50,7 @@ export default class Azure extends AbstractPlatform<AzureProps> {
         },
       ]}>
         {(fields: FormListFieldData[], op: FormListOperation, meta: { errors: React.ReactNode[]; warnings: React.ReactNode[]; }) => <Card
-          {...HostCfgCardProps} bodyStyle={{ paddingLeft: '1em' }}
+          {...HostCfgCardProps} styles={{ body: { paddingLeft: '1em' } }}
           title="Subscriptions"
           extra={<Button className="xm-card-button" title='Add subscription ID' onClick={() => op.add()}><PlusOutlined /> ID</Button>}>
           {fields.map(({ key, name, ...restField }) => <Row key={key}>

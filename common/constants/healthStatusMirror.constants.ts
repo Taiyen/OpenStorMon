@@ -1,3 +1,4 @@
+import { Color } from './color.constants';
 
 
 export enum Severity {
@@ -15,14 +16,14 @@ export const SeverityValues = {
 }
 
 export const MIRROR_COLORS = {
-  [Severity.OK]: '#8FD400',
-  [Severity.ERROR]: '#e32636',
-  [Severity.WARNING]: '#ffa500',
-  [Severity.UNKNOWN]: '#94c5f9',
-  [SeverityValues[Severity.OK]]: '#8FD400',
-  [SeverityValues[Severity.ERROR]]: '#e32636',
-  [SeverityValues[Severity.WARNING]]: '#ffa500',
-  [SeverityValues[Severity.UNKNOWN]]: '#94c5f9',
+  [Severity.OK]: Color.health.mirror.ok,
+  [Severity.ERROR]: Color.health.mirror.error,
+  [Severity.WARNING]: Color.health.mirror.warning,
+  [Severity.UNKNOWN]: Color.health.mirror.unknown,
+  [SeverityValues[Severity.OK]]: Color.health.mirror.ok,
+  [SeverityValues[Severity.ERROR]]: Color.health.mirror.error,
+  [SeverityValues[Severity.WARNING]]: Color.health.mirror.warning,
+  [SeverityValues[Severity.UNKNOWN]]: Color.health.mirror.unknown,
 } as const;
 
 export type RelDirection = "left" | "right";

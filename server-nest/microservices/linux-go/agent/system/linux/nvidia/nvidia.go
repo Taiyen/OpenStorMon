@@ -433,7 +433,7 @@ func GetDevicePerformanceState(device nvml.Device) GPUPerformance {
 		performance.MemoryFree = memInfo.Free
 	}
 
-	performance.PowerUsageWatts = float64(nvmlGet(device.GetPowerUsage, 0)) / 1000.0            // Convert mW to W
+	performance.PowerUsageWatts = float64(nvmlGet(device.GetPowerUsage, 0)) / 1000.0           // Convert mW to W
 	performance.PowerLimitWatts = float64(nvmlGet(device.GetPowerManagementLimit, 0)) / 1000.0 // Convert mW to W (current power cap)
 
 	if graphicsClock, ret := device.GetClockInfo(nvml.CLOCK_GRAPHICS); ret == nvml.SUCCESS {

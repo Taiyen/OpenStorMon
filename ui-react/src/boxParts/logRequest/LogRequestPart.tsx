@@ -11,13 +11,14 @@ import { GetRowKey } from 'antd/es/table/interface';
 import { AxiosError } from 'axios';
 import dayjs from "dayjs";
 import { FC, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { TimeRange } from 'src/component/dataTimePicker/XmDateTimePicker';
-import XmRangeDatePicker, { RANGE_PICKER_PRESETS } from 'src/component/dataTimePicker/XmRangeDatePicker';
-import { GridScope } from 'src/component/grid/Grid';
-import { ColProps, GridProps } from "src/component/grid/gridTypes";
+import XmRangeDatePicker from 'src/component/dataTimePicker/XmRangeDatePicker';
+import { RANGE_PICKER_PRESETS } from 'src/component/dataTimePicker/rangePickerPresets';
 import { XmHelp } from "src/component/help/XmHelp";
 import { XmSelect } from 'src/component/select/XmSelect';
+import { ColProps, XmTableProps } from "src/component/table/tableTypes";
+import { XmTableScope } from 'src/component/table/XmTable';
 import XmTableUtil from "src/component/tableUtil/XmTableUtil";
 import { Const } from "src/data/Const";
 import { Log } from 'src/service/log.service';
@@ -52,15 +53,15 @@ const helpLinkAnchors: Record<string, string> = {
   linux: "#Linux",
 };
 
-const LogRequestCmp: FC<LogRequestProps> = ({ box: { item_ids, text, source }, cols, startEnd, ...props }) => {
-  const [gs] = useState(() => new GridScope<LogRow>());
+const LogRequestCmp: FC<LogRequestProps> = ({ box: { item_ids, text, source, available }, cols, startEnd, ...props }) => {
+  const [tscope] = useState(() => new XmTableScope<LogRow>());
   const [range, setRange] = useState<TimeRange>(startEnd);
   const [isError, setIsError] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [severity, setSeverity] = useState(LogSeverity.all);
   const [data, setData] = useState<LogRow[]>([]);
-  const controller = useRef<AbortController>();
-  const divRef = useRef<HTMLDivElement>();
+  const controller = useRef<AbortController>(undefined);
+  const divRef = useRef<HTMLDivElement>(undefined);
 
   const [useReset, setUseReset] = useState(false);
   const [key, setKey] = useState<string>(Math.random().toString());
@@ -80,7 +81,7 @@ const LogRequestCmp: FC<LogRequestProps> = ({ box: { item_ids, text, source }, c
     setUseReset(false);
   };
 
-  const onChange: GridProps<LogRowUnion>['onChange'] = (pagination, filters, sorter, extra) => {
+  const onChange: XmTableProps<LogRowUnion>['onChange'] = (pagination, filters, sorter, extra) => {
     if (filters) {
       for (const key in filters) {
         if (filters[key]?.length !== null) {
@@ -197,9 +198,12 @@ const LogRequestCmp: FC<LogRequestProps> = ({ box: { item_ids, text, source }, c
       {source === "linux" &&
         <Text style={{ marginBottom: 5, display: 'block' }}>Kernel buffer messages (dmesg).</Text>
       }
+      {source === "solaris" &&
+        <Text style={{ marginBottom: 5, display: 'block' }}>System error logs (/var/adm/messages)</Text>
+      }
       {source !== 'custom' &&
         <Text style={{ marginBottom: 5, display: 'block' }}>Only 30 days of logs are stored. For a longer history, go to the operating system.</Text>}
-      <div className='xm-table-flex-col'>
+      <div className='xm-table-with-toolbar'>
         <XmTableUtil
           useReset={true}
           useExport={true}
@@ -209,7 +213,7 @@ const LogRequestCmp: FC<LogRequestProps> = ({ box: { item_ids, text, source }, c
           size={"medium"}
           activeReset={useReset}
         />
-        <gs.Grid
+        <tscope.XmTable
           bordered={false}
           key={key}
           onChange={onChange}
@@ -217,10 +221,13 @@ const LogRequestCmp: FC<LogRequestProps> = ({ box: { item_ids, text, source }, c
           dataSource={data}
           rowKey={props.rowKey}
           columns={cols}
-          scroll={divRef.current ? { y: divRef.current.closest('.ant-tabs-content, .xm-base-page')?.clientHeight - 160 } : null}
+          fillHeight
         >
-        </gs.Grid>
+        </tscope.XmTable>
       </div>
+      {available === false &&
+        <Text style={{ marginTop: 5, display: 'block' }}>The XorMon agent does not have access to dmesg messages.<br />Please follow the instructions at <a href='https://xormon.com/error-log-monitoring.php#Linux'>xormon.com</a>.</Text>
+      }
     </div>
   );
 };
@@ -363,7 +370,7 @@ const LogRequestPart: FC<BoxPart<LogRequestBox>> = ({ box, ...props }) => {
     cols: colsAgent,
     rowKey: (r: AgentLogRow) => r.log_id,
     url: '/api/log/v1/data',
-    severity: show.severity
+    severity: show?.severity
   } as SourceProps;
 
   const sourceProps: Record<LogRequestBox['source'], SourceProps> = {
@@ -374,6 +381,7 @@ const LogRequestPart: FC<BoxPart<LogRequestBox>> = ({ box, ...props }) => {
       severity: false
     },
     linux: sourceAgent,
+    solaris: sourceAgent,
     custom: sourceAgent
   };
 

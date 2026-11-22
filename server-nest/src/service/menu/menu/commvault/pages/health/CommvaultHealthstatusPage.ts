@@ -1,11 +1,11 @@
 import { CommvaultPage } from '../../base/CommvaultPage';
-import { Tab, Box, TableBox } from '@xormon/common/pageResponse.dto';
-import { TABLE_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
-import { Table, ITableColumn } from '../../../Table';
-import { URL } from '../../../URL';
+import { Tab, Box, TableBox } from '@dto/pageResponse.dto';
+import { TABLE_STYLE_CLASS } from '@const/pageResponse.constants';
+import { Table, ITableColumn } from '@menu/menu/Table';
+import { URL } from '@menu/menu/URL';
 import { determineStatusFromString, sortByStatus, HealthStatus } from '../../helpers/CommvaultHealthStatusHelper';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { StatusType } from '@xormon/entity/healthStatus.entity';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
+import { StatusType } from '@entity/healthStatus.entity';
 
 /**
  * Global Health Status Page - displays Health Status for ALL devices

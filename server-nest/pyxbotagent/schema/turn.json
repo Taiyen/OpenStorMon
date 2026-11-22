@@ -1,0 +1,289 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:xormon:pyxbot:agent:schema:turn",
+  "title": "Thread and Turn - the book of turns",
+  "description": "One turn at a time per thread. A new turn cancels the running one (decision Q6: cancel, not queue). Turn numbers are ALLOCATED from next_seq at the start of a turn (UPDATE threads SET next_seq = next_seq + 1, running_seq = next_seq + 1 ... RETURNING next_seq, last_seq); last_seq moves only at commit. Commit guard: UPDATE threads SET last_seq = :seq, running_seq = NULL ... WHERE thread_id = :t AND running_seq = :seq AND last_seq = :last_seq_at_start; zero rows = stale write, the transaction rolls back and the turn ends as error(stale_write). A cancelled turn leaves a gap in the numbering and that gap never blocks the next turn. A cancelled turn writes nothing durable. With one worker (P1, S2) cancellation is an in-process event; heartbeat_at and take-over exist only for a later multi-worker setup - the columns may stay unused until then.",
+  "$defs": {
+    "RefCounters": {
+      "type": "object",
+      "properties": {
+        "o": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        },
+        "s": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        },
+        "r": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        },
+        "m": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        },
+        "p": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        },
+        "c": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        },
+        "q": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        }
+      },
+      "required": [
+        "o",
+        "s",
+        "r",
+        "m",
+        "p",
+        "c",
+        "q"
+      ],
+      "additionalProperties": false
+    },
+    "Thread": {
+      "type": "object",
+      "properties": {
+        "thread_id": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Uuid"
+        },
+        "installation_id": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonEmptyString"
+        },
+        "user_id": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+        },
+        "handler": {
+          "const": "agent",
+          "description": "The stored version that serves this thread. A V5 thread is never served by the agent and the other way round."
+        },
+        "state": {
+          "enum": [
+            "open",
+            "closed",
+            "deleted"
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "created_at": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+        },
+        "last_activity_at": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+        },
+        "last_seq": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt",
+          "description": "Sequence of the last turn that COMMITTED state. The optimistic guard together with running_seq."
+        },
+        "running_seq": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The turn in progress, with a heartbeat in the turns table; null when idle."
+        },
+        "ref_counters": {
+          "$ref": "#/$defs/RefCounters"
+        },
+        "condensed_summary": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The spoken part of older turns, condensed once the context budget was reached (never every turn)."
+        },
+        "condensed_upto_seq": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "bytes_stored": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Bytes",
+          "description": "Sum of result data bytes held for this thread; checked against the per-thread limit."
+        },
+        "next_seq": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt",
+          "description": "Allocation counter: the last turn number handed out (including cancelled ones)."
+        }
+      },
+      "required": [
+        "thread_id",
+        "installation_id",
+        "user_id",
+        "handler",
+        "state",
+        "title",
+        "created_at",
+        "last_activity_at",
+        "last_seq",
+        "running_seq",
+        "ref_counters",
+        "condensed_summary",
+        "condensed_upto_seq",
+        "bytes_stored",
+        "next_seq"
+      ],
+      "additionalProperties": false
+    },
+    "Turn": {
+      "type": "object",
+      "properties": {
+        "thread_id": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Uuid"
+        },
+        "seq": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+        },
+        "state": {
+          "enum": [
+            "running",
+            "done",
+            "cancelled",
+            "error"
+          ]
+        },
+        "turn_token": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 80
+        },
+        "request_sha256": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Sha256Hex",
+          "description": "Digest of the user message and answer_to, and of the bindings when there are any (type, range, text and target item_id; a message without bindings keeps the digest it had before bindings existed); the same token with a different digest is refused."
+        },
+        "channel": {
+          "enum": [
+            "chat",
+            "mcp",
+            "dev"
+          ]
+        },
+        "started_at": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+        },
+        "heartbeat_at": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs",
+          "description": "Refreshed by the running turn. Only a multi-worker setup reads it (take-over of a dead turn); with one worker it is written and ignored."
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cancelled_by_seq": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cancel_reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "replaced",
+                "closed",
+                "timeout",
+                "budget"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "message_id": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model_calls": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        },
+        "tool_calls": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        },
+        "usage": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:model-profile#/$defs/Usage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model_profile_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ErrorBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_seq_at_start": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt",
+          "description": "threads.last_seq as read when this turn was allocated; the commit requires it unchanged."
+        }
+      },
+      "required": [
+        "thread_id",
+        "seq",
+        "state",
+        "turn_token",
+        "request_sha256",
+        "channel",
+        "started_at",
+        "heartbeat_at",
+        "ended_at",
+        "cancelled_by_seq",
+        "cancel_reason",
+        "message_id",
+        "model_calls",
+        "tool_calls",
+        "usage",
+        "model_profile_id",
+        "error",
+        "last_seq_at_start"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

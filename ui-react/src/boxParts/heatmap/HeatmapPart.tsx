@@ -1,16 +1,17 @@
 import { HeatmapBox, IHeatmap } from "@dto/pageResponse.dto";
-import { Layout, PlotData, PlotMouseEvent } from "plotly.js";
+import type { Layout, HeatmapData, PlotMouseEvent } from "plotly.js";
 import { FC, useState } from "react";
-import Plot from "react-plotly.js";
-import { NavigateFunction, useNavigate } from "react-router-dom";
+import { NavigateFunction, useNavigate } from "react-router";
 import useSharedInterval from "src/hook/useSharedInterval";
-import { reloadPage } from "src/menu/left/SideNavBar";
 import { ColorUtil } from "src/util/ColorUtil";
+import { reloadPage } from "src/util/reloadPage";
 import { TextUtil } from "src/util/TextUtil";
 import { ThemeUtil } from "src/util/ThemeUtil";
 import { Log } from '../../service/log.service';
 import { GLOB } from "../../util/Glob";
 import { BoxPart } from "../BoxPart";
+
+import Plot from "../../PlotlyFactory";
 
 const X_MAX_CELLS = 50;
 const Y_PX_CELL = 20;
@@ -89,7 +90,7 @@ const HeatmapSingle: FC<HeatmapProps> = (props) => {
     },
   });
 
-  const [data] = useState<Partial<PlotData>[]>(() => {
+  const [data] = useState<Partial<HeatmapData>[]>(() => {
     return [{
       type: 'heatmap',
       colorscale: ColorUtil.getColorScale(),
@@ -119,6 +120,7 @@ const HeatmapSingle: FC<HeatmapProps> = (props) => {
 
   return <Plot data={data} layout={layout} config={{
     displaylogo: false,
+    showSendToCloud: false,
     modeBarButtonsToRemove: ['resetScale2d', 'autoScale2d', 'zoom2d', 'zoomIn2d', 'zoomOut2d', 'pan2d', 'toImage'],
     toImageButtonOptions: { filename: `${GLOB.selectedType}_${GLOB.selectedItem.titleText}_${props.tabName}_${props.metric}`.replaceAll(' ', '-').replaceAll('/', '') }
   }} onClick={e => heatUtil.navClick(e, navigate)} style={{ width: '90%', height: heatUtil.height }} useResizeHandler={true}

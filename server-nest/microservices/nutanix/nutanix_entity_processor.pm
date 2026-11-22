@@ -8,6 +8,12 @@ use warnings;
 use POSIX qw(ceil);
 use Time::Local;
 
+# The v4 API caps $limit at 100 no matter what is asked for, so the request and
+# the pagination arithmetic have to agree on that number -- otherwise the stride
+# runs ahead of the pages actually returned and the last page is fetched and
+# then dropped, silently losing every entity past the first 100.
+use constant V4_PAGE_MAX => 100;
+
 # Constructor
 sub new {
     my ($class, $context) = @_;
@@ -189,13 +195,25 @@ sub log_error {
     return;
 }
 
+# Effective page size for an API version: what the request must ask for and
+# what the pagination arithmetic must count in.
+sub page_size {
+    my ($self, $api_version) = @_;
+
+    $api_version = $api_version // $self->get_api_version();
+
+    return V4_PAGE_MAX if defined $api_version && $api_version eq 'v4';
+
+    return $self->ctx->{page_max};
+}
+
 # Check if pagination should continue
 sub should_continue_pagination {
     my ($self, $response, $page) = @_;
 
     my $adapter = $self->get_adapter();
     my $api_version = $self->get_api_version();
-    my $page_max = $self->ctx->{page_max};
+    my $page_max = $self->page_size($api_version);
 
     if ($api_version eq 'v4') {
         my $total = $adapter->get_total_entities($response);
@@ -241,7 +259,7 @@ sub get_entity_count_for_log {
 
     my $adapter = $self->get_adapter();
     my $api_version = $self->get_api_version();
-    my $page_max = $self->ctx->{page_max};
+    my $page_max = $self->page_size($api_version);
 
     if ($api_version eq 'v4' || $api_version eq 'v3') {
         my $total = $adapter->get_total_entities($response);
@@ -309,13 +327,19 @@ sub set_conf_from_latest_perf {
 
     return unless defined $entity_perf;
 
-    my ($latest) = sort { $b <=> $a } keys %{$entity_perf};
-    return unless defined $latest;
+    # Newest timestamp per metric rather than one global newest: a sparse metric
+    # published at a newer timestamp than the rest would otherwise hide all the
+    # others behind a row that does not carry them.
+    my @timestamps = sort { $b <=> $a } keys %{$entity_perf};
 
     for my $metric (@{$metrics}) {
-        my $value = $entity_perf->{$latest}{$metric};
-        next unless defined $value;
-        $self->set_conf($uuid, $metric, ceil($value));
+        for my $timestamp (@timestamps) {
+            my $value = $entity_perf->{$timestamp}{$metric};
+            next unless defined $value;
+
+            $self->set_conf($uuid, $metric, ceil($value));
+            last;
+        }
     }
 
     return;

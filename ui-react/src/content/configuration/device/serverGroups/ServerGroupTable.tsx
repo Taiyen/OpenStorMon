@@ -5,8 +5,8 @@ import { BodyRowProps } from '@rc-component/table/es/Body/BodyRow';
 import { Button, Form, Popconfirm } from "antd";
 import { AxiosError } from "axios";
 import { Attributes, PropsWithChildren, ReactElement, useContext, useState } from "react";
-import { GridScope } from "src/component/grid/Grid";
-import { ColProps, IGridEntry } from "src/component/grid/gridTypes";
+import { XmTableScope } from "src/component/table/XmTable";
+import { ColProps, XmTableEntry } from "src/component/table/tableTypes";
 import { Log } from "src/service/log.service";
 import { GLOB } from 'src/util/Glob';
 import ExpandPreview from "../../sg/ExpandPreview";
@@ -48,7 +48,7 @@ const BodyWrapper = (props: PropsWithChildren) => {
 
 const ServerGroupTable = () => {
 
-  const [gs] = useState(() => new GridScope<ServerGroup>());
+  const [tscope] = useState(() => new XmTableScope<ServerGroup>('plain'));
   const [expandRowKeys, setExpandRowKeys] = useState<string[]>([]);
 
   const { readonly } = GLOB.userInfo;
@@ -63,7 +63,7 @@ const ServerGroupTable = () => {
     expandRowKeys.includes(record.server_group_id) ? setExpandRowKeys([]) : setExpandRowKeys([record.server_group_id]);
   };
 
-  const columns: ColProps<ServerGroup & IGridEntry>[] = [
+  const columns: ColProps<ServerGroup & XmTableEntry>[] = [
     {
       title: 'Group Name',
       dataIndex: 'label',
@@ -177,13 +177,15 @@ const ServerGroupTable = () => {
         disabled={readonly}
         className="sg-btn sg-btn-add"
       >Add {label} Group</Button>
-      <gs.Grid
+      <tscope.XmTable
         style={{ minWidth: "200px" }}
         dataSource={serverGroups}
         rowKey={(record: ServerGroup) => record.server_group_id}
-        expandedRowKeys={expandRowKeys}
-        expandedRowRender={expandRender}
-        expandIconColumnIndex={-1} /// hide expander icon
+        expandable={{
+          expandedRowKeys: expandRowKeys,
+          expandedRowRender: expandRender,
+          expandIconColumnIndex: -1, /// hide expander icon
+        }}
         loading={false}
         columns={columns}
         components={{
@@ -191,6 +193,7 @@ const ServerGroupTable = () => {
             wrapper: BodyWrapper
           }
         }}
+        fillHeight
       />
     </div>
   );

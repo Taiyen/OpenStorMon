@@ -1,26 +1,37 @@
 import { AlertingIntegration } from '@dto/alerting.dto';
 import { Class, IHwTypeBase, Subsystem } from '@dto/architecture.dto';
 import { CustomGroup } from '@dto/customGroup.dto';
+import { FindItem } from "@dto/dashboard.dto";
 import { SettingKey, SettingsItem } from '@dto/settings.dto';
 import { ZabbixIntegration } from '@dto/zabbix.dto';
 import { DefaultOptionType } from 'antd/es/select';
-import { createContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { createContext, ReactNode, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useAppGlobStore } from 'src/appGlobalStore';
-import XmTabsSticky from 'src/component/stickyTab/XmTabsSticky';
 import Zabbix from "src/content/tools/alerting/zabbix/Zabbix";
 import { getSettings } from 'src/service/settings.service';
 import { Deferred } from 'src/util/Deferred';
 import { GLOB } from 'src/util/Glob';
 import { XmEmailGroups } from '../../../component/emailGroups/XmEmailGroups';
+import { AlertingSection, AlertingSectionPath } from './alertingMenu';
 import './Alerting.less';
 import { AlertingOptions } from './AlertingOptions';
-import { alertingAbortCtrl, getAclHWtypes, getAlertIntegrations, getAllSubsystems, getClasses, getCustomGroups, getZabbixIntegrations } from './alertingService';
+import { alertingAbortCtrl, getAclHWtypes, getAlertIntegrations, getAlertsInDashboard, getAllSubsystems, getClasses, getCustomGroups, getZabbixIntegrations } from './alertingService';
 import { emailGroupToOption, getIntegrationLabelWithShareGroup, IntegrationTarget, TargetOptionType } from './AlertingTypes';
 import Alerts from './Alerts';
-import { CG_CLASS, CUSTOM_HW_TYPE, isStorClass } from './cfg/AlertingCfgBase';
+import { CG_CLASS, hasAlertHwType } from './cfg/AlertingCfgBase';
 import HwEvents from './hwEvents/components/HwEvents';
 import Integrations from './integrations/pages/Integrations';
 import { ServiceNow } from './ServiceNow';
+
+const SECTION_CONTENT: Record<AlertingSectionPath, ReactNode> = {
+  '/alerts': <Alerts />,
+  '/hw': <HwEvents />,
+  '/email': <XmEmailGroups />,
+  '/options': <AlertingOptions />,
+  '/service-now': <ServiceNow />,
+  '/integrations': <Integrations />,
+  '/zabbix': <Zabbix />,
+};
 
 interface CgOptionType extends DefaultOptionType {
   cg: CustomGroup;
@@ -43,13 +54,14 @@ export class CtxType {
   integrationOptions: TargetOptionType[] = [];
   zabbixIntegrations: ZabbixIntegration[] = [];
   zabbixOptions: TargetOptionType[] = [];
+  alertsInDash: FindItem[] = [];
 };
 const deferred = new Deferred<CtxType>();
 const defaultCtx = new CtxType();
 defaultCtx.deferred = deferred;
 export const AlertingGlobalContext = createContext<[CtxType, React.Dispatch<React.SetStateAction<CtxType>>]>([defaultCtx, () => undefined]);
 
-export default function Alerting() {
+export default function Alerting({ section }: { section: AlertingSection; }) {
 
   const emailGroups = useAppGlobStore(s => s.emailGroups);
   const [context, setContext] = useState<CtxType>(defaultCtx);
@@ -70,6 +82,7 @@ export default function Alerting() {
       getClasses(), // 6
       GLOB.xormonReady.promise, // 7
       getZabbixIntegrations(), // 8
+      getAlertsInDashboard(), // 9
       //alertingContext[0].deferred.promise, //
     ]).then(responses => {
       const settingsAll = responses[0].data.data;
@@ -87,7 +100,7 @@ export default function Alerting() {
 
       const aclHwTypes = responses[5].data.data;
 
-      const hwTypesActiveLpar = activeHwTypes.filter(ht => !isStorClass(ht.class) && ht.active && aclHwTypes.some(ah => ah.hw_type === ht.hw_type))
+      const hwTypesActiveLpar = activeHwTypes.filter(ht => hasAlertHwType(ht.class) && ht.active && aclHwTypes.some(ah => ah.hw_type === ht.hw_type))
         .sort((a, b) => GLOB.naturalSort(a.label, b.label));
 
       const classesAll = responses[6].data.data;
@@ -95,7 +108,7 @@ export default function Alerting() {
       classesAll.push(CG_CLASS);
       const classOptionsAll = classesAll.map(c => ({ label: c.label, value: c.class }));
       const classOptionsActive = classOptionsAll.filter(o => classesAll.some(c => c.active && c.class === o.value
-        && (aclHwTypes.some(ah => activeHwTypes.find(ht => ht.hw_type === ah.hw_type)?.class === c.class) || c.class === CUSTOM_HW_TYPE.class)));
+        && (aclHwTypes.some(ah => activeHwTypes.find(ht => ht.hw_type === ah.hw_type)?.class === c.class) || c.class === CG_CLASS.class)));
 
       const groupOptions = GLOB.userInfo.groups?.map(g => ({ label: g.name, value: g.group_id }));
 
@@ -110,12 +123,14 @@ export default function Alerting() {
       const zabbixIntegrations = responses[8].data.data;
       const zabbixOptions: TargetOptionType[] = zabbixIntegrations.map(zi => ({ textLabel: zi.label, label: getIntegrationLabelWithShareGroup(zi), value: zi.zabbix_integration_id }));
 
+      const alertsInDash = responses[9].data.data;
+
       const result = {
         settingsAlerting, deferred, settingsAll, customIntegrations, groupOptions, subsystemsAll,
         customGroupsAll, customGroupOptions,
         classesAll, classOptionsAll, classOptionsActive,
         hwTypesActiveLpar, emailOptions, integrationOptions,
-        zabbixIntegrations, zabbixOptions
+        zabbixIntegrations, zabbixOptions, alertsInDash
       };
       setContext(prev => ({ ...prev, ...result }));
       deferred.resolve(result);
@@ -151,50 +166,6 @@ export default function Alerting() {
   }, [context.zabbixIntegrations]);
 
   return <AlertingGlobalContext.Provider value={ctx}>
-    <XmTabsSticky
-      className="xm-alerting"
-      items={[
-        {
-          key: 'configuration',
-          label: 'Alerts',
-          children: <Alerts />
-        },
-        {
-          key: 'hw',
-          label: 'HW Events',
-          children: <HwEvents />
-        },
-        {
-          key: 'email',
-          label: 'Email',
-          children: <XmEmailGroups />
-        },
-        GLOB.userInfo.isAdmin && {
-          key: "options",
-          label: "Options",
-          children: <AlertingOptions />
-        },
-        // GLOB.userInfo.isAdmin && {
-        //   key: 'log',
-        //   label: 'Log',
-        //   className: 'alerting-logs',
-        //   children: <AlertingLog />
-        // },
-        GLOB.userInfo.isAdmin && {
-          key: 'service-now',
-          label: 'Service Now',
-          children: <ServiceNow />
-        },
-        {
-          key: 'integrations',
-          label: 'Integrations',
-          children: <Integrations />
-        },
-        {
-          key: 'zabbix',
-          label: 'Zabbix',
-          children: <Zabbix />
-        },
-      ]}
-    /></AlertingGlobalContext.Provider>;
+    <div className="xm-alerting">{SECTION_CONTENT[section.path as AlertingSectionPath]}</div>
+  </AlertingGlobalContext.Provider>;
 }

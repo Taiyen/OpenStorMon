@@ -1,25 +1,21 @@
-import { Body, Controller, Get, HttpException, HttpStatus, Logger, Post, Req, Res, UnauthorizedException, UsePipes } from '@nestjs/common';
+import { Body, Controller, HttpException, HttpStatus, Logger, Post, Req, Res, UnauthorizedException, UsePipes } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ApiTags } from '@nestjs/swagger';
-import { TokenRefreshRequestDTO, TokenRequestDTO } from '@xormon/common/tokenRequest.dto';
-import { auditEventId } from '@xormon/entity/auditEvent.entity';
+import { TokenRefreshRequestDTO, TokenRequestDTO } from '@dto/tokenRequest.dto';
+import { auditEventId } from '@entity/auditEvent.entity';
 import { JoiValidationPipe } from '@xormon/pipe/joiValidation.pipe';
 import { Audit } from '@xormon/service/configuration/Audit';
 import { Settings } from '@xormon/service/configuration/Settings';
 import { User } from '@xormon/service/users/User';
 import { UsersService } from '@xormon/service/users/users.service';
-import { CookieOptions, Request, Response } from 'express';
+import { Request, Response } from 'express';
 import * as Joi from 'joi';
 import { TokenContent, TokenResponseDTO, TokenResponseMetricsPort } from '../../common/tokenResponse.dto';
 import { App } from '../configuration/App';
 import { LdapService } from '../ldap/ldap.service';
+import { tokenCookieOptions, XORMON_TOKEN } from './tokenCookie';
 
-const XORMON_TOKEN = 'xormon-token';
-const COOKIE_OPTIONS: CookieOptions = {
-  sameSite: 'none',
-  //httpOnly: true
-};
 
 @ApiTags('Token')
 @Controller('api/token')
@@ -36,14 +32,14 @@ export class TokenController {
     this.debug = configService.get<string>('APP_DEBUG');
   }
 
-  @Get('v1/remove')
+  @Post('v1/remove')
   async logout(@Req() req: Request, @Res({ passthrough: true }) response: Response) {
     //const token = req.cookies['xormon-token'] ? req.cookies['xormon-token'] : req.header('authorization').replace('Bearer ', '');
     //if (token) {
     //  this.eventEmitter.emit('logout', token);
     //}
 
-    response.clearCookie(XORMON_TOKEN, COOKIE_OPTIONS);
+    response.clearCookie(XORMON_TOKEN, tokenCookieOptions());
   }
 
   /** generating a new JWT token */
@@ -133,7 +129,7 @@ export class TokenController {
         user.password = undefined;
 
         res.status(HttpStatus.OK);
-        res.cookie(XORMON_TOKEN, token, COOKIE_OPTIONS);
+        res.cookie(XORMON_TOKEN, token, tokenCookieOptions());
         return {
           statusCode: HttpStatus.OK,
           message: 'successfully logged in',

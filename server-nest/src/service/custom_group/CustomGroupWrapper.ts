@@ -19,9 +19,12 @@ import { MetricTypeKey, metricTypes, getMandatoryProperties } from '../metrics/D
 import { ParentType } from '../metrics/Metric';
 import { ILastMetricItem, MetricsWrapper } from '../metrics/MetricsWrapper';
 import { User } from '../users/User';
-import { ClassKey } from '@xormon/common/constants/class.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { Subsystem } from '@xormon/entity/subsystem.entity';
+import { ClassKey } from '@const/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { Subsystem } from '@entity/subsystem.entity';
+import { HwType } from '@entity/hwType.entity';
+import { Class } from '@entity/class.entity';
+import { CUSTOM_GROUP_AGG_PREFIX } from '@const/customGroupAggregation.constants';
 import { Heatmap, HeatmapLan, HeatmapSan, HeatmapStorage } from '../menu/menu/Heatmap';
 import { ItemGroupWrapper } from "./ItemGroupWrapper";
 import { Request } from 'express';
@@ -33,6 +36,19 @@ import { AgentMapping } from "@xormon/entity/agentMapping.entity";
 interface ErrorCheck {
   valid: boolean;
   message?: string;
+}
+
+export interface CustomGroupDefinition {
+  class: string;
+  hw_type: string;
+  subsystem: string;
+  subsystemLabel: string;
+  hwTypeLabel: string;
+  classLabel: string;
+  isClassDefined: boolean;
+  parentType: Partial<ParentType>;
+  customGroups: CustomGroup[];
+  items: Item[];
 }
 
 interface ConfigurationTableTemplate {
@@ -55,6 +71,11 @@ export class CustomGroupWrapper {
    * Determines if a metric should use 1-hour override interval
    */
   private static shouldUse1HourInterval(hwType: string, subsystem: string, metricName: string): boolean {
+    // Cybernetics VTL: gauge speeds with automaticMax peaks (no counters, see wiki gap G1)
+    if (hwType === HwTypeKey.CYBERNETICSVTL) {
+      return new Set(['write_max', 'read_max', 'data_rate_max']).has(metricName);
+    }
+
     // Tape libraries (IBM TS4500, Quantum Scalar)
     if ([HwTypeKey.IBMTS4500, HwTypeKey.QUANTUMSCALAR].includes(hwType as HwTypeKey)) {
       const tapeOneHourMetrics = new Set([
@@ -91,7 +112,7 @@ export class CustomGroupWrapper {
    * @param {string} custom_group_id
    * @returns {CustomGroup} or null if not found
    */
-  static async getCustomGroup(custom_group_id: string): Promise<CustomGroup> {
+  static async getCustomGroup(custom_group_id: string, withDeleted: boolean = undefined): Promise<CustomGroup> {
     return await getDataSource()
       .getRepository(CustomGroup)
       .findOne({
@@ -111,6 +132,7 @@ export class CustomGroupWrapper {
             parent_tags: true,
           },
         },
+        withDeleted
       });
   }
 
@@ -240,8 +262,8 @@ export class CustomGroupWrapper {
    * @param {string} custom_group_id
    * @returns {Array<Item>}
    */
-  static async getItems(custom_group_id: string, withArch: boolean = false, request?: Request): Promise<Item[]> {
-    const customGroup = await this.getCustomGroup(custom_group_id);
+  static async getItems(custom_group_id: string, withArch: boolean = false, request?: Request, withDeleted: boolean = undefined): Promise<Item[]> {
+    const customGroup = await this.getCustomGroup(custom_group_id, withDeleted);
     if (!customGroup) {
       return [];
     }
@@ -587,6 +609,95 @@ export class CustomGroupWrapper {
       isClassDefined: isClassDefined,
       subsystemLabel: subsystemLabel,
       parentType: parentType,
+    };
+  }
+
+  static async getHwTypeLabel(hw_type: string): Promise<string | undefined> {
+    if (!hw_type) {
+      return undefined;
+    }
+    const entity = await getDataSource().getRepository(HwType).findOneBy({ hw_type });
+    return entity?.label ?? hw_type;
+  }
+
+  static async getClassLabel(_class: string): Promise<string | undefined> {
+    if (!_class) {
+      return undefined;
+    }
+    const entity = await getDataSource().getRepository(Class).findOneBy({ _class });
+    return entity?.label ?? _class;
+  }
+
+  static async getFolderDefinitions(customGroups: CustomGroup[], request?: Request): Promise<CustomGroupDefinition[]> {
+    const definitions = new Map<string, CustomGroupDefinition>();
+
+    for (const customGroup of customGroups) {
+      const key = `${customGroup.class}|${customGroup.hw_type ?? ''}|${customGroup.subsystem}`;
+      let definition = definitions.get(key);
+      if (!definition) {
+        const info = await this.getInfoAndParent(customGroup);
+        definition = {
+          class: customGroup.class,
+          hw_type: customGroup.hw_type,
+          subsystem: customGroup.subsystem,
+          subsystemLabel: info.subsystemLabel,
+          hwTypeLabel: await this.getHwTypeLabel(customGroup.hw_type),
+          classLabel: await this.getClassLabel(customGroup.class),
+          isClassDefined: info.isClassDefined,
+          parentType: info.parentType,
+          customGroups: [],
+          items: [],
+        };
+        definitions.set(key, definition);
+      }
+      definition.customGroups.push(customGroup);
+    }
+
+    for (const definition of definitions.values()) {
+      const seen = new Set<string>();
+      for (const customGroup of definition.customGroups) {
+        const items = await this.getItems(customGroup.custom_group_id, false, request);
+        for (const item of items) {
+          if (!seen.has(item.item_id)) {
+            seen.add(item.item_id);
+            definition.items.push(item);
+          }
+        }
+      }
+    }
+
+    return [...definitions.values()];
+  }
+
+  static genAggregatedDefinitionTab(definition: CustomGroupDefinition, metric: IMetric): Tab {
+    const stacked = MetricsWrapper.isStacked(metric);
+
+    const customMetric: Metric = {
+      type: stacked ? CHART_TYPE.area : CHART_TYPE.line,
+      stacked: stacked,
+      metric: metric.metric,
+      order: 0,
+      label: metric.label.replace("[Agent] ", ""),
+      unit: metric.unit,
+      shortcut: SHORTCUT[metric.unit],
+      defaultPrecision: metric.defaultPrecision,
+      defaultPrefix: metric.defaultPrefix,
+      unitLabel: metric.unitLabel,
+    };
+
+    const box: FourGraphBox = {
+      type: BOX_TYPE.FourGraphBox,
+      metrics: [customMetric],
+      uuids: definition.customGroups.map(cg => CUSTOM_GROUP_AGG_PREFIX + cg.custom_group_id),
+      aggregated: true,
+      label: definition.subsystemLabel,
+      withoutDeleted: true,
+    };
+
+    return {
+      title: metric.longLabel ? metric.longLabel : metric.label,
+      tabId: `cg-total-${metric.metric}`,
+      content: [box],
     };
   }
 

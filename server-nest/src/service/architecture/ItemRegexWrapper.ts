@@ -1,8 +1,8 @@
-import { ParentRegex, ParentTag } from "@xormon/common/customGroup.dto";
+import { ParentRegex, ParentTag } from "@dto/customGroup.dto";
 import { getDataSource } from "@xormon/config/dataSource";
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { TagValue } from "@xormon/entity/tagValue.entity";
-import { TagValueItem } from "@xormon/entity/tagValueItem.entity";
+import { ObjectItem } from '@entity/objectItem.entity';
+import { TagValue } from "@entity/tagValue.entity";
+import { TagValueItem } from "@entity/tagValueItem.entity";
 import { Lan, San, Storage, Virtualization, Tape } from '@xormon/service/metrics/Classes';
 import { Brackets, In, IsNull, Not } from "typeorm";
 
@@ -23,7 +23,7 @@ export class ItemRegexWrapper {
             return await this.getItemsByRegex(hwTypeOrClass, subsystem, regex, withDeleted)
         }
 
-        const regexFilter = await this.isAnyAlias()
+        const regexFilter = await this.isAnyAlias(withDeleted)
             ? '((object_items.alias ~ ANY(array[:...regex]) AND object_items.alias is not null) OR (object_items.label ~ ANY(array[:...regex]) AND object_items.alias is null))'
             : 'object_items.label ~ ANY(array[:...regex])'
 
@@ -74,6 +74,10 @@ export class ItemRegexWrapper {
                 }),
             );
 
+            if (withDeleted) {
+                queryBuilder.withDeleted();
+            }
+
             //console.log(queryBuilder.getSql());
 
             return await queryBuilder.orderBy('object_items.label', 'ASC')
@@ -92,7 +96,8 @@ export class ItemRegexWrapper {
                             subsystem: pTag.subsystem
                         }
                     }
-                })
+                }),
+                withDeleted: withDeleted
             });
 
             parents = tagValueItems.map(vItem => vItem.item_id);
@@ -101,7 +106,7 @@ export class ItemRegexWrapper {
                 return [];
             }
 
-            return this.getItemsByRegexParents(parents, hwTypeOrClass, subsystem, regex);
+            return this.getItemsByRegexParents(parents, hwTypeOrClass, subsystem, regex, undefined, withDeleted);
         }
     }
 
@@ -121,7 +126,7 @@ export class ItemRegexWrapper {
             return await this.getItemsByRegex(hwTypeOrClass, subsystem, regex, withDeleted)
         }
 
-        const regexFilter = await this.isAnyAlias()
+        const regexFilter = await this.isAnyAlias(withDeleted)
             ? '((object_items.alias ~ ANY(array[:...regex]) AND object_items.alias is not null) OR (object_items.label ~ ANY(array[:...regex]) AND object_items.alias is null))'
             : 'object_items.label ~ ANY(array[:...regex])'
 
@@ -153,7 +158,7 @@ export class ItemRegexWrapper {
                 })
             }
 
-            const useAlias = await this.isAnyAlias();
+            const useAlias = await this.isAnyAlias(withDeleted);
 
             queryBuilder = queryBuilder.andWhere(
                 new Brackets((qb) => {
@@ -197,7 +202,7 @@ export class ItemRegexWrapper {
                 return [];
             }
 
-            return this.getItemsByRegexParents(parents, hwTypeOrClass, subsystem, regex, withDeleted);
+            return this.getItemsByRegexParents(parents, hwTypeOrClass, subsystem, regex, undefined, withDeleted);
         }
     }
     /**
@@ -216,7 +221,7 @@ export class ItemRegexWrapper {
             return await this.getItemsByRegex(hwTypeOrClass, subsystem, regex, withDeleted)
         }
 
-        const regexFilter = await this.isAnyAlias()
+        const regexFilter = await this.isAnyAlias(withDeleted)
             ? '((object_items.alias ~ ANY(array[:...regex]) AND object_items.alias is not null) OR (object_items.label ~ ANY(array[:...regex]) AND object_items.alias is null))'
             : 'object_items.label ~ ANY(array[:...regex])'
 
@@ -279,7 +284,7 @@ export class ItemRegexWrapper {
             return [];
         }
 
-        const regexFilter = await this.isAnyAlias()
+        const regexFilter = await this.isAnyAlias(withDeleted)
             ? '((object_items.alias ~ ANY(array[:...regex]) AND object_items.alias is not null) OR (object_items.label ~ ANY(array[:...regex]) AND object_items.alias is null))'
             : 'object_items.label ~ ANY(array[:...regex])'
 
@@ -321,7 +326,7 @@ export class ItemRegexWrapper {
             return [];
         }
 
-        const regexFilter = await this.isAnyAlias()
+        const regexFilter = await this.isAnyAlias(withDeleted)
             ? '((object_items.alias ~ ANY(array[:...regex]) AND object_items.alias is not null) OR (object_items.label ~ ANY(array[:...regex]) AND object_items.alias is null))'
             : 'object_items.label ~ ANY(array[:...regex])'
 
@@ -366,7 +371,8 @@ export class ItemRegexWrapper {
         }
     }
 
-    static async isAnyAlias(): Promise<boolean> {
-        return await getDataSource().getRepository(ObjectItem).findOneBy({ alias: Not(IsNull()) }) !== null
+    static async isAnyAlias(withDeleted: boolean = false): Promise<boolean> {
+        return await getDataSource().getRepository(ObjectItem).findOne(
+            { where: { alias: Not(IsNull()) }, withDeleted: withDeleted }) !== null
     }
 }

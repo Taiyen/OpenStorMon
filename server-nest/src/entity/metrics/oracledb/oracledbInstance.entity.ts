@@ -84,6 +84,11 @@ export const OracledbInstance = createSchema({
     ping: {},
     recoveryused: {},
     recoverysize: {},
+    sessions_blocked: {},
+    blocked_seconds_max: {},
+    active_seconds_max: {},
+    transaction_seconds_max: {},
+    archivelog: {},
+    open_read_write: {},
   },
-  tmpColumns: { avg: [2, 7] },
 });

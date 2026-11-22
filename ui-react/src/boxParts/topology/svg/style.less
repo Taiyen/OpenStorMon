@@ -8,7 +8,7 @@ body {
   --svg-node-border: var(--ant-color-border);
   --svg-active: var(--ant-color-text-secondary);
   --svg-text: var(--xm-color-text);
-  --svg-text-disable: var(--xm-border-color);
+  --svg-text-disable: var(--ant-color-text-tertiary);
   --svg-font: var(--xm-font-family);
 }
 
@@ -69,8 +69,14 @@ body {
         fill: @no-active;
       }
 
+      // export gets plain text
       .xm-label-url {
-        fill: var(--ant-color-link)
+        fill: var(--ant-color-link);
+      }
+
+      // No hover while any label is dragged
+      &:not(.dragged):not(.not-dragged) .xm-label-url:hover {
+        fill: var(--xm-color-secondary-hover);
       }
     }
   }
@@ -79,7 +85,7 @@ body {
 .xm-node-label-container {
   position: fixed; // TODO: make it absolute
   z-index: 101;
-  transform: translateX(-50%);
+  transform: translate(-50%, -100%);
 
   .xm-background {
     position: relative;

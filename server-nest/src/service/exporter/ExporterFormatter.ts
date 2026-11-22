@@ -1,10 +1,9 @@
-import { EXPORT_FORMAT, ExporterValuesEnum } from "@xormon/common/constants/exporter.constants";
-import { ExportFormat, JsonResponse, ExporterPartialPropTable } from "@xormon/common/exporter.dto";
+import { EXPORT_FORMAT, ExporterValuesEnum } from "@const/exporter.constants";
+import { ExportFormat, JsonResponse, ExporterPartialPropTable } from "@dto/exporter.dto";
 import { Response } from 'express';
-import { Metric } from "../metrics/Metric";
 import { ExporterTimeseriesData } from "./Exporter";
 import { Item } from "../configuration/Item";
-import { StartEnd } from "@xormon/common/pageResponse.dto";
+import { StartEnd } from "@dto/pageResponse.dto";
 import { Settings } from "../configuration/Settings";
 import { SettingKey } from "../../common/settings.dto";
 
@@ -65,7 +64,9 @@ export class ExporterFormatter {
         return Math.round(num * (100)) / 100;
     }
 
-    async exportTimeseriesToResponse(format: ExportFormat, res: Response, type?: ExporterValuesEnum, aggregateItems: 'sum' | 'avg' = undefined): Promise<void> {
+    /** `rowFields`: fields a JSON row adds after its own (the public door's object page); other formats ignore it. */
+    async exportTimeseriesToResponse(format: ExportFormat, res: Response, type?: ExporterValuesEnum, aggregateItems: 'sum' | 'avg' = undefined,
+                                     rowFields?: (item: ExporterTimeseriesData['items'][number]) => Record<string, unknown>): Promise<void> {
 
         // load metric def
         const metricDefinitions = await Item.getMetrics(this.data.items.map(item => item.item_id));
@@ -120,7 +121,8 @@ export class ExporterFormatter {
             let response: JsonResponse = {
                 metadata: {
                     total: this.data.items.length,
-                    interval: Metric.getInterval(this.start, this.end),
+                    interval: this.data.interval,
+                    ...(this.start != null && this.end != null ? { start: this.start, end: this.end } : {}),
                 },
                 items: [],
             };
@@ -135,7 +137,10 @@ export class ExporterFormatter {
                         metric: def && def.shortcut
                             ? `${metric} [${def.shortcut}]`
                             : metric,
+                        ...(def?.label ? { metric_label: def.label } : {}),
+                        ...(def?.unit ? { unit: def.unit, unit_shortcut: def.shortcut ?? null } : {}),
                         timeseries: this.data.metricsItems[item.item_id][metric],
+                        ...(rowFields ? rowFields(item) : {}),
                     });
                 }
             }
@@ -289,7 +294,8 @@ export class ExporterFormatter {
             let data = {
                 metadata: {
                     total: this.data.items.length,
-                    interval: Metric.getInterval(this.start, this.end),
+                    interval: this.data.interval,
+                    ...(this.start != null && this.end != null ? { start: this.start, end: this.end } : {}),
                 },
                 items: [],
             };

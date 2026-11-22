@@ -1,11 +1,12 @@
 {
   "compilerOptions": {
-    "allowJs": true,
+    "allowImportingTsExtensions": true, // Vite config files
     "allowSyntheticDefaultImports": true,
     "baseUrl": "./",
     "esModuleInterop": true,
     "experimentalDecorators": true,
-    "emitDecoratorMetadata": true,
+    // breaks Vite8 dev - needs type definitions before usage, metadata not used anyway
+    "emitDecoratorMetadata": false,
     "forceConsistentCasingInFileNames": true,
     "isolatedModules": true,
     "jsx": "react-jsx",

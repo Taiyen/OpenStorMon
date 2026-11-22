@@ -31,7 +31,7 @@ import {
   PublicACLMultipleResponseDTO,
   PublicACLGroupDTO,
   PublicACLGroupResponseDTO,
-} from '@xormon/common/publicAcl.dto';
+} from '@dto/publicAcl.dto';
 
 import { AdminGuard } from '@xormon/guard/admin.guard';
 

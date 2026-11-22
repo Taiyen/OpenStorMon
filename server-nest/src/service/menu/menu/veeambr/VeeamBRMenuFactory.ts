@@ -1,5 +1,5 @@
 import { Request } from 'express';
-import { Newable, MenuItem } from '@xormon/common/menuResponse.dto';
+import { Newable, MenuItem } from '@dto/menuResponse.dto';
 import { VeeamBRFolder } from './base/VeeamBRFolder';
 import { VeeamBRPage } from './base/VeeamBRPage';
 import { VeeamBRRootFolder } from './folders/VeeamBRRootFolder';

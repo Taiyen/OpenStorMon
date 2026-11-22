@@ -1,11 +1,11 @@
 import { Modal } from 'antd';
 import { FC, useContext, useState } from 'react';
-import { GridScope } from 'src/component/grid/Grid';
-import { ColProps, IGridEntry } from "src/component/grid/gridTypes";
+import { XmTableScope } from 'src/component/table/XmTable';
+import { ColProps, XmTableEntry } from "src/component/table/tableTypes";
 import { Expression } from '../interface/typesAPI';
 import { AlertingHWContext } from './AlertingHW';
 
-const columns: ColProps<Expression & IGridEntry>[] = [
+const columns: ColProps<Expression & XmTableEntry>[] = [
   {
     title: 'Expression',
     dataIndex: 'label',
@@ -22,7 +22,7 @@ const columns: ColProps<Expression & IGridEntry>[] = [
 const AlertingHWModalTable: FC = () => {
   const { modalTableOpen, setModalTableOpen, expressionData, setExpressionData, isLoadingData } = useContext(AlertingHWContext);
 
-  const [gs] = useState(() => new GridScope<Expression>());
+  const [tscope] = useState(() => new XmTableScope<Expression>());
 
   const onCloseModal = () => {
     setModalTableOpen(false);
@@ -38,13 +38,13 @@ const AlertingHWModalTable: FC = () => {
       onCancel={onCloseModal}
       footer={null}
     >
-      <gs.Grid
-        className="xm-table-fill"
+      <tscope.XmTable
         loading={isLoadingData}
         dataSource={expressionData}
         columns={columns}
         style={{ paddingTop: 16 }}
         rowKey={(obj) => obj.item_id}
+        scroll={{ y: '70vh' }}
       />
     </Modal>
   );

@@ -1,6 +1,6 @@
 import { VeeamBRPage } from '../../base/VeeamBRPage';
-import { Box, Tab, TextBox } from '@xormon/common/pageResponse.dto';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { Box, Tab, TextBox } from '@dto/pageResponse.dto';
+import { ClassKey } from '@const/class.constants';
 import { TabFactory, MPDefault } from '../../../TabFactory';
 import { METRIC_SETS, SUBSYSTEM_TO_METRIC_SET } from '../../config/metrics';
 import { VeeamBRJobTimelineHelper } from '../../helpers/VeeamBRJobTimelineHelper';
@@ -99,9 +99,6 @@ export class VeeamBRItemPage extends VeeamBRPage {
       tabFactory.addTab(
         config.title,
         metrics,
-        undefined,
-        undefined,
-        false // Not aggregated for individual items
       );
     }
 

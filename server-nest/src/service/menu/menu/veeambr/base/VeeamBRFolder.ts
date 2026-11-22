@@ -1,8 +1,8 @@
 import { AbstractFolder } from '../../AbstractMenu';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { VeeamBRRepository } from '../repositories/VeeamBRRepository';
 import { Request } from 'express';
-import { MenuItem } from '@xormon/common/menuResponse.dto';
+import { MenuItem } from '@dto/menuResponse.dto';
 
 const HWTYPE = 'veeambr';
 

@@ -13,7 +13,7 @@ const XmRangeSelect = ({ onOpenChange, onSelect }: XmRangeSelectProps) => {
 
   return (
     <div className='past-picker-dropdown-footer'>
-      <Dropdown menu={menu(handleSelectItem)} trigger={["click"]} onOpenChange={onOpenChange} overlayClassName='range-select-for-data-time' destroyOnHidden>
+      <Dropdown menu={menu(handleSelectItem)} trigger={["click"]} onOpenChange={onOpenChange} classNames={{ root: 'range-select-for-data-time' }} destroyOnHidden>
         <Button>
           Range
           <DownOutlined />

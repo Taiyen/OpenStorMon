@@ -1,5 +1,5 @@
 import { CalendarOutlined } from "@ant-design/icons";
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState, type JSX } from "react";
 import useDebounce from "src/hook/useDebounce";
 import useHourGlass from "src/hook/useHourGlass";
 import XmDateTimeInputCalendar from "./XmDateTimeInputCalendar";
@@ -33,7 +33,7 @@ const XmDateTimeInput = ({ time, onChange, onCalendarBlur, className, id, existC
     }
   );
   const [timeIsUp, resetTimer] = useHourGlass([startTimer], 2000);
-  const input = useRef<HTMLInputElement>();
+  const input = useRef<HTMLInputElement>(undefined);
   const [position, setPosition] = useState<Position>('M');
   const selectPosition = useCallback((part: Position) => setSelection(input.current, part), []);
   const debouncedInputTime = useDebounce(inputTime, 700);

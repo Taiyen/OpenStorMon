@@ -1,6 +1,6 @@
 import { Controller, Get, HttpException, HttpStatus, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { BasicResponseDTO } from '@xormon/common/basicResponse.dto';
+import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import { XormonException } from '@xormon/exception/xormon.exception';
 import { Prediction } from '../metrics/Prediction';
 
@@ -46,6 +46,18 @@ export class DebugController {
       await Prediction.reloadNutanixStorageCapacityTable();
     } catch (e) {
       throw new XormonException("Nutanix prediction reload failed", HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+
+    try {
+      await Prediction.reloadCpuTrendsTable();
+    } catch (e) {
+      throw new XormonException("CPU trends reload failed", HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+
+    try {
+      await Prediction.reloadMemoryTrendsTable();
+    } catch (e) {
+      throw new XormonException("Memory trends reload failed", HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
     return {

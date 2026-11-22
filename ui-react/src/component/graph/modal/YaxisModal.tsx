@@ -25,7 +25,6 @@ export const YaxisModal: FC<YaxisModalState> = ({ metric, availableMetrics, onCo
     <XmSelect style={{ width: '100%' }} ignoreReadonly defaultValue={selectedMetric?.metric} allowClear={true}
       options={availableMetricOptions} placeholder="Select metric for right side Y-axis"
       onChange={(value, option: UnitOption<IMetric>) => setSelectedMetric(option?.base)}
-      getPopupContainer={(triggerNode: HTMLElement) => triggerNode.parentNode as HTMLElement}
     />
   </XmModal>;
 };

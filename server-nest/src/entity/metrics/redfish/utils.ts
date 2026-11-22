@@ -1,10 +1,11 @@
 import { createSchema, defaultServerSPDefinition } from '../CustomSchema';
+import { HwTypeKey } from "@xormon/common/constants/hwTypeKey.constants";
 
 export function getTemperatureSchema(hw_type: string) {
   return createSchema({
     schema: 'metrics',
     name: `metrics_${hw_type}_temperature`,
-    override: defaultServerSPDefinition,
+    override: hw_type === HwTypeKey.DELLOME ? {...defaultServerSPDefinition,  withoutMinValues: true } : defaultServerSPDefinition,
     columns: {
       reading_celsius: {},
     },
@@ -16,7 +17,7 @@ export function getChassisSchema(hw_type: string) {
   return createSchema({
     schema: 'metrics',
     name: `metrics_${hw_type}_chassis`,
-    override: defaultServerSPDefinition,
+    override: hw_type === HwTypeKey.DELLOME ? {...defaultServerSPDefinition, withoutMinValues: true } : defaultServerSPDefinition,
     columns: {
       average_consumed_watts: {},
       max_consumed_watts: {},
@@ -34,7 +35,7 @@ export function getPowerSupplySchema(hw_type: string) {
   return createSchema({
     schema: 'metrics',
     name: `metrics_${hw_type}_powersupply`,
-    override: defaultServerSPDefinition,
+    override: hw_type === HwTypeKey.DELLOME ? {...defaultServerSPDefinition, withoutMinValues: true } : defaultServerSPDefinition,
     columns: {
       average_power_output_watts: {},
       max_power_output_watts: {},

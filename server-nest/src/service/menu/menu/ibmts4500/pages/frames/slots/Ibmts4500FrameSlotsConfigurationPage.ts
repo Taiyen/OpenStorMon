@@ -1,4 +1,4 @@
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { Ibmts4500FrameConfigurationBase } from '../base/Ibmts4500FrameConfigurationBase';
 import { TapeLibraryMenuType } from '../../../../tapelibrary/constants/types';
 import { Request } from 'express';

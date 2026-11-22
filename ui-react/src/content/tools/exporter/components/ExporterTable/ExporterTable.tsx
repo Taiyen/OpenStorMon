@@ -12,8 +12,8 @@ import { Export } from "@dto/exporter.dto";
 import { DateUtil } from "@dto/util/DateUtil";
 import { Popconfirm, Tooltip } from "antd";
 import { FC, useState } from "react";
-import { GridScope } from "src/component/grid/Grid";
-import { ColProps, IGridEntry } from "src/component/grid/gridTypes";
+import { XmTableScope } from "src/component/table/XmTable";
+import { ColProps, XmTableEntry } from "src/component/table/tableTypes";
 import { GLOB } from "src/util/Glob";
 import { InterfaceDataExport } from "../../interfaces/interfacesForm";
 import "./ExporterTable.less";
@@ -24,8 +24,8 @@ interface Props {
   handleRun: (record: InterfaceDataExport) => Promise<void>;
   showModalDuplicate: (record: InterfaceDataExport) => void;
   showModalEdit: (record: InterfaceDataExport) => void;
-  // showModalCode: (record: InterfaceDataExport) => void
   deleteExport: (record: Export) => void;
+  parentWidth?: number;
 }
 
 const ExporterTable: FC<Props> = ({
@@ -35,17 +35,22 @@ const ExporterTable: FC<Props> = ({
   showModalDuplicate,
   showModalEdit,
   deleteExport,
+  parentWidth,
 }) => {
-  const [gs] = useState(() => new GridScope<InterfaceDataExport>());
+  const [tscope] = useState(() => new XmTableScope<InterfaceDataExport>());
   const { readonly } = GLOB.userInfo;
-  const columns: ColProps<InterfaceDataExport & IGridEntry>[] = [
+  const columns: ColProps<InterfaceDataExport & XmTableEntry>[] = [
     {
       title: 'Export name',
       dataIndex: 'label',
       filter: { field: ['label'] },
       minWidth: 110,
       defaultSortOrder: 'ascend',
-      render: (text) => <p className='xm-exporter-table-label'>{text}</p>,
+      render: (text, record) => (
+        <a onClick={() => showModalEdit(record)}>
+          <p className='xm-exporter-table-label'>{text}</p>
+        </a>
+      ),
       sorter: (a, b) => a.label.localeCompare(b.label),
     },
     {
@@ -161,24 +166,17 @@ const ExporterTable: FC<Props> = ({
             </Popconfirm>
           ) : null)
     },
-    // {
-    //   title: 'Code',
-    //   dataIndex: 'code',
-    //   minWidth: 50,
-    //   align: 'center',
-    //   render: (_, record) => <a onClick={() => showModalCode(record)}>
-    //   <CodeOutlined style={{ fontSize: '14px' }} />
-    // </a>
-    // },
   ];
+
   return (
-    <gs.Grid
+    <tscope.XmTable
       dataSource={dataSourceHistory}
       columns={columns}
       rowKey={(record) => record.export_id}
       pagination={false}
       loading={isLoading}
-      topOffset={181}
+      fillHeight
+      widthOptions={{ parentWidth }}
     />
   );
 };

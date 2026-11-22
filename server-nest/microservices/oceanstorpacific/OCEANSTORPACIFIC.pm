@@ -76,6 +76,7 @@ sub collect {
   unless ( exists $cfg->{'node1Host'} )         { $logger->error("Cannot continue, 'node1Host' is not configured!") && return "error"; }
   unless ( exists $cfg->{'apiUsername'} )      { $logger->error("Cannot continue, 'apiUsername' is not configured!") && return "error"; }
   unless ( exists $cfg->{'apiPassword'} )      { $logger->error("Cannot continue, 'apiPassword' is not configured!") && return "error"; }
+  $port = $cfg->{'apiPort'} if exists $cfg->{'apiPort'} && defined $cfg->{'apiPort'} && $cfg->{'apiPort'} ne '';
   if (!defined $cfg->{sampleRate}){
     $cfg->{sampleRate} = 5;
   }
@@ -1348,6 +1349,7 @@ sub connection_test {
     }
   }
   $test->addSection("Validation of variables", 1 , "");
+  $port = $cfg->{'apiPort'} if exists $cfg->{'apiPort'} && defined $cfg->{'apiPort'} && $cfg->{'apiPort'} ne '';
 
   $logger = XormonLogger->new( 'oceanstorpacific', $cfg->{hostcfg_id}, $cfg->{hostalias} );
   $storage_name = $cfg->{hostalias};

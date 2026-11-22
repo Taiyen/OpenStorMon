@@ -6,7 +6,7 @@
  */
 
 import { getDataSource } from '@xormon/config/dataSource';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { Request } from 'express';
 import { In } from 'typeorm';
 import {
@@ -20,12 +20,12 @@ import {
   SanPortType,
   TapePortType
 } from '../types/SwitchTapeTopologyTypes';
-import { StorageMapping } from '@xormon/entity/storageMapping.entity';
+import { StorageMapping } from '@entity/storageMapping.entity';
 import { URL } from '../../URL';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { TapeSubsystem } from '@xormon/service/menu/menu/topology/types/TapeTopologyTypes';
-import { vendorsSan } from '@xormon/common/constants/vendors.constants';
+import { vendorsSan } from '@const/vendors.constants';
 import { Tape as TapeConfig } from '@xormon/service/metrics/class/Tape';
 
 /**
@@ -241,7 +241,9 @@ export class SwitchTapeTopologyFactory {
           parents: {
             parent: In(deviceIds)
           },
-          subsystem: In([TapePortType.GENERIC, TapePortType.FC, TapePortType.FE, TapePortType.SAS]) // Include drives as they can connect to SAN
+          // Include drives as they can connect to SAN (TS4300 has no port items, its FC drives carry the WWPN themselves).
+          // Drives that store their WWN only as target=false (TS4500, TS3500, Quantum) are skipped below.
+          subsystem: In([TapePortType.GENERIC, TapePortType.FC, TapePortType.FE, TapePortType.SAS, TapePortType.DRIVE])
         },
         relations: {
           parents: {

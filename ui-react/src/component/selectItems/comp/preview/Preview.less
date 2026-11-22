@@ -1,15 +1,22 @@
 body .xm-preview {
 
-  //max-height: 90vh;
-  .xm-col {
-    min-width: 8em;
-  }
-
-  .ant-modal-confirm-btns {
-    // margin-top: 0;
+  &.ant-modal {
+    min-width: 10em;
   }
 
   .ant-table-empty table {
     width: auto;
+  }
+
+  .xm-item-deleted::after {
+    color: var(--ant-color-error);
+    content: ' (deleted)';
+  }
+
+  .xm-preview-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 8em;
   }
 }

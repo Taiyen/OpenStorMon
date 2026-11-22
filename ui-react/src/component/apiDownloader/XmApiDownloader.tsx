@@ -6,6 +6,9 @@ import { GLOB } from "../../util/Glob";
 
 type ProgressStatus = "normal" | "exception" | "active" | "success";
 
+const OPEN_DELAY_MS = 400;
+const CLOSE_DELAY_MS = 1000;
+
 export function saveBlobToFile(blob: Blob, fileName: string) {
   const url = window.URL.createObjectURL(blob);
   const downlink = document.createElement('a');
@@ -28,22 +31,35 @@ export const XmApiDownloader: FC<{ request: AxiosRequestConfig, fileName: string
   const [percent, setPercent] = useState(0);
   const [info, setInfo] = useState('');
   const [modalVisible, setModalVisible] = useState(false);
-  const aborter = useRef<AbortController>();
+  const aborter = useRef<AbortController>(undefined);
+  const openTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
     return () => {
       aborter.current?.abort();
+      clearTimeout(openTimer.current);
+      clearTimeout(closeTimer.current);
     };
   }, []);
 
   useEffect(() => {
     setPercent(0);
     setStatus('normal');
-    if (request && !modalVisible) {
+    if (!request || modalVisible) return;
+    clearTimeout(closeTimer.current);
+    cancelPendingOpen();
+    openTimer.current = setTimeout(() => {
+      openTimer.current = undefined;
       setModalVisible(true);
-      download();
-    }
+    }, OPEN_DELAY_MS);
+    download();
   }, [request]);
+
+  function cancelPendingOpen() {
+    clearTimeout(openTimer.current);
+    openTimer.current = undefined;
+  }
 
   function download() {
     setStatus('active');
@@ -71,15 +87,22 @@ export const XmApiDownloader: FC<{ request: AxiosRequestConfig, fileName: string
       setStatus('success');
       setPercent(100);
 
-      void saveBlobToFile(response.data, fileName).then(() => setModalVisible(false));
+      const wasShown = openTimer.current === undefined;
+      cancelPendingOpen();
+      void saveBlobToFile(response.data, fileName).then(() => {
+        if (wasShown) closeTimer.current = setTimeout(() => setModalVisible(false), CLOSE_DELAY_MS);
+      });
 
     }, (reason: AxiosError) => {
+      if (axios.isCancel(reason)) return;
       Log.error('Download failed!', reason);
       setStatus('exception');
+      cancelPendingOpen();
+      setModalVisible(true);
     });
   }
 
-  return <Modal bodyStyle={{ textAlign: 'center' }} open={modalVisible} closable={false} title={'Downloading ' + fileName}
+  return <Modal styles={{ body: { textAlign: 'center' } }} open={modalVisible} closable={false} title={'Downloading ' + fileName}
     keyboard={false}
     footer={[<Button key='cancel' onClick={() => {
       aborter.current?.abort();

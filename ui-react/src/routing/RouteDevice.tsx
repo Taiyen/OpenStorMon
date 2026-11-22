@@ -1,19 +1,13 @@
-import { FC, useEffect, useState } from "react";
-import { useLocation, useMatch } from "react-router-dom";
+import { FC } from "react";
+import { useMatch } from "react-router";
 import { RoutePath } from "src/data/Routes";
 import { GLOB } from "src/util/Glob";
-import NavigateRoute, { NavRouteProps } from "./NavigateRoute";
+import NavigateRoute from "./NavigateRoute";
+import { useNavProps } from "./useNavProps";
 
 export const RouteDevice: FC = () => {
-  const { search } = useLocation();
   const match = useMatch(RoutePath.MATCH_DEVICE);
-  const [navProps, setNavProps] = useState<NavRouteProps>();
-
-  useEffect(() => {
-    updateProps();
-  }, [match.params, search]);
-
-  function updateProps() {
+  const navProps = useNavProps(search => {
     const cls = match.params.class;
     let type = match.params.type;
     let item = match.params.item;
@@ -22,8 +16,8 @@ export const RouteDevice: FC = () => {
       item = type;
       type = null;
     }
-    return setNavProps({ clsName: cls, allType: RoutePath.DEVICE, typeOrDevice: type, itemName: item, search });
-  }
+    return { clsName: cls, allType: RoutePath.DEVICE, typeOrDevice: type, itemName: item, search };
+  }, [match.params]);
 
   return navProps && <NavigateRoute {...navProps} />;
-}
+};

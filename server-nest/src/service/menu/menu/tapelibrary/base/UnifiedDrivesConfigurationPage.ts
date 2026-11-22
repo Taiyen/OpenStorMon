@@ -1,10 +1,11 @@
 import { TapeLibraryConfigurationBasePage } from './TapeLibraryConfigurationBasePage';
 import { TapeLibraryMenuType } from '../constants/types';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { Tab, Box } from '@xormon/common/pageResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
 import { Table } from '../../Table';
 import { Request } from 'express';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { BOX_TYPE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 import { TapeSubsystemConfigurationHelper } from '../helpers/TapeSubsystemConfigurationHelper';
 import { URL } from '@xormon/service/menu/menu/URL';
 
@@ -148,7 +149,15 @@ export abstract class UnifiedDrivesConfigurationPage extends TapeLibraryConfigur
       // Add tabs only for views that were successfully created
       viewConfigs.forEach(config => {
         if (config.table) {
-          tabs.push({ title: config.title, content: [config.table.generateBox()] });
+          const content: Box[] = [config.table.generateBox()];
+          if (config.name === 'environment') {
+            content.push({
+              type: BOX_TYPE.TextBox,
+              text: 'Minimum, maximum and average values are from the last hour.',
+              styleClass: TEXT_STYLE_CLASS.st,
+            } as TextBox);
+          }
+          tabs.push({ title: config.title, content });
           //console.log(`[UnifiedDrivesConfigurationPage] Added tab: ${config.title}`);
         }
       });
@@ -215,6 +224,8 @@ export abstract class UnifiedDrivesConfigurationPage extends TapeLibraryConfigur
         return 'IBM TS4500';
       case HwTypeKey.QUANTUMSCALAR:
         return 'Quantum Scalar';
+      case HwTypeKey.CYBERNETICSVTL:
+        return 'Cybernetics VTL';
       default:
         return 'Tape Library';
     }

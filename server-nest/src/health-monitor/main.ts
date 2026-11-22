@@ -4,7 +4,7 @@ import { createDataSource, getDataSource } from './dataSource';
 import { User } from '../entity/user.entity';
 import { HealthMonitorEmail } from '../entity/healthMonitorEmail.entity';
 import { Settings } from '@xormon/service/configuration/Settings';
-import { SettingKey } from '@xormon/common/settings.dto';
+import { SettingKey } from '@dto/settings.dto';
 import { HealthController } from '@xormon/health/health.controller';
 import { IsNull, Not } from "typeorm";
 import { MailService } from '@xormon/mail/mail.service';

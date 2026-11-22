@@ -2,15 +2,15 @@ import { COLORS, STATUS } from "@const/healthStatus.constants";
 import { BOX_TYPE, TABLE_STYLE_CLASS } from "@const/pageResponse.constants";
 import { UNIT } from "@const/subsystemMetricsResponse.constants";
 import { Status } from "@dto/healthStatus.dto";
-import { IStatusDefinition, Item } from "@xormon/common/architecture.dto";
-import { classDefinitionLabel, ClassKey } from '@xormon/common/constants/class.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { HsTableBox, HtmlTextBox, LegendBox, MirrorBox, Page, SnapshotBox, TableBox, TextBox } from "@xormon/common/pageResponse.dto";
+import { IStatusDefinition, Item } from "@dto/architecture.dto";
+import { classDefinitionLabel, ClassKey } from '@const/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { HsTableBox, HtmlTextBox, LegendBox, MirrorBox, Page, SnapshotBox, TableBox, TextBox } from "@dto/pageResponse.dto";
 import { getDataSource } from "@xormon/config/dataSource";
-import { HealthStatus as HealthStatusEntity, Status as StatusEntity, StatusType } from '@xormon/entity/healthStatus.entity';
-import { HealthStatusMirrorRel } from "@xormon/entity/healthStatusMirrorRel.entity";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
-import { User as UserEntity } from "@xormon/entity/user.entity";
+import { HealthStatus as HealthStatusEntity, Status as StatusEntity, StatusType } from '@entity/healthStatus.entity';
+import { HealthStatusMirrorRel } from "@entity/healthStatusMirrorRel.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
+import { User as UserEntity } from "@entity/user.entity";
 import { ACLCheck } from "@xormon/service/acl/ACLCheck";
 import { App } from "@xormon/service/configuration/App";
 import { HealthStatusMirrorService } from "@xormon/service/health_status/healtStatusMirror.service";
@@ -20,16 +20,17 @@ import { Request } from "express";
 import { In, IsNull, Not } from "typeorm";
 import { HeaderDefinition, Table } from "./Table";
 import { URL } from './URL';
-import { AlertingGroup } from "@xormon/entity/alertingGroup.entity";
-import { ItemProperty } from "@xormon/entity/itemProperty.entity";
+import { AlertingGroup } from "@entity/alertingGroup.entity";
+import { ItemProperty } from "@entity/itemProperty.entity";
 import { CustomGroupWrapper } from "@xormon/service/custom_group/CustomGroupWrapper";
 import { ItemGroupWrapper } from "@xormon/service/custom_group/ItemGroupWrapper";
-import { AlertType } from "@xormon/common/constants/alerting.constants";
-import { SnapshotEntity } from "@xormon/entity/snapshot.entity";
+import { AlertType } from "@const/alerting.constants";
+import { SnapshotEntity } from "@entity/snapshot.entity";
 import { LinuxStatusPage } from "./Linux";
+import { PingService } from "../../alerting/ping.service";
+import { PingStatus } from "../../../entity/pingStatus.entity";
 import { HealthStatusTimelineBoxFactory, HealthStatusTimeLineTabFactory } from "./HealthStatusTimelineBuilder";
-
-import { ITEM_STATUS } from '@xormon/common/constants/aclResponse.constants';
+import { ITEM_STATUS } from '@const/aclResponse.constants';
 
 export type DeviceStatusBody = {
     id: string;
@@ -58,7 +59,7 @@ export type DeviceStatusBody = {
  * Either a plain subsystem name (label is auto-derived as capitalized subsystem)
  * or an object specifying both subsystem and a custom label (e.g. "Manager" for the device subsystem).
  */
-export type ParentColumnSpec = string | { subsystem: string; label?: string };
+export type ParentColumnSpec = string | { subsystem: string; label?: string; };
 
 
 export class HealthStatus {
@@ -68,11 +69,13 @@ export class HealthStatus {
     private alertingGroupRepository = getDataSource().getRepository(AlertingGroup);
     private itemPropertyRepository = getDataSource().getRepository(ItemProperty);
     private snapshotRepository = getDataSource().getRepository(SnapshotEntity);
+    private pingStatusRepository = getDataSource().getRepository(PingStatus);
+
 
     public static LAST_DATA_UPDATE_LIMIT = 60 * 60 * 1000 * 1.1; // ms
     private LAST_DATA_UPDATE_LIMIT = HealthStatus.LAST_DATA_UPDATE_LIMIT;
     protected deviceAliasColumn: boolean = false;
-    protected linkToItem: boolean = false
+    protected linkToItem: boolean = false;
     protected clickableAlias: boolean = true;
 
     private user: UserEntity;
@@ -90,7 +93,14 @@ export class HealthStatus {
         return await this.generateBasicTable(devices, 'Storage');
     }
 
-    async getStatusByIds(deviceIds: string[], itemColumnLabel: string = 'Name', hsType: StatusType[] = [StatusType.HEALTH], includeSubsystemName?: string | { header: string, cell: (subsystem: string) => string; }): Promise<TableBox> {
+    async getStatusByIds(
+        deviceIds: string[],
+        itemColumnLabel: string = 'Name',
+        hsType: StatusType[] = [StatusType.HEALTH],
+        includeSubsystemName?: string | { header: string, cell: (subsystem: string) => string; },
+        includeParentSubsystem?: string | { header: string, subsystem: string },
+        groupId?: string
+    ): Promise<TableBox> {
         const device = await this.hsQueryFrame({
             item_id: In(deviceIds)
         },
@@ -98,10 +108,10 @@ export class HealthStatus {
             [...hsType, StatusType.CONNECTION]
         );
 
-        return await this.generateBasicTable(device, itemColumnLabel, undefined, undefined, undefined, includeSubsystemName);
+        return await this.generateBasicTable(device, itemColumnLabel, undefined, groupId, includeParentSubsystem, includeSubsystemName);
     }
 
-    private async getDevicesByParameters(subsystem: string, _class: string, hw_type?: string, includeParentSubsystem?: string): Promise<ObjectItem[]> {
+    private async getDevicesByParameters(subsystem: string, _class: string, hw_type?: string, includeParentSubsystem?: string | { header: string, subsystem: string }): Promise<ObjectItem[]> {
         return this.hsQueryFrame({
             subsystem: subsystem.toLowerCase(),
             hw_type_entity: {
@@ -125,7 +135,7 @@ export class HealthStatus {
     * @param {string} hw_type
     * @returns {Table}
     */
-    async getStatusByParameters(subsystem: string, _class: string, itemName: string, hw_type?: string, includeParentSubsystem?: string): Promise<TableBox> {
+    async getStatusByParameters(subsystem: string, _class: string, itemName: string, hw_type?: string, includeParentSubsystem?: string | { header: string, subsystem: string }): Promise<TableBox> {
         let devices = await this.getDevicesByParameters(subsystem, _class, hw_type, includeParentSubsystem);
         return await this.generateBasicTable(devices, itemName, undefined, undefined, includeParentSubsystem);
     }
@@ -380,7 +390,7 @@ export class HealthStatus {
         itemName: string,
         user?: UserEntity,
         path?: string,
-        includeParentSubsystem?: string,
+        includeParentSubsystem?: string | { header: string, subsystem: string },
         includeSubsystemName?: string | { header: string, cell: (subsystem: string) => string; }
     ): Promise<HsTableBox> {
         const table = await this.generateBasicTable(devices, itemName, user, path, includeParentSubsystem, includeSubsystemName);
@@ -396,8 +406,8 @@ export class HealthStatus {
         itemName: string,
         user?: UserEntity,
         path?: string,
-        includeParentSubsystem?: string,
-        includeSubsystemName?: string | { header: string, cell: (subsystem: string) => string }
+        includeParentSubsystem?: string | { header: string, subsystem: string },
+        includeSubsystemName?: string | { header: string, cell: (subsystem: string) => string; }
     ): Promise<TableBox> {
         if (typeof includeSubsystemName === "string") {
             includeSubsystemName = {
@@ -415,7 +425,10 @@ export class HealthStatus {
         let rows = [];
         let header: HeaderDefinition[] = includeParentSubsystem ? [
             { value: 'Status', styleClass: TABLE_STYLE_CLASS.healthStatus },
-            { value: String(includeParentSubsystem[0]).toUpperCase() + String(includeParentSubsystem).slice(1) },
+            { value: (typeof includeParentSubsystem === "string")
+                    ? String(includeParentSubsystem[0]).toUpperCase() + String(includeParentSubsystem).slice(1)
+                    : includeParentSubsystem.header
+            },
             { value: itemName },
             { value: 'Last update', number: true, unit: UNIT.timestamp },
             { value: statusReasonColumn, trim: true, trimLength: 80 }
@@ -429,7 +442,10 @@ export class HealthStatus {
         if (this.deviceAliasColumn) {
             header = includeParentSubsystem ? [
                 { value: 'Status', styleClass: TABLE_STYLE_CLASS.healthStatus },
-                { value: String(includeParentSubsystem[0]).toUpperCase() + String(includeParentSubsystem).slice(1) },
+                { value: (typeof includeParentSubsystem === "string")
+                    ? String(includeParentSubsystem[0]).toUpperCase() + String(includeParentSubsystem).slice(1)
+                    : includeParentSubsystem.header
+                },
                 { value: "Alias" },
                 { value: itemName },
                 { value: 'Last update', number: true, unit: UNIT.timestamp },
@@ -506,12 +522,15 @@ export class HealthStatus {
             let parentRow = {};
 
             if (includeParentSubsystem) {
-                const parent = device.parents.find(p => p._parent.subsystem === includeParentSubsystem);
+                const subsystem = (typeof includeParentSubsystem === "string")
+                    ? includeParentSubsystem
+                    : includeParentSubsystem.subsystem;
+                const parent = device.parents.find(p => p._parent.subsystem === subsystem);
                 if (parent) {
                     parentRow = {
                         order: 1,
                         value: parent._parent.label,
-                        url: URL.generate(device.hw_type, includeParentSubsystem, parent.parent)
+                        url: URL.generate(device.hw_type, subsystem, parent.parent, undefined, undefined, path)
                     }
                 }
             }
@@ -565,7 +584,7 @@ export class HealthStatus {
                     { order: 2, value: device.label, url: url.generateFromObject(device, 'health-status', path, user, null, device.subsystem === "device" ? 'health-status' : undefined) },
                     { order: 3, value: last_update ? new Date(last_update).getTime() / 1000 : null },
                     { order: 4, value: statusReason }
-                ]
+                ];
                 if (this.linkToItem) {
                     defaultRows = includeParentSubsystem ? [
                         { order: 0, value: status, bgStatus: status },
@@ -580,7 +599,7 @@ export class HealthStatus {
                         { order: 2, value: device.label, url: url.generateFromObject(device, null, path, user, null, device.subsystem === "device" ? 'health-status' : undefined) },
                         { order: 3, value: last_update ? new Date(last_update).getTime() / 1000 : null },
                         { order: 4, value: statusReason }
-                    ]
+                    ];
                 }
             }
             if (includeSubsystemName) {
@@ -669,7 +688,7 @@ export class HealthStatus {
             subsystem: subsystem
         };
         if (hwType) {
-            where['hw_type'] = hwType
+            where['hw_type'] = hwType;
         }
         let items = await this.objectItemsRepository.find({
             where: where,
@@ -783,7 +802,7 @@ export class HealthStatus {
 
         let statusDefinitions: IStatusDefinition;
         if (!statusSubsystems) {
-            statusDefinitions = getStatusDefinitions(_class, _hwType)
+            statusDefinitions = getStatusDefinitions(_class, _hwType);
             statusSubsystems = Object.values(statusDefinitions).map(definition => definition.explicit);
         }
 
@@ -907,7 +926,11 @@ export class HealthStatus {
                                     deviceStatus.health = currentHS.status;
                                     deviceStatus.healthUpdatedAt = currentHS.updatedAt;
                                 }
-                                deviceStatus.reason += `${currentHS.data}\n`;
+                                const detail = typeof currentHS.data === 'string' ? currentHS.data.trim() : '';
+                                const reason = detail || `${child.subsystem}: ${currentHS.status === STATUS.CRITICAL ? 'Critical' : 'Warning'}`;
+                                if (!deviceStatus.reason.split('\n').includes(reason)) {
+                                    deviceStatus.reason += `${reason}\n`;
+                                }
                             }
                         }
                     }
@@ -934,9 +957,14 @@ export class HealthStatus {
             let url;
             const idClasses = [classDefinitionLabel[ClassKey.STORAGE], classDefinitionLabel[ClassKey.SAN], classDefinitionLabel[ClassKey.SERVERSP], classDefinitionLabel[ClassKey.BACKUP], classDefinitionLabel[ClassKey.TAPE]];
             if (idClasses.includes(deviceStatus.class)) {
-                url = URL.generate(deviceStatus.hwType, 'health-status', deviceStatus.id)
+                url = URL.generate(deviceStatus.hwType, 'health-status', deviceStatus.id);
             } else {
-                url = URL.generate(deviceStatus.hwType, 'health-status');
+                // :(
+                if (classDefinitionLabel[ClassKey.SERVERSP] && deviceStatus.hwType == "hpeoneview") {
+                    url = URL.generate(deviceStatus.hwType, 'global-health-status');
+                } else {
+                    url = URL.generate(deviceStatus.hwType, 'health-status');
+                }
             }
             deviceStatus.url = url;
             statuses.push(deviceStatus);
@@ -1090,13 +1118,13 @@ export class HealthStatus {
 
         hsTable.addRows(rows);
         hsTable.setReload(5);
-        hsTable.setBoxExport("health-status")
+        hsTable.setBoxExport("health-status");
         return hsTable.generateBox();
     }
 
 
     async getCustomStatusTableHsBox(_class: string, _hwType: string, _subsystem: string): Promise<HsTableBox> {
-        const deviceStatuses: DeviceStatusBody[] = await this.getGlobalStatus(_class, _hwType, [_subsystem])
+        const deviceStatuses: DeviceStatusBody[] = await this.getGlobalStatus(_class, _hwType, [_subsystem]);
 
         // NOTE TODO: change this call?
         // Used only to get server health state
@@ -1168,15 +1196,15 @@ export class HealthStatus {
             // Keep time of the last data update (health as backup) for now.
             let lastUpdate = deviceStatus.dataUpdatedAt ? deviceStatus.dataUpdatedAt : deviceStatus.healthUpdatedAt;
 
-            let lastUpdateDate = lastUpdate ? new Date(lastUpdate).getTime() / 1000 : null
+            let lastUpdateDate = lastUpdate ? new Date(lastUpdate).getTime() / 1000 : null;
 
             // Custom message check
             // HMC message - add link to enable data collection
             let statusRow = {};
             if (/Long term monitor is not enabled/.test(deviceStatus.reason)) {
-                statusRow = { order: 6, value: [deviceStatus.reason.replace(/\.?\s*?(\n\s*)?$/, ""), "follow documentation to enable it."], url: [null, 'https://xormon.com/IBM-Power-monitoring-installation.php'] }
+                statusRow = { order: 6, value: [deviceStatus.reason.replace(/\.?\s*?(\n\s*)?$/, ""), "follow documentation to enable it."], url: [null, 'https://xormon.com/IBM-Power-monitoring-installation.php'] };
             } else {
-                statusRow = { order: 6, value: deviceStatus.reason }
+                statusRow = { order: 6, value: deviceStatus.reason };
             }
 
             let defaultRow = [
@@ -1225,7 +1253,7 @@ export class HealthStatus {
         let page: Page = {
             title: "Global status",
             tabs: [],
-        }
+        };
 
         const help = {
             text: 'How it works?',
@@ -1275,7 +1303,7 @@ export class HealthStatus {
         page.tabs.push({
             title: 'OS Agent',
             content: osStatusPPage.tabs[0].content,
-        })
+        });
 
         return page;
     }
@@ -1346,7 +1374,7 @@ export class HealthStatus {
                     Shows whether the device is open to be contacted by the server.
                     <br>
                     `,
-        }
+        };
 
         healthStatusLegendBox.description.html = descriptions[type];
 
@@ -1401,11 +1429,12 @@ export class HealthStatus {
         return {
             [STATUS.UNDEFINED]: 1,
             [STATUS.IGNORED]: 1,
+            [STATUS.UNSUPPORTED]: 2,
             [STATUS.UNKNOWN]: 6,
             [STATUS.OK]: 4,
             [STATUS.WARNING]: 18,
             [STATUS.CRITICAL]: 60,
-        }
+        };
     }
 
     setAcl(request: Request) {
@@ -1468,9 +1497,9 @@ export class HealthStatus {
     }
 
     async generatePingTable(devices: ObjectItem[], agItems): Promise<TableBox> {
-        if (this.request) {
-            devices = await ACLCheck.filterObjectItemsWithGroups(await this.getAclGroups(), devices);
-        }
+        //if (this.request) {
+        //    devices = await ACLCheck.filterObjectItemsWithGroups(await this.getAclGroups(), devices);
+        //}
 
         const statusReasonColumn = "IP Address";
 
@@ -1520,7 +1549,7 @@ export class HealthStatus {
                     { order: 1, value: hs.updatedAt ? new Date(hs.updatedAt).getTime() / 1000 : null },
                     { order: 2, value: device.label, url: url.generateFromObject(item, null, undefined, undefined, null, device.subsystem === "device" ? 'health-status' : undefined) },
                     { order: 3, value: label, url: this.clickableAlias ? url.generateFromObject(device, 'health-status', undefined, undefined, null, undefined) : "" },
-                    { order: 4, value: device.hw_type_entity.label },
+                    { order: 4, value: device?.hw_type_entity?.label ? device.hw_type_entity.label : device.hw_type },
                     { order: 5, value: agItems.get(device.item_id).join(", "), url: "/settings/tools/alerting" },
                     { order: 6, value: hs.ip_address }
                 ];
@@ -1546,7 +1575,7 @@ export class HealthStatus {
         //rows.sort((a, b) => ((score[a[0].value] < score[b[0].value]) ? 1 : -1));
         hsTable.addRows(rows);
         hsTable.setReload(5);
-        hsTable.setBoxExport("health-status-ping")
+        hsTable.setBoxExport("health-status-ping");
 
         return hsTable.generateBox();
     }
@@ -1562,7 +1591,7 @@ export class HealthStatus {
 
         const groupIds = (await this.getAclGroups()).filter(id => id);
         const alertingGroups = await this.alertingGroupRepository.find({
-            where:[ {
+            where: [{
                 alertType: AlertType.PING,
                 disabled: false,
                 group_id: groupIds.length > 0 ? In(groupIds) : -1
@@ -1584,14 +1613,19 @@ export class HealthStatus {
             } else {
                 currentItems = (await ItemGroupWrapper.getItems(alertingGroup.item_group_id, "alerting", true));
             }
+            let currentIpAddresses = [];
+            if (alertingGroup.hw_type === 'customip') {
+                currentIpAddresses = PingService.ipsToItemProperties([alertingGroup]);
+            } else {
+                currentIpAddresses = await this.itemPropertyRepository.find({
+                    select: ['item_id', 'property_value'],
+                    where: {
+                        item_id: In(currentItems.map(item => item.item_id)),
+                        property_name: 'ip_address'
+                    },
+                });
+            }
 
-            let currentIpAddresses = await this.itemPropertyRepository.find({
-                select: ['item_id', 'property_value'],
-                where: {
-                    item_id: In(currentItems.map(item => item.item_id)),
-                    property_name: 'ip_address'
-                },
-            });
             for (const itemProperty of currentIpAddresses) {
                 let newIps: string[] = [];
                 const ips: string[] = itemProperty.property_value.split(",");
@@ -1609,14 +1643,14 @@ export class HealthStatus {
                     allowedIps.push(...newIps);
                     agItems.set(itemProperty.item_id, [alertingGroup.label]);
                 } else if (agLabels && !agLabels.includes(alertingGroup.label)) {
-                    agItems.set(itemProperty.item_id, [...agLabels, alertingGroup.label])
+                    agItems.set(itemProperty.item_id, [...agLabels, alertingGroup.label]);
                 }
             }
         }
 
         const itemIds = Array.from(agItems.keys());
 
-        const devices = await this.objectItemsRepository.find({
+        let devices = await this.objectItemsRepository.find({
             where: {
                 item_id: In(itemIds),
                 ping_status: {
@@ -1662,8 +1696,8 @@ export function filterIpPerSubnet(ipAddress: string, subnets: string[]): boolean
             let mask = 0;
             let startVal = 256;
             for (let i = 0; i < incomplete; i++) {
-                startVal = startVal / 2
-                mask += startVal
+                startVal = startVal / 2;
+                mask += startVal;
             }
             mask = 256 - mask;
             const ip: string = ipAddress;

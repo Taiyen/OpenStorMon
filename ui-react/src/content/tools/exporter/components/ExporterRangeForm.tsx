@@ -1,6 +1,7 @@
 import { Form, InputNumber } from 'antd';
 import { Dispatch, FC, SetStateAction } from 'react';
-import XmRangeDatePicker, { RANGE_DATE_PICKER_EXPORT_REPORT_PRESETS } from 'src/component/dataTimePicker/XmRangeDatePicker';
+import XmRangeDatePicker from 'src/component/dataTimePicker/XmRangeDatePicker';
+import { RANGE_DATE_PICKER_EXPORT_REPORT_PRESETS } from 'src/component/dataTimePicker/rangePickerPresets';
 import { GLOB } from 'src/util/Glob';
 
 interface Props {

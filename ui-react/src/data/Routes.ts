@@ -1,41 +1,42 @@
-import { HwTypeKey } from "@const/hwTypeKey.constants";
+// const HwTypeRoutes = Object.fromEntries(Object.entries(HwTypeKey).map(([key, value]) => [key, `/${value}`])) as {
+//   [K in keyof typeof HwTypeKey]: `/${typeof HwTypeKey[K]}`;
+// };
+
+// const ClassRoutes = Object.fromEntries(Object.entries(ClassKey).map(([key, value]) => [key, `/${value}`])) as {
+//   [K in keyof typeof ClassKey]: `/${typeof ClassKey[K]}`;
+// };
 
 export enum RoutePath {
-  ABOUT = '/about',
-  ADVISOR = '/advisor',
-  ALERTING = '/alerting',
-  BACKUP = '/backup',
-  CHANGE_PASSWORD = '/change-password',
   CLASS = '/class',
-  CMDB = '/cmdb',
-  CONFIGURATION = '/configuration',
-  DEVICE = '/device',
+  CUSTOM_GROUPS = '/custom',
+  CUSTOM_LINKS = '/custom-links',
+  DASHBOARD = '/dashboard',
+  DEFAULT = '/default',
+  DB = '/db',
+  FOLDER = '/folder',
   GET_PATH = '/getpath',
   GROUP = '/group',
-  TYPE = '/type',
-  //MONITORING = '/monitoring',
-  CUSTOM_GROUPS = '/custom',
-  DASHBOARD = '/dashboard',
-  DASH_FAV = '/favorite',
-  DASH_HEAT = '/heatmap',
-  DEFAULT = '/default',
-  DOCUMENTATION = '/documentation',
-  DB = '/db',
-  EVENTS = '/events',
-  FAVORITES = '/favorites',
-  FOLDER = '/folder',
-  GLOB_HS = '/glob-hs-summary',
-  GROUPMANAGEMENT = '/group_management',
+  GROUPING = '/grouping',
   HELP = '/help',
-  LICENSE = '/license',
-  LOGOUT = '/logout',
-  NETWORK = '/network',
-  PLATFORM = '/other',
-  PLAYGROUND = '/playground',
-  PROFILE = '/profile',
   RELOAD = '/reload',
   SERVER_GROUP = "/servergroup",
   SETTINGS = '/settings',
+  SET_SG = '/sg',
+  SGROUP = '/sgroup',
+  TYPE = '/type',
+
+  // top icons
+  FAVORITES = '/favorites',
+  GLOB_HS = '/glob-hs-summary',
+  SEARCH = '/search',
+
+  // user
+  PROFILE = '/profile',
+  LOGOUT = '/logout',
+
+  // configuration
+  CONFIGURATION = '/configuration',
+  DEVICE = '/device',
   SET_ALIAS = '/alias',
   SET_BACKEND = '/backend',
   SET_CG = '/cg',
@@ -43,23 +44,39 @@ export enum RoutePath {
   SET_DASH_MANAGE = '/dm',
   SET_DEVICE = '/dev',
   SET_HEATMAP_TIERS = '/ht',
-  SET_IMPORT = '/import',
-  SET_SELF_MONITORING = '/self_monitoring',
-  SET_LOGS = '/logs',
   SET_OS_AGENT = '/os_agent',
   SET_PROXY = '/proxy',
-  SET_SG = '/sg',
-  SET_SERVER_GROUP = '/server-group',
-  SGROUP = '/sgroup',
-  TOPOLOGY = '/topology',
-  GROUPING = '/grouping',
-  //STORAGE_GROUP = '/sg',
-  //STORAGE_TYPE = '/st',
   USERMANAGEMENT = '/user_management',
-  LDAP = '/ldap',
-  TOOLS = '/tools',
-  PLATFORMLPAR = '/lpar',
+
+  // tools
+  ADVISOR = '/advisor',
+  ALERTING = '/alerting',
+  CMDB = '/cmdb',
+  EVENTS = '/events',
+  EXPORTER = '/exporter',
+  OTEL = '/otel',
   PUBLIC_API = "/public_api",
+  REPORTER = '/reporter',
+  TAGS = '/tags',
+  TOOLS = '/tools',
+  TOPOLOGY = '/topology',
+  TRENDS = '/trends',
+
+  // help
+  ABOUT = '/about',
+  DOCUMENTATION = '/documentation',
+  LICENSE = '/license',
+  LOG_UI = '/ui-log',
+  LOG_AUDIT = '/audit-log',
+  LOG_SUPPORT = '/support-logs',
+  SET_SELF_MONITORING = '/self_monitoring',
+  SET_LOGS = '/logs',
+  SUPPORT = '/support',
+  UPGRADE = '/upgrade',
+
+  PLAYGROUND = '/playground',
+
+  //#region DEVICES
 
   // virtualization
   SERVER = '/server',
@@ -76,23 +93,20 @@ export enum RoutePath {
   VMWARE_CFG = '/vmware',
   XEN = '/xen',
 
-  // tape
-  TAPE = '/tape',
-
   // server SP
   SERVER_SP = '/server_sp',
-  HPEILO = '/hpeilo',
-  DIDRAC = '/didrac',
-  LXCLARITY = '/lxclarity',
-  HPEONEVIEW = '/hpeoneview',
+  // HPEILO = '/hpeilo',
+  // DIDRAC = '/didrac',
+  // LXCLARITY = '/lxclarity',
+  // HPEONEVIEW = '/hpeoneview',
 
   // cloud
   CLOUD = '/cloud',
-  CLOUDSTACK = '/cloudstack',
+  CLOUDSTACK_CFG = '/cloudstack',
   AZURE_CFG = '/azure',
   AMAZON_CFG = '/aws',
   GCLOUD_CFG = '/gcloud',
-  IBMCLOUD = '/ibmcloud',
+  IBMCLOUD_CFG = '/ibmcloud',
   SKYTAP_CFG = '/skytap',
 
   // container
@@ -110,31 +124,30 @@ export enum RoutePath {
   POSTGRES = '/postgres',
   SQLSERVER = '/sqlserver',
 
-
   STORAGES = '/storages',
   STORAGE = '/storage',
 
+  // network
+  NETWORK = '/network',
+
   LAN_CFG = '/lan',
-  LAN_OTHERS = '/' + HwTypeKey.LANOTHERS,
-  LAN_CISCO = '/' + HwTypeKey.LANCISCO,
-  LAN_FIREWALL_CISCO = '/' + HwTypeKey.FIREWALLCISCO,
 
   SAN = '/san',
-  SAN_NAV_CFG = '/san_nav',
 
-  SEARCH = '/search',
-  REPORTER = '/reporter',
-  EXPORTER = '/exporter',
-  TAGS = '/tags',
-  SUPPORT = '/support',
-  UPGRADE = '/upgrade',
-  LOG_UI = '/ui-log',
-  LOG_AUDIT = '/audit-log',
-  LOG_SUPPORT = '/support-logs',
-  CUSTOM_LINKS = '/custom-links',
+  // backup
+  BACKUP = '/backup',
+
+  // tape
+  TAPE = '/tape',
+
+  //#endregion
 
   MATCH_CMP = '/:cmp',
   MATCH_SECTION_CMP = '/:section/:cmp',
+  MATCH_ALERTING = '/alerting/:section',
+  MATCH_EXPORTER = '/exporter/:section',
+  MATCH_REPORTER = '/reporter/:section',
+  MATCH_EVENTS = '/events/:section',
   // /settings/utilities/:subtype/:group?/:item?
   MATCH_SETTINGS_HELP = '/settings/help/:subtype',
   MATCH_GROUP_ONLY = ':group',
@@ -149,16 +162,16 @@ export enum RoutePath {
   MATCH_SPLAT = '/*',
 }
 
-export type AllType = RoutePath.DEVICE | RoutePath.GROUP | RoutePath.TYPE
+export type AllType = RoutePath.DEVICE | RoutePath.GROUP | RoutePath.TYPE;
 
 export function isAllType(path): path is AllType {
   switch (path) {
     case RoutePath.DEVICE:
     case RoutePath.GROUP:
     case RoutePath.TYPE:
-      return true
+      return true;
     default:
-      return false
+      return false;
   }
 }
 
@@ -168,7 +181,7 @@ export function isAllType(path): path is AllType {
  * @returns true for tree of devices or groups
  */
 export function isDevicesTree(allType: AllType) {
-  return allType === RoutePath.DEVICE || allType === RoutePath.GROUP
+  return allType === RoutePath.DEVICE || allType === RoutePath.GROUP;
 }
 
 const findDuplicates = (arr: string[]) => arr.filter((item, index) => arr.indexOf(item) != index);

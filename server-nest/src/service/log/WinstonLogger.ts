@@ -20,6 +20,14 @@ export const logFormat = format.printf(info => {
   return `[${timestamp}] ${level}: ${message} ${extra}`;
 });
 
+/**
+ * To change log level from default `info`, add to `.env`:
+ * ```
+ * LOG_<LOGGER_NAME>=<error|warn|info|debug>
+ * ```
+ * @param file
+ * @returns
+ */
 export const LoggerFactory = (file: string): Logger => {
   return createLogger({
     format: format.combine(

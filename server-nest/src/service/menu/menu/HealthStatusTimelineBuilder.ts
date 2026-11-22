@@ -1,12 +1,13 @@
 import { COLORS } from "@const/healthStatus.constants";
-import { InitialZoom, StateTimelineBox, StateTimelineData, StateTimelineItem, StateTimelineMetadata, StateTimelineStateConfig, Tab } from "@xormon/common/pageResponse.dto";
+import { InitialZoom, StateTimelineBox, StateTimelineData, StateTimelineItem, StateTimelineMetadata, StateTimelineStateConfig, Tab } from "@dto/pageResponse.dto";
 import { DEFAULT_TIMELINE_RANGE_HOURS } from "./GanttTableBase";
 import { getDataSource } from "@xormon/config/dataSource";
-import { HealthStatusHistory } from "@xormon/entity/healthStatusHistory.entity";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
-import { HealthStatus, Status, StatusType } from "@xormon/entity/healthStatus.entity";
+import { HealthStatusHistory } from "@entity/healthStatusHistory.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
+import { HealthStatus, Status, StatusType } from "@entity/healthStatus.entity";
 import { Any, In, IsNull, LessThanOrEqual, MoreThanOrEqual } from "typeorm";
 import { URL } from "./URL";
+import { Color } from '@const/color.constants';
 
 const STATUS_LABELS: Record<Status, string> = {
   [Status.OK]: 'OK',
@@ -34,7 +35,7 @@ const TYPE_LEGEND_TITLES: Record<StatusType, string> = {
 };
 
 const DEFAULT_COLORS: Record<Status, string> = {
-  [Status.OK]: '#2ca02c',
+  [Status.OK]: Color.palette.greenDark,
   [Status.WARNING]: COLORS[Status.WARNING],
   [Status.ERROR]: COLORS[Status.ERROR],
   [Status.UNKNOWN]: COLORS[Status.UNKNOWN],
@@ -156,7 +157,7 @@ export class HealthStatusTimelineBuilder {
 
     for (const status of Object.values(Status)) {
       info[status] = {
-        color: DEFAULT_COLORS[status] ?? '#d3d3d3',
+        color: DEFAULT_COLORS[status] ?? Color.health.ignored,
         label: STATUS_LABELS[status],
         text: STATUS_TEXTS[status],
         tooltip: `Status is ${STATUS_LABELS[status]}. #`,

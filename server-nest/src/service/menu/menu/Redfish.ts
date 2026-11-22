@@ -1,30 +1,31 @@
-import { CHART_TYPE, TABLE_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
-import { ItemProperty } from "@xormon/entity/itemProperty.entity";
-import { ItemRelation } from "@xormon/entity/itemRelation.entity";
+import { CHART_TYPE, TABLE_STYLE_CLASS } from '@const/pageResponse.constants';
+import { ObjectItem } from "@entity/objectItem.entity";
+import { ItemProperty } from "@entity/itemProperty.entity";
+import { ItemRelation } from "@entity/itemRelation.entity";
 import { Color } from '@const/color.constants';
-import { MenuFolder, MenuItem, MenuLink, Newable } from '@xormon/common/menuResponse.dto';
-import { Page, Tab, Box, TextBox, MenuFormPageItem, HsTableBox } from '@xormon/common/pageResponse.dto';
+import { MenuFolder, MenuItem, MenuLink, Newable } from '@dto/menuResponse.dto';
+import { Page, Tab, Box, TextBox, MenuFormPageItem, HsTableBox, LogRequestBox } from '@dto/pageResponse.dto';
 import { UNIT } from "@const/subsystemMetricsResponse.constants";
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants'; import { Heatmap } from './Heatmap';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants'; import { Heatmap } from './Heatmap';
 import { HealthStatus } from './HealthStatus';
 import { Table } from './Table';
 import { URL } from './URL';
 import { DefaultFolder, DefaultPage } from './MenuDefinitions';
 import { GraphBuilder } from './GraphBuilder';
 import { ConfigurationTable } from './ConfigurationTable';
+import { MetricsWrapper } from "@xormon/service/metrics/MetricsWrapper";
 import { Any, FindOptionsWhere, In, IsNull, Not } from 'typeorm';
-import { StatusType } from '@xormon/entity/healthStatus.entity';
-import { BOX_TYPE, TEXT_STYLE_CLASS } from "@xormon/common/constants/pageResponse.constants";
+import { StatusType } from '@entity/healthStatus.entity';
+import { BOX_TYPE, TEXT_STYLE_CLASS } from "@const/pageResponse.constants";
 import { getDataSource } from "@xormon/config/dataSource";
-import { HealthStatus as HealthStatusEntity } from '@xormon/entity/healthStatus.entity';
+import { HealthStatus as HealthStatusEntity } from '@entity/healthStatus.entity';
 import { STATUS } from "@const/healthStatus.constants";
 import { ACLCheck } from "@xormon/service/acl/ACLCheck";
-import { ServerGroup } from '@xormon/entity/serverGroup.entity';
+import { ServerGroup } from '@entity/serverGroup.entity';
 import { User } from '@xormon/service/users/User';
 import { Request } from 'express';
-import { ServerGroupItems } from '@xormon/entity/serverGroupItems.entity';
+import { ServerGroupItems } from '@entity/serverGroupItems.entity';
 import { Summary } from '@xormon/service/menu/menu/Summary';
 import { getGroupFoldersMenu } from "./AbstractMenu";
 import { HealthStatusTimelineBoxFactory } from "./HealthStatusTimelineBuilder";
@@ -163,7 +164,30 @@ export async function makeHWInventory(itemId, hwType, tabKey = "Name", total = f
     return (al < bl) ? -1 : ((al > bl) ? 1 : 0);
   });
   for (const tabLabel of tabLabels) {
-    const cols = columns[tabLabel].map(col => ({ value: col }));
+    const configuration = await MetricsWrapper.getConfigurationFindClass(hwType, tabLabel.toLowerCase());
+    const getConfigEntry = (rawKey: string) => configuration?.[rawKey.toLowerCase()];
+
+    const visibleColumns = columns[tabLabel].filter((col: string) => {
+      if ((col === tabKey) || (col === "XorMon Device")) {
+        return true;
+      }
+      return !getConfigEntry(col)?.hide;
+    });
+
+    const cols = visibleColumns.map((col: string) => {
+      const entry = getConfigEntry(col);
+      return entry
+        ? {
+          value: entry.label,
+          property: col,
+          number: (entry.unit !== undefined) || entry.number,
+          unit: entry.unit,
+          prefix: entry.defaultPrefix,
+          decimal: entry.decimal,
+          valueMultiplier: entry.valueMultiplier,
+        }
+        : { value: col };
+    });
     const rows = [];
     const table = new Table().setGroup(group_id);
 
@@ -177,7 +201,7 @@ export async function makeHWInventory(itemId, hwType, tabKey = "Name", total = f
             order: i,
             value: isDevice
               ? items.find((x) => (x.item_id === device_id)).label
-              : row[cols[i].value],
+              : row[cols[i].property ?? cols[i].value],
             url: isDevice && URL.generate(
               hwType,
               "configuration",
@@ -193,6 +217,8 @@ export async function makeHWInventory(itemId, hwType, tabKey = "Name", total = f
             cols[i].number = true;
             cols[i].unit = UNIT.timestamp;
             cell.value = asDate;
+          } else if (cols[i].valueMultiplier && (cell.value !== null) && (cell.value !== undefined) && !isNaN(cell.value)) {
+            cell.value = Number(cell.value) * cols[i].valueMultiplier;
           }
           r.push(cell);
         }
@@ -212,7 +238,7 @@ export async function makeHWInventory(itemId, hwType, tabKey = "Name", total = f
       };
       const values = new Set<String>();
       for (const column of columns) {
-        if (column.value.length <= 12) {
+        if ((column.value.length <= 12) || column.property) {
           continue;
         }
         for (const toReplace of Object.keys(replacements).sort((a, b) => {
@@ -288,12 +314,15 @@ export class RedfishMenu {
         menuItems.push(new MenuLink("Health Status", `${this.hwType}/global-health-status`, 'global-health-status'));
         menuItems.push(new MenuLink("Configuration", `${this.hwType}/global-configuration`, 'global-configuration'));
 
-        const devices = (await this.objectItemsRepository.findBy({
+        let devices = (await this.objectItemsRepository.findBy({
           hw_type: this.hwType,
           subsystem: 'device',
         })).sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));
 
-        menuItems.push(...await getGroupFoldersMenu(this.request, this.hwType + '/group', 'group', rfMenu.getGroupFolder(), undefined, this.hwType));
+        const { groupItems, filterIds } = await getGroupFoldersMenu(this.request, this.hwType + '/group', 'group', rfMenu.getGroupFolder(), undefined, this.hwType);
+        menuItems.push(...groupItems);
+
+        devices = devices.filter(d => !filterIds.has(d.item_id));
 
         for (const device of devices) {
           const path = this.hwType + '/device?ids=' + device.item_id;
@@ -561,7 +590,6 @@ export class RedfishPage {
             subsystem: "manager",
             tab: "SP",
             tables: [],
-            logs: true,
           },
           chassis: {
             subsystem: "chassis",
@@ -570,10 +598,11 @@ export class RedfishPage {
               title: "Power Supplies",
               headers: [{
                 value: "Status",
-                dataFn: (d) => d.Status.Health,
+                dataFn: (d) => d.Status?.Health,
               }, {
                 value: "Power Supply",
-                dataFn: (d) => d.SerialNumber,
+                dataFn: (d) => d.SerialNumber?.trim() || d.Name?.trim()
+                  || ((d.MemberId !== undefined && d.MemberId !== null && Number.isFinite(Number(d.MemberId))) ? `Power Supply ${Number(d.MemberId) + 1}` : 'Power Supply'),
               }],
               dataFn: (d) => d.powersupplies,
             }],
@@ -612,7 +641,6 @@ export class RedfishPage {
               }],
               dataFn: (d) => d.MemorySummary,
             }],
-            logs: true,
           },
         };
       }
@@ -708,61 +736,17 @@ export class RedfishPage {
         }
 
         if (!this.total) {
-          const logHeaders = [
-            { value: "Created", number: true, unit: UNIT.timestamp },
-            { value: "Severity" },
-            { value: "Service" },
-            { value: "Message" },
-          ];
-          const logTransform = {
-            [UNIT.timestamp]: formatDate,
-          };
-          const logConfs = Object.entries(tabConf).filter(([tab, conf]) => (conf as any).logs ?? false).map(([tab, conf]) => ({
-            ids: tabConf[tab].items.map(i => i.item_id),
-            content: tabContent[tab],
-          }));
-          for (const { ids, content } of logConfs) {
-            const logsTable = this.table();
-            for (const header of logHeaders) {
-              logsTable.addHeader(header);
-            }
-            const itemProperties = await this.itemPropertiesRepository.find({
-              where: {
-                item_id: In(ids),
-                property_name: 'logs',
+          const item_ids = Object.keys(tabConf).reduce((acc, key) => [...acc, ...tabConf[key].items], []).map(oi => oi.item_id);
+          tabs.push({
+            title: 'Logs',
+            content: [{
+              type: BOX_TYPE.LogRequestBox,
+              item_ids,
+              show: {
+                severity: true,
               },
-            });
-            for (const ip of itemProperties) {
-              const data = (JSON.parse(ip.property_value));
-              for (const logType in data.logs ?? {}) {
-                for (const log of data.logs[logType].Members ?? []) {
-                  log.Service = data.logs[logType].info.Name ?? "";
-                  const lsIndex = log.Service.lastIndexOf("Log Service");
-                  if (lsIndex !== -1) {
-                    log.Service = log.Service.substring(0, lsIndex);
-                  }
-                  const r = [];
-                  for (const i in logHeaders) {
-                    const value = (logTransform[logHeaders[i].unit] ?? ((x) => x))(log[logHeaders[i].value]);
-                    const cell: any = {
-                      order: i,
-                      value,
-                    };
-                    r.push(cell);
-                  }
-                  logsTable.addRow(r);
-                }
-              }
-            }
-            content.push(
-              {
-                type: BOX_TYPE.TextBox,
-                text: "Logs",
-                styleClass: TEXT_STYLE_CLASS.h3
-              } as TextBox,
-              await logsTable.generateBox()
-            );
-          }
+            } as LogRequestBox],
+          });
         }
 
         const getHsOverview = async (ids) => await new HealthStatus().getStatusByIds(
@@ -1239,6 +1223,7 @@ export class RedfishPage {
           );
           ct.setItemLabel(tab.configurationTable.itemLabel);
           ct.setAcl(this.request);
+          ct.setEmptyCellsFiller('N/A');
           if (tab.configurationTable.generatedColumns) {
             ct.setGeneratedColumns(tab.configurationTable.generatedColumns);
           }

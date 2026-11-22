@@ -1,6 +1,6 @@
 import { SearchOutlined } from '@ant-design/icons';
 import { forwardRef, useCallback, useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router';
 import { useAppGlobStore } from 'src/appGlobalStore';
 import { RoutePath } from 'src/data/Routes';
 //import 'src/styles/_variables.less'

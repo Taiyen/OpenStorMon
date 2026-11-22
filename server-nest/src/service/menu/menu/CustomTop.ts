@@ -1,8 +1,8 @@
-import { BOX_TYPE } from "@xormon/common/constants/pageResponse.constants";
-import { Box, CustomTopBox, TextBox } from "@xormon/common/pageResponse.dto";
+import { BOX_TYPE } from "@const/pageResponse.constants";
+import { Box, CustomTopBox, TextBox } from "@dto/pageResponse.dto";
 import { getDataSource } from "@xormon/config/dataSource";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
-import { Subsystem } from "@xormon/entity/subsystem.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
+import { Subsystem } from "@entity/subsystem.entity";
 import { ClassKey } from "@const/class.constants";;
 import { IAvgMaxMetricItem, MetricsWrapper } from "@xormon/service/metrics/MetricsWrapper";
 import { In } from "typeorm";
@@ -12,7 +12,7 @@ import { URL } from './URL';
 import { Request } from "express";
 import { User } from "@xormon/service/users/User";
 import { ACLCheck } from "@xormon/service/acl/ACLCheck";
-import { ExporterValuesEnum } from "@xormon/common/constants/exporter.constants";
+import { ExporterValuesEnum } from "@const/exporter.constants";
 import { PerformanceBuilder } from "@xormon/service/metrics/PerformanceBuilder";
     import { Item } from '@xormon/service/configuration/Item'
 

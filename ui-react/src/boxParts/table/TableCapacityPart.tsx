@@ -1,185 +1,133 @@
 import { CapacityTableBase, CapacityTableColumn, CapacityTableHeader, Export } from "@dto/pageResponse.dto";
 import { UnitUtil } from "@dto/util/UnitUtil";
-import { FC, useMemo, useRef, useState } from "react";
-import { GridScope, TableTooltip } from "src/component/grid/Grid";
+import { FC, useMemo, useState, type JSX } from "react";
 import { XmLink } from "src/component/link/XmLink";
+import { TableTooltip, XmTableScope } from "src/component/table/XmTable";
 import XmTableUtil from "src/component/tableUtil/XmTableUtil";
 import { GLOB } from "src/util/Glob";
-import { TextUtil } from "src/util/TextUtil";
 import { BoxPart } from "../BoxPart";
-import { getColName, renderTextWithLineBreaks } from "./Table";
+import { renderTextWithLineBreaks } from "./BoxTable";
+import { useTableToolbar } from "./useTableToolbar";
 
-class CapacityTableHeaderLabel extends CapacityTableHeader {
+type Row = Record<string, CapacityTableColumn>;
+
+interface CapacityTableHeaderLabel extends CapacityTableHeader {
   label: JSX.Element;
-  name: string;
 }
 
-const numericSort = (col: number) => {
-  return (l: Record<string, CapacityTableColumn>, r: Record<string, CapacityTableColumn>) => Number(l[col].value) - Number(r[col].value);
-};
+interface HeaderGroup {
+  parentHeader?: string;
+  items: CapacityTableHeaderLabel[];
+}
 
-const mapCapacityExportHeaders = (cols: CapacityTableHeader[]) => {
-  if (cols && cols.length > 0) {
-    return cols.map(th => {
-      const value = th.value.replaceAll("\n", "");
-      return `${value}${th.number ? ` [${th.prefix || ''}${th.shortcut || th.thermometer && '%' || 'B'}]` : ''}`;
-    });
-  }
-  return [];
-};
+const numericSort = (col: number) => (l: Row, r: Row) => Number(l[col].value) - Number(r[col].value);
 
-const getDisplayLabel = (cth: CapacityTableHeader) => {
-  let value = cth.wrappedValue ?? cth.value;
-  if (cth.number) value = `${value}${value.endsWith("\n") ? '' : ' '}[${cth.prefix || ''}${cth.shortcut || cth.thermometer && '%' || 'B'}]`;
+/** Unit suffix shown after a numeric header, e.g. `[GB]` or `[%]`. */
+const getUnitLabel = (th: CapacityTableHeader) => `[${th.prefix || ''}${th.shortcut || th.thermometer && '%' || 'B'}]`;
+
+const mapCapacityExportHeaders = (cols: CapacityTableHeader[]) =>
+  cols.map(th => {
+    const value = th.value.replaceAll("\n", "");
+    return th.number ? `${value} ${getUnitLabel(th)}` : value;
+  });
+
+const getDisplayLabel = (th: CapacityTableHeader) => {
+  let value = th.wrappedValue ?? th.value;
+  if (th.number) value = `${value}${value.endsWith("\n") ? '' : ' '}${getUnitLabel(th)}`;
   return renderTextWithLineBreaks(value);
 };
 
-function arrayToRecord(row: CapacityTableColumn[]): Record<string, CapacityTableColumn> {
-  return row.reduce((recordObj, cell, keyIndex) => {
-    recordObj[keyIndex] = cell;
-    return recordObj;
-  }, {});
-}
+const arrayToRecord = (row: CapacityTableColumn[]): Row => Object.fromEntries(row.map((cell, i) => [i, cell]));
+
+//TODO: rework tables without prerender KTC
+const mapCell = (cell: CapacityTableColumn, th: CapacityTableHeader): CapacityTableColumn => {
+  if (!th.number || cell.value == null) return cell;
+  let value = UnitUtil.convertSI(cell.value as number, th.prefix).toFixed(th.decimal ?? 2);
+  // toFixed keeps the sign of negative zero
+  if (value === "-0.0" || value === "-0.00") value = value.slice(1);
+  return { ...cell, value };
+};
+
+const mapCapacityExportValues = (data: Row[], cols: CapacityTableHeader[], dontConvert?: boolean) =>
+  data.map(item => Object.values(item ?? {}).map((cell, i) => dontConvert ? cell.value : mapCell(cell, cols[i]).value));
+
+const mapCapacityExport = (prev: Export, data: Row[], cols: CapacityTableHeader[], dontConvert?: boolean): Export => ({
+  ...prev,
+  body: {
+    ...prev?.body,
+    values: mapCapacityExportValues(data, cols, dontConvert),
+    headers: mapCapacityExportHeaders(cols),
+  }
+});
 
 const TableCapacityPart: FC<BoxPart<CapacityTableBase>> = props => {
+  const { header, rows, summaryRow } = props.box;
 
-  const mapCapacityExport = (prev: Export, data: Record<string, CapacityTableColumn>[], cols?: CapacityTableHeader[], dontConvert?: boolean) => {
-    return {
-      ...prev,
-      body: {
-        ...prev?.body,
-        values: mapCapacityExportValues(data, cols, dontConvert),
-        headers: mapCapacityExportHeaders(cols) || prev?.body["headers"] || [],
-      }
-    };
-  };
+  const [tscope] = useState(() => new XmTableScope<Row>());
+  const { tableKey, filteredExport, useReset, resetFilters, handleChange } = useTableToolbar<Row>({
+    buildInitialExport: () => mapCapacityExport(props.box.export, rows.map(arrayToRecord), header),
+    buildFilteredExport: (_prev, filteredRows) => mapCapacityExport(props.box.export, filteredRows, header, true),
+  });
+  const data = useMemo(() => rows.map(row => arrayToRecord(row.map((cell, i) => mapCell(cell, header[i])))), [rows, header]);
+  const summary = useMemo(() => summaryRow?.map((cell, i) => mapCell(cell, header[i])), [summaryRow, header]);
 
-  const mapCapacityExportValues = (data: Record<string, CapacityTableColumn>[], cols?: CapacityTableHeader[], dontConvert?: boolean) => {
-    if (cols && cols.length > 0) {
-      return data.map((item: Record<string, CapacityTableColumn>) => {
-        if (item && Object.keys(item).length > 0) {
-          return Object.values(item).map((data: CapacityTableColumn, index: number) => {
-            if (dontConvert) {
-              return data.value;
-            }
-            return mapCell(data, index).value;
-          });
-        }
-        return [];
-      });
-    }
-    return data.map((item: Record<string, CapacityTableColumn>) => {
-      if (item && Object.keys(item).length > 0) {
-        return Object.values(item).map((data: CapacityTableColumn) => data.value).join(", ");
-      }
-      return "";
-    });
-  };
-
-  const [gs] = useState(() => new GridScope<Record<string, CapacityTableColumn>>());
-  const [filteredExport, setFilteredExport] = useState<Export>(mapCapacityExport(props?.box?.export, props.box.rows.map(arrayToRecord), props.box.header));
-  const [tableKey, setTableKey] = useState<string>(Math.random().toString());
-  const [useReset, setUseReset] = useState(false);
-  const data = useMemo(() => props.box.rows.map(row => arrayToRecord(row.map(mapCell))), [props.box.rows]);
-  const summary = useMemo(() => props.box.summaryRow?.map(mapCell), [props.box.summaryRow]);
-
-  const ref = useRef<HTMLDivElement>();
-  const headers = useMemo<CapacityTableHeaderLabel[]>(() => {
-    return props.box.header.map(cth => ({
-      ...cth, name: getColName(cth),
-      label: getDisplayLabel(cth)
-    }));
-  }, [props.box.header]);
-
-  interface HeaderGroup { parentHeader?: string; items: CapacityTableHeaderLabel[]; };
   const groupedHeaders = useMemo<HeaderGroup[]>(() => {
     const result: HeaderGroup[] = [];
-    for (const header of headers) {
+    for (const th of header) {
+      const item: CapacityTableHeaderLabel = { ...th, label: getDisplayLabel(th) };
       const last = result[result.length - 1];
-      if (header.parentHeader && last?.parentHeader === header.parentHeader) {
-        last.items.push(header);
+      if (th.parentHeader && last?.parentHeader === th.parentHeader) {
+        last.items.push(item);
       } else {
-        result.push({ parentHeader: header.parentHeader, items: [header] });
+        result.push({ parentHeader: th.parentHeader, items: [item] });
       }
     }
     return result;
-  }, [headers]);
+  }, [header]);
 
-  const resetFilters = (key: string) => {
-    setTableKey(key);
-    setFilteredExport(mapCapacityExport(props?.box?.export, props.box.rows.map(arrayToRecord), props.box.header));
-    setUseReset(false);
-  };
-
-  function mapCell(cell: CapacityTableColumn, col: number) {
-    //TODO: rework tables without prerender KTC
-    cell = { ...cell };
-    const th = props.box.header[col];
-    if (th.number && cell.value != null) {
-      cell.value = UnitUtil.convertSI(cell.value as number, th.prefix).toFixed(th.decimal ?? 2);
-      if (cell.value === "-0.0") {
-        cell.value = "0.0"; // Fix for -0.0 display issue
-      } else if (cell.value === "-0.00") {
-        cell.value = "0.00"; // Fix for -0.00 display issue
-      }
-    }
-    return cell;
-  }
-
-  return <div className="xm-table-flex-col" ref={ref} data-testid="capacity-table">
+  return <div className="xm-table-with-toolbar" data-testid="capacity-table">
     {props.url && <XmTableUtil
       useReset={true}
-      useExport={props?.box?.export ? true : false}
-      useDashboard={{ tabName: props.tabName, subTabName: props.subTabName, tabId: props.tabId, dashUrl: props.url, id: props.box.id }}
+      useExport={!!props.box.export}
+      useDashboard={props.box.disableImport ? undefined : { tabName: props.tabName, subTabName: props.subTabName, tabId: props.tabId, dashUrl: props.url, id: props.box.id }}
       export={filteredExport}
       exportableTypes={{ PDF: false }}
       setTableKey={resetFilters}
       size="medium"
       activeReset={useReset}
     />}
-    <gs.Grid key={tableKey} dataSource={data} rowKey={record => Object.values(record).map(c => c.value).filter(v => typeof v === 'string').join()}
+    <tscope.XmTable key={tableKey} dataSource={data} rowKey={record => Object.values(record).map(c => c.value).filter(v => typeof v === 'string').join()}
       tableLayout="fixed"
-      className={"xm-table-part"} scroll={{ x: true }} summaryRow={summary}
-      onChange={(pagination, filters, sorter, extra) => {
-        if (filters) {
-          for (const key in filters) {
-            if (filters[key]?.length !== null) {
-              setUseReset(true);
-              break;
-            }
-          }
-        }
-        if (props?.box?.export) {
-          setFilteredExport(mapCapacityExport(props?.box?.export, extra.currentDataSource, props.box.header, true));
-        }
-      }}>
+      // Fills the tile on either dashboard; on a capacity page it declines on its own, since
+      // generateContentWithPredictions always puts a note or prediction graphs under the table.
+      fillHeight
+      summaryRow={summary}
+      renderProps={{ noClipboard: false }}
+      onChange={handleChange}>
       {groupedHeaders.flatMap((group, gi) => {
         const cols = group.items.map(th =>
-          <gs.Col key={th.order} className="xm-col" title={<TableTooltip title={th.value}>{th.label}</TableTooltip>}
-            minWidth={TextUtil.measureText(th.label, 'min-content', ref.current?.querySelector('th') || ref.current) + GridScope.TH_EXTRA_WIDTH}
+          <tscope.Col key={th.order} className="xm-col" title={<TableTooltip title={th.value}>{th.label}</TableTooltip>}
             dataIndex={[th.order, 'value']} plainRender={th.thermometer}
             filter={{ field: [th.order, 'value'], type: th.number ? 'number' : 'string' }}
             sorter={th.number ? numericSort(th.order) : (l, r) => GLOB.naturalSort(l[th.order].value, r[th.order].value)}
-            render={(value, record: Record<string, CapacityTableColumn>, index) => {
+            render={(_value, record: Row) => {
               const cell = record[th.order];
               if (th.thermometer) {
                 return <meter value={cell.value} min="0" max="100" optimum={0} low={80} high={95} style={{ width: '100%' }}
                   title={cell.tooltip || (cell.value == null ? 'No data' : (cell.value + '% of storage capacity used (timestamp)'))}>{cell.value}</meter>;
-              } else if (th.number && cell.value != null) {
-                return cell.value;
-              } else if (cell.url) {
-                return <XmLink className="td-link" to={GLOB.menuService.getRouteLink(cell.url)}> {cell.value}</XmLink>;
-              } else {
-                return cell.value;
               }
+              if (cell.url && !(th.number && cell.value != null)) {
+                return <XmLink className="td-link" to={GLOB.menuService.getRouteLink(cell.url)}> {cell.value}</XmLink>;
+              }
+              return cell.value;
             }} />
         );
         if (group.parentHeader) {
-          return [<gs.Col key={group.parentHeader + gi} title={group.parentHeader}>{cols}</gs.Col>];
+          return [<tscope.Col key={group.parentHeader + gi} title={group.parentHeader}>{cols}</tscope.Col>];
         }
         return cols;
       })}
-    </gs.Grid >
+    </tscope.XmTable>
   </div>;
 };
 

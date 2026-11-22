@@ -9,10 +9,11 @@ export const OraclezfsVolume = createSchema({
     data_rate: {},
     capacity_total: {},
     capacity_used: {},
+    capacity_free: {},
     snapshot_capacity_used: {},
     capacity_data: {},
     fc_data_rate: {},
     fc_ops_rate: {},
   },
-  tmpColumns: { avg: [0, 11] },
+  tmpColumns: { avg: [1, 11] },
 });

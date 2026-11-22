@@ -2,13 +2,19 @@ import { html } from '@codemirror/lang-html';
 import { SettingKey, SettingsItem, WelcomeMessagePosition } from "@dto/settings.dto";
 import { vscodeDark } from '@uiw/codemirror-theme-vscode';
 import CodeMirror from '@uiw/react-codemirror';
-import { Badge, Button, Form, FormItemProps, Input, InputNumber, Switch, Tabs } from "antd";
+import { Badge, Button, Form, FormItemProps, Input, InputNumber, Switch } from "antd";
 import { FormProps, Rule } from "antd/es/form";
 import { useForm } from "antd/es/form/Form";
 import type { NamePath } from "antd/es/form/interface";
 import { FC, PropsWithChildren, useEffect, useRef, useState } from "react";
 import { useAppGlobStore } from "src/appGlobalStore";
+import {
+  AUTOPLAY_INTERVAL_FALLBACK_S, AUTOPLAY_INTERVAL_MAX_S, AUTOPLAY_INTERVAL_MIN_S, normalizeAutoplayInterval
+} from "src/boxParts/dashboard/autoplay/autoplayConst";
+import { XmInputNumberUnit } from "src/component/compactAddon/XmInputNumberUnit";
 import { XmSelect } from "src/component/select/XmSelect";
+import XmTabsSticky from "src/component/stickyTab/XmTabsSticky";
+import { useHashTab } from "src/routing/tabHash";
 import { CustomFormCompProps } from "src/component/selectItems/comp/Items";
 import { XmSpinner } from "src/component/spinner/XmSpinner";
 import { Label } from "src/data/Label";
@@ -18,17 +24,7 @@ import XmTimeZoneSelect from "../../../component/timezoneSelect/XmTimeZoneSelect
 import { BasicFormProps } from "../../../data/props";
 import { Log } from "../../../service/log.service";
 import { getSettings, saveSettings } from "../../../service/settings.service";
-
-export enum SEPARATORS_CSV {
-  SEMICOLON = ';',
-  COMMA = ',',
-  COLON = ':',
-  PIPE = '|'
-}
-export enum SEPARATORS_DECIMAL {
-  COMMA = ',',
-  DOT = '.'
-}
+import { SEPARATORS_CSV, SEPARATORS_DECIMAL } from "./separators.constants";
 
 const LOG_INTERVAL_SECONDS = 60 * 60;
 
@@ -42,6 +38,7 @@ const layout = {
 type TabKey =
   | 'security'
   | 'graph'
+  | 'dashboard'
   | 'logs'
   | 'snmp'
   | 'retention'
@@ -50,7 +47,7 @@ type TabKey =
   | 'events';
 
 const TAB_ORDER: readonly TabKey[] = [
-  'security', 'graph', 'logs', 'snmp', 'retention', 'separators', 'branding', 'events',
+  'security', 'graph', 'dashboard', 'logs', 'snmp', 'retention', 'separators', 'branding', 'events',
 ];
 
 // IMPORTANT: When adding a new field to OptionsForm, also add an entry here
@@ -60,6 +57,7 @@ const FIELD_PANEL_MAP: Record<string, TabKey> = {
   [keys.get('FAILED_LOGIN_ATTEMPTS_LIMIT')]: 'security',
   [keys.get('TOP_ITEMS')]: 'graph',
   [keys.get('SHOW_DELETED_ITEMS')]: 'graph',
+  [keys.get('DASHBOARD_AUTOPLAY_INTERVAL')]: 'dashboard',
   [keys.get('LOG_INTERVAL')]: 'logs',
   [keys.get('SNMP_TRAP_HOST')]: 'snmp',
   [keys.get('SNMP_COMMUNITY')]: 'snmp',
@@ -88,7 +86,7 @@ function computeInvalidTabs(errorFields: { name: NamePath; errors: string[]; }[]
 
 export const GlobalOptions: FC = () => {
   const [isLoading, setIsLoading] = useState(true);
-  const initValues = useRef<SettingsItem>();
+  const initValues = useRef<SettingsItem>(undefined);
 
   useEffect(() => {
     void getSettings(keys.PREFIX).then(({ data: { data: settings } }) => {
@@ -119,7 +117,10 @@ function useSaveCfg() {
 
     void saveSettings(values).then(() => {
       GLOB.graphTopItems = parseInt(values.GLOB_TOP_ITEMS);
+      GLOB.dashboardAutoplayInterval = normalizeAutoplayInterval(values.GLOB_DASHBOARD_AUTOPLAY_INTERVAL);
       GLOB.instanceLabel = values.GLOB_INSTANCE_LABEL ?? '';
+      GLOB.decimalSeparator = values.GLOB_DECIMAL_SEPARATOR || GLOB.decimalSeparator;
+      GLOB.csvSeparator = values.GLOB_CSV_SEPARATOR || GLOB.csvSeparator;
       GLOB.updateTitle();
       updateWelcomeMsg({
         GLOB_WELCOME_MESSAGE: values[keys.get('WELCOME_MESSAGE')],
@@ -146,7 +147,8 @@ function useUniqueSeparatorRule(form: ReturnType<typeof useForm<SettingsItem>>[0
 const OptionsForm = ({ ...formProps }: FormProps<SettingsItem>) => {
   const [form] = useForm<SettingsItem>();
   const saveCfg = useSaveCfg();
-  const [activeTab, setActiveTab] = useState<TabKey>('security');
+  // controlled so a failed save can jump to the first invalid tab
+  const { activeKey: activeTab, onChange: setActiveTab } = useHashTab(TAB_ORDER, 'security');
   const [invalidTabs, setInvalidTabs] = useState<Set<TabKey>>(new Set());
   const { GLOB_WELCOME_MESSAGE, ...initValues } = formProps.initialValues;
   const UNIQUE_SEPARATOR_RULE = useUniqueSeparatorRule(form);
@@ -164,6 +166,7 @@ const OptionsForm = ({ ...formProps }: FormProps<SettingsItem>) => {
       initialValues={{
         'GLOB_SHOW_DELETED_ITEMS': true,
         'GLOB_EVENT_INTERVAL': 60,
+        'GLOB_DASHBOARD_AUTOPLAY_INTERVAL': AUTOPLAY_INTERVAL_FALLBACK_S,
         'GLOB_WELCOME_MESSAGE_POSITION': WelcomeMessagePosition.RIGHT,
         'GLOB_WELCOME_MESSAGE': GLOB_WELCOME_MESSAGE || customLoginDef,
         ...initValues,
@@ -185,13 +188,14 @@ const OptionsForm = ({ ...formProps }: FormProps<SettingsItem>) => {
         setInvalidTabs(computeInvalidTabs(form.getFieldsError()));
       }}
     >
-      <Tabs
+      <XmTabsSticky
         activeKey={activeTab}
-        onChange={(key) => setActiveTab(key as TabKey)}
+        onChange={setActiveTab}
         destroyOnHidden={false}
         items={[
           { key: 'security', label: renderTabLabel('security', 'Security'), forceRender: true, children: securityFields() },
           { key: 'graph', label: renderTabLabel('graph', 'Graph'), forceRender: true, children: graphFields() },
+          { key: 'dashboard', label: renderTabLabel('dashboard', 'Dashboard'), forceRender: true, children: dashboardFields() },
           { key: 'logs', label: renderTabLabel('logs', 'Logs'), forceRender: true, children: logsFields() },
           { key: 'snmp', label: renderTabLabel('snmp', 'SNMP'), forceRender: true, children: snmpFields() },
           { key: 'retention', label: renderTabLabel('retention', 'Data Retention'), forceRender: true, children: retentionFields() },
@@ -216,7 +220,7 @@ function securityFields() {
         rules={[{ required: true, type: 'number', min: 0 }]}
         description={<>Inactivity timeout after which user is logged out.<br />Set 0 for indefinite.</>}
       >
-        <InputNumber min={0} step={5} addonAfter='min' className='xm-opt-session-timeout' />
+        <XmInputNumberUnit min={0} step={5} unit='min' className='xm-opt-session-timeout' />
       </FormItemOption>
       <FormItemOption name={keys.get('FAILED_LOGIN_ATTEMPTS_LIMIT')}
         label='Failed logins attempts limit'
@@ -254,6 +258,19 @@ function graphFields() {
   );
 }
 
+function dashboardFields() {
+  return (
+    <FormItemOption name={keys.get('DASHBOARD_AUTOPLAY_INTERVAL')}
+      label='Dashboard autoplay interval'
+      rules={[{ required: true, type: 'number', min: AUTOPLAY_INTERVAL_MIN_S, max: AUTOPLAY_INTERVAL_MAX_S }]}
+      description={<>How long each dashboard stays on screen while a folder plays.<br />
+        Allowed range: {AUTOPLAY_INTERVAL_MIN_S}&ndash;{AUTOPLAY_INTERVAL_MAX_S} s. Can be changed per playback.</>}
+    >
+      <XmInputNumberUnit min={AUTOPLAY_INTERVAL_MIN_S} max={AUTOPLAY_INTERVAL_MAX_S} step={5} unit='s' />
+    </FormItemOption>
+  );
+}
+
 function logsFields() {
   return (
     <FormItemOption name={keys.get('LOG_INTERVAL')}
@@ -261,7 +278,7 @@ function logsFields() {
       rules={[{ required: false, type: 'number', min: 0 }]}
       description={<>How far back to load log entries by default.<br />If unset, uses interval from page (default: day).</>}
     >
-      <InputNumber min={0} step={1} addonAfter='hours' className='xm-opt-log-interval' />
+      <XmInputNumberUnit min={0} step={1} unit='hours' className='xm-opt-log-interval' />
     </FormItemOption>
   );
 }
@@ -297,14 +314,14 @@ function retentionFields() {
         rules={[{ required: false, type: 'number', min: 0 }]}
         description={<>How long do inactive devices remain visible in the UI.<br />Set 0 for indefinite.</>}
       >
-        <InputNumber min={0} step={1} addonAfter='days' className='xm-opt-retention' />
+        <XmInputNumberUnit min={0} step={1} unit='days' className='xm-opt-retention' />
       </FormItemOption>
       <FormItemOption name={keys.get('DATA_RETENTION')}
         label='Delete from database after'
         rules={[{ required: false, type: 'number', min: 0 }]}
         description={<>How long does data for inactive devices remain in the database before it is deleted<br />Set 0 for indefinite.</>}
       >
-        <InputNumber min={0} step={1} addonAfter='days' className='xm-opt-retention' />
+        <XmInputNumberUnit min={0} step={1} unit='days' className='xm-opt-retention' />
       </FormItemOption>
     </>
   );
@@ -404,7 +421,7 @@ function eventsFields() {
       rules={[{ required: false, type: 'number', min: 5, max: 60 }]}
       description={<>How long after a status change the HW event is sent.<br />Allowed range: 5–60 min.</>}
     >
-      <InputNumber min={5} max={60} addonAfter='min' className='xm-opt-event-interval' />
+      <XmInputNumberUnit min={5} max={60} unit='min' className='xm-opt-event-interval' />
     </FormItemOption>
   );
 }
@@ -481,7 +498,7 @@ const CustomHostInput = ({ value, onChange }: CustomFormCompProps<string>) => {
     options={val.map(host => ({ label: host }))}
     onChange={handleChange}
     tokenSeparators={[',']}
-    dropdownStyle={{ display: 'none' }}
+    styles={{ popup: { root: { display: 'none' } } }}
     ignoreReadonly
   />;
 };

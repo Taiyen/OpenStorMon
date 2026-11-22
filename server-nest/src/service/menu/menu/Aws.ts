@@ -1,24 +1,24 @@
-import { BOX_TYPE, CHART_TYPE } from '@xormon/common/constants/pageResponse.constants';
-import { MenuFolder, MenuItem, MenuLink, Newable } from '@xormon/common/menuResponse.dto';
-import { ChartType, FourGraphBox, Metric, Page, Tab } from '@xormon/common/pageResponse.dto';
-import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
+import { CHART_TYPE } from '@const/pageResponse.constants';
+import { MenuFolder, MenuItem, MenuLink, Newable } from '@dto/menuResponse.dto';
+import { Page, Tab } from '@dto/pageResponse.dto';
+import { TabFactory } from './TabFactory';
 import { Heatmap } from './Heatmap';
 import { Table } from './Table';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import { URL } from './URL';
 import { Top } from './Top';
 import { ConfigurationTable } from './ConfigurationTable';
 import { AbstractFolder, AbstractPage } from "./AbstractMenu";
 import { Color } from '@const/color.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
 import { filterChildren } from '../utils';
 import { Summary } from './Summary';
 import { createLazyContentURL } from './MenuDefinitions';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { AwsEc2 } from  '@xormon/entity/metrics/aws/awsEc2.entity'
+import { ObjectItem } from '@entity/objectItem.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { AwsEc2 } from '@entity/metrics/aws/awsEc2.entity'
 
 // menu folders
 export class AwsFolder extends AbstractFolder {
@@ -105,7 +105,7 @@ export class AwsRegionFolder extends AwsSubsystemFolder {
       "total": "API Totals",
       "folder": AwsApiFolder
     },
-    ]
+    ];
 
     const folders: MenuFolder[] = [];
     for (const subsystem of subsystems) {
@@ -396,78 +396,31 @@ export class AwsEc2Page extends AwsItemPage {
       tabs.push(summary);
     }
 
-    tabs.push({
-      title: 'CPU',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('ec2', 'CpuCount').getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.available),
-            new AwsMetrics.Metric('ec2', 'CpuCoresUtilization').getGraph(CHART_TYPE.line, false, 1, Color.metric.cpu.used)
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    const tabFactory = new TabFactory(ClassKey.CLOUD, HwTypeKey.AWS, this.subsystem, [this.itemId]);
 
-    tabs.push({
-      title: 'CPU%',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [new AwsMetrics.Metric('ec2', 'CPUUtilization').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('CPU', [
+      { metric: 'CpuCount', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.available },
+      { metric: 'CpuCoresUtilization', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.cpu.used },
+    ]);
 
+    tabFactory.addTab('CPU%', { metric: 'CPUUtilization', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-    tabs.push({
-      title: 'Data',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('ec2', 'DiskReadBytes').getGraph(CHART_TYPE.line, false, 1, Color.metric.data.throughput.read),
-            new AwsMetrics.Metric('ec2', 'DiskWriteBytes').getGraph(CHART_TYPE.line, false, -1, Color.metric.data.throughput.write),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('Data', [
+      { metric: 'DiskReadBytes', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.data.throughput.read },
+      { metric: 'DiskWriteBytes', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.data.throughput.write },
+    ]);
 
-    tabs.push({
-      title: 'IO',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('ec2', 'DiskReadOps').getGraph(CHART_TYPE.line, false, 1, Color.metric.iops.read),
-            new AwsMetrics.Metric('ec2', 'DiskWriteOps').getGraph(CHART_TYPE.line, false, -1, Color.metric.iops.write),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('IO', [
+      { metric: 'DiskReadOps', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.iops.read },
+      { metric: 'DiskWriteOps', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.iops.write },
+    ]);
 
-    tabs.push({
-      title: 'LAN',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('ec2', 'NetworkIn').getGraph(CHART_TYPE.line, false, -1, Color.metric.network.throughput.read),
-            new AwsMetrics.Metric('ec2', 'NetworkOut').getGraph(CHART_TYPE.line, false, 1, Color.metric.network.throughput.write),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('LAN', [
+      { metric: 'NetworkIn', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.network.throughput.read },
+      { metric: 'NetworkOut', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.network.throughput.write },
+    ]);
+
+    tabs.push(...tabFactory.getTabs());
 
     this.page = new Page(title, tabs);
     return this.page;
@@ -485,39 +438,19 @@ export class AwsEbsPage extends AwsItemPage {
     });
     let title = 'EBS ' + (item ? item.label : this.itemId);
 
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.CLOUD, HwTypeKey.AWS, this.subsystem, [this.itemId]);
 
-    tabs.push({
-      title: 'Data',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('ebs', 'VolumeReadBytes').getGraph(CHART_TYPE.line, false, 1, Color.metric.data.throughput.read),
-            new AwsMetrics.Metric('ebs', 'VolumeWriteBytes').getGraph(CHART_TYPE.line, false, -1, Color.metric.data.throughput.write),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('Data', [
+      { metric: 'VolumeReadBytes', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.data.throughput.read },
+      { metric: 'VolumeWriteBytes', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.data.throughput.write },
+    ]);
 
-    tabs.push({
-      title: 'IO',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('ebs', 'VolumeReadOps').getGraph(CHART_TYPE.line, false, 1, Color.metric.iops.read),
-            new AwsMetrics.Metric('ebs', 'VolumeWriteOps').getGraph(CHART_TYPE.line, false, -1, Color.metric.iops.write),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('IO', [
+      { metric: 'VolumeReadOps', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.iops.read },
+      { metric: 'VolumeWriteOps', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.iops.write },
+    ]);
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -533,79 +466,15 @@ export class AwsLambdaPage extends AwsItemPage {
     });
     let title = 'Lambda ' + (item ? item.label : this.itemId);
 
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.CLOUD, HwTypeKey.AWS, this.subsystem, [this.itemId]);
 
-    tabs.push({
-      title: 'Invocations',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('lambda', 'Invocations').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('Invocations', { metric: 'Invocations', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
+    tabFactory.addTab('Errors', { metric: 'Errors', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
+    tabFactory.addTab('Throttles', { metric: 'Throttles', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
+    tabFactory.addTab('Duration', { metric: 'Duration', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
+    tabFactory.addTab('ConcurrentExecutions', { metric: 'ConcurrentExecutions', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-    tabs.push({
-      title: 'Errors',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('lambda', 'Errors').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'Throttles',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('lambda', 'Throttles').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'Duration',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('lambda', 'Duration').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'ConcurrentExecutions',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('lambda', 'ConcurrentExecutions').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -621,136 +490,32 @@ export class AwsRdsPage extends AwsItemPage {
     });
     let title = 'Rds ' + (item ? item.label : this.itemId);
 
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.CLOUD, HwTypeKey.AWS, this.subsystem, [this.itemId]);
 
-    tabs.push({
-      title: 'CPU %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('rds', 'CPUUtilization').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('CPU %', { metric: 'CPUUtilization', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
+    tabFactory.addTab('Burst Balance', { metric: 'BurstBalance', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
+    tabFactory.addTab('Database Connections', { metric: 'DatabaseConnections', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
+    tabFactory.addTab('Free memory', { metric: 'FreeableMemory', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
+    tabFactory.addTab('Free storage', { metric: 'FreeStorageSpace', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-    tabs.push({
-      title: 'Burst Balance',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('rds', 'BurstBalance').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('Data', [
+      { metric: 'ReadThroughput', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.data.throughput.read },
+      { metric: 'WriteThroughput', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.data.throughput.write },
+    ]);
+    tabFactory.addTab('IO', [
+      { metric: 'ReadIOPS', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.iops.read },
+      { metric: 'WriteIOPS', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.iops.write },
+    ]);
+    tabFactory.addTab('LAN', [
+      { metric: 'NetworkReceiveThroughput', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.network.throughput.read },
+      { metric: 'NetworkTransmitThroughput', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.network.throughput.write },
+    ]);
+    tabFactory.addTab('Latency', [
+      { metric: 'ReadLatency', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.data.latency.read },
+      { metric: 'WriteLatency', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.data.latency.write },
+    ]);
 
-    tabs.push({
-      title: 'Database Connections',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('rds', 'DatabaseConnections').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'Free memory',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('rds', 'FreeableMemory').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'Free storage',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('rds', 'FreeStorageSpace').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'Data',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('rds', 'ReadThroughput').getGraph(CHART_TYPE.line, false, 1, Color.metric.data.throughput.read),
-            new AwsMetrics.Metric('rds', 'WriteThroughput').getGraph(CHART_TYPE.line, false, -1, Color.metric.data.throughput.write),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'IO',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('rds', 'ReadIOPS').getGraph(CHART_TYPE.line, false, 1, Color.metric.iops.read),
-            new AwsMetrics.Metric('rds', 'WriteIOPS').getGraph(CHART_TYPE.line, false, -1, Color.metric.iops.write),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'LAN',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('rds', 'NetworkReceiveThroughput').getGraph(CHART_TYPE.line, false, -1, Color.metric.network.throughput.read),
-            new AwsMetrics.Metric('rds', 'NetworkTransmitThroughput').getGraph(CHART_TYPE.line, false, 1, Color.metric.network.throughput.write),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Latency',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('rds', 'ReadLatency').getGraph(CHART_TYPE.line, false, 1, Color.metric.data.latency.read),
-            new AwsMetrics.Metric('rds', 'WriteLatency').getGraph(CHART_TYPE.line, false, -1, Color.metric.data.latency.write),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -766,80 +531,15 @@ export class AwsApiPage extends AwsItemPage {
     });
     let title = 'API ' + (item ? item.label : this.itemId);
 
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.CLOUD, HwTypeKey.AWS, this.subsystem, [this.itemId]);
 
-    tabs.push({
-      title: 'API Request',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('api', 'Count').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('API Request', { metric: 'Count', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
+    tabFactory.addTab('Latency', { metric: 'Latency', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
+    tabFactory.addTab('Integration Latency', { metric: 'IntegrationLatency', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
+    tabFactory.addTab('5XX Error', { metric: '5XXError', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
+    tabFactory.addTab('4XX Error', { metric: '4XXError', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-    tabs.push({
-      title: 'Latency',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('api', 'Latency').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'Integration Latency',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('api', 'IntegrationLatency').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: '5XX Error',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('api', '5XXError').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: '4XX Error',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('api', '4XXError').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-
-
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -862,78 +562,28 @@ export class AwsEc2totalPage extends AwsItemPage {
     });
     let title = 'EC2 Total';
 
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.CLOUD, HwTypeKey.AWS, this.subsystem, items.map(item => item.item_id));
+    const options = { setAggregated: true };
 
-    tabs.push({
-      title: 'CPU',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [new AwsMetrics.Metric('ec2', 'CpuCoresUtilization').getGraph(CHART_TYPE.line, false)],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('CPU', { metric: 'CpuCoresUtilization', type: CHART_TYPE.line, stacked: false, order: 0 }, options);
+    tabFactory.addTab('CPU%', { metric: 'CPUUtilization', type: CHART_TYPE.line, stacked: false, order: 0 }, options);
 
-    tabs.push({
-      title: 'CPU%',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [new AwsMetrics.Metric('ec2', 'CPUUtilization').getGraph(CHART_TYPE.line, false)],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('Data', [
+      { metric: 'DiskReadBytes', type: CHART_TYPE.area, stacked: true, order: -1 },
+      { metric: 'DiskWriteBytes', type: CHART_TYPE.area, stacked: true, order: 0 },
+    ], options);
 
-    tabs.push({
-      title: 'Data',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('ec2', 'DiskReadBytes').getGraph(CHART_TYPE.area, true, -1),
-            new AwsMetrics.Metric('ec2', 'DiskWriteBytes').getGraph(CHART_TYPE.area, true, 0),
-          ],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('IO', [
+      { metric: 'DiskReadOps', type: CHART_TYPE.area, stacked: true, order: -1 },
+      { metric: 'DiskWriteOps', type: CHART_TYPE.area, stacked: true, order: 0 },
+    ], options);
 
-    tabs.push({
-      title: 'IO',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('ec2', 'DiskReadOps').getGraph(CHART_TYPE.area, true, -1),
-            new AwsMetrics.Metric('ec2', 'DiskWriteOps').getGraph(CHART_TYPE.area, true, 0),
-          ],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('LAN', [
+      { metric: 'NetworkIn', type: CHART_TYPE.area, stacked: true, order: -1 },
+      { metric: 'NetworkOut', type: CHART_TYPE.area, stacked: true, order: 0 },
+    ], options);
 
-    tabs.push({
-      title: 'LAN',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('ec2', 'NetworkIn').getGraph(CHART_TYPE.area, true, -1),
-            new AwsMetrics.Metric('ec2', 'NetworkOut').getGraph(CHART_TYPE.area, true, 0),
-          ],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -956,39 +606,20 @@ export class AwsEbstotalPage extends AwsItemPage {
     });
     let title = 'EBS Total';
 
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.CLOUD, HwTypeKey.AWS, this.subsystem, items.map(item => item.item_id));
+    const options = { setAggregated: true };
 
-    tabs.push({
-      title: 'Data',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('ebs', 'VolumeReadBytes').getGraph(CHART_TYPE.area, true, -1),
-            new AwsMetrics.Metric('ebs', 'VolumeWriteBytes').getGraph(CHART_TYPE.area, true, 0),
-          ],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('Data', [
+      { metric: 'VolumeReadBytes', type: CHART_TYPE.area, stacked: true, order: -1 },
+      { metric: 'VolumeWriteBytes', type: CHART_TYPE.area, stacked: true, order: 0 },
+    ], options);
 
-    tabs.push({
-      title: 'IO',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('ebs', 'VolumeReadOps').getGraph(CHART_TYPE.area, true, -1),
-            new AwsMetrics.Metric('ebs', 'VolumeWriteOps').getGraph(CHART_TYPE.area, true, 0),
-          ],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('IO', [
+      { metric: 'VolumeReadOps', type: CHART_TYPE.area, stacked: true, order: -1 },
+      { metric: 'VolumeWriteOps', type: CHART_TYPE.area, stacked: true, order: 0 },
+    ], options);
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -1011,79 +642,16 @@ export class AwsLambdatotalPage extends AwsItemPage {
     });
     let title = 'Lambda Total';
 
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.CLOUD, HwTypeKey.AWS, this.subsystem, items.map(item => item.item_id));
+    const options = { setAggregated: true };
 
-    tabs.push({
-      title: 'Invocations',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('lambda', 'Invocations').getGraph(CHART_TYPE.line, false, 0),
-          ],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('Invocations', { metric: 'Invocations', type: CHART_TYPE.line, stacked: false, order: 0 }, options);
+    tabFactory.addTab('Errors', { metric: 'Errors', type: CHART_TYPE.line, stacked: false, order: 0 }, options);
+    tabFactory.addTab('Throttles', { metric: 'Throttles', type: CHART_TYPE.line, stacked: false, order: 0 }, options);
+    tabFactory.addTab('Duration', { metric: 'Duration', type: CHART_TYPE.line, stacked: false, order: 0 }, options);
+    tabFactory.addTab('ConcurrentExecutions', { metric: 'ConcurrentExecutions', type: CHART_TYPE.line, stacked: false, order: 0 }, options);
 
-    tabs.push({
-      title: 'Errors',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('lambda', 'Errors').getGraph(CHART_TYPE.line, false, 0),
-          ],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'Throttles',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('lambda', 'Throttles').getGraph(CHART_TYPE.line, false, 0),
-          ],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'Duration',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('lambda', 'Duration').getGraph(CHART_TYPE.line, false, 0),
-          ],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'ConcurrentExecutions',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('lambda', 'ConcurrentExecutions').getGraph(CHART_TYPE.line, false, 0),
-          ],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -1105,136 +673,33 @@ export class AwsRdstotalPage extends AwsItemPage {
     });
     let title = 'RDS Total';
 
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.CLOUD, HwTypeKey.AWS, this.subsystem, items.map(item => item.item_id));
+    const options = { setAggregated: true };
 
-    tabs.push({
-      title: 'CPU %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('rds', 'CPUUtilization').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('CPU %', { metric: 'CPUUtilization', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary }, options);
+    tabFactory.addTab('Burst Balance', { metric: 'BurstBalance', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary }, options);
+    tabFactory.addTab('Database Connections', { metric: 'DatabaseConnections', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary }, options);
+    tabFactory.addTab('Free memory', { metric: 'FreeableMemory', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary }, options);
+    tabFactory.addTab('Free storage', { metric: 'FreeStorageSpace', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary }, options);
 
-    tabs.push({
-      title: 'Burst Balance',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('rds', 'BurstBalance').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('Data', [
+      { metric: 'ReadThroughput', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.data.throughput.read },
+      { metric: 'WriteThroughput', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.data.throughput.write },
+    ], options);
+    tabFactory.addTab('IO', [
+      { metric: 'ReadIOPS', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.iops.read },
+      { metric: 'WriteIOPS', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.iops.write },
+    ], options);
+    tabFactory.addTab('LAN', [
+      { metric: 'NetworkReceiveThroughput', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.network.throughput.read },
+      { metric: 'NetworkTransmitThroughput', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.network.throughput.write },
+    ], options);
+    tabFactory.addTab('Latency', [
+      { metric: 'ReadLatency', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.read },
+      { metric: 'WriteLatency', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.write },
+    ], options);
 
-    tabs.push({
-      title: 'Database Connections',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('rds', 'DatabaseConnections').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'Free memory',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('rds', 'FreeableMemory').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'Free storage',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('rds', 'FreeStorageSpace').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'Data',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('rds', 'ReadThroughput').getGraph(CHART_TYPE.line, false, 1, Color.metric.data.throughput.read),
-            new AwsMetrics.Metric('rds', 'WriteThroughput').getGraph(CHART_TYPE.line, false, -1, Color.metric.data.throughput.write),
-          ],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'IO',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('rds', 'ReadIOPS').getGraph(CHART_TYPE.line, false, 1, Color.metric.iops.read),
-            new AwsMetrics.Metric('rds', 'WriteIOPS').getGraph(CHART_TYPE.line, false, -1, Color.metric.iops.write),
-          ],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'LAN',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('rds', 'NetworkReceiveThroughput').getGraph(CHART_TYPE.line, false, -1, Color.metric.network.throughput.read),
-            new AwsMetrics.Metric('rds', 'NetworkTransmitThroughput').getGraph(CHART_TYPE.line, false, 1, Color.metric.network.throughput.write),
-          ],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Latency',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('rds', 'ReadLatency').getGraph(CHART_TYPE.line, false, 0, Color.metric.read),
-            new AwsMetrics.Metric('rds', 'WriteLatency').getGraph(CHART_TYPE.line, false, 1, Color.metric.write),
-          ],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -1257,79 +722,16 @@ export class AwsApitotalPage extends AwsItemPage {
     });
     let title = 'API Total';
 
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.CLOUD, HwTypeKey.AWS, this.subsystem, items.map(item => item.item_id));
+    const options = { setAggregated: true };
 
-    tabs.push({
-      title: 'API Request',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('api', 'Count').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('API Request', { metric: 'Count', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary }, options);
+    tabFactory.addTab('Latency', { metric: 'Latency', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary }, options);
+    tabFactory.addTab('Integration Latency', { metric: 'IntegrationLatency', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary }, options);
+    tabFactory.addTab('5XX Error', { metric: '5XXError', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary }, options);
+    tabFactory.addTab('4XX Error', { metric: '4XXError', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary }, options);
 
-    tabs.push({
-      title: 'Latency',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('api', 'Latency').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'Integration Latency',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('api', 'IntegrationLatency').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: '5XX Error',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('api', '5XXError').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: '4XX Error',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new AwsMetrics.Metric('api', '4XXError').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-          ],
-          uuids: items.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 }
@@ -1353,7 +755,7 @@ export class AwsHeatmapPage extends AwsPage {
     let table = new Table()
       .addHeader({ value: 'Region' })
       .addHeader({ value: 'Elastic Compute Cloud' })
-      .addHeader({ value: 'CPU', unit: UNIT.percent, number: true })
+      .addHeader({ value: 'CPU', unit: UNIT.percent, number: true });
 
     let ec2s = await this.objectItemsRepository.find({
       where: {
@@ -1372,7 +774,7 @@ export class AwsHeatmapPage extends AwsPage {
         subsystem: 'region'
       }
     });
-    const parentsMap: { [itemId: string]: ObjectItem } = {};
+    const parentsMap: { [itemId: string]: ObjectItem; } = {};
     for (const parent of parents) {
       parentsMap[parent.item_id] = parent;
     }
@@ -1440,7 +842,7 @@ export class AwsConfigurationPage extends AwsPage {
       }
     });
 
-    const configurationTableEC2 = new ConfigurationTable(ec2s.map(ec2 => ec2.item_id), ['ip_address', "State", 'PublicDnsName', 'InstanceType', 'VirtualizationType', 'LaunchTime'], ['region']);
+    const configurationTableEC2 = new ConfigurationTable(ec2s.map(ec2 => ec2.item_id), ['ip_address', "State", 'PublicDnsName', 'InstanceType', 'VirtualizationType', 'VCpus', 'MemoryBytes', 'LaunchTime'], ['region']);
     configurationTableEC2.setItemLabel("Elastic Compute Cloud");
     configurationTableEC2.setAcl(this.request);
 
@@ -1476,8 +878,8 @@ export class AwsConfigurationPage extends AwsPage {
   }
 
   getTab(tab: string): Promise<Tab> {
-    const subsystemMap: { [subsystem: string]: { confKeys: string[], itemLabel: string } } = {
-      'ebs': { confKeys: ['ip_address', 'PublicDnsName', 'InstanceType', 'VirtualizationType', 'LaunchTime'], itemLabel: "Elastic Compute Cloud" },
+    const subsystemMap: { [subsystem: string]: { confKeys: string[], itemLabel: string; }; } = {
+      'ebs': { confKeys: ['zone', 'Size', 'State', 'VolumeType'], itemLabel: "Elastic Block Store" },
       'rds': { confKeys: ['zone', 'instance_id', 'engine', 'class', 'storageType', 'storage', 'status'], itemLabel: "Relational Database Service" },
       'api': { confKeys: ['region', 'sourceKey', 'description'], itemLabel: "API Gateway" },
       'lambda': { confKeys: ['region', 'lambda_id', 'handler', 'runtime', 'memory'], itemLabel: "Lambda" },
@@ -1502,29 +904,4 @@ export class AwsConfigurationPage extends AwsPage {
     return Promise.reject('Tab not found');
   }
 
-}
-
-export class AwsMetrics {
-  static Metric = class extends Metric {
-    constructor(subsystem: string, metric: string) {
-      super();
-      this.metric = metric;
-      const definition = MetricsWrapper.getMetric(ClassKey.CLOUD, HwTypeKey.AWS, subsystem, metric);
-      if (definition) {
-        this.unit = definition.unit;
-        this.unitLabel = definition.unitLabel;
-        this.shortcut = definition.shortcut;
-        this.label = definition.label;
-        this.defaultPrecision = definition.defaultPrecision ? definition.defaultPrecision : undefined;
-        this.defaultPrefix = definition.defaultPrefix ? definition.defaultPrefix : undefined;
-      }
-    }
-    getGraph(type: ChartType, stacked?: boolean, order?: number, color?: string) {
-      this.type = type;
-      this.stacked = stacked ? stacked : false;
-      this.order = order ? order : 0;
-      this.color = color ? color : undefined;
-      return this;
-    }
-  };
 }

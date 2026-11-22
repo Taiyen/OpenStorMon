@@ -47,7 +47,7 @@ export class VeeamBRPerformanceManager {
     const performance: Record<string, any> = { veeambr: {} };
 
     this.logger?.debug('[Performance] Starting performance metrics generation...', 2);
-    this.logger?.debug(`[Performance] Input data: jobs=${data.jobs?.length || 0}, jobStates=${data.jobStates?.length || 0}, repositories=${data.repositories?.length || 0}, repoStates=${data.repositoryStates?.length || 0}, proxies=${data.proxies?.length || 0}, sessions=${data.sessions?.length || 0}`, 2);
+    this.logger?.debug(`[Performance] Input data: jobs=${data.jobs?.length || 0}, jobStates=${data.jobStates?.length || 0}, repositories=${data.repositories?.length || 0}, repoStates=${data.repositoryStates?.length || 0}, proxies=${data.proxies?.length || 0}`, 2);
 
     // Add device-level metrics
     const deviceMetrics = this.generateDeviceMetrics(data, timestamp);

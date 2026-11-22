@@ -2,15 +2,15 @@ import { TapeLibrarySectionPage } from './TapeLibrarySectionPage';
 import { TapeLibraryMenuType } from '../constants/types';
 import { TapeLibraryRepository } from '../repositories/TapeLibraryRepository';
 import { Request } from 'express';
-import { Tab, Box, TextBox, HsTableBox } from '@xormon/common/pageResponse.dto';
-import { BOX_TYPE, TEXT_STYLE_CLASS, TABLE_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
+import { Tab, Box, TextBox, HsTableBox } from '@dto/pageResponse.dto';
+import { BOX_TYPE, TEXT_STYLE_CLASS, TABLE_STYLE_CLASS } from '@const/pageResponse.constants';
 import { Table } from '@xormon/service/menu/menu/Table';
-import { STATUS } from '@xormon/common/constants/healthStatus.constants';
-import { Status } from '@xormon/common/healthStatus.dto';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { STATUS } from '@const/healthStatus.constants';
+import { Status } from '@dto/healthStatus.dto';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 import { URL } from '@xormon/service/menu/menu/URL';
 import { HealthStatusTimelineBoxFactory } from "../../HealthStatusTimelineBuilder";
-import { StatusType } from "@xormon/entity/healthStatus.entity";
+import { StatusType } from "@entity/healthStatus.entity";
 
 interface DeviceWithHealthStatus {
   item_id: string;

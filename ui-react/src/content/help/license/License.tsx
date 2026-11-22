@@ -1,17 +1,20 @@
 import { UploadOutlined, UserOutlined } from "@ant-design/icons";
 import { DeviceClass, DeviceHwType, Devices, DevicesResponseDTO, Limit, LimitsResponseDTO } from "@dto/backendResponse.dto";
 import { DateUtil } from "@dto/util/DateUtil";
-import { Button } from "antd";
+import { Button, Typography } from "antd";
+import { AxiosError } from "axios";
 import dayjs from "dayjs";
 import { FC, useState } from "react";
 import { useAppGlobStore } from "src/appGlobalStore";
-import { GridScope } from "src/component/grid/Grid";
-import { ColProps } from "src/component/grid/gridTypes";
+import XmFileDropZone from "src/component/fileDropZone/XmFileDropZone";
 import { XmSpinner } from "src/component/spinner/XmSpinner";
+import { XmTableScope } from "src/component/table/XmTable";
+import { ColProps } from "src/component/table/tableTypes";
 import useGetApiData from "src/hook/useGetApiData";
+import { Log } from "src/service/log.service";
 import { GLOB } from "src/util/Glob";
 import "./License.less";
-import { getQuoteMailLink } from "./LicenseFunctions";
+import { getQuoteMailLink, uploadLicense } from "./LicenseFunctions";
 import LicenseModal from "./LicenseModal";
 import LimitsTable from './LicenseTable';
 
@@ -19,6 +22,7 @@ const License: FC = () => {
   const info = useAppGlobStore(s => s.info);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [isUploadingLicense, setIsUploadingLicense] = useState(false);
   const { backend } = info;
   const { expirationDate, isTrial, subject } = backend?.premium;
   const free = backend?.free;
@@ -27,7 +31,7 @@ const License: FC = () => {
     `Failed to get limits!`,
     [info, refreshKey],
     [],
-    isTrial || free ? 'NO' : 'YES'
+    !(isTrial || free)
   );
 
   const [devices, , loadingDevices] = useGetApiData<Devices, DevicesResponseDTO>(
@@ -38,6 +42,17 @@ const License: FC = () => {
   );
 
   const handleLicenseUploaded = () => setRefreshKey(prev => prev + 1);
+
+  const handleLicenseDrop = (file: File) => {
+    setIsUploadingLicense(true);
+    uploadLicense(file).then(
+      () => {
+        Log.success(`${file.name} license file uploaded successfully.`);
+        handleLicenseUploaded();
+      },
+      (reason: AxiosError) => Log.error('Failed to update license!', reason)
+    ).finally(() => setIsUploadingLicense(false));
+  };
 
   if (isLoadingLimits || loadingDevices)
     return <XmSpinner />;
@@ -61,31 +76,43 @@ const License: FC = () => {
         setIsModalOpen={setIsModalOpen}
         onLicenseUploaded={handleLicenseUploaded}
       />
-      <span>
-        <h3>
-          <UserOutlined style={{ fontSize: "20px" }} />
-          {free ? 'Free license'
-            : <span>{titleText} Expiration date: <strong className={expCls}>{DateUtil.getShortDate(expirationDate)}</strong></span>
-          }
-        </h3>
-      </span>
+      <XmFileDropZone
+        extensions={['.lic']}
+        onFile={handleLicenseDrop}
+        disabled={isUploadingLicense}
+        ignoreReadonly
+        title="Drop the license file here"
+        hint="A single *.lic file, it is applied right away"
+      >
+        <span>
+          <h3>
+            <UserOutlined style={{ fontSize: "20px" }} />
+            {free ? 'Free license'
+              : <span>{titleText} Expiration date: <strong className={expCls}>{DateUtil.getShortDate(expirationDate)}</strong></span>
+            }
+          </h3>
+        </span>
 
-      {!isTrial && !free && <LimitsTable data={limits} />}
-      <Button icon={<UploadOutlined />} onClick={showModal}>
-        Upload license file
-      </Button>
-      <p>
-        {!isTrial && <>License for: {subject}<br /></>}
-        {free ? 'Free edition ' : 'Unlicensed technologies '} <a href="https://xormon.com/support-ng.php" target="_blank">restrictions</a>
-      </p>
-      <p>
-        {(isTrial || free) && <>
-          Request to prolong <a href="https://xormon.com/trial-form.php" target="_blank">trial period</a>
-        </>}
-      </p>
-      <p>
-        Get a quote via <a href={quoteMailLink} target="_blank">email</a>
-      </p>
+        {!isTrial && !free && <LimitsTable data={limits} />}
+        <div className="xm-license-upload">
+          <Button icon={<UploadOutlined />} onClick={showModal} loading={isUploadingLicense}>
+            Upload license file
+          </Button>
+          <Typography.Text type="secondary">Drag and drop a *.lic file anywhere in this section to upload it.</Typography.Text>
+        </div>
+        <p>
+          {!isTrial && <>License for: {subject}<br /></>}
+          {free ? 'Free edition ' : 'Unlicensed technologies '} <a href="https://xormon.com/support-ng.php" target="_blank">restrictions</a>
+        </p>
+        <p>
+          {(isTrial || free) && <>
+            Request to prolong <a href="https://xormon.com/trial-form.php" target="_blank">trial period</a>
+          </>}
+        </p>
+        <p>
+          Get a quote via <a href={quoteMailLink} target="_blank">email</a>
+        </p>
+      </XmFileDropZone>
 
       <h2>Monitored Devices</h2>
       <Classes data={classes} loading={loadingDevices} />
@@ -119,7 +146,7 @@ export interface DeviceTableProps {
 }
 
 function DeviceTable({ title, columnsLabels, hwTypes, clazz }: Readonly<DeviceTableProps>) {
-  const [gs] = useState(() => new GridScope<DeviceHwType>());
+  const [tscope] = useState(() => new XmTableScope<DeviceHwType>());
 
   const columns: DeviceTableColumn[] = [
     {
@@ -151,14 +178,13 @@ function DeviceTable({ title, columnsLabels, hwTypes, clazz }: Readonly<DeviceTa
   ];
 
   return (
-    <gs.Grid
+    <tscope.XmTable
       key={title}
       columns={columns}
-      size='small'
       className='xm-class-table'
       dataSource={hwTypes}
       rowKey={(row) => row.label}
-      noScrollY={true}
+      noScrollY
     />
   );
 }

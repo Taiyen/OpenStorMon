@@ -19,6 +19,7 @@ my %API_VERSIONS = (
     "central_v4" => {
         "cluster"      => "v4",
         "host"         => "v4",
+        "host_nic"     => "v4",    # clustermgmt/v4.0/config/host-nics (no legacy equivalent)
         "vm"           => "v4",
         "disk"         => "v4",
         "container"    => "v4",
@@ -122,7 +123,7 @@ my %METRICS_DICTIONARY = (
         "division" => 1000
     },
     "memory_usage_ppm" => {
-        "label"    => "memory_usage",
+        "label"    => "memory_usage_percent",
         "division" => 10000
     },
     "controller_num_read_io" => {

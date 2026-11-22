@@ -1,8 +1,8 @@
 import { CallHandler, ExecutionContext, HttpStatus, Injectable, NestInterceptor } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ITEM_STATUS } from '@xormon/common/constants/aclResponse.constants';
-import { MenuLink } from '@xormon/common/menuResponse.dto';
-import { User as UserEntity } from '@xormon/entity/user.entity';
+import { ITEM_STATUS } from '@const/aclResponse.constants';
+import { MenuLink } from '@dto/menuResponse.dto';
+import { User as UserEntity } from '@entity/user.entity';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import { User } from '@xormon/service/users/User';
 import { ApiKey } from '@xormon/service/public/ApiKey';
@@ -59,11 +59,11 @@ export class HealthStatusInterceptor implements NestInterceptor {
                 filteredDevices.push(device);
               }
             }
-            if (filteredDevices.length > 0) {
-              let tmpItem = Object.assign({}, item);
-              tmpItem.devices = filteredDevices;
-              filteredItems.push(tmpItem);
-            }
+            // the count describes only what this user may see, so a bucket left empty stays at 0
+            let tmpItem = Object.assign({}, item);
+            tmpItem.devices = filteredDevices;
+            tmpItem.count = filteredDevices.length;
+            filteredItems.push(tmpItem);
           }
 
           return {

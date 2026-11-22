@@ -2,22 +2,22 @@ import { Body, Controller, Delete, Get, HttpStatus, Param, Patch, Post, Put, Que
 import { AdminGuard } from '@xormon/guard/admin.guard';
 import { ConfigService } from '@nestjs/config';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { BackendServiceResponseDTO, BackendServicesResponseDTO } from '@xormon/common/backendResponse.dto';
-import { BasicResponseDTO } from '@xormon/common/basicResponse.dto';
-import { MicroserviceJobsResponseDTO } from '@xormon/common/microserviceJob.dto';
-import { MicroserviceRequestDTO } from '@xormon/common/microserviceRequest.dto';
-import { MicroserviceJobIntervalDTO } from '@xormon/common/microserviceJobInterval.dto'
-import { IConnectionTestResult, MicroserviceChangeStateResponseDTO, MicroserviceResponseDTO } from '@xormon/common/microserviceResponse.dto';
+import { BackendServiceResponseDTO, BackendServicesResponseDTO } from '@dto/backendResponse.dto';
+import { BasicResponseDTO } from '@dto/basicResponse.dto';
+import { MicroserviceJobsResponseDTO } from '@dto/microserviceJob.dto';
+import { MicroserviceRequestDTO } from '@dto/microserviceRequest.dto';
+import { MicroserviceJobIntervalDTO } from '@dto/microserviceJobInterval.dto';
+import { IConnectionTestResult, MicroserviceChangeStateResponseDTO, MicroserviceResponseDTO } from '@dto/microserviceResponse.dto';
 import { XormonException } from '@xormon/exception/xormon.exception';
 import { Response } from 'express';
 import { Microservice } from './Microservice';
 import { MicroserviceJobIntervalService } from './microserviceJobInterval.service';
 import { MicroservicesService } from './microservices.service';
-import { MicroserviceDataDTO } from '@xormon/common/microserviceData.dto';
+import { MicroserviceDataDTO } from '@dto/microserviceData.dto';
 import { MicroserviceDataService } from './microserviceData.service';
 import { Audit } from '../configuration/Audit';
 import { User } from '../users/User';
-import { auditEventId } from '@xormon/entity/auditEvent.entity';
+import { auditEventId } from '@entity/auditEvent.entity';
 import { Request } from 'express';
 
 @ApiTags('Microservices')
@@ -165,7 +165,7 @@ export class MicroservicesController {
   }
 
   /** reset microservice job interval */
-  @Get(':microservice/job/:job/reset')
+  @Post(':microservice/job/:job/reset')
   async resetMicroserviceJobInterval(
     @Param("microservice") microservice: string,
     @Param("job") job: string

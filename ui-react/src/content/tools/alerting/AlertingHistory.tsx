@@ -4,27 +4,85 @@ import { OverlimitItem } from "@dto/architecture.dto";
 import { Metric } from "@dto/pageResponse.dto";
 import { DateUtil } from "@dto/util/DateUtil";
 import { UnitUtil } from "@dto/util/UnitUtil";
-import { uniqueArrayFilterFce } from "@dto/util/util";
 import { CustomTagProps } from '@rc-component/select/es/BaseSelect';
-import { Input, List, Typography } from "antd";
+import { Input, Typography } from "antd";
 import { RangePickerProps } from "antd/es/date-picker";
 import { ColumnFilterItem } from "antd/es/table/interface";
 import axios, { AxiosError } from "axios";
 import dayjs from "dayjs";
-import { Dispatch, FC, SetStateAction, useEffect, useMemo, useRef, useState } from "react";
-import XmRangeDatePicker, { RANGE_DATE_PICKER_DEFAULT_PRESETS } from "src/component/dataTimePicker/XmRangeDatePicker";
-import { GridScope } from "src/component/grid/Grid";
-import { ColProps } from "src/component/grid/gridTypes";
+import { Dispatch, FC, SetStateAction, startTransition, useEffect, useMemo, useState } from "react";
+import XmRangeDatePicker from "src/component/dataTimePicker/XmRangeDatePicker";
+import { XmListy } from "src/component/list/XmListy";
 import { XmModal } from "src/component/modal/XmModal";
+import OptionDetail from "src/component/select/OptionDetail";
 import { XmSelect } from "src/component/select/XmSelect";
 import { makeItemLabelRoot } from "src/component/selectItems/children/Items";
 import { XmSpinner } from "src/component/spinner/XmSpinner";
+import { XmTableScope } from "src/component/table/XmTable";
+import { ColProps } from "src/component/table/tableTypes";
 import { API_URL } from "src/data/Api";
 import { Log } from "src/service/log.service";
 import { TextUtil } from "src/util/TextUtil";
-import { UnitHelper } from "src/util/UnitHelper";
 import { getApi } from "src/util/apiCalls";
 import { nameof } from "ts-simple-nameof";
+
+interface HistoryFilters {
+  readonly alertGroupType: ColumnFilterItem[];
+  readonly alertGroup: ColumnFilterItem[];
+  readonly metric: ColumnFilterItem[];
+  readonly item: ColumnFilterItem[];
+  readonly userGroup: ColumnFilterItem[];
+  readonly target: ColumnFilterItem[];
+}
+
+const EMPTY_HISTORY_FILTERS: HistoryFilters = { alertGroupType: [], alertGroup: [], metric: [], item: [], userGroup: [], target: [] };
+
+const toFilterItem = (text: string): ColumnFilterItem => ({ text, value: text });
+
+const byLabel = (a: { label: string; }, b: { label: string; }): number => a.label.localeCompare(b.label);
+
+function uniqueBy<T>(values: readonly T[], key: (value: T) => string): T[] {
+  const seen = new Map<string, T>();
+  values.forEach(value => {
+    const k = key(value);
+    if (!seen.has(k)) seen.set(k, value);
+  });
+  return [...seen.values()];
+}
+
+function buildHistoryFilters(hist: readonly AlertHistory[]): HistoryFilters {
+  return {
+    alertGroupType: uniqueBy(hist, ah => ah.alerting_group_alert_type)
+      .sort(alertGroupTypeSorter)
+      .map(ah => toFilterItem(ah.alerting_group_alert_type)),
+    alertGroup: uniqueBy(hist, ah => ah.alerting_group_id)
+      .sort(alertGroupSorter)
+      .map(ah => toFilterItem(ah.alerting_group_label)),
+    metric: uniqueBy(hist, ah => ah.metric.label)
+      .sort(metricSorter)
+      .map(ah => toFilterItem(ah.metric.label)),
+    item: uniqueBy(hist.flatMap(ah => ah.items), i => i.label)
+      .sort(byLabel)
+      .map(i => toFilterItem(i.label)),
+    userGroup: uniqueBy(hist, ah => ah.group_label)
+      .sort(userGroupSorter)
+      .map(ah => toFilterItem(ah.group_label)),
+    target: [...new Set(hist.flatMap(ah => ah.targets))]
+      .sort((a, b) => a.localeCompare(b))
+      .map(toFilterItem),
+  };
+}
+
+function sortHistoryInPlace(hist: AlertHistory[]): AlertHistory[] {
+  hist.sort(triggeredSorter).reverse();
+  hist.forEach(ah => {
+    ah.targets.sort((a, b) => a.length - b.length);
+    ah.items.sort((a, b) => a.label.length - b.label.length);
+  });
+  return hist;
+}
+
+const historyRowKey = (record: AlertHistory): string => record.alerting_history_id;
 
 const getHistoryItemLabel = (item: OverlimitItem, metric: Metric, stringOnly: boolean = false) => {
   const isANumber = typeof item?.overlimit === 'number' || typeof item?.overlimit === 'string' && !isNaN(Number(item.overlimit));
@@ -38,9 +96,14 @@ const AlertingHistoryModal: FC<{ labels: OverlimitItem[], isModalOpen: boolean, 
 
 
   // Filtered list based on search term
-  const filteredData = labels.filter(label =>
-    (getHistoryItemLabel(label, metric, true) as string).toLowerCase().includes(searchTerm.toLowerCase())
+  const filteredData = useMemo(
+    () => labels.filter(label =>
+      (getHistoryItemLabel(label, metric, true) as string).toLowerCase().includes(searchTerm.toLowerCase())
+    ),
+    [labels, metric, searchTerm]
   );
+
+  const [listHeight] = useState<number>(() => Math.round(window.innerHeight * 0.6));
 
   const closeModal = () => {
     setIsModalOpen(false);
@@ -62,14 +125,12 @@ const AlertingHistoryModal: FC<{ labels: OverlimitItem[], isModalOpen: boolean, 
       style={{ marginBottom: 16 }}
     />
 
-    <List<OverlimitItem>
-      bordered
-      dataSource={filteredData}
-      style={{
-        maxHeight: "60vh",   // limit the scrollable height
-        overflowY: "auto",   // make only the body scrollable
-      }}
-      renderItem={i => <List.Item>{getHistoryItemLabel(i, metric)}</List.Item>}
+    <XmListy<OverlimitItem>
+      virtual
+      height={listHeight}
+      items={filteredData}
+      rowKey={i => i.item_id}
+      itemRender={i => getHistoryItemLabel(i, metric)}
     />
   </XmModal>;
 };
@@ -109,15 +170,9 @@ const AlertingHistoryItems: FC<{ alerting_history_id: string, metric: Metric, co
 };
 
 export const AlertingHistory: FC = props => {
-  const [gs] = useState(() => new GridScope<AlertHistory>);
-  const divRef = useRef<HTMLDivElement>();
+  const [tscope] = useState(() => new XmTableScope<AlertHistory>);
   const [history, setHistory] = useState<AlertHistory[]>([]);
-  const [alertGroupFilter, setAlertGroupFilter] = useState<ColumnFilterItem[]>([]);
-  const [alertGroupTypeFilter, setAlertGroupTypeFilter] = useState<ColumnFilterItem[]>([]);
-  const [metricFilter, setMetricFilter] = useState<ColumnFilterItem[]>([]);
-  const [itemFilter, setItemFilter] = useState<ColumnFilterItem[]>([]);
-  const [userGroupFilter, setUserGroupFilter] = useState<ColumnFilterItem[]>([]);
-  const [targetFilter, setTargetFilter] = useState<ColumnFilterItem[]>([]);
+  const [filters, setFilters] = useState<HistoryFilters>(EMPTY_HISTORY_FILTERS);
   const [loading, setLoading] = useState(true);
   const [state] = useState<{ start: Date, end: Date, aborter: AbortController; }>(() => {
     const start = new Date();
@@ -136,54 +191,25 @@ export const AlertingHistory: FC = props => {
 
   function updateHistory() {
     state.aborter?.abort();
-    state.aborter = new AbortController();
-    setLoading(true);
-    getApi<AlertHistoryDTO>(API_URL.ALERTING + '/history', state.aborter.signal,
+    const aborter = new AbortController();
+    state.aborter = aborter;
+    startTransition(() => setLoading(true));
+    getApi<AlertHistoryDTO>(API_URL.ALERTING + '/history', aborter.signal,
       { params: { from: state.start, to: state.end } }).then(resp => {
-        const hist = resp.data.data;
-        hist.sort(triggeredSorter);
-        hist.reverse();
-        hist.forEach(ah => {
-          ah.targets.sort((a, b) => a.length - b.length);
-          ah.items.sort((a, b) => a.label.length - b.label.length);
+        const hist = sortHistoryInPlace(resp.data.data);
+        startTransition(() => {
+          setHistory(hist);
+          setFilters(buildHistoryFilters(hist));
+          setLoading(false);
         });
-        setHistory(hist);
-
-        const agTypeFilter = hist.filter(uniqueArrayFilterFce((a, b) => a.alerting_group_alert_type === b.alerting_group_alert_type))
-          .sort(alertGroupTypeSorter)
-          .map(ah => ({ text: ah.alerting_group_alert_type, value: ah.alerting_group_alert_type }));
-        setAlertGroupTypeFilter(agTypeFilter);
-
-        const agFilter = hist.filter(uniqueArrayFilterFce((a, b) => a.alerting_group_id === b.alerting_group_id))
-          .sort(alertGroupSorter)
-          .map(ah => ({ text: ah.alerting_group_label, value: ah.alerting_group_label }));
-        setAlertGroupFilter(agFilter);
-
-        const mFilter = hist.filter(uniqueArrayFilterFce((a, b) => a.metric.label === b.metric.label))
-          .sort(metricSorter)
-          .map(ah => ({ text: ah.metric.label, value: ah.metric.label }));
-        setMetricFilter(mFilter);
-
-        const iFilter = hist.flatMap(ah => ah.items).filter(uniqueArrayFilterFce((a, b) => a.label === b.label))
-          .sort((a, b) => a.label.localeCompare(b.label))
-          .map(i => ({ text: i.label, value: i.label }));
-        setItemFilter(iFilter);
-
-        const ugFilter = hist.filter(uniqueArrayFilterFce((a, b) => a.group_label === b.group_label))
-          .sort(userGroupSorter)
-          .map(ah => ({ text: ah.group_label, value: ah.group_label }));
-        setUserGroupFilter(ugFilter);
-
-        const tFilter = hist.flatMap(ah => ah.targets).filter(uniqueArrayFilterFce((a, b) => a === b))
-          .sort((a, b) => a.localeCompare(b))
-          .map(t => ({ text: t, value: t }));
-        setTargetFilter(tFilter);
-
-      }, (reason: AxiosError) => Log.error('Failed to load alert history!', reason))
-      .finally(() => setLoading(false));
+      }, (reason: AxiosError) => {
+        if (aborter.signal.aborted) return;
+        if (!axios.isCancel(reason)) Log.error('Failed to load alert history!', reason);
+        setLoading(false);
+      });
   }
 
-  const cols: ColProps<AlertHistory>[] = [
+  const cols = useMemo((): ColProps<AlertHistory>[] => [
     {
       key: 'time',
       title: 'Time',
@@ -199,7 +225,7 @@ export const AlertingHistory: FC = props => {
       minWidth: '12em',
       dataIndex: path(t => t.alerting_group_alert_type),
       sorter: alertGroupTypeSorter,
-      filters: alertGroupTypeFilter,
+      filters: filters.alertGroupType,
       filterSearch: true,
       onFilter: (value: string, record) => record.alerting_group_alert_type === value,
       render: (value, record) => TextUtil.trimEnd(value, 64)
@@ -210,7 +236,7 @@ export const AlertingHistory: FC = props => {
       minWidth: '12em',
       dataIndex: path(t => t.alerting_group_label),
       sorter: alertGroupSorter,
-      filters: alertGroupFilter,
+      filters: filters.alertGroup,
       filterSearch: true,
       onFilter: (value: string, record) => record.alerting_group_label === value,
       render: (value, record) => TextUtil.trimEnd(value, 64)
@@ -230,14 +256,14 @@ export const AlertingHistory: FC = props => {
       minWidth: '10em',
       dataIndex: path(t => t.metric.label),
       sorter: metricSorter,
-      filters: metricFilter,
+      filters: filters.metric,
       filterSearch: true,
       onFilter: (value, record) => record.metric.label === value,
       render: (value, record) => {
         const m = record.metric;
         const prefix = m.defaultPrefix || UnitUtil.sizeUnit(0, m.shortcut, m.unit).unitSizePrefix;
         const prefixShortcut = (prefix || '') + m.shortcut;
-        return UnitHelper.getMetricOptionLabel(record.metric.label, prefixShortcut);
+        return <OptionDetail label={record.metric.label} detail={prefixShortcut} />;
       }
     },
     {
@@ -262,7 +288,7 @@ export const AlertingHistory: FC = props => {
       minWidth: '10em',
       dataIndex: path(t => t.group_label),
       sorter: userGroupSorter,
-      filters: userGroupFilter,
+      filters: filters.userGroup,
       filterSearch: true,
       onFilter: (value, record) => record.group_label === value
     },
@@ -272,7 +298,7 @@ export const AlertingHistory: FC = props => {
       // className: 'xm-col-no-pad',
       title: 'Targets',
       dataIndex: path(t => t.targets.length),
-      filters: targetFilter,
+      filters: filters.target,
       filterSearch: true,
       noTooltip: true,
       onFilter: (value, record) => record.targets.some(t => t === value),
@@ -281,7 +307,7 @@ export const AlertingHistory: FC = props => {
         menuItemSelectedIcon={null} removeIcon={''}
       />
     }
-  ];
+  ], [filters, severityFilter]);
 
   const handleRangeChange: RangePickerProps['onChange'] = (values) => {
     state.start = values[0].toDate();
@@ -289,31 +315,28 @@ export const AlertingHistory: FC = props => {
     updateHistory();
   };
 
-  return <div ref={divRef} className="xm-alert-history">
+  return <div className="xm-alert-history">
     <div className="xm-alert-history-range">
       Show alerts within time range: <XmRangeDatePicker
-        presets={alertHistoryRanges}
         allowClear={false}
         defaultValue={[dayjs(state.start), dayjs(state.end)]}
         onChange={handleRangeChange}
       />
     </div>
-    <gs.Grid
+    <tscope.XmTable
       dataSource={history}
-      rowKey={(r) => r.alerting_history_id}
+      rowKey={historyRowKey}
       columns={cols}
       loading={loading}
       sticky
-      scroll={divRef.current ? { y: divRef.current.closest('.ant-tabs-content').clientHeight - 65 } : null}
-    ></gs.Grid>
+      fillHeight
+    ></tscope.XmTable>
   </div>;
 };
 
-const alertHistoryRanges: RangePickerProps['presets'] = RANGE_DATE_PICKER_DEFAULT_PRESETS;
-
-function ItemsTagRender(items: OverlimitItem[], useOverlimit = false, metric?: Metric) {
-  return (props: Readonly<CustomTagProps>) => SelectItemTagRender(props, items, useOverlimit, metric);
-}
+// function ItemsTagRender(items: OverlimitItem[], useOverlimit = false, metric?: Metric) {
+//   return (props: Readonly<CustomTagProps>) => SelectItemTagRender(props, items, useOverlimit, metric);
+// }
 
 export function SelectItemTagRender(props: Readonly<CustomTagProps>, items?: OverlimitItem[], useOverlimit = false, metric?: Metric) {
   const item = items?.find(i => i.item_id === props.value);

@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ACL } from '@xormon/entity/acl.entity';
-import { AdminGroup } from '@xormon/entity/adminGroup.entity';
-import { Group } from '@xormon/entity/group.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { User } from '@xormon/entity/user.entity';
+import { ACL } from '@entity/acl.entity';
+import { AdminGroup } from '@entity/adminGroup.entity';
+import { Group } from '@entity/group.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { User } from '@entity/user.entity';
 import { LdapModule } from '../ldap/ldap.module';
 import { UsersModule } from '../users/users.module';
 import { SessionController } from './session.controller';

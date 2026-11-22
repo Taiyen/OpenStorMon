@@ -2,14 +2,14 @@
 
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBody } from '@nestjs/swagger';
-import { Cmdb } from '../../menu/menu/Cmdb';
+import { Cmdb } from '@menu/menu/Cmdb';
 import { Request } from "express";
-import { ClassKey } from "@xormon/common/constants/class.constants";
-import { MetricsWrapper } from "../../metrics/MetricsWrapper";
-import { CMDBTypesOrTablesDTO } from '@xormon/common/cmdb.dto';
-import { BasicResponseDTO } from "@xormon/common/basicResponse.dto";
-import { TableBox } from "../../../common/pageResponse.dto";
-import { MenuHandler } from "../../menu/MenuHandler";
+import { ClassKey } from "@const/class.constants";
+import { MetricsWrapper } from "@metrics/MetricsWrapper";
+import { CMDBTypesOrTablesDTO } from '@dto/cmdb.dto';
+import { BasicResponseDTO } from "@dto/basicResponse.dto";
+import { TableBox } from "@dto/pageResponse.dto";
+import { MenuHandler } from "@menu/MenuHandler";
 
 @ApiTags('PublicCMDB')
 @Controller('api/public/v1/cmdb')
@@ -98,7 +98,7 @@ export class CmdbPublicController {
     const tabTable = matchedTab.content[0] as TableBox;
 
     let csv = '';
-    csv += tabTable.header.map(h => `${h.value}`).join(separator) + "\n";
+    csv += tabTable.header.map(h => `${h.value.replaceAll(/[\n\r]/g, ' ')}`).join(separator) + "\n";
     for (const row of tabTable.rows) {
       const rowValues = row.map(cell => {
         if (cell.value[0] === "link") {

@@ -1,91 +1,48 @@
-import { ProcessDescription } from 'pm2';
-import pm2 from "pm2";
-import { promisify } from 'util';
-
-const baseConfig = {
-  instanceStatus: ["online"]
-}
-
-const initConnection = (function () {
-  let isConnected = null;
-  return (): Promise<void> => {
-    if (isConnected) return isConnected;
-    pm2.connect(true, (err: unknown) => {
-      isConnected = err ? false : true;
-    });
-    global.pm2Connected = isConnected;
-    return isConnected;
-  }
-})()
-
-const isConnected = () => {
-  return global.pm2Connected;
-}
-
-function getProcessId(process: ProcessDescription): number | null {
-  const processId = Number(process.pm_id ?? (process.pm2_env as any)?.pm_id);
-  return Number.isNaN(processId) ? null : processId;
-}
+import { WorkerInfo } from '../../process-manager/types';
+import { PM } from '@xormon/service/configuration/PM';
 
 export function getCurrentProcessId(): number | null {
-  const processId = Number(process.env.pm_id);
+  const processId = Number(process.env.XORMON_PROCESS_ID);
   return Number.isNaN(processId) ? null : processId;
 }
 
-export async function getProcesses({ instanceStatus = [] }): Promise<ProcessDescription[]> {
-  // Connection to PM2 daemon is global
-  if (!isConnected()) {
-    await initConnection()
-  }
+export async function getProcesses({ instanceStatus = [] }: { instanceStatus?: string[] } = {}): Promise<WorkerInfo[]> {
+  const curId = getCurrentProcessId();
+  if (curId === null) return [];
 
-  const processes: ProcessDescription[] = await promisify(pm2.list).bind(pm2)();
+  const workerName = process.env.XORMON_WORKER_NAME;
+  if (!workerName) return [];
 
-  // Running in a fork mode
-  if (processes.length === 0) {
-    return [];
-  }
+  const infos = await PM.describeServiceCall(workerName);
 
-  const curProcessId = getCurrentProcessId();
-  const curProcess: ProcessDescription | undefined = processes.find(
-    (process) => getProcessId(process) === curProcessId,
-  );
-
-  if (!curProcess?.name) {
-    throw new Error(`Invalid instance name in pm2!`);
-  }
-
-  return processes
-    .filter((process) => process.name === curProcess.name)
-    .filter((process) => instanceStatus.length === 0 || instanceStatus.includes(process.pm2_env?.status!))
+  if (instanceStatus.length === 0) return infos;
+  return infos.filter((i) => instanceStatus.includes(i.state));
 }
 
-export async function getProcessesIds(config: any = baseConfig): Promise<number[]> {
-
+export async function getProcessesIds(config: any = {}): Promise<number[]> {
   const curProcessId = getCurrentProcessId();
   if (curProcessId === null) {
-    config.logger.warn('Not running in PM2.');
+    config.logger?.warn('Not running in process manager.');
     return [];
   }
 
-  const processes = await getProcesses(config)
+  const processes = await getProcesses(config);
 
   if (processes.length === 0) {
-    return [curProcessId]
+    return [curProcessId];
   }
 
   return processes
-    .map(getProcessId)
+    .map((p) => p.instanceId)
     .filter((id): id is number => id !== null);
 }
 
-export async function getMasterProcessId(config: any = baseConfig): Promise<number | null> {
+export async function getMasterProcessId(config: any = {}): Promise<number | null> {
   const processesIds: number[] = await getProcessesIds(config);
 
-  // Not PM2
   if (processesIds.length === 0) {
     return null;
   }
 
-  // Cluster mode
-  return Math.min(...processesIds)
+  return Math.min(...processesIds);
 }

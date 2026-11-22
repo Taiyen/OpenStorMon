@@ -1,23 +1,25 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { RuleType } from '@xormon/common/aclResponse.dto';
-import { ITEM_STATUS, RULE_TYPE, ACCESS_RATING } from '@xormon/common/constants/aclResponse.constants';
-import { ItemStatus } from '@xormon/common/aclResponse.dto';
-import { MenuFolder, MenuItem, MenuLink } from '@xormon/common/menuResponse.dto';
+import { RuleType } from '@dto/aclResponse.dto';
+import { ITEM_STATUS, RULE_TYPE, ACCESS_RATING } from '@const/aclResponse.constants';
+import { ItemStatus } from '@dto/aclResponse.dto';
+import { MenuFolder, MenuItem, MenuLink } from '@dto/menuResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ACL } from '@xormon/entity/acl.entity';
-import { Class } from '@xormon/entity/class.entity';
-import { HwType } from '@xormon/entity/hwType.entity';
-import { Group } from '@xormon/entity/group.entity';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ACL } from '@entity/acl.entity';
+import { Class } from '@entity/class.entity';
+import { HwType } from '@entity/hwType.entity';
+import { Group } from '@entity/group.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { AgentMapping } from '@entity/agentMapping.entity';
 import { Architecture } from '@xormon/service/architecture/Architecture';
-import { StorageGroup } from '@xormon/entity/storageGroup.entity';
-import { GroupFolder } from '@xormon/entity/groupFolder.entity';
-import { AdminGroup } from '@xormon/entity/adminGroup.entity';
+import { StorageGroup } from '@entity/storageGroup.entity';
+import { GroupFolder } from '@entity/groupFolder.entity';
+import { AdminGroup } from '@entity/adminGroup.entity';
 import { User } from '@xormon/service/users/User';
 import { Request } from 'express';
 import { Like, Any, IsNull } from 'typeorm';
+import { isRootSubsystem } from '../metrics/Definitions';
 
 @Module({
   imports: [TypeOrmModule.forFeature([ItemRelation])],
@@ -78,9 +80,17 @@ export class ACLCheck {
 
     'lancisco': ['device', 'group'],
     'lanothers': ['device', 'group'],
-    'firewallcisco': ['device'],
+    'firewallcisco': ['device', 'group'],
     'fortigate': ['device', 'group'],
+    'juniper': ['device', 'group'],
+    'paloalto': ['device', 'group'],
+    'f5loadbalancer': ['device', 'group'],
   }
+
+  /** Classes that are hwTypes for ACL checks */
+  public static hwTypeClasses = [
+    "san", "lan", "storage",
+  ];
 
   /**
    * Gets HW types for which the passed groups are device managers.
@@ -113,10 +123,15 @@ export class ACLCheck {
   /**
    * Returns items with access status (default granted or partial) for passed groups. Supports recursive children.
    */
-  static async filter(groupIds: number[], items: any[], ratings?: ItemStatus[]) {
+  static async filter(groupIds: number[], items: any[], ratings?: ItemStatus[], managed?: boolean) {
     if (ratings === undefined) {
       ratings = ACCESS_RATING.relaxed;
     }
+    if (managed === undefined) {
+      managed = false;
+    }
+
+    const isItemIds = (typeof items[0] === "string");
 
     const flatten = (entries) => {
       const _flatten = (entry, path, nodes) => {
@@ -124,10 +139,6 @@ export class ACLCheck {
         for (const index in entry.children ?? []) {
           const child = entry.children[index];
           _flatten(child, [...path, index], nodes);
-        }
-        if (entry.children !== undefined) {
-          // remove children; reconstruct later when returning
-          entry.children = [];
         }
       };
 
@@ -139,9 +150,15 @@ export class ACLCheck {
       return nodes;
     };
 
-    const flattened = flatten(items);
-    const entries = flattened.map(({path, entry}, i) => ({...entry, path, inner_acl_rating_id: i}));
-    const rated = await ACLCheck.rate(groupIds, entries);
+    const flattened = flatten(items.map((i) => isItemIds ? { item_id: i } : i));
+    const entries = flattened.map(({path, entry}, i) => ({
+      ...entry,
+      ...((entry.children !== undefined) && { children: [] }), // children get reconstructed later
+      path,
+      inner_acl_rating_id: i,
+    }));
+    const rated = await ACLCheck.rate(groupIds, entries, managed);
+    // console.dir({items, entries}, {depth: null});
 
     // TS2739 - have to declare all of them
     const idSets: Record<ItemStatus, Set<number>> = {
@@ -188,6 +205,7 @@ export class ACLCheck {
         };
       }
     }
+    // console.dir({ret}, {depth: null});
     const clean = (entries) => {
       for (const entry of entries) {
         if (entry?.children !== undefined) {
@@ -197,39 +215,13 @@ export class ACLCheck {
       return entries.filter(x => x !== undefined);
     };
     const cleaned = clean(ret);
-    return cleaned;
+    // console.dir({items, cleaned}, {depth: null});
+    return isItemIds ? cleaned.map((i) => i.item_id) : cleaned;
   }
 
-  /**
-   * General-use method for rating items or even just classes, hw_types or subsystems.
-   *
-   * @param groupIds ACL group ids
-   * @param entries array of item_id strings or objects with hw_type, subsystem and/or item_id
-   *
-   * @return items by rating (granted, partial, denied)
-   */
-  static async rate(groupIds: number[], entries: any[]): Promise<Record<ItemStatus, any[]>> {
-    const ret: Record<ItemStatus, any[]> = {
-      [ITEM_STATUS.granted]: [],
-      [ITEM_STATUS.partial]: [],
-      [ITEM_STATUS.denied]: [],
-      [ITEM_STATUS.inherited]: [], // unused, but has to be there because TS2741
-    };
-
-    /* no null and undefined */
-    entries = entries.filter(x => x ?? false);
-
-    /* edge-case: no entries */
-    if (entries.length < 1) {
-      // console.dir({entries, ret}, {depth: 3});
-      return ret;
-    }
-
-    /* admins get everything */
-    if (ACLCheck.isEverythingGranted(groupIds)) {
-      ret[ITEM_STATUS.granted] = entries;
-      // console.dir({entries, ret}, {depth: 3});
-      return ret;
+  static async buildLookups(groupIds: number[], managedOnly?: boolean) {
+    if (managedOnly === undefined) {
+      managedOnly = false;
     }
 
     /* helpers */
@@ -237,19 +229,8 @@ export class ACLCheck {
       return new Set<T>([...a, ...b]);
     };
     const extract = (rules, ruletype, property) => new Set<string>(rules.filter((rule) => (ruletype === null) || (rule.type === ruletype)).map(rule => rule[property]));
-    const normalizeRet = (ret) => {
-      /* use in case of fully loaded ObjectItems */
-      if (typeof entries[0] === "string") {
-        for (const status in ret) {
-          ret[status] = ret[status].map(entry => entry.item_id);
-        }
-      }
-      // console.dir({entries, ret}, {depth: 3});
-      return ret;
-    };
 
-    /* build rule lookups */
-    const rules = await ACLCheck.getRules(groupIds);
+    const rules = await ACLCheck.getRules(groupIds, managedOnly);
     const explicitClasses = extract(rules, RULE_TYPE.CLASS, "_classId");
     const explicitHwTypes = extract(rules, RULE_TYPE.HWTYPE, "hwTypeId");
     const explicitObjectItems = extract(rules, RULE_TYPE.ID, "objectItemId");
@@ -288,9 +269,24 @@ export class ACLCheck {
         class: Any([...explicitClasses]),
       },
     })).map((x) => x.hw_type));
+    for (const c of ACLCheck.hwTypeClasses) {
+      // check if hw_type isn't a granted class
+      if (explicitClasses.has(c)) {
+        implicitHwTypes.add(c);
+      }
+    }
     // const grantedHwTypes = explicitHwTypes.union(implicitHwTypes); // needs higher EcmaScript
     const grantedHwTypes = union(explicitHwTypes, implicitHwTypes);
     const potentialHwTypes = union(explicitObjectItemHwTypes, explicitSubsystemHwTypes);
+
+    for (const entry of await Architecture.getHwTypes(false, ACLCheck.hwTypeClasses)) {
+      const c = entry.class;
+      const ht = entry.hw_type;
+      // check if hw_type of granted object item isn't a "class" hw_type
+      if (explicitObjectItemHwTypes.has(ht) && !implicitHwTypes.has(c)) {
+        potentialHwTypes.add(c);
+      }
+    }
 
     const potentialClasses = new Set<string>((await getDataSource().getRepository(HwType).find({
       where: {
@@ -298,16 +294,145 @@ export class ACLCheck {
       },
     })).map((x) => x.class));
 
-    /* add partial hwtypes for standalone LPARs etc. */
+    const explicitDevices = new Set<string>();
+
     if (explicitObjectItems.size > 0) {
       const objectItemsRepository = getDataSource().getRepository(ObjectItem);
       const ois = await objectItemsRepository.findBy({ item_id: Any([...explicitObjectItems]) });
+
+      /* add device-level rules to explicitDevices */
+      for (const item of ois) {
+        if (isRootSubsystem(item.hw_type, item.subsystem)) {
+          explicitDevices.add(item.item_id);
+        }
+      }
+
+      /* add partial hwtypes for standalone LPARs etc. */
       // TODO check if aliases can break this
       const labels = new Set(ois.map((item) => item.label));
       const oisWithLabels = await objectItemsRepository.findBy({ label: Any([...labels])});
       const hwTypes = new Set(oisWithLabels.map((item) => item.hw_type));
       hwTypes.forEach(hwType => potentialHwTypes.add(hwType));
     }
+
+    // console.dir({
+    //   rules,
+    //   explicitClasses,
+    //   explicitHwTypes,
+    //   explicitObjectItems,
+    //   explicitObjectItemHwTypes,
+    //   explicitDevices,
+    //   subsystemRules,
+    //   subsystemPartitionedRules,
+    //   explicitSubsystems,
+    //   explicitSubsystemHwTypes,
+    //   explicitSubsystemObjectItems,
+    //   explicitSubsystemObjectItemsToSubsystems,
+    //   implicitHwTypes,
+    //   grantedHwTypes,
+    //   potentialHwTypes,
+    //   potentialClasses,
+    // }, {
+    //   depth: null,
+    // });
+
+    return {
+      explicitClasses,
+      explicitHwTypes,
+      explicitObjectItems,
+      explicitObjectItemHwTypes,
+      explicitDevices,
+      subsystemRules,
+      subsystemPartitionedRules,
+      explicitSubsystems,
+      explicitSubsystemHwTypes,
+      explicitSubsystemObjectItems,
+      explicitSubsystemObjectItemsToSubsystems,
+      implicitHwTypes,
+      grantedHwTypes,
+      potentialHwTypes,
+      potentialClasses,
+    };
+  }
+
+  /**
+   * General-use method for rating items or even just classes, hw_types or subsystems.
+   *
+   * @param groupIds ACL group ids
+   * @param entries array of item_id strings or objects with hw_type/hwType, subsystem, class/_class and/or item_id/itemId
+   * @param managedOnly true if only considering device manager ACL
+   *
+   * @return items by rating (granted, partial, denied)
+   */
+  static async rate(groupIds: number[], entries: any[], managedOnly?: boolean): Promise<Record<ItemStatus, any[]>> {
+    // console.trace("ACLCheck.rate");
+
+    if (managedOnly === undefined) {
+      managedOnly = false;
+    }
+
+    const ret: Record<ItemStatus, any[]> = {
+      [ITEM_STATUS.granted]: [],
+      [ITEM_STATUS.partial]: [],
+      [ITEM_STATUS.denied]: [],
+      [ITEM_STATUS.inherited]: [], // unused, but has to be there because TS2741
+    };
+
+    /* no null and undefined */
+    entries = entries.filter(x => x ?? false);
+
+    /* edge-case: no entries */
+    if (entries.length < 1) {
+      // console.dir({entries, ret}, {depth: 3});
+      return ret;
+    }
+
+    /* admins get everything */
+    if (ACLCheck.isEverythingGranted(groupIds)) {
+      ret[ITEM_STATUS.granted] = entries;
+      // console.dir({entries, ret}, {depth: 3});
+      return ret;
+    }
+
+    /* helpers */
+    const normalizeRet = (ret) => {
+      /* use in case of fully loaded ObjectItems */
+      if (typeof entries[0] === "string") {
+        for (const status in ret) {
+          ret[status] = ret[status].map(entry => entry.item_id);
+        }
+      } else {
+        for (const status in ret) {
+          const keys = Object.keys(entries[0]);
+          const pick = (obj, keys) => {
+            const ret = {};
+            for (const key of keys) {
+              ret[key] = obj[key];
+            }
+            return ret;
+          };
+          ret[status] = ret[status].map(entry => pick(entry, keys));
+        }
+      }
+      // console.dir({entries, ret}, {depth: 3});
+      return ret;
+    };
+    const getItemId = (entry) => entry.item_id ?? entry.itemId;
+    const getClass = (entry) => entry.class ?? entry._class;
+    const getHwType = (entry) => entry.hw_type ?? entry.hwType;
+    const getSubsystem = (entry) => entry.subsystem;
+
+    /* rule lookups */
+    const {
+      explicitClasses,
+      explicitObjectItems,
+      explicitSubsystems,
+      explicitSubsystemObjectItems,
+      explicitSubsystemObjectItemsToSubsystems,
+      grantedHwTypes,
+      potentialHwTypes,
+      potentialClasses,
+    } = await ACLCheck.buildLookups(groupIds, managedOnly);
 
     const items = [];
     const potentialItems = [];
@@ -317,18 +442,38 @@ export class ACLCheck {
       /* get ObjectItem data for strings (item_ids) */
       const objectItemsRepository = getDataSource().getRepository(ObjectItem);
       items.push(...(await objectItemsRepository.findBy({ item_id: Any(entries) })));
+    } else if (entries.some((entry) => (getItemId(entry) !== undefined) && ((getHwType(entry) === undefined) || (getSubsystem(entry) === undefined)))) {
+      /* fetch missing details */
+      const objectItemsRepository = getDataSource().getRepository(ObjectItem);
+      const itemsData = await objectItemsRepository.findBy({ item_id: Any(entries.map(i => getItemId(i))) });
+      const itemsLookup = {};
+      for (const itemData of itemsData) {
+        itemsLookup[itemData.item_id] = itemData;
+      }
+      for (const entry of entries) {
+        items.push({
+          ...itemsLookup[getItemId(entry)],
+          ...entry,
+        });
+      }
     } else {
       items.push(...entries);
     }
 
-    // console.dir({rules, explicitClasses, explicitHwTypes, explicitObjectItems, explicitObjectItemHwTypes, subsystemRules, subsystemPartitionedRules, explicitSubsystems, explicitSubsystemHwTypes, explicitSubsystemObjectItems, explicitSubsystemObjectItemsToSubsystems, implicitHwTypes, grantedHwTypes, potentialHwTypes, items});
+    // console.dir({items}, {depth: null});
 
     /* rating entries directly */
     for (const item of items) {
-      const _class = item?.class;
-      const hw_type = item?.hw_type;
-      const subsystem = item?.subsystem;
-      const item_id = item?.item_id;
+      const _class = getClass(item);
+      const hw_type = getHwType(item);
+      const subsystem = getSubsystem(item);
+      const item_id = getItemId(item);
+
+      /* entry is not ACL-sensitive */
+      if ([_class, hw_type, subsystem, item_id].every(x => (x === undefined))) {
+        ret[ITEM_STATUS.granted].push(item);
+        continue;
+      }
 
       /* match hw_type from explicit hw_type and class rules */
       if (hw_type && grantedHwTypes.has(hw_type)) {
@@ -382,18 +527,18 @@ export class ACLCheck {
     }
 
     /* not doing items */
-    if ((typeof entries[0] !== "string") && !entries[0].item_id) {
+    if ((typeof entries[0] !== "string") && (getItemId(entries[0]) === undefined)) {
       // TODO verify if this is correct logic
       ret[ITEM_STATUS.partial].push(...potentialItems);
       // console.dir({entries, ret}, {depth: 3});
-      return ret;
+      return normalizeRet(ret);
     }
 
     /* get parents and children of potential ObjectItems */
     const objectItemsRepository = getDataSource().getRepository(ObjectItem);
-    const expandedItems = await objectItemsRepository.find({
+    const expandedObjectsData = (await objectItemsRepository.find({
       where: {
-        item_id: Any(potentialItems.map(i => i.item_id))
+        item_id: Any(potentialItems.map(i => getItemId(i)))
       },
       relations: {
         children: {
@@ -403,13 +548,21 @@ export class ACLCheck {
           _parent: true,
         },
       },
-    });
+    }));
+    const expandedObjectsLookup: Record<string, any> = {};
+    for (const item of expandedObjectsData) {
+      expandedObjectsLookup[getItemId(item)] = item;
+    }
+    const expandedItems = potentialItems.map(pi => ({
+      ...expandedObjectsLookup[getItemId(pi)],
+      ...pi,
+    }));
 
     /* rate potential entries */
     for (const item of expandedItems) {
-      const item_id = item?.item_id;
-      const hw_type = item?.hw_type;
-      const subsystem = item?.subsystem;
+      const item_id = getItemId(item);
+      const hw_type = getHwType(item);
+      const subsystem = getSubsystem(item);
 
       const children = item.children.map((child) => child._child).filter((x) => x !== null);
       const parents = item.parents.map((parent) => parent._parent).filter((x) => x !== null);
@@ -459,8 +612,8 @@ export class ACLCheck {
   /**
    * Gives ItemStatus rating for items for passed groups.
    */
-  static async rateItems(groupIds: number[], itemIds: string[]): Promise<Record<string, ItemStatus>> {
-    const ratings = await ACLCheck.rate(groupIds, itemIds);
+  static async rateItems(groupIds: number[], itemIds: string[], managedOnly?: boolean): Promise<Record<string, ItemStatus>> {
+    const ratings = await ACLCheck.rate(groupIds, itemIds, managedOnly);
     const ret: Record<string, ItemStatus> = {};
 
     for (const rating in ratings) {
@@ -473,9 +626,70 @@ export class ACLCheck {
   }
 
   /**
+   * Partitions entries into managed (per device manager rules), visible (allowed per ACL, but not managed) and denied (the rest).
+   */
+  static async partition(groupIds: number[], entries: any[]): Promise<Record<"managed"|"denied"|"visible", any[]>> {
+    const ret = {
+      managed: [],
+      visible: [],
+      denied: [],
+    };
+
+    if (ACLCheck.isEverythingGranted(groupIds)) {
+      ret.managed.push(...entries);
+      return ret;
+    }
+
+    const rated = await ACLCheck.rate(groupIds, entries, true);
+    ret.managed.push(...rated.granted);
+
+    const rest = await ACLCheck.rate(groupIds, rated.denied, false);
+    ret.visible.push(...rest.granted);
+    ret.denied.push(...rest.denied);
+
+    return ret;
+  }
+
+  /**
+   * Partitions entries into managed (per device manager rules) and visible (allowed per ACL, but not managed).
+   * Returns list with attribute (default "readonly") set to true for visible items.
+   */
+  static async partitionFilter(groupIds: number[], entries: any[], attribute?: string): Promise<any[]> {
+    if (attribute === undefined) {
+      attribute = "readonly";
+    }
+    if (ACLCheck.isEverythingGranted(groupIds)) {
+      return entries;
+    }
+    const withIndices = entries.map((item, i) => ({...item, partitionFilterIndex: i}));
+    const { managed, visible } = await ACLCheck.partition(groupIds, withIndices);;
+    const indexMap = {
+      managed: new Set(managed.map(i => i.partitionFilterIndex)),
+      visible: new Set(visible.map(i => i.partitionFilterIndex)),
+    };
+    const ret = [];
+    for (const item of withIndices) {
+      const isManaged = indexMap.managed.has(item.partitionFilterIndex);
+      const isVisible = indexMap.visible.has(item.partitionFilterIndex);
+      if (!isManaged && !isVisible) {
+        continue;
+      }
+      delete item.partitionFilterIndex;
+      if (isVisible) {
+        item[attribute] = true;
+      }
+      ret.push(item);
+    }
+    return ret;
+  }
+
+  /**
    * Filters itemIds for passed groups based on allowed ratings.
    */
   static async filterItemIdsByRating(groupIds: number[], itemIds: string[], allowedRatings: ItemStatus[]): Promise<string[]> {
+    if (ACLCheck.isEverythingGranted(groupIds)) {
+      return itemIds;
+    }
     const rating = await ACLCheck.rateItems(groupIds, itemIds);
     return itemIds.filter((item_id) => allowedRatings.includes(rating[item_id]));
   }
@@ -574,6 +788,7 @@ export class ACLCheck {
 
     return ITEM_STATUS.denied;
   }
+
   static async filterObjectItemsWithRequest(request: Request, items: ObjectItem[], hwType?: string, subsys?: string) {
     const groupIds = await this.getUserGroupsFromRequest(request);
     const ids = new Set(await ACLCheck.filterItems(groupIds, items.map((item) => item.item_id), hwType, subsys));
@@ -594,6 +809,52 @@ export class ACLCheck {
 
   static async filterItems(groupIds: number[], itemIds: string[], hwType?: string, subsys?: string) {
     return await ACLCheck.filterItemIdsByRating(groupIds, itemIds, ACCESS_RATING.strict);
+  }
+
+  /**
+   * ACL filter for ids of timeseries series (metrics controller before aggregation, TimeseriesInterceptor on the response).
+   * Besides regular items it understands agent ids mapped to an item (agent mapping) and agent subsystem objects
+   * (Linux_*, power_*, as400_*) whose access follows their mapped parent.
+   */
+  static async filterTimeseriesIds(groupIds: number[], itemIds: string[]): Promise<string[]> {
+    if (ACLCheck.isEverythingGranted(groupIds)) {
+      return itemIds;
+    }
+
+    const ids = itemIds.filter((id): id is string => typeof id === 'string');
+    if (ids.length === 0) {
+      return [];
+    }
+
+    const agentMapping = await getDataSource().getRepository(AgentMapping).find();
+    const allowed = new Set(await ACLCheck.filterItemsByRulesTopDown(groupIds, ids));
+
+    const isMappedAllowed = async (itemId: string) =>
+      (await ACLCheck.filterItemsByRulesTopDown(groupIds, [itemId])).includes(itemId);
+
+    for (const uuid of ids) {
+      const mapping = agentMapping.find((item) => item.agent_id === uuid);
+      if (mapping) {
+        if (await isMappedAllowed(mapping.item_id)) {
+          allowed.add(uuid);
+        }
+        continue;
+      }
+
+      /* identifying agent subsystem objects */
+      if (uuid.startsWith('Linux_') || uuid.startsWith('power_') || uuid.startsWith('as400_')) {
+        const itemWithParents = await ACLCheck.getItemWithParents(uuid);
+        for (const parent of itemWithParents?.parents ?? []) {
+          const parentMapping = agentMapping.find((item) => item.agent_id === parent.parent);
+          if (parentMapping && (await isMappedAllowed(parentMapping.item_id))) {
+            allowed.add(uuid);
+            break;
+          }
+        }
+      }
+    }
+
+    return ids.filter((id) => allowed.has(id));
   }
 
   static async getItemClassification(itemId: string) {
@@ -698,6 +959,24 @@ export class ACLCheck {
     if (this.isEverythingGranted(groupIds)) {
       return ITEM_STATUS.granted;
     }
+
+    // TODO refactor entire method after verifying logic
+    if (subsys === "group") {
+      const rating = await ACLCheck.rate(groupIds, [{ hw_type: hwType, subsystem: subsys }]);
+      const table = {
+        granted: ITEM_STATUS.granted,
+        partial: ITEM_STATUS.partial,
+        denied: ITEM_STATUS.denied,
+        inherited: ITEM_STATUS.inherited,
+      };
+      for (const key in table) {
+        if (rating[key].length > 0) {
+          return table[key];
+        }
+      }
+      return ITEM_STATUS.denied;
+    }
+
 
     const hwTypeStatus = await this.getHwTypeStatus(groupIds, hwType, true);
     if (hwTypeStatus === ITEM_STATUS.granted) {
@@ -842,11 +1121,26 @@ export class ACLCheck {
     return ratings[itemId];
   }
 
-  static async getRules(groupIds: number[]) {
-    const aclRepository = getDataSource().getRepository(ACL);
+  static async getRules(groupIds: number[], managedOnly?: boolean) {
+    if (managedOnly === undefined) {
+      managedOnly = false;
+    }
+    const aclRepository = getDataSource().getRepository(managedOnly ? AdminGroup : ACL);
     const rules = await aclRepository.find({ relations: { group: true }, where: { group: { group_id: Any(groupIds) } } });
 
-    return (rules && rules.length > 0) ? rules : [];
+    const ret = [];
+    if (managedOnly) {
+      for (const rule of rules as AdminGroup[]) {
+        ret.push({
+          type: rule.type,
+          [rule.type === RULE_TYPE.CLASS ? "_classId" : "hwTypeId"]: rule.value,
+        });
+      }
+    } else {
+      ret.push(...rules);
+    }
+
+    return (ret && ret.length > 0) ? ret : [];
   }
 
   static async getObjectItems(itemIds: string[]) {
@@ -1093,19 +1387,13 @@ export class ACLCheck {
       return filteredItems;
     }
 
-
     return filteredItems;
   }
 
 
-  static async filterMenuItems(groupIds: number[], menuItems: MenuItem[], url?: string, strict: boolean = false) {
-    let filteredItems = [];
-
-    if (this.isEverythingGranted(groupIds)) {
+  static async filterMenuItems(groupIds: number[], menuItems: MenuItem[], url?: string) {
+    if (this.isEverythingGranted(groupIds) || (menuItems.length < 1)) {
       return menuItems;
-    }
-    if (menuItems.length < 1) {
-      return filteredItems;
     }
 
     if (url) {
@@ -1114,7 +1402,7 @@ export class ACLCheck {
         return menuItems;
       }
       else if (folderStatus === ITEM_STATUS.denied) {
-        return filteredItems;
+        return [];
       }
     }
 
@@ -1135,136 +1423,69 @@ export class ACLCheck {
       }
     }
 
-    const itemIds = menuItems.map((item) => { if (item.itemId) { return item.itemId?.split("&group_id=")[0]; } });
-    let filteredIds = await this.filterItemsByRulesTopDown(groupIds, itemIds);
-
-    let filteredIdsPartial = [];
-    if (!strict) {
-      let itemsWithChildren = await this.getItemsChildren(itemIds);
-      if (itemsWithChildren) {
-        let allChildrenIds = [];
-        for (let [itemId, childrenIds] of Object.entries(itemsWithChildren)) {
-          if (!filteredIds.includes(itemId?.split("&group_id=")[0])) {
-            allChildrenIds.push(...childrenIds);
-          }
+    const { passThrough, toFilter } = menuItems.reduce(
+      (acc, item, index) => {
+        if (item.isStorageGroup
+            || item.isGroupFolder
+            || item.itemId?.includes('divider')
+            || allowedUrls.has(item.url)
+            || ((item.itemId === undefined) && item.isLeaf && item.pageType)) {
+          acc.passThrough.push(item);
+        } else {
+          acc.toFilter.push({
+            ...item,
+            aclFilterMenuItemsIndex: index,
+          });
         }
-        allChildrenIds = await this.filterItemsByEnabledSubsys(allChildrenIds);
-
-        let filteredChildrenIds = await this.filterItemsById(groupIds, allChildrenIds);
-        let filteredChildrenIdsBySubsys = await this.filterItemsBySubsys(groupIds, allChildrenIds);
-        for (let [itemId, childrenIds] of Object.entries(itemsWithChildren)) {
-          if (!filteredIds.includes(itemId?.split("&group_id=")[0])) {
-            for (let childId of childrenIds) {
-              if (filteredChildrenIds.includes(childId) || filteredChildrenIdsBySubsys.includes(childId)) {
-                filteredIdsPartial.push(itemId);
-                break;
-              }
-            }
-          }
-        }
+        return acc;
+      },
+      {
+        passThrough: [],
+        toFilter: [],
       }
+    );
+    const extractIdWithoutGroup = (item) => item.itemId?.split("&group_id=")[0];
+    const toFilterCleaned = toFilter.map((item, index) =>
+      ({
+        ...(item.itemId ? { ...item, itemId: extractIdWithoutGroup(item) } : item),
+      })
+    );
+    const filtered = await ACLCheck.filter(groupIds, toFilterCleaned);
+    // console.dir({filterMenuItems: {passThrough, toFilter, toFilterCleaned, filtered}}, {depth: null});
+
+    const lookups = await ACLCheck.buildLookups(groupIds);
+    for (const item of menuItems) {
+
     }
 
-    for (let item of menuItems) {
-      // if ((item.isStorageGroup || item.isGroupFolder) && ((await this.getMenuItemStatus(groupIds, item, false)) !== ITEM_STATUS.denied)) {
-      if ((item.isStorageGroup || item.isGroupFolder || item.itemId?.includes('divider'))) {
-        filteredItems.push(item);
-        continue;
+    return menuItems.map((item, index) => {
+      if (passThrough.includes(item)) {
+        return item;
       }
-      if (allowedUrls.has(item.url)) {
-        filteredItems.push(item);
-        continue;
-      }
-
-      const foundAt = filteredItems.indexOf(item);
-
-      const ruleId = await getDataSource().getRepository(ACL).find({
-        relations: { group: true },
-        where: {
-          group: { group_id: Any(groupIds) },
-          type: RULE_TYPE.ID,
-          objectItemId: item.itemId,
+      if (item.hwType && item.subsystem
+          && (ACLCheck.enabledSubsystems[item.hwType] !== undefined)
+          && !(ACLCheck.enabledSubsystems[item.hwType]).includes(item.subsystem)) {
+        const { grantedHwTypes, explicitDevices } = lookups;
+        // console.dir({subsystemNotEnabled: item});
+        if (!grantedHwTypes.has(item.hwType) && !explicitDevices.has(item.itemId)) {
+          // console.dir({notGranted: {
+          //   hwType: item.hwType,
+          //   itemId: item.itemId,
+          // }});
+          return undefined;
         }
-      });
-      if ((ruleId.length < 1) && !item.isLeaf && item.hwType && item.subsystem) {
-        if (this.enabledSubsystems[item.hwType]) {
-          if (!this.enabledSubsystems[item.hwType].includes(item.subsystem)) {
-            continue;
-          }
-        }
+        // console.dir({granted: {
+        //   hwType: item.hwType,
+        //   itemId: item.itemId,
+        // }});
       }
-
-      if (item.itemId) {
-        if (foundAt === -1) {
-          if (filteredIds.includes(item.itemId?.split("&group_id=")[0])) {
-            filteredItems.push(item);
-          }
-          else if (filteredIdsPartial.includes(item.itemId?.split("&group_id=")[0])) {
-            if (!item.isLeaf) {
-              filteredItems.push(item);
-            }
-            else {
-              if (item.pageType && item.pageType === 'heatmap') {
-                filteredItems.push(item);
-              }
-            }
-          }
-          continue;
-        }
+      const filteredItem = filtered.find(fi => (fi.aclFilterMenuItemsIndex === index));
+      if (filteredItem !== undefined) {
+        delete filteredItem.aclFilterMenuItemsIndex;
+        return filteredItem;
       }
-      else {
-        if (item.isLeaf && item.pageType) {
-          if (foundAt === -1) {
-            filteredItems.push(item);
-            continue;
-          }
-        }
-      }
-
-      const itemStatus = await this.getMenuItemStatus(groupIds, item, false);
-      if (itemStatus === ITEM_STATUS.denied) {
-        continue;
-      }
-      else if (itemStatus === ITEM_STATUS.granted) {
-        if (foundAt === -1) {
-          filteredItems.push(item);
-        }
-        continue;
-      }
-      else if (itemStatus === ITEM_STATUS.partial) {
-        if (foundAt === -1) {
-          filteredItems.push(item);
-        }
-        if (item.children && item.children.length > 0) {
-          let filteredChildren = [];
-          for (let childItem of item.children) {
-            /* skip checking links, workaround for class-level totals (san&storage) */
-            if (childItem.isLeaf && !childItem.itemId) {
-              filteredChildren.push(childItem);
-              continue;
-            }
-
-            const childItemStatus = await this.getMenuItemStatus(groupIds, childItem, false); // TODO optimize
-
-            if (childItemStatus !== ITEM_STATUS.denied) {
-              if (foundAt === -1) {
-                filteredChildren.push(childItem);
-              }
-              else {
-                if (filteredItems[foundAt].children.indexOf(childItem) !== -1) {
-                  filteredItems[foundAt].children.push(childItem);
-                }
-              }
-            }
-          }
-          if (filteredChildren.length > 0) {
-            filteredItems[filteredItems.indexOf(item)].children = filteredChildren;
-          }
-        }
-      }
-    }
-
-    return filteredItems;
+      return undefined;
+    }).filter(x => (x !== undefined));
   }
 
   static async getMenuFolderStatus(groupIds: number[], menuItem?: MenuItem, url?: string, strict: boolean = false) {
@@ -1289,6 +1510,8 @@ export class ACLCheck {
       subsystem = menuItem.subsystem;
       itemId = menuItem.itemId;
     }
+
+    // console.dir({menuItem, hwType, _class, subsystem, itemId});
 
     if (menuItem?.isGroupedGroupFolder) {
       return ITEM_STATUS.granted;

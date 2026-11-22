@@ -1,7 +1,7 @@
 import { Controller, HttpStatus, Get, HttpException, Query } from '@nestjs/common';
 import { ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { AuditService } from '@xormon/service/audit/audit.service';
-import { AuditItemResponseDTO } from '@xormon/common/auditResponse.dto';
+import { AuditItemResponseDTO } from '@dto/auditResponse.dto';
 
 @ApiTags('PublicAudit')
 @ApiQuery({

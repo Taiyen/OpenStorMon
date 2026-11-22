@@ -1,8 +1,8 @@
-import { BOX_TYPE } from "@xormon/common/constants/pageResponse.constants";
-import { CapacityTableBox, CapacityTableColumn, CapacityTableHeader, Export } from "@xormon/common/pageResponse.dto";
+import { BOX_TYPE } from "@const/pageResponse.constants";
+import { CapacityTableBox, CapacityTableColumn, CapacityTableHeader, Export } from "@dto/pageResponse.dto";
 import { getDataSource } from "@xormon/config/dataSource";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
-import { Subsystem } from "@xormon/entity/subsystem.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
+import { Subsystem } from "@entity/subsystem.entity";
 import { MetricsWrapper } from "@xormon/service/metrics/MetricsWrapper";
 import { In } from "typeorm";
 
@@ -22,6 +22,7 @@ export class CapacityTable {
     private itemIds: string[] = [];
     private metrics: string[] = [];
     private summaryRow: CapacityTableColumn[];
+    private disableImport?: boolean;
 
     constructor(
         private id: string
@@ -125,6 +126,10 @@ export class CapacityTable {
         return this;
     }
 
+    noDashboard() {
+        this.disableImport = true;
+    }
+
     sortByIndex(i: number, rev: boolean = false, isString: boolean = false): void {
         if (rev) {
           if (isString) {
@@ -157,7 +162,8 @@ export class CapacityTable {
                 body: exportBody
             },
             summaryRow: this.summaryRow,
-            id: this.id
+            id: this.id,
+            disableImport: this.disableImport
         };
     }
 

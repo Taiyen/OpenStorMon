@@ -1,10 +1,10 @@
-import { BOX_TYPE, GRAPH_INTERVAL, UNIT_PREFIX } from '@xormon/common/constants/pageResponse.constants';
-import { SHORTCUT, UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { MenuFolder, MenuItem, MenuLink } from '@xormon/common/menuResponse.dto';
-import { FourGraphBox, GraphBaseInterval, Metric, MultiGraphBox, Page, Tab } from '@xormon/common/pageResponse.dto';
+import { BOX_TYPE, GRAPH_INTERVAL, UNIT_PREFIX } from '@const/pageResponse.constants';
+import { SHORTCUT, UNIT } from '@const/subsystemMetricsResponse.constants';
+import { MenuFolder, MenuItem, MenuLink } from '@dto/menuResponse.dto';
+import { FourGraphBox, GraphBaseInterval, Metric, MultiGraphBox, Page, Tab } from '@dto/pageResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { In, Not } from 'typeorm';
 
 // menu folders
@@ -137,7 +137,7 @@ export class DatabaseTotalPage extends DatabasePage {
                     interval: GRAPH_INTERVAL.year,
                     metrics: [{
                       ...metric,
-                      stacked: true,    
+                        stacked: true,
                     }],
                     uuids: hwTypes.map(item => item.item_id),
                     aggregated: true,
@@ -216,7 +216,7 @@ export class DatabaseHwtypePage extends DatabasePage {
                     interval: GRAPH_INTERVAL.year,
                     metrics: [{
                       ...metric,
-                      stacked: true,    
+                        stacked: true,
                     }],
                     uuids: item.children.map(child => child.child),
                     aggregated: true,

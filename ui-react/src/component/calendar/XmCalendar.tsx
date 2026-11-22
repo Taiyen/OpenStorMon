@@ -1,5 +1,5 @@
 import { DownOutlined, LeftOutlined, RightOutlined, UpOutlined } from '@ant-design/icons';
-import { createContext, useEffect, useRef, useState } from 'react';
+import { createContext, useEffect, useRef, useState, type JSX } from 'react';
 import './Calendar.less';
 import XmMonthPage from './XmMonthPage';
 import XmYearPage from './XmYearPage';
@@ -40,7 +40,7 @@ const XmCalendar = ({ time, className, onChange, footer, onBlur, ...rest }: XmCa
   const [year, setYear] = useState<number>();
   const [month, setMonth] = useState<number>();
   const [selectedDate, setSelectedDate] = useState<SelectedDay>();
-  const calendarRef = useRef<HTMLDivElement>();
+  const calendarRef = useRef<HTMLDivElement>(undefined);
 
   useEffect(() => {
     setYear(time.getFullYear());

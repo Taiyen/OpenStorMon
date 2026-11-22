@@ -21,9 +21,7 @@ export const PowerstoreVolume = createSchema({
     capacity_used: {},
     capacity_free: {},
     capacity_used_percent: {},
-    virtual_capacity_total: {},
-    virtual_capacity_used: {},
-    virtual_capacity_free: {},
+    logical_capacity_total: {},
   },
-  tmpColumns: { avg: [0, 11] },
+  tmpColumns: { avg: [0, 13] },
 });

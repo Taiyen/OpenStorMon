@@ -11,36 +11,38 @@ import (
 )
 
 type AppConfig struct {
-	AppPort              string
-	MetricsServerPort    string
-	ArchitectureURL      string
-	MappingURL           string
-	ConfigurationURL     string
-	UUIDCheckURL      	 string
-	Token                string
-	SSL_CRT_PATH         string
-	SSL_KEY_PATH         string
-	SelfMonUUID          string
-	ConcurrencyHTTPPort  int
-	httpClient           *http.Client
-	SavedArchItemIds     sync.Map
+	AppPort               string
+	MetricsServerPort     string
+	ArchitectureURL       string
+	MappingURL            string
+	ConfigurationURL      string
+	UUIDCheckURL          string
+	HealthStatusURL       string
+	Token                 string
+	SSL_CRT_PATH          string
+	SSL_KEY_PATH          string
+	SelfMonUUID           string
+	ConcurrencyHTTPPort   int
+	httpClient            *http.Client
+	SavedArchItemIds      sync.Map
 	ActiveNewAgentItemIds sync.Map
 }
 
 func NewAppConfig(appPort string, metricsServerPort string, token string, sslCrtPath string, sslKeyPath string, selfMonUUID string, ConcurrencyHTTPPort int) *AppConfig {
 	return &AppConfig{
-		AppPort:           appPort,
-		MetricsServerPort: metricsServerPort,
-		ArchitectureURL:   "/api/configuration/v1/architecture",
-		MappingURL:        "/api/mapping/v1/",
-		ConfigurationURL:  "/api/configuration/v1/properties?hw_type=linux&subsystem=server",
-		UUIDCheckURL:      "/api/configuration/v1/uuid/check/",
-		Token:             token,
-		SSL_CRT_PATH:      sslCrtPath,
-		SSL_KEY_PATH:      sslKeyPath,
-		httpClient:        nil,
-		SelfMonUUID:       selfMonUUID,
-		ConcurrencyHTTPPort:  ConcurrencyHTTPPort,
+		AppPort:             appPort,
+		MetricsServerPort:   metricsServerPort,
+		ArchitectureURL:     "/api/configuration/v1/architecture",
+		MappingURL:          "/api/mapping/v1/",
+		ConfigurationURL:    "/api/configuration/v1/properties?hw_type=linux&subsystem=server",
+		UUIDCheckURL:        "/api/configuration/v1/uuid/check/",
+		HealthStatusURL:     "/api/health_status/v1/store",
+		Token:               token,
+		SSL_CRT_PATH:        sslCrtPath,
+		SSL_KEY_PATH:        sslKeyPath,
+		httpClient:          nil,
+		SelfMonUUID:         selfMonUUID,
+		ConcurrencyHTTPPort: ConcurrencyHTTPPort,
 	}
 }
 
@@ -54,6 +56,10 @@ func (ac *AppConfig) GetMappingURL() string {
 
 func (ac *AppConfig) GetConfigurationURL() string {
 	return fmt.Sprintf("https://localhost:%s%s", ac.MetricsServerPort, ac.ConfigurationURL)
+}
+
+func (ac *AppConfig) GetHealthStatusURL() string {
+	return fmt.Sprintf("https://localhost:%s%s", ac.MetricsServerPort, ac.HealthStatusURL)
 }
 
 func (ls *LinuxServiceServer) ExtractAppConfigFromEnv() (*AppConfig, error) {

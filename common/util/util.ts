@@ -50,3 +50,29 @@ export function diffObjects(obj1: any, obj2: any, path = '') {
 
   return changes;
 }
+
+/**
+ * Escapes a string for safe interpolation into HTML text or attribute content
+ * @param value text that may contain user- or device-supplied characters
+ * @returns escaped string
+ */
+export function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Order-insensitive equality of two arrays of unique values
+ * @param a first array
+ * @param b second array
+ * @returns true when both hold the same members
+ */
+export function sameMembers<T>(a: readonly T[], b: readonly T[]): boolean {
+  if (a.length !== b.length) return false;
+  const seen = new Set(b);
+  return a.every(x => seen.has(x));
+}

@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"bufio"
 	"context"
 	"crypto/md5"
 	"encoding/json"
@@ -9,8 +10,13 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 )
+
+const cgroupRoot = "/sys/fs/cgroup"
 
 // ContainerSummary is returned by GET /containers/json
 type ContainerSummary struct {
@@ -70,6 +76,14 @@ type ContainerStats struct {
 	CPUStats    CPUStats                `json:"cpu_stats"`
 	BlkioStats  BlkioStats              `json:"blkio_stats"`
 	Networks    map[string]NetworkStats `json:"networks"`
+}
+
+// ContainerInspect is the subset of GET /containers/{id}/json we need to locate
+// a container's cgroup.
+type ContainerInspect struct {
+	State struct {
+		Pid int `json:"Pid"`
+	} `json:"State"`
 }
 
 type VolumeUsageData struct {
@@ -139,6 +153,17 @@ func (d *dockerClient) getContainerStats(id string) (*ContainerStats, error) {
 	return &stats, err
 }
 
+func (d *dockerClient) getContainerPid(id string) (int, error) {
+	var resp ContainerInspect
+	if err := d.get("/containers/"+id+"/json", &resp); err != nil {
+		return 0, err
+	}
+	if resp.State.Pid == 0 {
+		return 0, fmt.Errorf("container %s reports no PID", id)
+	}
+	return resp.State.Pid, nil
+}
+
 func (d *dockerClient) listVolumes() (*VolumeListResponse, error) {
 	var resp VolumeListResponse
 	err := d.get("/volumes", &resp)
@@ -182,6 +207,127 @@ func (d *dockerClient) GetHostArch() model.Architecture {
 		"linux",
 	)
 	return arch
+}
+
+// ioStatEntry holds the counters of one device from a cgroup v2 io.stat line,
+// keyed elsewhere by "MAJ:MIN".
+type ioStatEntry struct {
+	rbytes int64
+	wbytes int64
+	rios   int64
+	wios   int64
+}
+
+func cgroupV2() bool {
+	_, err := os.Stat(filepath.Join(cgroupRoot, "cgroup.controllers"))
+	return err == nil
+}
+
+func (c *DockerContainerCollector) containerIOStat(id string) map[string]ioStatEntry {
+	path, cached := c.cgroupPaths[id]
+	if !cached {
+		var err error
+		path, err = c.resolveCgroupPath(id)
+		if err != nil {
+			c.log.Error("Failed to resolve cgroup path for container %s: %v", id, err)
+			return nil
+		}
+		c.cgroupPaths[id] = path
+		c.log.Debug("Resolved cgroup path for container %s: %s", id, path)
+	}
+
+	// io.stat is hierarchical – the io controller propagates each cgroup's
+	// delta up to its parent via rstat – so this single read already covers
+	// any cgroups the container nests underneath itself.
+	entries, err := readIOStat(filepath.Join(path, "io.stat"))
+	if err != nil {
+		c.log.Error("Failed to read io.stat under %s: %v", path, err)
+		// The container may have been recreated under a different path; drop
+		// the cache entry so the next cycle resolves it again.
+		delete(c.cgroupPaths, id)
+		return nil
+	}
+	return entries
+}
+
+func (c *DockerContainerCollector) resolveCgroupPath(id string) (string, error) {
+	candidates := []string{
+		// systemd driver (dockerd running as a system service)
+		filepath.Join(cgroupRoot, "system.slice", "docker-"+id+".scope"),
+		// cgroupfs driver
+		filepath.Join(cgroupRoot, "docker", id),
+	}
+	for _, dir := range candidates {
+		if _, err := os.Stat(filepath.Join(dir, "io.stat")); err == nil {
+			return dir, nil
+		}
+	}
+
+	pid, err := c.client.getContainerPid(id)
+	if err != nil {
+		return "", fmt.Errorf("failed to look up PID: %w", err)
+	}
+	return cgroupPathFromProc(pid)
+}
+
+// cgroupPathFromProc maps a PID to its absolute cgroup v2 directory.
+func cgroupPathFromProc(pid int) (string, error) {
+	procPath := fmt.Sprintf("/proc/%d/cgroup", pid)
+	data, err := os.ReadFile(procPath)
+	if err != nil {
+		return "", fmt.Errorf("failed to read %s: %w", procPath, err)
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		// The unified hierarchy is always the "0::<path>" entry.
+		if rel, ok := strings.CutPrefix(strings.TrimSpace(line), "0::"); ok {
+			return filepath.Join(cgroupRoot, rel), nil
+		}
+	}
+	return "", fmt.Errorf("no cgroup v2 entry in %s", procPath)
+}
+
+// 8:0 rbytes=1095127040 wbytes=1067982848 rios=25123 wios=48221 dbytes=0 dios=0
+func readIOStat(path string) (map[string]ioStatEntry, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+
+	entries := make(map[string]ioStatEntry)
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		fields := strings.Fields(scanner.Text())
+		if len(fields) < 2 {
+			continue
+		}
+		var entry ioStatEntry
+		for _, field := range fields[1:] {
+			key, rawValue, ok := strings.Cut(field, "=")
+			if !ok {
+				continue
+			}
+			value, err := strconv.ParseInt(rawValue, 10, 64)
+			if err != nil {
+				continue
+			}
+			switch key {
+			case "rbytes":
+				entry.rbytes = value
+			case "wbytes":
+				entry.wbytes = value
+			case "rios":
+				entry.rios = value
+			case "wios":
+				entry.wios = value
+			}
+		}
+		entries[fields[0]] = entry
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("failed to read %s: %w", path, err)
+	}
+	return entries, nil
 }
 
 // volumeID generates a stable, host-scoped identifier for a named Docker volume.

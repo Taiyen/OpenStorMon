@@ -2,7 +2,7 @@ import { BackendResponseDTO } from "@dto/backendResponse.dto";
 import { PresetStatusColorType } from "antd/es/_util/colors";
 import axios, { AxiosError } from "axios";
 import dayjs from "dayjs";
-import { MutableRefObject } from "react";
+import { RefObject } from "react";
 import { useAppGlobStore } from "src/appGlobalStore";
 import { API_URL } from "src/data/Api";
 import { Const } from "src/data/Const";
@@ -11,14 +11,6 @@ import { Log } from "./log.service";
 
 export class DataService {
   //TODO: preload classes, hwtypes...
-  // //TODO: only 1 websocket in app! reconnect management
-  //static readonly socket: Socket<WsEventsFromServer> = io(`${GLOB.SERVER_WS_URL}/websocket/reload/`, { transports: ['websocket', 'webtransport', 'polling'] });
-  //static readonly ws = new WebSocket(GLOB.SERVER_WS_URL + '/websocket/reload');
-
-  static {
-    // DataService.socket.on('connect', () => console.log('socket connected'));
-    // DataService.socket.on('connect_error', err => console.log('socket error', err));
-  }
 
   /**
    * Checks if backend is on different version than UI, reloads page if so, updates app info
@@ -61,7 +53,7 @@ export class DataService {
   /**
    * Timeout for {@linkcode DataService.invokeOnSharedInterval}
    */
-  static readonly sharedTimeout: MutableRefObject<number> = { current: 0 };
+  static readonly sharedTimeout: RefObject<number> = { current: 0 };
 
   private static readonly sharedCallbacks = new Set<() => void>();
 

@@ -1,13 +1,13 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { getDataSource } from '@xormon/config/dataSource';
-import { Microservice as MicroserviceEntity } from '@xormon/entity/microservice.entity';
+import { Microservice as MicroserviceEntity } from '@entity/microservice.entity';
 import { App } from '../configuration/App';
-import { PM2, PM2ServiceDefinition } from '../configuration/PM2';
+import { PM, ServiceDefinition } from '../configuration/PM';
 import { NetworkType } from '@dto/networkTypes.dto';
 import { NetworkSender } from './NetworkSender';
 import { perlModules } from '@const/microservices.constants';
-import { MicroserviceVariables } from "@xormon/entity/microserviceVariables.entity";
+import { MicroserviceVariables } from "@entity/microserviceVariables.entity";
 
 interface IMicroservice {
   label: string;
@@ -41,11 +41,6 @@ export class Microservice {
   private active: boolean;
   private available: boolean;
   pid: number;
-  version: string;
-  monitor: {
-    memory_byte: number;
-    cpu_percent: number;
-  };
   private microservicesRepository;
   constructor() {
   }
@@ -84,34 +79,26 @@ export class Microservice {
       if (this.registered && testPerlPrerequisites) {
         this.perlPrerequisitesSatisfied = await this.perlPrerequisitesTest();
       }
-      let servicePM2 = await this.getMicroservicePM2(microservice);
-      if (servicePM2[0]) {
+      let serviceInfo = await PM.describeServiceCall(microservice);
+      if (serviceInfo[0]) {
         this.available = true;
-        this.active = servicePM2[0].pm2_env.status === 'online' ? true : false;
-        this.pid = servicePM2[0].pid;
-        this.version = servicePM2[0].pm2_env.version;
-        this.monitor = {
-          memory_byte: servicePM2[0].monit.memory,
-          cpu_percent: servicePM2[0].monit.cpu,
-        };
+        this.active = serviceInfo[0].state === 'running' ? true : false;
+        this.pid = serviceInfo[0].pid;
+
       } else {
         this.available = false;
         this.active = false;
       }
     } else if (virtual) {
       this.label = virtual.label;
-      const servicePM2 = await this.getMicroservicePM2(microservice);
-      if (servicePM2[0]) {
+      const serviceInfo = await PM.describeServiceCall(microservice);
+      if (serviceInfo[0]) {
         this.registered = true;
         this.available = true;
-        this.active = servicePM2[0].pm2_env.status === 'online';
+        this.active = serviceInfo[0].state === 'running';
         this.script = "binary";
-        this.pid = servicePM2[0].pid;
-        this.version = servicePM2[0].pm2_env.version;
-        this.monitor = {
-          memory_byte: servicePM2[0].monit.memory,
-          cpu_percent: servicePM2[0].monit.cpu,
-        };
+        this.pid = serviceInfo[0].pid;
+
       } else {
         this.registered = false;
         this.available = false;
@@ -161,29 +148,23 @@ export class Microservice {
       port: this.port,
       script: this.script,
       pid: this.pid ? this.pid : null,
-      version: this.version,
+
       active: this.active,
-      monitor: this.monitor,
     };
   }
 
-  // reload data from pm2
+  // reload data from process manager
   async reloadData() {
-    let servicePM2 = await this.getMicroservicePM2(this.microservice);
-    if (!servicePM2 || !servicePM2[0]) {
+    let serviceInfo = await PM.describeServiceCall(this.microservice);
+    if (!serviceInfo || !serviceInfo[0]) {
       this.available = false;
       this.active = false;
       this.pid = undefined;
       return;
     }
     this.available = true;
-    this.active = servicePM2[0].pm2_env.status === 'online' ? true : false;
-    this.pid = servicePM2[0].pid;
-    this.version = servicePM2[0].pm2_env.version;
-    this.monitor = {
-      memory_byte: servicePM2[0].monit.memory,
-      cpu_percent: servicePM2[0].monit.cpu,
-    };
+    this.active = serviceInfo[0].state === 'running' ? true : false;
+    this.pid = serviceInfo[0].pid;
   }
 
   // get ms from db
@@ -191,29 +172,25 @@ export class Microservice {
     return this.microservicesRepository.findOneBy({ microservice: microservice });
   }
 
-  async getMicroservicePM2(name: string) {
-    let pm2 = require('pm2');
-    return new Promise((resolve, reject) => {
-      pm2.describe(name, (err, proc) => {
-        if (err) {
-          reject(err);
-        }
-        resolve(proc);
-      });
-    });
-  }
-
-  private async getStartupEnv(): Promise<{ [key: string]: string; }> {
+  public async getStartupEnv(): Promise<{ [key: string]: string; }> {
+    const env: { [key: string]: string; } = {};
     if (this.microservice === 'linux') {
       const { crt, key } = await App.getCert();
-      return { APP_CERT: crt, APP_KEY: key };
+      env.APP_CERT = crt;
+      env.APP_KEY = key;
     }
-    return {};
+
+    if (this.needsConf()) {
+      const jwt = require('jsonwebtoken');
+      env.XORMON_TOKEN = await jwt.sign({ microservice: this.microservice }, App.getSecret());
+    }
+
+    return env;
   }
 
   async reload() {
     if (this.isAvailable()) {
-      await PM2.deleteService(this.microservice);
+      await PM.deleteService(this.microservice);
       await this.reloadData();
     }
     await this.start();
@@ -225,7 +202,7 @@ export class Microservice {
       if (!this.isAvailable()) {
         await this.register(this.getServiceData(await this.getStartupEnv()));
       } else {
-        await PM2.startService(this.microservice);
+        await PM.startService(this.microservice);
         await this.reloadData();
       }
 
@@ -238,9 +215,8 @@ export class Microservice {
           let message = {
             jwt: token,
           };
-          let received;
           try {
-            received = await this.sendData(JSON.stringify(message));
+            await this.sendData(JSON.stringify(message));
           } catch (error) {
             console.error('[' + this.microservice + '] unable to send configuration');
           }
@@ -259,11 +235,11 @@ export class Microservice {
   }
 
   async stop() {
-    await PM2.stopService(this.microservice);
+    await PM.stopService(this.microservice);
     await this.reloadData();
   }
 
-  async register(data: PM2ServiceDefinition | JSON) {
+  async register(data: ServiceDefinition | JSON) {
     try {
       //console.log("Registering microservice:", this.microservice);
       //console.log("Data to register:", JSON.stringify(data, null, 2));
@@ -280,16 +256,8 @@ export class Microservice {
     }
   }
 
-  async registerService(data: PM2ServiceDefinition | JSON) {
-    let pm2 = require('pm2');
-    return new Promise((resolve, reject) => {
-      pm2.start(data, (err, proc) => {
-        if (err) {
-          reject(err);
-        }
-        resolve(proc);
-      });
-    });
+  async registerService(data: ServiceDefinition | JSON) {
+    await PM.registerService(data as ServiceDefinition);
   }
 
   async sendData(data: string, retries: number = 3, twoWay: boolean = false): Promise<any> {
@@ -311,7 +279,7 @@ export class Microservice {
     }
   }
 
-  public getServiceData(customEnv: { [key: string]: string; } = {}): PM2ServiceDefinition {
+  public getServiceData(customEnv: { [key: string]: string; } = {}): ServiceDefinition {
     const service = Microservice.prepareList().find(s => s.microservice === this.microservice);
 
     if (!service) {
@@ -327,7 +295,7 @@ export class Microservice {
         ? './microservices/node/'
         : `./microservices/${microservice}/`;
 
-    const data: PM2ServiceDefinition = {
+    const data: ServiceDefinition = {
       name: microservice,
       script: script,
       cwd: cwd,
@@ -338,14 +306,30 @@ export class Microservice {
         NETWORK_TYPE: network_type,
         PORT: this.port.toString(),
         HOST: host,
+        APP_PORT: process.env.APP_PORT || 8443,
+        METRICS_SERVER_PORT: process.env.METRICS_SERVER_PORT || 3030,
         ...customEnv
       }
     };
 
-    // If script ends with .ts, add interpreter
     if (script.endsWith('.ts')) {
       data.interpreter = "node";
       data.interpreter_args = `${App.TS_NODE_PATH} -T -r tsconfig-paths/register -P ${App.TSCONFIG_PATH}`;
+      // Watch source directory in dev mode (production uses compiled JS)
+      data.watch_paths = [`microservices/node/src/${microservice}/`];
+      data.watch_exclude = ['data', 'iostats'];
+    } else if (script.endsWith('.pl')) {
+      data.interpreter = "perl";
+      if (!App.isProduction()) {
+        data.watch_paths = [`microservices/${microservice}/`];
+        data.watch_exclude = ['data', 'iostats', 'lpar2rrd']; // lpar2rrd because vmware hell
+      }
+    } else if (script.endsWith('.py')) {
+      data.interpreter = "python3";
+      if (!App.isProduction()) {
+        data.watch_paths = [`microservices/${microservice}/`];
+        data.watch_exclude = []; // IDK?
+      }
     }
 
     return JSON.parse(JSON.stringify(data));
@@ -370,16 +354,11 @@ export class Microservice {
 
 
   static getCoreServices(): string[] {
-    let coreServices = ['analyzer', 'linux-go-router', 'xormon-agent'];
-    let pm2_json = require('../../../production.config.js');
-    for (let i = 0; i < pm2_json.apps.length; i++) {
-      coreServices.push(pm2_json.apps[i].name);
-    }
-    return coreServices;
+    return ['analyzer', 'linux-go-router', 'xormon-agent', 'backend', 'metrics-server', 'tasks-server', 'health-monitor', 'netflow-collector', 'otel-exporter', 'pyxbot-agent'];
   }
 
   // Services that are NOT in the microservice DB table but should still
-  // appear in the services list (label hardcoded, status pulled from PM2).
+  // appear in the services list (label hardcoded, status pulled from process manager).
   static virtualServices(): Record<string, { label: string; }> {
     return {
       'linux-go-service': { label: 'Xormon OS Agent' },
@@ -397,10 +376,10 @@ export class Microservice {
     const bundledModulesPath = `${App.ROOT_PATH}/perl-modules/`;
     const msScript = `${msScriptPath}${this.script}`;
     let reportArray = [];
-    let filesArray = [];
-    let bundledFilesArray = [];
+    let filesArray: string[] = [];
+    let bundledFilesArray: string[] = [];
     // Xormon Perl modules included in the microservice package - whitelist
-    let xormonModules = [];
+    let xormonModules: string[] = [];
     perlModules.whitelist.forEach(module => xormonModules.push(module));
     let checkResult = true;
     // Parse the Perl script to check for required modules
@@ -457,28 +436,98 @@ export class Microservice {
       }
     }
 
+    // Extract the modules a single Perl file declares via 'use Module;', 'require Module;' or 'import Module;'
+    // When topLevelOnly is set (used for bundled modules), only match statements at column 0:
+    // a 'require Module;' indented inside a sub/conditional is Perl's idiom for an optional,
+    // platform- or feature-gated dependency (e.g. 'require Win32::OLE;' under a Windows-only
+    // branch), not a hard requirement - unlike file-scope 'use'/'require', which always runs.
+    const extractModuleUses = (file: string, topLevelOnly = false): string[] => {
+      const modules: string[] = [];
+      const fileContent = fs.readFileSync(file, 'utf8');
+      const lines = fileContent.split('\n');
+      let inPod = false;
+      for (const line of lines) {
+        // Skip POD documentation blocks (=pod/=head1/... through =cut) - they often contain
+        // 'use Module;' example snippets that aren't real code dependencies
+        if (/^=\w/.test(line)) {
+          inPod = true;
+        }
+        if (inPod) {
+          if (/^=cut\b/.test(line)) {
+            inPod = false;
+          }
+          continue;
+        }
+        // Skip lines that begin with 'eval'
+        if (line.trim().startsWith('eval')) {
+          continue;
+        }
+        const pattern = topLevelOnly ? /^(use|require|import)\s+([\w:]+)\b/ : /^\s*(use|require|import)\s+([\w:]+)\b/;
+        let perlMatch = line.match(pattern);
+        if (perlMatch) {
+          const module = perlMatch[2];
+          // Skip version pragmas ('use 5.010;') and Perl module version requirements ('use JSON 2;' -> matched module is fine, but a bare number is not a module)
+          if (!/^(strict|warnings|base|parent|lib|vars|constant|feature)$/.test(module) && !/^\d/.test(module)) {
+            modules.push(module);
+          }
+        }
+      }
+      return modules;
+    };
+
+    // Map bundled modules to their file, keyed by the module name as it would be 'use'd
+    // (path-derived, e.g. perl-modules/AWS/CLIWrapper.pm -> AWS::CLIWrapper), since a bundled
+    // file's own 'package' declaration can diverge from how it's actually referenced.
+    // vmware-lib/ is its own separate lib root (see 'use lib ".../perl-modules/vmware-lib"'
+    // in vmware-service.pl), so its module names are derived relative to that root instead.
+    const bundledModuleFileMap: Record<string, string> = {};
+    for (const file of bundledFilesArray) {
+      if (!file.endsWith('.pm')) {
+        continue;
+      }
+      // Normalize repeated slashes (e.g. 'perl-modules//vmware-lib/...') before deriving the
+      // path-relative module name, and treat 'vmware-lib/' as its own lib root since it's
+      // added separately (see 'use lib ".../perl-modules/vmware-lib"' in vmware-service.pl).
+      const normalized = file.replace(/\/{2,}/g, '/');
+      const vmwareLibMatch = normalized.match(/\/vmware-lib\/(.+)$/);
+      const relative = vmwareLibMatch ? vmwareLibMatch[1] : normalized.slice(bundledModulesPath.replace(/\/{2,}/g, '/').length);
+      const moduleName = relative.replace(/^[\\/]+/, '').replace(/\.pm$/, '').split(/[\\/]/).join('::');
+      bundledModuleFileMap[moduleName] = file;
+    }
+
     const requirements: string[] = [];
 
-    // Read each file and extract required modules
+    // Read each microservice file and extract required modules
     const seen: Record<string, boolean> = {};
+    const queueModule = (module: string) => {
+      if (!seen[module]) {
+        seen[module] = true;
+        requirements.push(module);
+        return true;
+      }
+      return false;
+    };
     for (const file of filesArray) {
       if (file.endsWith('.pm') || file.endsWith('.pl')) {
-        const fileContent = fs.readFileSync(file, 'utf8');
-        const lines = fileContent.split('\n');
-        for (const line of lines) {
-          // Match Perl 'use Module;' or 'require Module;' or 'import Module;'
-          // Skip lines that begin with 'eval'
-          if (line.trim().startsWith('eval')) {
-            continue;
-          }
-          let perlMatch = line.match(/^\s*(use|require|import)\s+([\w:]+)\b/);
-          if (perlMatch) {
-            const module = perlMatch[2];
-            if (!/^(strict|warnings|base|parent|lib|vars|constant|feature)$/.test(module) && !seen[module]) {
-              seen[module] = true;
-              requirements.push(module);
-            }
-          }
+        extractModuleUses(file).forEach(queueModule);
+      }
+    }
+
+    // Recursively resolve external dependencies hidden inside bundled modules actually used
+    // by this microservice (a bundled parent module is whitelisted/skipped, but its own
+    // dependencies still need testing).
+    const processedBundled = new Set<string>();
+    const queue: string[] = [...requirements];
+    while (queue.length) {
+      const module = queue.shift()!;
+      const bundledFile = bundledModuleFileMap[module];
+      if (!bundledFile || processedBundled.has(module)) {
+        continue;
+      }
+      processedBundled.add(module);
+      for (const dependency of extractModuleUses(bundledFile, true)) {
+        if (queueModule(dependency)) {
+          queue.push(dependency);
         }
       }
     }
@@ -487,7 +536,7 @@ export class Microservice {
 
     for (const module of requirements) {
       // Skip Xormon modules as they are included in the microservice directory or bundled modules
-      if (xormonModules.includes(module)) {
+      if (xormonModules.includes(module) || bundledModuleFileMap[module]) {
         continue;
       }
 
@@ -515,6 +564,7 @@ export class Microservice {
 
   static prepareList(): IMicroservice[] {
     const isProduction = App.isProduction();
+    const nodeBase = 'microservices/node';
     return this.list().map(service => {
       // Get extension of script
       const scriptExtension = service.script.split('.').pop()?.toLowerCase();
@@ -524,11 +574,12 @@ export class Microservice {
         throw new Error(`Unsupported script type "${service.script}" for service "${service.microservice}".`);
       }
 
-      // Set path to script based on environment and extension.
+      // Production: compiled JS in dist/ (node runs directly).
+      // Development: TS source in src/ (ts-node interpreter set in getServiceData).
       const script = scriptExtension === 'ts'
         ? isProduction
-          ? `dist/${service.microservice}/${service.script.replace(/\.ts$/, '.js')}`
-          : `src/${service.microservice}/${service.script}`
+          ? `${nodeBase}/dist/${service.microservice}/${service.script.replace(/\.ts$/, '.js')}`
+          : `${nodeBase}/src/${service.microservice}/${service.script}`
         : `microservices/${service.microservice}/${service.script}`;
 
       return {
@@ -671,6 +722,36 @@ export class Microservice {
         host: '127.0.0.1',
         port: '3904',
         hw_type: 'hpeoneview',
+        needConf: false,
+        network_type: NetworkType.SocketIO
+      },
+      {
+        label: 'Supermicro',
+        microservice: 'supermicro',
+        script: 'supermicro-service.ts',
+        host: '127.0.0.1',
+        port: '3905',
+        hw_type: 'supermicro',
+        needConf: false,
+        network_type: NetworkType.SocketIO
+      },
+      {
+        label: 'Cisco UCS Manager',
+        microservice: 'cucsmanager',
+        script: 'cucsmanager-service.ts',
+        host: '127.0.0.1',
+        port: '3906',
+        hw_type: 'cucsmanager',
+        needConf: false,
+        network_type: NetworkType.SocketIO
+      },
+      {
+        label: 'Dell OpenManage',
+        microservice: 'dellome',
+        script: 'dellome-service.ts',
+        host: '127.0.0.1',
+        port: '3907',
+        hw_type: 'dellome',
         needConf: false,
         network_type: NetworkType.SocketIO
       },
@@ -900,6 +981,33 @@ export class Microservice {
         needConf: false,
       },
       {
+        label: "F5 Load Balancer",
+        microservice: "f5loadbalancer",
+        script: "f5loadbalancer-service.ts",
+        host: "127.0.0.1",
+        port: "3411",
+        hw_type: "f5loadbalancer",
+        needConf: false,
+      },
+      {
+        label: "Palo Alto Firewall",
+        microservice: "paloalto",
+        script: "paloalto-service.ts",
+        host: "127.0.0.1",
+        port: "3410",
+        hw_type: "paloalto",
+        needConf: false,
+      },
+      {
+        label: "Juniper",
+        microservice: "juniper",
+        script: "juniper-service.ts",
+        host: "127.0.0.1",
+        port: "3409",
+        hw_type: "juniper",
+        needConf: false,
+      },
+      {
         label: "IBM COS",
         microservice: "ibmcoss",
         script: "ibmcoss-service.pl",
@@ -929,7 +1037,7 @@ export class Microservice {
       {
         label: "AWS",
         microservice: "aws",
-        script: "aws-service.pl",
+        script: "aws-service.ts",
         host: "127.0.0.1",
         port: "3501",
         hw_type: "aws",
@@ -1026,7 +1134,7 @@ export class Microservice {
         needConf: false,
       },
       {
-        label: "Skytap",
+        label: "KCU (Skytap)",
         microservice: "skytap",
         script: "skytap-service.ts",
         host: "127.0.0.1",
@@ -1200,12 +1308,24 @@ export class Microservice {
         needConf: false,
       },
       {
-        label: "TrueNAS/FreeNAS",
+        // TrueNAS Core / FreeNAS (FreeBSD, collectd) — Perl collector.
+        label: "TrueNAS Core / FreeNAS",
         microservice: "truenas",
         script: "truenas-service.pl",
         host: "127.0.0.1",
         port: "3240",
         hw_type: "truenas",
+        needConf: false,
+      },
+      {
+        // TrueNAS SCALE (Linux) — TypeScript collector: WebSocket (25.04+/26) + REST (< 26),
+        // chosen per-device by config (apiType, auto).
+        label: "TrueNAS SCALE",
+        microservice: "truenascale",
+        script: "truenascale-service.ts",
+        host: "127.0.0.1",
+        port: "3249",
+        hw_type: "truenascale",
         needConf: false,
       },
       {
@@ -1242,6 +1362,15 @@ export class Microservice {
         host: "127.0.0.1",
         port: "3705",
         hw_type: "veeambr",
+        needConf: false,
+      },
+      {
+        label: "Cloudian HyperStore",
+        microservice: "cloudian",
+        script: "cloudian-service.ts",
+        host: "127.0.0.1",
+        port: "3250",
+        hw_type: "cloudian",
         needConf: false,
       },
       {
@@ -1318,6 +1447,15 @@ export class Microservice {
         needConf: false,
       },
       {
+        label: "Cybernetics VTL",
+        microservice: "cyberneticsvtl",
+        script: "cyberneticsvtl-service.ts",
+        host: "127.0.0.1",
+        port: "3806",
+        hw_type: "cyberneticsvtl",
+        needConf: false,
+      },
+      {
         label: "IBM FlashSystem 900/840",
         microservice: "swizflash",
         script: "swizflash-service.pl",
@@ -1370,6 +1508,16 @@ export class Microservice {
         host: "127.0.0.1",
         port: "3815",
         hw_type: "xenserver",
+        needConf: false,
+        network_type: NetworkType.SocketIO
+      },
+      {
+        label: "FusionCompute",
+        microservice: "fusioncompute",
+        script: "fusioncompute-service.ts",
+        host: "127.0.0.1",
+        port: "3116",
+        hw_type: "fusioncompute",
         needConf: false,
         network_type: NetworkType.SocketIO
       },
@@ -1488,6 +1636,11 @@ export class Microservice {
         interval: 5,
       },
       {
+        microservice: "sqlserver",
+        job: "conf",
+        interval: 60,
+      },
+      {
         microservice: "powerflex",
         job: "fetch",
         interval: 5,
@@ -1573,6 +1726,11 @@ export class Microservice {
         interval: 5,
       },
       {
+        microservice: "cloudian",
+        job: "fetch",
+        interval: 5,
+      },
+      {
         microservice: "morpheus",
         job: "fetch",
         interval: 5,
@@ -1604,6 +1762,21 @@ export class Microservice {
       },
       {
         microservice: "fortigate",
+        job: "fetch",
+        interval: 5,
+      },
+      {
+        microservice: "f5loadbalancer",
+        job: "fetch",
+        interval: 5,
+      },
+      {
+        microservice: "paloalto",
+        job: "fetch",
+        interval: 5,
+      },
+      {
+        microservice: "juniper",
         job: "fetch",
         interval: 5,
       },
@@ -1798,6 +1971,11 @@ export class Microservice {
         interval: 5,
       },
       {
+        microservice: "truenascale",
+        job: "fetch",
+        interval: 5,
+      },
+      {
         microservice: "exagrid",
         job: "fetch",
         interval: 1,
@@ -1838,6 +2016,26 @@ export class Microservice {
         interval: 5,
       },
       {
+        microservice: 'supermicro',
+        job: 'fetch',
+        interval: 5,
+      },
+      {
+        microservice: "cucsmanager",
+        job: "fetch",
+        interval: 5,
+      },
+      {
+        microservice: 'dellome',
+        job: 'fetch',
+        interval: 5,
+      },
+      {
+        microservice: 'dellome',
+        job: 'conf',
+        interval: 1440,
+      },
+      {
         microservice: 'gpfs',
         job: 'fetch',
         interval: 5,
@@ -1873,6 +2071,11 @@ export class Microservice {
         interval: 5,
       },
       {
+        microservice: "cyberneticsvtl",
+        job: "fetch",
+        interval: 5,
+      },
+      {
         microservice: "swizflash",
         job: "fetch",
         interval: 5,
@@ -1894,6 +2097,11 @@ export class Microservice {
       },
       {
         microservice: "xenserver",
+        job: "fetch",
+        interval: 20,
+      },
+      {
+        microservice: "fusioncompute",
         job: "fetch",
         interval: 20,
       },

@@ -14,6 +14,8 @@ interface Props {
 type CollapsMap = Record<string, boolean>;
 
 const TypeStatus = ({ data }: Props) => {
+  // react compiler cannot track collaps.current
+  'use no memo';
   const [open, setOpen] = useState(false);
   const collaps = useRef(false);
   const [collapsMap, setCollapsMap] = useState<CollapsMap>(() => {
@@ -32,7 +34,7 @@ const TypeStatus = ({ data }: Props) => {
         if (color === state.color)
           return;
 
-        color = state.color
+        color = state.color;
         if (colorTypes[colorCounter]) {
           if (!colorTypes[colorCounter].some(col => col === color))
             colorTypes[colorCounter].push(color);
@@ -73,7 +75,7 @@ const TypeStatus = ({ data }: Props) => {
     });
 
     collapsCounter.current = (collaps.current) ? data.devices.length : 0;
-  }
+  };
 
   const title = <>
     <div className="collaps-icon" key="collaps-icon" onClick={handleCollaps}>
@@ -92,11 +94,11 @@ const TypeStatus = ({ data }: Props) => {
           collaps.current = (collapsCounter.current === data.devices.length) ? true : false;
           setCollapsMap(prev => ({ ...prev, [device.label]: state }));
         };
-        return <DeviceStatus key={device.label} data={device} colors={colors} hwType={data.label} collaps={clps} toggleCollaps={toggleCollaps} />
+        return <DeviceStatus key={device.label} data={device} colors={colors} hwType={data.label} collaps={clps} toggleCollaps={toggleCollaps} />;
       })}
     </Card>
     <DrawerLegend data={data.legends} open={open} setOpen={setOpen} title={data.label} allowedTypes={allowedTypes} />
-  </>
+  </>;
 };
 
 export default TypeStatus;

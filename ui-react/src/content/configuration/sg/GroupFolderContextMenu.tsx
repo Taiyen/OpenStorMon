@@ -29,14 +29,14 @@ export class GroupFolderContextMenu extends FolderContextMenuBase {
       renameUrl: id => `${API_URL.GROUPS_FOLDER}/${id}`,
       deleteUrl: id => `${API_URL.GROUPS_FOLDER}/${id}`,
       reload: () => GLOB.menuService.reloadStorageGroups(),
-      deleteContentLabel: 'storage groups',
+      deleteContentLabel: 'groups',
       linkRoute: RoutePath.SETTINGS + RoutePath.CONFIGURATION + RoutePath.SET_SG,
       createBody: createBody
     });
   }
 }
 
-export const foldersToDataNodes = (folders: GroupFolderTree[], parentLabel: string, context: React.MutableRefObject<GroupFolderContextMenu>): MenuDataNode[] => {
+export const foldersToDataNodes = (folders: GroupFolderTree[], parentLabel: string, context: React.RefObject<GroupFolderContextMenu>): MenuDataNode[] => {
   if (!folders)
     return [];
 
@@ -56,10 +56,10 @@ export const foldersToDataNodes = (folders: GroupFolderTree[], parentLabel: stri
 
 export const getInitialExpandedFolderKeys = (folders: MenuDataNode[], uniGroup: { group_folder_id?: string; }): [SafeKey[], boolean] => {
   const { group_folder_id } = uniGroup || {};
-  if (!group_folder_id) return [[GroupFolderContextMenu.ROOT], false];
+  if (!group_folder_id || !folders) return [[GroupFolderContextMenu.ROOT], false];
 
   const recursiveSearch = (folders: MenuDataNode[], id: string, currentIds: SafeKey[]): [SafeKey[], boolean] => {
-    for (const folder of folders) {
+    for (const folder of folders ?? []) {
       if (folder.itemId === id) {
         currentIds.push(folder.itemId);
         return [currentIds, true];

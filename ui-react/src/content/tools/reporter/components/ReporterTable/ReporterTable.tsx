@@ -7,8 +7,8 @@ import {
 } from '@ant-design/icons';
 import { Popconfirm } from 'antd';
 import { FC, useState } from 'react';
-import { GridScope } from 'src/component/grid/Grid';
-import { ColProps, IGridEntry } from "src/component/grid/gridTypes";
+import { XmTableScope } from 'src/component/table/XmTable';
+import { ColProps, XmTableEntry } from "src/component/table/tableTypes";
 import { GLOB } from 'src/util/Glob';
 import { ISavedReport } from '../../interface/iReporterItemsModal';
 import './ReporterTable.less';
@@ -20,6 +20,7 @@ interface Props {
   handleDeleteReport: (id: string) => void;
   spinLoader: boolean;
   onRunReport: (object: ISavedReport) => void;
+  parentWidth?: number;
 }
 
 const ReporterTable: FC<Props> = ({
@@ -29,10 +30,11 @@ const ReporterTable: FC<Props> = ({
   handleDeleteReport,
   spinLoader,
   onRunReport,
+  parentWidth,
 }) => {
-  const [gs] = useState(() => new GridScope<ISavedReport>());
+  const [tscope] = useState(() => new XmTableScope<ISavedReport>());
   const { readonly } = GLOB.userInfo;
-  const columns: ColProps<ISavedReport & IGridEntry>[] = [
+  const columns: ColProps<ISavedReport & XmTableEntry>[] = [
     {
       title: 'Label',
       dataIndex: 'label',
@@ -150,13 +152,14 @@ const ReporterTable: FC<Props> = ({
   ];
 
   return (
-    <gs.Grid
+    <tscope.XmTable
       columns={columns}
       dataSource={dataReports}
       pagination={false}
       rowKey={(record) => record.report_id}
-      topOffset={160}
+      fillHeight
       loading={spinLoader}
+      widthOptions={{ parentWidth }}
     />
   );
 };

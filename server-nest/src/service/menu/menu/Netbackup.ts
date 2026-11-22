@@ -1,15 +1,15 @@
-import { ClassKey } from '@xormon/common/constants/class.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { BOX_TYPE, GRAPH_INTERVAL, METRIC_AGGREGATE, TEXT_STYLE_CLASS } from "@xormon/common/constants/pageResponse.constants";
-import { MenuFolder, MenuLink, Newable } from "@xormon/common/menuResponse.dto";
-import { Box, ChartType, Metric, MetricAggregate, MultiGraphBox, Page, Tab, TextBox } from "@xormon/common/pageResponse.dto";
+import { ClassKey } from '@const/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { BOX_TYPE, GRAPH_INTERVAL, METRIC_AGGREGATE, TEXT_STYLE_CLASS } from "@const/pageResponse.constants";
+import { MenuFolder, MenuLink, Newable } from "@dto/menuResponse.dto";
+import { Box, ChartType, Metric, MetricAggregate, MultiGraphBox, Page, Tab, TextBox } from "@dto/pageResponse.dto";
 import { Color } from "@const/color.constants";
 import { MetricsWrapper } from "@xormon/service/metrics/MetricsWrapper";
 import { AbstractFolder, AbstractPage } from "./AbstractMenu";
 import { MPDefault, TabFactory } from "./TabFactory";
 import { Table, getTableInfoFromJSON } from "./Table";
 import { getDataSource } from "@xormon/config/dataSource";
-import { CustomTable } from '@xormon/entity/customTable.entity';
+import { CustomTable } from '@entity/customTable.entity';
 import { HealthStatus } from './HealthStatus';
 import { filterChildren } from '../utils';
 import { ACLCheck } from "@xormon/service/acl/ACLCheck";
@@ -464,14 +464,14 @@ export class NetbackupDevicetotalsPage extends NetbackupSingleItemPage {
             { metric: "read", default: MPDefault.READ_LINE },
             { metric: "write", default: MPDefault.WRITE_LINE }
         ]);
-        tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.LINE }, 'Sum', undefined, true);
-        tabFactory.addTab("Read", { metric: "read", default: MPDefault.READ_LINE }, 'Read', undefined, true);
-        tabFactory.addTab("Write", { metric: "write", default: MPDefault.WRITE_LINE }, 'Write', undefined, true);
-        tabFactory.addTab("Job Success", { metric: "jobs_success", default: MPDefault.LINE }, 'Jobs Success', undefined, true);
-        tabFactory.addTab("Job Fail", { metric: "jobs_fail", default: MPDefault.LINE }, 'Jobs Fail', undefined, true);
-        tabFactory.addTab("Capacity Free", { metric: "capacity_free", color: Color.metric.free, default: MPDefault.AREA_STACKED }, "Capacity Free", undefined, true);
-        tabFactory.addTab("Capacity Used", { metric: "capacity_used", color: Color.metric.used, default: MPDefault.AREA_STACKED }, "Capacity Used", undefined, true);
-        tabFactory.addTab("Capacity Total", { metric: "capacity_total", color: Color.metric.total, default: MPDefault.AREA_STACKED }, "Capacity Total", undefined, true);
+        tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.LINE }, { label: 'Sum', setAggregated: true });
+        tabFactory.addTab("Read", { metric: "read", default: MPDefault.READ_LINE }, { label: 'Read', setAggregated: true });
+        tabFactory.addTab("Write", { metric: "write", default: MPDefault.WRITE_LINE }, { label: 'Write', setAggregated: true });
+        tabFactory.addTab("Job Success", { metric: "jobs_success", default: MPDefault.LINE }, { label: 'Jobs Success', setAggregated: true });
+        tabFactory.addTab("Job Fail", { metric: "jobs_fail", default: MPDefault.LINE }, { label: 'Jobs Fail', setAggregated: true });
+        tabFactory.addTab("Capacity Free", { metric: "capacity_free", color: Color.metric.free, default: MPDefault.AREA_STACKED }, { label: "Capacity Free", setAggregated: true });
+        tabFactory.addTab("Capacity Used", { metric: "capacity_used", color: Color.metric.used, default: MPDefault.AREA_STACKED }, { label: "Capacity Used", setAggregated: true });
+        tabFactory.addTab("Capacity Total", { metric: "capacity_total", color: Color.metric.total, default: MPDefault.AREA_STACKED }, { label: "Capacity Total", setAggregated: true });
         this.page = new Page("Totals", tabFactory.getTabs());
         return this.page;
     }
@@ -616,14 +616,14 @@ export class NetbackupTotalsPage extends NetbackupSingleItemPage {
         //     {metric: "read", default: MPDefault.READ_LINE},
         //     {metric: "write", default: MPDefault.WRITE_LINE}
         // ]);
-        tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.LINE_STACKED }, 'Sum', undefined, true);
-        tabFactory.addTab("Read", { metric: "read", default: MPDefault.LINE_STACKED }, 'Read', undefined, true);
-        tabFactory.addTab("Write", { metric: "write", default: MPDefault.LINE_STACKED }, 'Write', undefined, true);
-        tabFactory.addTab("Job Success", { metric: "jobs_success", default: MPDefault.LINE_STACKED }, 'Jobs Success', undefined, true);
-        tabFactory.addTab("Job Fail", { metric: "jobs_fail", default: MPDefault.LINE_STACKED }, 'Jobs Fail', undefined, true);
-        tabFactory.addTab("Capacity Free", { metric: "capacity_free", color: Color.metric.free, default: MPDefault.AREA_STACKED }, "Capacity Free", undefined, true);
-        tabFactory.addTab("Capacity Used", { metric: "capacity_used", color: Color.metric.used, default: MPDefault.AREA_STACKED }, "Capacity Used", undefined, true);
-        tabFactory.addTab("Capacity Total", { metric: "capacity_total", color: Color.metric.total, default: MPDefault.AREA_STACKED }, "Capacity Total", undefined, true);
+        tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.LINE_STACKED }, { label: 'Sum', setAggregated: true });
+        tabFactory.addTab("Read", { metric: "read", default: MPDefault.LINE_STACKED }, { label: 'Read', setAggregated: true });
+        tabFactory.addTab("Write", { metric: "write", default: MPDefault.LINE_STACKED }, { label: 'Write', setAggregated: true });
+        tabFactory.addTab("Job Success", { metric: "jobs_success", default: MPDefault.LINE_STACKED }, { label: 'Jobs Success', setAggregated: true });
+        tabFactory.addTab("Job Fail", { metric: "jobs_fail", default: MPDefault.LINE_STACKED }, { label: 'Jobs Fail', setAggregated: true });
+        tabFactory.addTab("Capacity Free", { metric: "capacity_free", color: Color.metric.free, default: MPDefault.AREA_STACKED }, { label: "Capacity Free", setAggregated: true });
+        tabFactory.addTab("Capacity Used", { metric: "capacity_used", color: Color.metric.used, default: MPDefault.AREA_STACKED }, { label: "Capacity Used", setAggregated: true });
+        tabFactory.addTab("Capacity Total", { metric: "capacity_total", color: Color.metric.total, default: MPDefault.AREA_STACKED }, { label: "Capacity Total", setAggregated: true });
         this.page = new Page("Totals", tabFactory.getTabs());
         return this.page;
     }
@@ -793,13 +793,13 @@ export class NetbackupNodecapacityPage extends NetbackupSingleItemPage {
         const tabFactory = new TabFactory(ClassKey.BACKUP, HwTypeKey.NETBACKUP, this.subsystem, items.map(item => item.item_id));
         tabFactory.addTab("Free", {
             metric: "capacity_free", color: Color.metric.free, default: MPDefault.AREA_STACKED
-        }, undefined, undefined, true);
+        }, { setAggregated: true });
         tabFactory.addTab("Used", {
             metric: "capacity_used", color: Color.metric.used, default: MPDefault.AREA_STACKED
-        }, undefined, undefined, true);
+        }, { setAggregated: true });
         tabFactory.addTab("Total", {
             metric: "capacity_total", color: Color.metric.total, default: MPDefault.AREA_STACKED
-        }, 'Total', undefined, true);
+        }, { label: 'Total', setAggregated: true });
         this.page = new Page("Capacity", tabFactory.getTabs());
         return this.page;
     }
@@ -827,9 +827,9 @@ export class NetbackupNodedataPage extends NetbackupSingleItemPage {
             { metric: "read", default: MPDefault.READ_LINE },
             { metric: "write", default: MPDefault.WRITE_LINE }
         ]);
-        tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.AREA_STACKED }, 'Sum', undefined, true);
-        tabFactory.addTab("Read", { metric: "read", default: MPDefault.AREA_STACKED }, 'Read', undefined, true);
-        tabFactory.addTab("Write", { metric: "write", default: MPDefault.AREA_STACKED }, 'Write', undefined, true);
+        tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.AREA_STACKED }, { label: 'Sum', setAggregated: true });
+        tabFactory.addTab("Read", { metric: "read", default: MPDefault.AREA_STACKED }, { label: 'Read', setAggregated: true });
+        tabFactory.addTab("Write", { metric: "write", default: MPDefault.AREA_STACKED }, { label: 'Write', setAggregated: true });
         this.page = new Page("Data", tabFactory.getTabs());
         return this.page;
     }
@@ -852,11 +852,11 @@ export class NetbackupNodeactivityPage extends NetbackupSingleItemPage {
         });
 
         const tabFactory = new TabFactory(ClassKey.BACKUP, HwTypeKey.NETBACKUP, this.subsystem, items.map(item => item.item_id));
-        // tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.LINE }, 'Sum', undefined, true);
+        // tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.LINE }, { label: 'Sum', setAggregated: true });
         tabFactory.addTab("Job Success", {
             metric: "jobs_success", default: MPDefault.LINE
-        }, 'Jobs Success', undefined, true);
-        tabFactory.addTab("Job Fail", { metric: "jobs_fail", default: MPDefault.LINE }, 'Jobs Fail', undefined, true);
+        }, { label: 'Jobs Success', setAggregated: true });
+        tabFactory.addTab("Job Fail", { metric: "jobs_fail", default: MPDefault.LINE }, { label: 'Jobs Fail', setAggregated: true });
         this.page = new Page("Activity", tabFactory.getTabs());
         return this.page;
     }
@@ -944,13 +944,13 @@ export class NetbackupPoolcapacityPage extends NetbackupSingleItemPage {
         const tabFactory = new TabFactory(ClassKey.BACKUP, HwTypeKey.NETBACKUP, this.subsystem, items.map(item => item.item_id));
         tabFactory.addTab("Free", {
             metric: "capacity_free", color: Color.metric.free, default: MPDefault.AREA_STACKED
-        }, undefined, undefined, true);
+        }, { setAggregated: true });
         tabFactory.addTab("Used", {
             metric: "capacity_used", color: Color.metric.used, default: MPDefault.AREA_STACKED
-        }, undefined, undefined, true);
+        }, { setAggregated: true });
         tabFactory.addTab("Total", {
             metric: "capacity_total", color: Color.metric.total, default: MPDefault.AREA_STACKED
-        }, 'Total', undefined, true);
+        }, { label: 'Total', setAggregated: true });
         this.page = new Page("Capacity", tabFactory.getTabs());
         return this.page;
     }
@@ -977,9 +977,9 @@ export class NetbackupPooldataPage extends NetbackupSingleItemPage {
             { metric: "read", default: MPDefault.READ_LINE },
             { metric: "write", default: MPDefault.WRITE_LINE }
         ]);
-        tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.AREA_STACKED }, 'Sum', undefined, true);
-        tabFactory.addTab("Read", { metric: "read", default: MPDefault.AREA_STACKED }, 'Read', undefined, true);
-        tabFactory.addTab("Write", { metric: "write", default: MPDefault.AREA_STACKED }, 'Write', undefined, true);
+        tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.AREA_STACKED }, { label: 'Sum', setAggregated: true });
+        tabFactory.addTab("Read", { metric: "read", default: MPDefault.AREA_STACKED }, { label: 'Read', setAggregated: true });
+        tabFactory.addTab("Write", { metric: "write", default: MPDefault.AREA_STACKED }, { label: 'Write', setAggregated: true });
         this.page = new Page("Data", tabFactory.getTabs());
         return this.page;
     }
@@ -1002,11 +1002,11 @@ export class NetbackupPoolactivityPage extends NetbackupSingleItemPage {
         });
 
         const tabFactory = new TabFactory(ClassKey.BACKUP, HwTypeKey.NETBACKUP, this.subsystem, items.map(item => item.item_id));
-        // tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.LINE }, 'Sum', undefined, true);
+        // tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.LINE }, { label: 'Sum', setAggregated: true });
         tabFactory.addTab("Job Success", {
             metric: "jobs_success", default: MPDefault.LINE
-        }, 'Jobs Success', undefined, true);
-        tabFactory.addTab("Job Fail", { metric: "jobs_fail", default: MPDefault.LINE }, 'Jobs Fail', undefined, true);
+        }, { label: 'Jobs Success', setAggregated: true });
+        tabFactory.addTab("Job Fail", { metric: "jobs_fail", default: MPDefault.LINE }, { label: 'Jobs Fail', setAggregated: true });
         this.page = new Page("Activity", tabFactory.getTabs());
         return this.page;
     }
@@ -1110,13 +1110,13 @@ export class NetbackupHostcapacityPage extends NetbackupSingleItemPage {
         const tabFactory = new TabFactory(ClassKey.BACKUP, HwTypeKey.NETBACKUP, this.subsystem, items.map(item => item.item_id));
         tabFactory.addTab("Free", {
             metric: "capacity_free", color: Color.metric.free, default: MPDefault.AREA_STACKED
-        }, undefined, undefined, true);
+        }, { setAggregated: true });
         tabFactory.addTab("Used", {
             metric: "capacity_used", color: Color.metric.used, default: MPDefault.AREA_STACKED
-        }, undefined, undefined, true);
+        }, { setAggregated: true });
         tabFactory.addTab("Total", {
             metric: "capacity_total", color: Color.metric.total, default: MPDefault.AREA_STACKED
-        }, 'Total', undefined, true);
+        }, { label: 'Total', setAggregated: true });
         this.page = new Page("Capacity", tabFactory.getTabs());
         return this.page;
     }
@@ -1143,9 +1143,9 @@ export class NetbackupHostdataPage extends NetbackupSingleItemPage {
             { metric: "read", default: MPDefault.READ_LINE },
             { metric: "write", default: MPDefault.WRITE_LINE },
         ]);
-        tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.AREA_STACKED }, 'Sum', undefined, true);
-        tabFactory.addTab("Read", { metric: "read", default: MPDefault.AREA_STACKED }, 'Read', undefined, true);
-        tabFactory.addTab("Write", { metric: "write", default: MPDefault.AREA_STACKED }, 'Write', undefined, true);
+        tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.AREA_STACKED }, { label: 'Sum', setAggregated: true });
+        tabFactory.addTab("Read", { metric: "read", default: MPDefault.AREA_STACKED }, { label: 'Read', setAggregated: true });
+        tabFactory.addTab("Write", { metric: "write", default: MPDefault.AREA_STACKED }, { label: 'Write', setAggregated: true });
         this.page = new Page("Data", tabFactory.getTabs());
         return this.page;
     }
@@ -1168,11 +1168,11 @@ export class NetbackupHostactivityPage extends NetbackupSingleItemPage {
         });
 
         const tabFactory = new TabFactory(ClassKey.BACKUP, HwTypeKey.NETBACKUP, this.subsystem, items.map(item => item.item_id));
-        // tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.LINE }, 'Sum', undefined, true);
+        // tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.LINE }, { label: 'Sum', setAggregated: true });
         tabFactory.addTab("Job Success", {
             metric: "jobs_success", default: MPDefault.LINE
-        }, 'Jobs Success', undefined, true);
-        tabFactory.addTab("Job Fail", { metric: "jobs_fail", default: MPDefault.LINE }, 'Jobs Fail', undefined, true);
+        }, { label: 'Jobs Success', setAggregated: true });
+        tabFactory.addTab("Job Fail", { metric: "jobs_fail", default: MPDefault.LINE }, { label: 'Jobs Fail', setAggregated: true });
         this.page = new Page("Activity", tabFactory.getTabs());
         return this.page;
     }
@@ -1286,9 +1286,9 @@ export class NetbackupMediaserverdataPage extends NetbackupSingleItemPage {
             { metric: "read", default: MPDefault.READ_LINE },
             { metric: "write", default: MPDefault.WRITE_LINE },
         ]);
-        tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.AREA_STACKED }, 'Sum', undefined, true);
-        tabFactory.addTab("Read", { metric: "read", default: MPDefault.AREA_STACKED }, 'Read', undefined, true);
-        tabFactory.addTab("Write", { metric: "write", default: MPDefault.AREA_STACKED }, 'Write', undefined, true);
+        tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.AREA_STACKED }, { label: 'Sum', setAggregated: true });
+        tabFactory.addTab("Read", { metric: "read", default: MPDefault.AREA_STACKED }, { label: 'Read', setAggregated: true });
+        tabFactory.addTab("Write", { metric: "write", default: MPDefault.AREA_STACKED }, { label: 'Write', setAggregated: true });
         this.page = new Page("Data", tabFactory.getTabs());
         return this.page;
     }
@@ -1309,8 +1309,8 @@ export class NetbackupMediaserveractivityPage extends NetbackupSingleItemPage {
         });
 
         const tabFactory = new TabFactory(ClassKey.BACKUP, HwTypeKey.NETBACKUP, this.subsystem, items.map(item => item.item_id));
-        tabFactory.addTab("Job Success", { metric: "jobs_success", default: MPDefault.LINE }, 'Jobs Success', undefined, true);
-        tabFactory.addTab("Job Fail", { metric: "jobs_fail", default: MPDefault.LINE }, 'Jobs Fail', undefined, true);
+        tabFactory.addTab("Job Success", { metric: "jobs_success", default: MPDefault.LINE }, { label: 'Jobs Success', setAggregated: true });
+        tabFactory.addTab("Job Fail", { metric: "jobs_fail", default: MPDefault.LINE }, { label: 'Jobs Fail', setAggregated: true });
         this.page = new Page("Activity", tabFactory.getTabs());
         return this.page;
     }
@@ -1420,13 +1420,13 @@ export class NetbackupStucapacityPage extends NetbackupSingleItemPage {
         const tabFactory = new TabFactory(ClassKey.BACKUP, HwTypeKey.NETBACKUP, this.subsystem, items.map(item => item.item_id));
         tabFactory.addTab("Free", {
             metric: "capacity_free", color: Color.metric.free, default: MPDefault.AREA_STACKED
-        }, undefined, undefined, true);
+        }, { setAggregated: true });
         tabFactory.addTab("Used", {
             metric: "capacity_used", color: Color.metric.used, default: MPDefault.AREA_STACKED
-        }, undefined, undefined, true);
+        }, { setAggregated: true });
         tabFactory.addTab("Total", {
             metric: "capacity_total", color: Color.metric.total, default: MPDefault.AREA_STACKED
-        }, 'Total', undefined, true);
+        }, { label: 'Total', setAggregated: true });
         this.page = new Page("Capacity", tabFactory.getTabs());
         return this.page;
     }
@@ -1453,9 +1453,9 @@ export class NetbackupStudataPage extends NetbackupSingleItemPage {
             { metric: "read", default: MPDefault.READ_LINE },
             { metric: "write", default: MPDefault.WRITE_LINE },
         ]);
-        tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.AREA_STACKED }, 'Sum', undefined, true);
-        tabFactory.addTab("Read", { metric: "read", default: MPDefault.AREA_STACKED }, 'Read', undefined, true);
-        tabFactory.addTab("Write", { metric: "write", default: MPDefault.AREA_STACKED }, 'Write', undefined, true);
+        tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.AREA_STACKED }, { label: 'Sum', setAggregated: true });
+        tabFactory.addTab("Read", { metric: "read", default: MPDefault.AREA_STACKED }, { label: 'Read', setAggregated: true });
+        tabFactory.addTab("Write", { metric: "write", default: MPDefault.AREA_STACKED }, { label: 'Write', setAggregated: true });
         this.page = new Page("Data", tabFactory.getTabs());
         return this.page;
     }
@@ -1478,11 +1478,11 @@ export class NetbackupStuactivityPage extends NetbackupSingleItemPage {
         });
 
         const tabFactory = new TabFactory(ClassKey.BACKUP, HwTypeKey.NETBACKUP, this.subsystem, items.map(item => item.item_id));
-        // tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.LINE }, 'Sum', undefined, true);
+        // tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.LINE }, { label: 'Sum', setAggregated: true });
         tabFactory.addTab("Job Success", {
             metric: "jobs_success", color: Color.metric.success, default: MPDefault.LINE
-        }, 'Jobs Success', undefined, true);
-        tabFactory.addTab("Job Fail", { metric: "jobs_fail", color: Color.metric.fail, default: MPDefault.LINE }, 'Jobs Fail', undefined, true);
+        }, { label: 'Jobs Success', setAggregated: true });
+        tabFactory.addTab("Job Fail", { metric: "jobs_fail", color: Color.metric.fail, default: MPDefault.LINE }, { label: 'Jobs Fail', setAggregated: true });
         this.page = new Page("Activity", tabFactory.getTabs());
         return this.page;
     }
@@ -1598,13 +1598,13 @@ export class NetbackupPolicycapacityPage extends NetbackupSingleItemPage {
         const tabFactory = new TabFactory(ClassKey.BACKUP, HwTypeKey.NETBACKUP, this.subsystem, items.map(item => item.item_id));
         tabFactory.addTab("Free", {
             metric: "capacity_free", color: Color.metric.free, default: MPDefault.AREA_STACKED
-        }, undefined, undefined, true);
+        }, { setAggregated: true });
         tabFactory.addTab("Used", {
             metric: "capacity_used", color: Color.metric.used, default: MPDefault.AREA_STACKED
-        }, undefined, undefined, true);
+        }, { setAggregated: true });
         tabFactory.addTab("Total", {
             metric: "capacity_total", color: Color.metric.total, default: MPDefault.AREA_STACKED
-        }, 'Total', undefined, true);
+        }, { label: 'Total', setAggregated: true });
         this.page = new Page("Capacity", tabFactory.getTabs());
         return this.page;
     }
@@ -1631,9 +1631,9 @@ export class NetbackupPolicydataPage extends NetbackupSingleItemPage {
             { metric: "read", default: MPDefault.READ_LINE },
             { metric: "write", default: MPDefault.WRITE_LINE },
         ]);
-        tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.AREA_STACKED }, 'Sum', undefined, true);
-        tabFactory.addTab("Read", { metric: "read", default: MPDefault.AREA_STACKED }, 'Read', undefined, true);
-        tabFactory.addTab("Write", { metric: "write", default: MPDefault.AREA_STACKED }, 'Write', undefined, true);
+        tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.AREA_STACKED }, { label: 'Sum', setAggregated: true });
+        tabFactory.addTab("Read", { metric: "read", default: MPDefault.AREA_STACKED }, { label: 'Read', setAggregated: true });
+        tabFactory.addTab("Write", { metric: "write", default: MPDefault.AREA_STACKED }, { label: 'Write', setAggregated: true });
         this.page = new Page("Data", tabFactory.getTabs());
         return this.page;
     }
@@ -1656,11 +1656,11 @@ export class NetbackupPolicyactivityPage extends NetbackupSingleItemPage {
         });
 
         const tabFactory = new TabFactory(ClassKey.BACKUP, HwTypeKey.NETBACKUP, this.subsystem, items.map(item => item.item_id));
-        // tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.LINE }, 'Sum', undefined, true);
+        // tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.LINE }, { label: 'Sum', setAggregated: true });
         tabFactory.addTab("Job Success", {
             metric: "jobs_success", default: MPDefault.LINE
-        }, 'Jobs Success', undefined, true);
-        tabFactory.addTab("Job Fail", { metric: "jobs_fail", default: MPDefault.LINE }, 'Jobs Fail', undefined, true);
+        }, { label: 'Jobs Success', setAggregated: true });
+        tabFactory.addTab("Job Fail", { metric: "jobs_fail", default: MPDefault.LINE }, { label: 'Jobs Fail', setAggregated: true });
         this.page = new Page("Activity", tabFactory.getTabs());
         return this.page;
     }
@@ -1788,13 +1788,13 @@ export class NetbackupVolumecapacityPage extends NetbackupSingleItemPage {
         const tabFactory = new TabFactory(ClassKey.BACKUP, HwTypeKey.NETBACKUP, this.subsystem, items.map(item => item.item_id));
         tabFactory.addTab("Free", {
             metric: "capacity_free", color: Color.metric.free, default: MPDefault.AREA_STACKED
-        }, undefined, undefined, true);
+        }, { setAggregated: true });
         tabFactory.addTab("Used", {
             metric: "capacity_used", color: Color.metric.used, default: MPDefault.AREA_STACKED
-        }, undefined, undefined, true);
+        }, { setAggregated: true });
         tabFactory.addTab("Total", {
             metric: "capacity_total", color: Color.metric.total, default: MPDefault.AREA_STACKED
-        }, 'Total', undefined, true);
+        }, { label: 'Total', setAggregated: true });
         this.page = new Page("Capacity", tabFactory.getTabs());
         return this.page;
     }
@@ -1821,9 +1821,9 @@ export class NetbackupVolumedataPage extends NetbackupSingleItemPage {
             { metric: "read", default: MPDefault.READ_LINE },
             { metric: "write", default: MPDefault.WRITE_LINE },
         ]);
-        tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.AREA_STACKED }, 'Sum', undefined, true);
-        tabFactory.addTab("Read", { metric: "read", default: MPDefault.AREA_STACKED }, 'Read', undefined, true);
-        tabFactory.addTab("Write", { metric: "write", default: MPDefault.AREA_STACKED }, 'Write', undefined, true);
+        tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.AREA_STACKED }, { label: 'Sum', setAggregated: true });
+        tabFactory.addTab("Read", { metric: "read", default: MPDefault.AREA_STACKED }, { label: 'Read', setAggregated: true });
+        tabFactory.addTab("Write", { metric: "write", default: MPDefault.AREA_STACKED }, { label: 'Write', setAggregated: true });
         this.page = new Page("Data", tabFactory.getTabs());
         return this.page;
     }
@@ -1846,11 +1846,11 @@ export class NetbackupVolumeactivityPage extends NetbackupSingleItemPage {
         });
 
         const tabFactory = new TabFactory(ClassKey.BACKUP, HwTypeKey.NETBACKUP, this.subsystem, items.map(item => item.item_id));
-        // tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.LINE }, 'Sum', undefined, true);
+        // tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.LINE }, { label: 'Sum', setAggregated: true });
         tabFactory.addTab("Job Success", {
             metric: "jobs_success", default: MPDefault.LINE
-        }, 'Jobs Success', undefined, true);
-        tabFactory.addTab("Job Fail", { metric: "jobs_fail", default: MPDefault.LINE }, 'Jobs Fail', undefined, true);
+        }, { label: 'Jobs Success', setAggregated: true });
+        tabFactory.addTab("Job Fail", { metric: "jobs_fail", default: MPDefault.LINE }, { label: 'Jobs Fail', setAggregated: true });
         this.page = new Page("Activity", tabFactory.getTabs());
         return this.page;
     }
@@ -2027,7 +2027,7 @@ export class NetbackupJobactivityPage extends NetbackupSingleItemPage {
         });
 
         const tabFactory = new TabFactory(ClassKey.BACKUP, HwTypeKey.NETBACKUP, this.subsystem, items.map(item => item.item_id));
-        // tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.LINE }, 'Sum', undefined, true);
+        // tabFactory.addTab("Sum", { metric: "data_rate", default: MPDefault.LINE }, { label: 'Sum', setAggregated: true });
         tabFactory.addTab("Total", [
             { metric: "jobs_success", default: MPDefault.LINE },
             { metric: "jobs_fail", default: MPDefault.LINE },
@@ -2035,10 +2035,10 @@ export class NetbackupJobactivityPage extends NetbackupSingleItemPage {
             { metric: "jobs_partial", default: MPDefault.LINE }
         ]
         );
-        tabFactory.addTab("Job Success", { metric: "jobs_success", default: MPDefault.LINE }, 'Jobs Success', undefined, true);
-        tabFactory.addTab("Job Fail", { metric: "jobs_fail", default: MPDefault.LINE }, 'Jobs Fail', undefined, true);
-        tabFactory.addTab("Job Active", { metric: "jobs_active", default: MPDefault.LINE }, 'Jobs Active', undefined, true);
-        tabFactory.addTab("Job Partial", { metric: "jobs_partial", default: MPDefault.LINE }, 'Jobs Partial', undefined, true);
+        tabFactory.addTab("Job Success", { metric: "jobs_success", default: MPDefault.LINE }, { label: 'Jobs Success', setAggregated: true });
+        tabFactory.addTab("Job Fail", { metric: "jobs_fail", default: MPDefault.LINE }, { label: 'Jobs Fail', setAggregated: true });
+        tabFactory.addTab("Job Active", { metric: "jobs_active", default: MPDefault.LINE }, { label: 'Jobs Active', setAggregated: true });
+        tabFactory.addTab("Job Partial", { metric: "jobs_partial", default: MPDefault.LINE }, { label: 'Jobs Partial', setAggregated: true });
         this.page = new Page("Activity", tabFactory.getTabs());
         return this.page;
     }
@@ -2251,7 +2251,7 @@ export class NetbackupJobtablePage extends NetbackupSingleItemPage {
                         metricDef[key] = prop[key];
                     }
                 }
-                let body = getTableInfoFromJSON(JSON.parse(jsonBody.table_contents), tableDefinitions[tableName], metricDef);
+                let body = await getTableInfoFromJSON(JSON.parse(jsonBody.table_contents), tableDefinitions[tableName], metricDef);
                 table.fillTableAtOnce(body.header, body.rows);
             }
             tabs.push({

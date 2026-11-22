@@ -35,6 +35,19 @@ export class ManagedSwitchProcessor extends BaseProcessor {
     return sw.name || sw.switch_id || sw.health_alias || sw.description || sw.serial || 'unknown';
   }
 
+  /**
+   * Port label: plain `portName`, with a Cisco-style `[description]` suffix
+   * when the CMDB port description is set (e.g. `port1 [Uplink to core]`).
+   * No switch-name prefix: the port ObjectItem's parent is already the
+   * switch (see generateArchitecture -- parent chain [swId], never the
+   * FortiGate device), so the switch is unambiguous from menu/table context
+   * and repeating it in the label is redundant.
+   */
+  static portLabel(portName: string, description?: string): string {
+    const desc = description?.trim();
+    return desc ? `${portName} [${desc}]` : portName;
+  }
+
   override generateArchitecture(data: FortigateFetchedData): ArchitectureNode[] {
     const deviceId = ObjectHierarchyHelper.deviceItemId(this.hostcfgId);
     const out: ArchitectureNode[] = [];
@@ -55,7 +68,7 @@ export class ManagedSwitchProcessor extends BaseProcessor {
       for (const port of sw.ports || []) {
         const portName = port.interface_name || 'port';
         const portId = ObjectHierarchyHelper.managedSwitchPortItemId(this.hostcfgId, sw.serial || 'unknown', portName);
-        const portLabel = `${swLabel}.${portName}`;
+        const portLabel = ManagedSwitchProcessor.portLabel(portName, port.description);
         out.push(
           ObjectHierarchyHelper.createNode(
             portId,
@@ -95,6 +108,10 @@ export class ManagedSwitchProcessor extends BaseProcessor {
         join_time_raw: joinTimeRaw != null ? String(joinTimeRaw) : '',
         uptime: this.formatUptime(sw.uptime),
         fortilink_interface: this.str(sw.fgt_peer_intf_name),
+        // Menu gating for System (CPU/Mem/Temp): true only when /health merge filled at least one.
+        has_switch_health: this.boolStr(
+          sw.cpu_usage != null || sw.mem_usage != null || sw.temperature != null,
+        ),
         // Aliases for the global LAN Configuration table (LanConfigurationPage).
         ip_address: joinValidIps([connectingFrom]),
         version: osVersion,

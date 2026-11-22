@@ -1,32 +1,32 @@
 import { ClassKey } from "@const/class.constants";
+import { HwTypeKey } from "@const/hwTypeKey.constants";
 import { VendorModelKey } from "@dto/hostCfgResponse.dto";
-import { VendorWithModelsDTO } from "@dto/vendor.dto";
+import { VendorModelDTO, VendorWithModelsDTO } from "@dto/vendor.dto";
 import { BaseDeviceProps } from "@hostcfgs/deviceProps";
-import { Card, Checkbox, Form, Input, Select } from "antd";
+import { Card, Checkbox, Form, Input } from "antd";
 import { RuleObject } from "antd/es/form";
 import { StoreValue } from "antd/es/form/interface";
 import { DefaultOptionType } from "antd/es/select";
 import { AxiosError } from "axios";
 import { debounce, merge } from "lodash-es";
 import { FC, useCallback, useEffect, useRef, useState } from "react";
+import { XmHelp } from "src/component/help/XmHelp";
 import { XmSelect } from "src/component/select/XmSelect";
 import { useDeviceStore } from "src/content/configuration/device/stor/deviceStore";
 import { Const } from "src/data/Const";
-import { GLOB } from "src/util/Glob";
-import { nameof } from "ts-simple-nameof";
-import { XmHelp } from "src/component/help/XmHelp";
+import { Label } from "src/data/Label";
 import { BasicFormProps, HostCfgCardProps } from "src/data/props";
 import { Log } from "src/service/log.service";
+import { GLOB } from "src/util/Glob";
+import { nameof } from "ts-simple-nameof";
+import CustomLinksFormList from "../../../tools/cmdb/customLinks/CustomLinksFormList";
 import { createHostCfg, updateHostCfg } from "../ConfigurationService";
 import { DeviceType, HostCfgDialogProps, HostCfgItem } from "../ConfigurationTypes";
 import { AbstractDevice } from "./AbstractDevice";
 import { HwTypeStatic, deviceHwType } from "./deviceRegister";
-import CustomLinksFormList from "../../../tools/cmdb/customLinks/CustomLinksFormList";
 
 //do not remove, invokes vendor decorators
 export * as data from "src/data/Vendor";
-
-const { Option, OptGroup } = Select;
 
 const VEN_DEV_SEP = '__';
 
@@ -34,31 +34,44 @@ function getAllowedVendorStorOptions(vendors: VendorWithModelsDTO[]) {
   return vendors.filter(v => GLOB.menuService.hwTypes.some(ht => v.models.some(m => m.hw_type === ht.hw_type)));
 }
 
-function getVendorSanLanOptions(vendors: VendorWithModelsDTO[]) {
+function getVendorSanLanOptions(vendors: VendorWithModelsDTO[], deviceType: DeviceType['deviceType'], disabledHwTypes: string[]): DefaultOptionType[] {
   return getAllowedVendorStorOptions(vendors)
-    .sort((a, b) => a.vendor_label.localeCompare(b.vendor_label)).map(v => v.models
+    .sort((a, b) => a.vendor_label.localeCompare(b.vendor_label)).flatMap(v => v.models
       .filter(m => GLOB.menuService.hwTypes.some(ht => m.hw_type === ht.hw_type))
       .sort((a, b) => a.label.localeCompare(b.label))
-      .map(m => <Option key={v.vendor_key + m.model_key} value={getVenDevKey(v.vendor_key, m.model_key)}>{m.label}</Option>));
+      .map(m => getModelOption(v, m, disabledHwTypes, (withVendorPrefix(deviceType, v, m) ? (v.vendor_label + ' ') : '') + m.label)));
+}
+
+/** SAN models get the vendor prefix; LAN models carry it in their own label, except F5 ("F5 Big-IP"). */
+function withVendorPrefix(deviceType: DeviceType['deviceType'], vendor: VendorWithModelsDTO, model: VendorModelDTO) {
+  if (model.hw_type === HwTypeKey.F5LOADBALANCER) return true;
+  return deviceType === ClassKey.SAN && vendor.vendor_label !== model.label;
 }
 
 function getVenDevKey(vendor_key: string, model_key: string) {
   return vendor_key + VEN_DEV_SEP + model_key;
 }
 
-function getVendorStorageOptions(vendors: VendorWithModelsDTO[]) {
-  return getAllowedVendorStorOptions(vendors)
-    .sort((a, b) => a.vendor_label.localeCompare(b.vendor_label)).map(v => <OptGroup key={v.vendor_key} label={v.vendor_label}>
-      {v.models.filter(m => GLOB.menuService.hwTypes.some(ht => m.hw_type === ht.hw_type))
-        .sort((a, b) => a.label.localeCompare(b.label)).map(m => <Option key={getVenDevKey(v.vendor_key, m.model_key)} value={getVenDevKey(v.vendor_key, m.model_key)}>{m.label}</Option>)}
-    </OptGroup>);
+function getModelOption(vendor: VendorWithModelsDTO, model: VendorModelDTO, disabledHwTypes: string[], label = model.label): DefaultOptionType {
+  const limited = disabledHwTypes.includes(model.hw_type);
+  return { value: getVenDevKey(vendor.vendor_key, model.model_key), label, disabled: limited, title: limited ? Label.LICENSE_LIMIT : undefined };
 }
 
-function getVendorOptions(deviceType: DeviceType['deviceType'], vendors: VendorWithModelsDTO[]) {
-  if ([ClassKey.LAN, ClassKey.SAN, ClassKey.SERVERSP].includes(deviceType))
-    return getVendorSanLanOptions(vendors);
+function getVendorStorageOptions(vendors: VendorWithModelsDTO[], disabledHwTypes: string[]): DefaultOptionType[] {
+  return getAllowedVendorStorOptions(vendors)
+    .sort((a, b) => a.vendor_label.localeCompare(b.vendor_label)).map(v => ({
+      label: v.vendor_label,
+      options: v.models.filter(m => GLOB.menuService.hwTypes.some(ht => m.hw_type === ht.hw_type))
+        .sort((a, b) => a.label.localeCompare(b.label))
+        .map(m => getModelOption(v, m, disabledHwTypes)),
+    }));
+}
 
-  return getVendorStorageOptions(vendors);
+function getVendorOptions(deviceType: DeviceType['deviceType'], vendors: VendorWithModelsDTO[], disabledHwTypes: string[] = []) {
+  if ([ClassKey.LAN, ClassKey.SAN].includes(deviceType))
+    return getVendorSanLanOptions(vendors, deviceType, disabledHwTypes);
+
+  return getVendorStorageOptions(vendors, disabledHwTypes);
 }
 
 function parseVendorModelKey(key: string) {
@@ -79,12 +92,12 @@ export function getVendorDeviceLabel(hostCfg: HostCfgItem, vendors: VendorWithMo
   return vd.vendor?.vendor_label + (vd.device?.label ? (" " + vd.device.label) : "");
 }
 
-export const BaseForm: FC<HostCfgDialogProps> = ({ vendors, ...props }) => {
+export const BaseForm: FC<HostCfgDialogProps> = ({ vendors, disabledHwTypes, ...props }) => {
   const { itemToEdit, common, devices } = props;
 
   const add = useDeviceStore(s => s.add);
   const replace = useDeviceStore(s => s.replace);
-  const deviceRef = useRef<AbstractDevice<BaseDeviceProps>>();
+  const deviceRef = useRef<AbstractDevice<BaseDeviceProps>>(undefined);
   const [DeviceCmp, setDeviceCmp] = useState<{ Cls: HwTypeStatic<AbstractDevice<BaseDeviceProps, unknown>>; }>();
   const [state, setState] = useState<HostCfgItem>(() => {
     if (itemToEdit) {
@@ -209,13 +222,10 @@ export const BaseForm: FC<HostCfgDialogProps> = ({ vendors, ...props }) => {
       <Form.Item label="Vendor device" name={path(t => t.data.device)} rules={[{ required: true }]}>
         <XmSelect ignoreReadonly disabled={!!itemToEdit} onChange={onDeviceChange}
           showSearch={{
-            filterOption: (input, option) => {
-              const lower = input.toLowerCase();
-              return option.children?.toString().toLowerCase().includes(lower) || (option.label as string)?.toString().toLowerCase().includes(lower);
-            }
-          }}>
-          {getVendorOptions(common.deviceType, vendors)}
-        </XmSelect>
+            filterOption: (input, option) => (option.label as string)?.toString().toLowerCase().includes(input.toLowerCase())
+          }}
+          options={getVendorOptions(common.deviceType, vendors, isEdit() ? [] : disabledHwTypes)}
+        />
       </Form.Item>
 
     </Card>

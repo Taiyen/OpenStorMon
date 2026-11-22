@@ -210,8 +210,13 @@ sub collect {
   return $ms_status;
 }
 
+# API port from the hostcfg, 443 when unset.
+sub api_port {
+  return $cfg->{'apiPort'} || 443;
+}
+
 sub login {
-  my $url = "https://$cfg->{'apiHost'}/api/rest/users/login";
+  my $url = "https://$cfg->{'apiHost'}:" . api_port() . "/api/rest/users/login";
   my %hash_filter;
   $hash_filter{"username"} = "$cfg->{'apiUsername'}";
   $hash_filter{"password"} = "$cfg->{'apiPassword'}";
@@ -244,7 +249,7 @@ sub login {
 
 sub logout {
   my $cookie = shift;
-  my $url = "https://$cfg->{'apiHost'}/api/rest/users/logout";
+  my $url = "https://$cfg->{'apiHost'}:" . api_port() . "/api/rest/users/logout";
   my $ua  = LWP::UserAgent->new( ssl_opts => { SSL_cipher_list => 'DEFAULT:!DH', verify_hostname => 0, SSL_verify_mode => 0 } );
   my $req = HTTP::Request->new( POST => $url );
   $req->header( 'Content-Type' => 'application/json' );
@@ -400,7 +405,7 @@ sub cmd {
     $type = "GET";
   }
 
-  my $url = "https://$cfg->{'apiHost'}/api/rest/$element";
+  my $url = "https://$cfg->{'apiHost'}:" . api_port() . "/api/rest/$element";
   my $ua  = LWP::UserAgent->new( ssl_opts => { SSL_cipher_list => 'DEFAULT:!DH', verify_hostname => 0, SSL_verify_mode => 0 } );
   my $req = HTTP::Request->new( $type => $url );
   $req->header( 'Content-Type' => 'application/json' );
@@ -1803,29 +1808,14 @@ sub process_subsystem {
         my $block_size_r  = "";
         my $block_size_w  = "";
         # calculate block size
-        if ( Xormon::isdigit($io_rate) && Xormon::isdigit($data_rate) ) {
-          if ( $io_rate == 0 ) {
-            $block_size = 0;
-          }
-          else{
-            $block_size = Xormon::formatNumberByType("float4", ($data_rate / $io_rate));
-          }
+        if ( Xormon::isdigit($io_rate) && Xormon::isdigit($data_rate) && $io_rate != 0 ) {
+          $block_size = Xormon::formatNumberByType("float4", ($data_rate / $io_rate));
         }
-        if ( Xormon::isdigit($io_r) && Xormon::isdigit($data_r) ) {
-          if ( $io_r == 0 ) {
-            $block_size_r = 0;
-          }
-          else{
-            $block_size_r = Xormon::formatNumberByType("float4", ($data_r / $io_r));
-          }
+        if ( Xormon::isdigit($io_r) && Xormon::isdigit($data_r) && $io_r != 0 ) {
+          $block_size_r = Xormon::formatNumberByType("float4", ($data_r / $io_r));
         }
-        if ( Xormon::isdigit($io_w) && Xormon::isdigit($data_w) ) {
-          if ( $io_w == 0 ) {
-            $block_size_w = 0;
-          }
-          else{
-            $block_size_w = Xormon::formatNumberByType("float4", ($data_w / $io_w));
-          }
+        if ( Xormon::isdigit($io_w) && Xormon::isdigit($data_w) && $io_w != 0 ) {
+          $block_size_w = Xormon::formatNumberByType("float4", ($data_w / $io_w));
         }
 
         my $total   = defined $ref->{Capacity}         ? $ref->{Capacity}         : "";
@@ -1919,29 +1909,14 @@ sub process_subsystem {
         my $block_size_r  = "";
         my $block_size_w  = "";
         # calculate block size
-        if ( Xormon::isdigit($io_rate) && Xormon::isdigit($data_rate) ) {
-          if ( $io_rate == 0 ) {
-            $block_size = 0;
-          }
-          else{
-            $block_size = Xormon::formatNumberByType("float4", ($data_rate / $io_rate));
-          }
+        if ( Xormon::isdigit($io_rate) && Xormon::isdigit($data_rate) && $io_rate != 0 ) {
+          $block_size = Xormon::formatNumberByType("float4", ($data_rate / $io_rate));
         }
-        if ( Xormon::isdigit($io_r) && Xormon::isdigit($data_r) ) {
-          if ( $io_r == 0 ) {
-            $block_size_r = 0;
-          }
-          else{
-            $block_size_r = Xormon::formatNumberByType("float4", ($data_r / $io_r));
-          }
+        if ( Xormon::isdigit($io_r) && Xormon::isdigit($data_r) && $io_r != 0 ) {
+          $block_size_r = Xormon::formatNumberByType("float4", ($data_r / $io_r));
         }
-        if ( Xormon::isdigit($io_w) && Xormon::isdigit($data_w) ) {
-          if ( $io_w == 0 ) {
-            $block_size_w = 0;
-          }
-          else{
-            $block_size_w = Xormon::formatNumberByType("float4", ($data_w / $io_w));
-          }
+        if ( Xormon::isdigit($io_w) && Xormon::isdigit($data_w) && $io_w != 0 ) {
+          $block_size_w = Xormon::formatNumberByType("float4", ($data_w / $io_w));
         }
 
         my $total   = defined $ref->{Capacity}         ? $ref->{Capacity}         : "";
@@ -2339,7 +2314,7 @@ sub connection_test {
   # GET MICROSERVICE DATA for collectors to reuse from DB if they exist
   my $service_data_in = $xormon->getData();
 
-  my ($code, $text) = Xormon::conntest_tcp($cfg->{apiHost}, "443");
+  my ($code, $text) = Xormon::conntest_tcp($cfg->{apiHost}, api_port());
   $test->addSection("API host network connection", $code, $text);
   if ($code == 0){
     # return $test->stop();

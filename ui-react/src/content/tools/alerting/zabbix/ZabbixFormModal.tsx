@@ -1,7 +1,7 @@
 
 import { QuestionCircleOutlined } from '@ant-design/icons';
 import { BasicResponseDTO } from '@dto/basicResponse.dto';
-import { SaveZabbixIntegration, ZabbixIntegration } from '@dto/zabbix.dto';
+import { SaveZabbixIntegration } from '@dto/zabbix.dto';
 import { Button, Checkbox, Col, Form, Input, InputNumber, Modal, Popover, Row, Space } from 'antd';
 import { AxiosError } from 'axios';
 import { FC, useContext, useState } from 'react';
@@ -10,14 +10,12 @@ import { XmSelect } from 'src/component/select/XmSelect';
 import { Log } from 'src/service/log.service';
 import { GLOB } from 'src/util/Glob';
 import { postZabbixIntegration, putZabbixIntegration } from '../alertingService';
-import { ZabbixContext } from './Zabbix';
+import { ZabbixContext, ZabbixFormBody } from './Zabbix';
 
 const formLayout = {
   labelCol: { span: 7 },
   wrapperCol: { span: 17 },
 };
-
-type ZabbixFormBody = ZabbixIntegration & { isUserGroup?: boolean; };
 
 const ZabbixFormModal: FC = () => {
   const { Item } = Form;

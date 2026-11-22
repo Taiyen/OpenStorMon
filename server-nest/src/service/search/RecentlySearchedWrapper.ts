@@ -1,8 +1,8 @@
-import { RecentlySearchedResponseDTO } from "@xormon/common/recentlySearched.dto";
+import { RecentlySearchedResponseDTO } from "@dto/recentlySearched.dto";
 import { getDataSource } from "@xormon/config/dataSource";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
-import { RecentlySearched } from "@xormon/entity/recentlySearched.entity";
-import { User as UserEntity } from '@xormon/entity/user.entity';
+import { ObjectItem } from "@entity/objectItem.entity";
+import { RecentlySearched } from "@entity/recentlySearched.entity";
+import { User as UserEntity } from '@entity/user.entity';
 import { XormonException } from "@xormon/exception/xormon.exception";
 import { FindManyOptions, LessThan, LessThanOrEqual, MoreThanOrEqual } from "typeorm";
 
@@ -16,7 +16,7 @@ export class RecentlySearchedWrapper {
     let queryOptions: FindManyOptions<RecentlySearched> = {};
 
     queryOptions.where = { user_id };
-    
+
     if (limit) {
       queryOptions.take = limit;
       queryOptions.order = { updatedAt: 'DESC' };
@@ -39,27 +39,27 @@ export class RecentlySearchedWrapper {
 
   async addRecentlySearched(user_id: string, search_query: string): Promise<[string, string]> {
     const repository = getDataSource().getRepository(RecentlySearched);
-    
+
     // Check if the search query already exists for the user
     const existing = await repository.findOne({ where: { user_id, search_query } });
-  
+
     if (existing) {
       // Update the existing record's updatedAt timestamp
       existing.updatedAt = new Date().toISOString();
       await repository.save(existing);
       return [user_id, search_query];
     }
-  
+
     // Fetch all recently searched queries for the user
     const recentlySearched = await repository.find({ where: { user_id }, order: { updatedAt: 'ASC' } });
-    
+
     const userIdToNum = parseInt(user_id);
 
     const userProps = await RecentlySearchedWrapper.getUserById(userIdToNum);
 
     // if defined, use the user's configuration for the search history limit
     // else use MAX_SIZE
-    
+
     let searchHistoryLimit = userProps.configuration.searchHistoryLimit;
 
     if (searchHistoryLimit === undefined || searchHistoryLimit === null) {
@@ -71,11 +71,11 @@ export class RecentlySearchedWrapper {
       const oldest = recentlySearched[0];
       await repository.delete({ recent_search_id: oldest.recent_search_id });
     }
-  
+
     // Add the new search query
     const newSearch = repository.create({ user_id, search_query, updatedAt: new Date().toISOString() });
     await repository.save(newSearch);
-  
+
     return [user_id, search_query];
   }
 
@@ -135,9 +135,9 @@ export class RecentlySearchedWrapper {
   }
 
   static async getUserById(userId: number) {
-    return await getDataSource().getRepository(UserEntity).findOne({ 
+    return await getDataSource().getRepository(UserEntity).findOne({
       where: {
-        user_id: userId  
+        user_id: userId
       }
     });
   }

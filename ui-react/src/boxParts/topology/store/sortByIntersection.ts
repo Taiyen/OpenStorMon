@@ -1,13 +1,17 @@
-import { TopologyConnection, TopologyItem } from "../../../common/pageResponse.dto";
+import { BaseChild, Child, GroupChildren } from "./types";
+import { TopologyConnection, TopologyItem } from "@dto/pageResponse.dto";
 import { location, Location } from "../constants";
-import { BaseChild, Child, GroupChildren } from "../SvgTopology";
-import { Order } from "./slice/topology";
+
+import { Order } from "./types";
 
 export const sortByIntersection = (processData: GroupChildren[], connections: TopologyConnection[], order: Order[]) => {
+  if (!processData.length)
+    return;
+
   const walkGroups = <T, Nest = string[]>(walk: (group: GroupChildren | Child, nestType?: Nest) => T, nestType?: Nest): T => {
     if (nestType) {
       for (const group of processData) {
-        let result = walk(group, nestType);
+        const result = walk(group, nestType);
         if (result)
           return result;
       }
@@ -20,9 +24,23 @@ export const sortByIntersection = (processData: GroupChildren[], connections: To
   };
 
   const typesInOrder = order.map(o => o.type);
-  type UnassignedConnection = TopologyConnection & Record<Location, boolean>;
-  type AssociatedConnections = Record<Location, (UnassignedConnection & { connectedIdKey: 'sourceId' | 'destinationId'; })[]>;
-  let remainingUnassignedConnections: UnassignedConnection[] = connections.map((conn): UnassignedConnection => ({ ...conn, [location.SOURCE]: false, [location.TARGET]: false }));
+  type ConnectedIdKey = 'sourceId' | 'destinationId';
+  type AssociatedConnections = Record<Location, (TopologyConnection & { connectedIdKey: ConnectedIdKey; })[]>;
+  const endpointKey = (type: string, id: string) => `${type}&${id}`;
+  const connectionsByEndpoint = new Map<string, { conn: TopologyConnection, connectedIdKey: ConnectedIdKey; }[]>();
+  const addEndpoint = (key: string, conn: TopologyConnection, connectedIdKey: ConnectedIdKey) => {
+    const list = connectionsByEndpoint.get(key);
+    if (list)
+      list.push({ conn, connectedIdKey });
+    else
+      connectionsByEndpoint.set(key, [{ conn, connectedIdKey }]);
+  };
+
+  connections.forEach(conn => {
+    addEndpoint(endpointKey(conn.destinationType, conn.destinationId), conn, 'sourceId');
+    addEndpoint(endpointKey(conn.sourceType, conn.sourceId), conn, 'destinationId');
+  });
+
   const getAssociatedConnections = (id: string, type: string): AssociatedConnections => {
     const conns: AssociatedConnections = {
       [location.SOURCE]: [],
@@ -35,20 +53,8 @@ export const sortByIntersection = (processData: GroupChildren[], connections: To
         : location.TARGET;
     };
 
-    remainingUnassignedConnections = remainingUnassignedConnections.filter(conn => {
-      if (conn.destinationType == type && conn.destinationId == id) {
-        conn[location.TARGET] = true;
-        conns[whereAssignConnection(conn.destinationType, conn.sourceType)].push({ ...conn, connectedIdKey: 'sourceId' });
-      }
-
-      if (conn.sourceType == type && conn.sourceId == id) {
-        conn[location.SOURCE] = true;
-        conns[whereAssignConnection(conn.destinationType, conn.sourceType)].push({ ...conn, connectedIdKey: 'destinationId' });
-      }
-
-      const isStillUnassigned = !conn[location.SOURCE] || !conn[location.TARGET];
-      return isStillUnassigned;
-    });
+    for (const { conn, connectedIdKey } of connectionsByEndpoint.get(endpointKey(type, id)) ?? [])
+      conns[whereAssignConnection(conn.destinationType, conn.sourceType)].push({ ...conn, connectedIdKey });
 
     return conns;
   };
@@ -141,7 +147,7 @@ export const sortByIntersection = (processData: GroupChildren[], connections: To
     for (let i = 0; i < 2; i++) {
       for (let j = 0; j < layers.length; j++) {
 
-        let runSortForThisOrder = layers[j].change || layers[j - 1]?.change;
+        const runSortForThisOrder = layers[j].change || layers[j - 1]?.change;
         if (!runSortForThisOrder)
           continue;
 
@@ -298,7 +304,7 @@ const getAllLeafIds = (obj: any, side: Location): string[] => {
       ids.push(node.id);
     } else {
       if (nestProp == 'children') {
-        (node['children'] || []).forEach(traverse);
+        (node.children || []).forEach(traverse);
         return;
       }
 

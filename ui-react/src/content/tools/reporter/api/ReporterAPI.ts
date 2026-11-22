@@ -17,8 +17,8 @@ import axios, { AxiosRequestConfig, AxiosResponse } from 'axios';
 import { postApi, putApi } from 'src/util/apiCalls';
 import { REPORTS_API } from '../interface/constants';
 
-export const getReportsAPI = async () => {
-  const response = await axios.get<GetReportsResponseDTO>(REPORTS_API.URL)
+export const getReportsAPI = async (config?: AxiosRequestConfig) => {
+  const response = await axios.get<GetReportsResponseDTO>(REPORTS_API.URL, config)
   return response
 }
 
@@ -50,17 +50,13 @@ export const deleteReportAPI = async (id: string) => {
   return response
 }
 
-export const getItemsFormAPI = async <T>(url: string): Promise<AxiosResponse<T>> => {
-  const response = await axios.get<T>(url)
+export const getItemsFormAPI = async <T>(url: string, config?: AxiosRequestConfig): Promise<AxiosResponse<T>> => {
+  const response = await axios.get<T>(url, config)
   return response
 }
 
 export const getPDFbyAPI = async (id: string, config?: AxiosRequestConfig) => {
-  const response = await axios.get<Blob>(
-    `/api/reporter/v1/reports/${id}/generate
-  `,
-    config
-  )
+  const response = await axios.post<Blob>(`/api/reporter/v1/reports/${id}/generate`, undefined, config)
   return response
 }
 

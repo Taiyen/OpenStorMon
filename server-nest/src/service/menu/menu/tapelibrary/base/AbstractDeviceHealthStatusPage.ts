@@ -1,8 +1,8 @@
 import { AbstractHealthStatusPage } from './AbstractHealthStatusPage';
 import { TapeLibraryMenuType } from '../constants/types';
 import { Request } from 'express';
-import { Tab, Box, TextBox } from '@xormon/common/pageResponse.dto';
-import { BOX_TYPE, TEXT_STYLE_CLASS, TABLE_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
+import { BOX_TYPE, TEXT_STYLE_CLASS, TABLE_STYLE_CLASS } from '@const/pageResponse.constants';
 import { Table } from '@xormon/service/menu/menu/Table';
 import { URL } from '@xormon/service/menu/menu/URL';
 

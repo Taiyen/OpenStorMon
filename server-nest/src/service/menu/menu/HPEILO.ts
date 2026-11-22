@@ -1,17 +1,17 @@
-import { TABLE_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
-import { Page, Tab, Box, TextBox, MenuFormPageItem } from '@xormon/common/pageResponse.dto';
-import { MenuFolder, MenuItem, MenuLink, Newable } from '@xormon/common/menuResponse.dto';
+import { TABLE_STYLE_CLASS } from '@const/pageResponse.constants';
+import { ObjectItem } from "@entity/objectItem.entity";
+import { Page, Tab, Box, TextBox, MenuFormPageItem } from '@dto/pageResponse.dto';
+import { MenuFolder, MenuItem, MenuLink, Newable } from '@dto/menuResponse.dto';
 import { Table } from './Table';
 import { URL } from './URL';
 import { ConfigurationTable } from './ConfigurationTable';
 import { FindOptionsWhere, In, IsNull, Not } from 'typeorm';
-import { StatusType } from '@xormon/entity/healthStatus.entity';
-import { BOX_TYPE, TEXT_STYLE_CLASS } from "@xormon/common/constants/pageResponse.constants";
+import { StatusType } from '@entity/healthStatus.entity';
+import { BOX_TYPE, TEXT_STYLE_CLASS } from "@const/pageResponse.constants";
 import { STATUS } from "@const/healthStatus.constants";
 import { ACLCheck } from "@xormon/service/acl/ACLCheck";
 
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { RedfishMenu, RedfishPage } from './Redfish';
 
 class HpeiloPage extends RedfishPage {

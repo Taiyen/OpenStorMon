@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:xormon:pyxbot:agent:schema:model-check",
+  "title": "ModelCheck - whether the chat can use the model saved in the settings",
+  "description": "POST /v1/model/check, called by Nest for the Test button of Settings, XBot AI Chat. The model is tried the way the chat tries it before it first uses it (pyxbotagent.adapters.verify.check_model): the same adapter, one tool call and a final answer through a tool. The check always runs anew (a changed key or server is not seen in what the check is kept by) and its result replaces the kept one, so the chat uses the same verdict. NG is never read and no NG key is sent. A model that fails is a verdict (200), not a refusal; a refusal says the check could not run.",
+  "$defs": {
+    "ModelCheckRequest": {
+      "type": "object",
+      "properties": {
+        "schema_version": { "const": "agent.model-check/1" },
+        "model": {
+          "anyOf": [ { "$ref": "urn:xormon:pyxbot:agent:schema:credentials#/$defs/ModelConfig" }, { "type": "null" } ],
+          "description": "The saved model settings, the key decrypted by Nest; null when none are saved."
+        }
+      },
+      "required": [ "schema_version", "model" ],
+      "additionalProperties": false
+    },
+    "ModelCheckStep": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "ok": { "type": "boolean" },
+        "note": { "type": [ "string", "null" ] }
+      },
+      "required": [ "name", "ok", "note" ],
+      "additionalProperties": false
+    },
+    "ModelCheckResult": {
+      "type": "object",
+      "properties": {
+        "schema_version": { "const": "agent.model-check/1" },
+        "admitted": { "type": "boolean", "description": "Whether the chat can use the model." },
+        "code": {
+          "type": [ "string", "null" ],
+          "description": "Null when admitted; else why not (unsupported, timeout, ...), as the chat would refuse it."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "A sentence for the administrator: what was checked, or what the model could not do. Never a key."
+        },
+        "checks": { "type": "array", "items": { "$ref": "#/$defs/ModelCheckStep" } }
+      },
+      "required": [ "schema_version", "admitted", "code", "message", "checks" ],
+      "additionalProperties": false
+    },
+    "ModelCheckError": {
+      "type": "object",
+      "properties": {
+        "schema_version": { "const": "agent.model-check/1" },
+        "error": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ErrorBody" }
+      },
+      "required": [ "schema_version", "error" ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,6 +1,6 @@
 import { SnmpDeviceProps } from "@hostcfgs/deviceProps";
 import { SnmpAuthProto, SnmpLevel, SnmpPrivProto, SnmpVersion } from "@hostcfgs/hostcfgData.types";
-import { Form, FormInstance, Input, Select } from "antd";
+import { Form, FormInstance, Input } from "antd";
 import { XmSelect } from "src/component/select/XmSelect";
 import { XmInputPassword } from "../../../../component/inputPassword/XmInputPassword";
 import { Label } from "../../../../data/Label";
@@ -58,9 +58,11 @@ export abstract class AbstractSnmpDevice<P extends SnmpDeviceProps, S extends Sn
     return <>
       {this.getPort('Port', this.path(t => t.data.snmpPort))}
       <Form.Item label="Version" name={this.path(t => t.data.snmpVersion)} rules={[{ required: true }]}>
-        <XmSelect<SnmpVersion> ignoreReadonly onChange={(value, option) => this.setState({ version: value })}>
-          {this.getVersions().map(([key, val]) => <Select.Option key={key} value={val}>{key}</Select.Option>)}
-        </XmSelect>
+        <XmSelect<SnmpVersion>
+          ignoreReadonly
+          onChange={value => this.setState({ version: value })}
+          options={this.getVersions().map(([key, val]) => ({ label: key, value: val }))}
+        />
       </Form.Item>
       {this.state.version === SnmpVersion.SNMPv3 ? <>
         <Form.Item label="User" name={this.path(t => t.data.snmpSecUser)}
@@ -68,15 +70,19 @@ export abstract class AbstractSnmpDevice<P extends SnmpDeviceProps, S extends Sn
           <Input />
         </Form.Item>
         <Form.Item label="Security level" name={this.path(t => t.data.snmpSecLevel)} rules={[{ required: true }]}>
-          <XmSelect<SnmpLevel> ignoreReadonly onChange={value => this.setState({ level: value })}>
-            {Object.entries(SnmpLevel).map(([key, val]) => <Select.Option key={key} value={val}>{val}</Select.Option>)}
-          </XmSelect>
+          <XmSelect<SnmpLevel>
+            ignoreReadonly
+            onChange={value => this.setState({ level: value })}
+            options={Object.entries(SnmpLevel).map(([, val]) => ({ label: val, value: val }))}
+          />
         </Form.Item>
         {this.state.level === SnmpLevel.AUTH_PRIV ? <>
           <Form.Item label="Priv protocol" name={this.path(t => t.data.snmpPrivProtocol)} rules={[{ required: true }]}>
-            <XmSelect<SnmpPrivProto> ignoreReadonly onSelect={(value, option) => value === SnmpPrivProto.AES256 && this.props.form.setFieldValue(this.path(t => t.data.snmpAuthProtocol), null)}>
-              {Object.entries(SnmpPrivProto).map(([key, val]) => <Select.Option key={key} value={val}>{val}</Select.Option>)}
-            </XmSelect>
+            <XmSelect<SnmpPrivProto>
+              ignoreReadonly
+              onSelect={value => value === SnmpPrivProto.AES256 && this.props.form.setFieldValue(this.path(t => t.data.snmpAuthProtocol), null)}
+              options={Object.entries(SnmpPrivProto).map(([, val]) => ({ label: val, value: val }))}
+            />
           </Form.Item>
           <Form.Item label="Priv password" name={this.path(t => t.data.snmpPrivPassword)}>
             <XmInputPassword />
@@ -84,10 +90,14 @@ export abstract class AbstractSnmpDevice<P extends SnmpDeviceProps, S extends Sn
         </> : null}
         {this.state.level === SnmpLevel.NOAUTH_NOPRIV ? null : <>
           <Form.Item label="Auth protocol" name={this.path(t => t.data.snmpAuthProtocol)} rules={[{ required: true }]}>
-            <XmSelect ignoreReadonly>
-              {Object.entries(SnmpAuthProto).map(([key, val]) => <Select.Option key={key} value={val}
-                disabled={this.props.cfg.data.snmpPrivProtocol === SnmpPrivProto.AES256 && (val === SnmpAuthProto.MD5 || val === SnmpAuthProto.SHA || val === SnmpAuthProto.SHA224)} >{val}</Select.Option>)}
-            </XmSelect>
+            <XmSelect
+              ignoreReadonly
+              options={Object.entries(SnmpAuthProto).map(([, val]) => ({
+                label: val,
+                value: val,
+                disabled: this.props.cfg.data.snmpPrivProtocol === SnmpPrivProto.AES256 && (val === SnmpAuthProto.MD5 || val === SnmpAuthProto.SHA || val === SnmpAuthProto.SHA224),
+              }))}
+            />
           </Form.Item>
           <Form.Item label="Auth password" name={this.path(t => t.data.snmpAuthPassword)}>
             <XmInputPassword />

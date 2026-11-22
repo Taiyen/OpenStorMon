@@ -1,0 +1,520 @@
+[
+  {
+    "seq": 1,
+    "at": 1790237700500,
+    "thread_id": "3b0f8c2e-6d41-4a57-9f0e-2c7d1a5b8e90",
+    "turn_seq": 2,
+    "turn_token": "turn-2",
+    "event": "accepted",
+    "message_id": "7f3c2a10-5b1e-4c9a-9d2e-1a2b3c4d5e6f",
+    "cancelled_turn_seq": null
+  },
+  {
+    "seq": 2,
+    "at": 1790237701000,
+    "thread_id": "3b0f8c2e-6d41-4a57-9f0e-2c7d1a5b8e90",
+    "turn_seq": 2,
+    "turn_token": "turn-2",
+    "event": "status",
+    "phase": "calling_tool",
+    "tool": "read_metrics",
+    "note": null,
+    "ms": 120
+  },
+  {
+    "seq": 3,
+    "at": 1790237701500,
+    "thread_id": "3b0f8c2e-6d41-4a57-9f0e-2c7d1a5b8e90",
+    "turn_seq": 2,
+    "turn_token": "turn-2",
+    "event": "block",
+    "block": {
+      "id": "b_1",
+      "type": "value",
+      "state": "ready",
+      "title": "CPU of app01",
+      "fallback_text": "CPU of app01 today so far: average 25 %.",
+      "claim_ids": [
+        "c_1"
+      ],
+      "badges": [],
+      "error": null,
+      "config": {
+        "subject": {
+          "ref": "o_1",
+          "label": "app01",
+          "item_id": "vm-1001",
+          "platform": "vmware",
+          "kind": "vm",
+          "link": "/virtualization/vmware/vm?item_id=vm-1001"
+        },
+        "measure": {
+          "ref": "m_3",
+          "label": "CPU",
+          "unit": "%"
+        },
+        "window": {
+          "label": "today so far",
+          "from": 1790200800000,
+          "to": 1790237700000,
+          "timezone": "Europe/Prague",
+          "assumed": false
+        },
+        "value": {
+          "number": 25,
+          "unit": "%",
+          "text": "25 %"
+        },
+        "at": null,
+        "delta": null,
+        "status": null,
+        "status_palette": null
+      }
+    }
+  },
+  {
+    "seq": 4,
+    "at": 1790237702000,
+    "thread_id": "3b0f8c2e-6d41-4a57-9f0e-2c7d1a5b8e90",
+    "turn_seq": 2,
+    "turn_token": "turn-2",
+    "event": "block",
+    "block": {
+      "id": "b_2",
+      "type": "table",
+      "state": "pending",
+      "title": "Busiest VMs by CPU",
+      "fallback_text": "",
+      "claim_ids": [],
+      "badges": [],
+      "error": null,
+      "config": {}
+    }
+  },
+  {
+    "seq": 5,
+    "at": 1790237702500,
+    "thread_id": "3b0f8c2e-6d41-4a57-9f0e-2c7d1a5b8e90",
+    "turn_seq": 2,
+    "turn_token": "turn-2",
+    "event": "status",
+    "phase": "composing",
+    "tool": null,
+    "note": null,
+    "ms": 2900
+  },
+  {
+    "seq": 6,
+    "at": 1790237703000,
+    "thread_id": "3b0f8c2e-6d41-4a57-9f0e-2c7d1a5b8e90",
+    "turn_seq": 2,
+    "turn_token": "turn-2",
+    "event": "block",
+    "block": {
+      "id": "b_2",
+      "type": "table",
+      "state": "ready",
+      "title": "Busiest VMs by CPU",
+      "fallback_text": "57 VMs by average CPU today so far. The busiest are app01 25 %, web03 22.4 %, db02 19.75 %, app02 12 %, build01 9.5 % and mail01 3.25 %.",
+      "claim_ids": [],
+      "badges": [
+        {
+          "kind": "assumed",
+          "text": "No time was given, so today so far was used."
+        }
+      ],
+      "error": null,
+      "config": {
+        "columns": [
+          {
+            "key": "name",
+            "label": "VM",
+            "unit": null,
+            "kind": "link"
+          },
+          {
+            "key": "cpu_avg",
+            "label": "Average CPU",
+            "unit": "%",
+            "kind": "number"
+          },
+          {
+            "key": "health",
+            "label": "Health",
+            "unit": null,
+            "kind": "status"
+          },
+          {
+            "key": "last_sample",
+            "label": "Last sample",
+            "unit": null,
+            "kind": "time"
+          }
+        ],
+        "rows_inline": [
+          [
+            {
+              "text": "app01",
+              "link": "/virtualization/vmware/vm?item_id=vm-1001",
+              "item_id": "vm-1001"
+            },
+            25,
+            {
+              "text": "ok",
+              "status": "ok"
+            },
+            1790237400000
+          ],
+          [
+            {
+              "text": "web03",
+              "link": "/virtualization/vmware/vm?item_id=vm-1017",
+              "item_id": "vm-1017"
+            },
+            22.4,
+            {
+              "text": "ok",
+              "status": "ok"
+            },
+            1790237400000
+          ],
+          [
+            {
+              "text": "db02",
+              "link": "/virtualization/vmware/vm?item_id=vm-1009",
+              "item_id": "vm-1009"
+            },
+            19.75,
+            {
+              "text": "warning",
+              "status": "warning"
+            },
+            1790237100000
+          ],
+          [
+            {
+              "text": "app02",
+              "link": "/virtualization/vmware/vm?item_id=vm-1002",
+              "item_id": "vm-1002"
+            },
+            12,
+            {
+              "text": "ok",
+              "status": "ok"
+            },
+            1790237400000
+          ],
+          [
+            {
+              "text": "build01",
+              "link": "/virtualization/vmware/vm?item_id=vm-1023",
+              "item_id": "vm-1023"
+            },
+            9.5,
+            {
+              "text": "ok",
+              "status": "ok"
+            },
+            1790236800000
+          ],
+          [
+            {
+              "text": "mail01",
+              "link": "/virtualization/vmware/vm?item_id=vm-1031",
+              "item_id": "vm-1031"
+            },
+            3.25,
+            {
+              "text": "ok",
+              "status": "ok"
+            },
+            null
+          ]
+        ],
+        "data_ref": {
+          "ref": "r_2",
+          "kind": "rows",
+          "total": 57,
+          "series_index": null,
+          "page_size": 25,
+          "state": "present"
+        },
+        "total_rows": 57,
+        "order": "average CPU, highest first",
+        "status_palette": "health",
+        "collapsed": false,
+        "window": {
+          "label": "today so far",
+          "from": 1790200800000,
+          "to": 1790237700000,
+          "timezone": "Europe/Prague",
+          "assumed": true
+        }
+      }
+    }
+  },
+  {
+    "seq": 7,
+    "at": 1790237703500,
+    "thread_id": "3b0f8c2e-6d41-4a57-9f0e-2c7d1a5b8e90",
+    "turn_seq": 2,
+    "turn_token": "turn-2",
+    "event": "done",
+    "message": {
+      "schema_version": "agent.message/1",
+      "id": "7f3c2a10-5b1e-4c9a-9d2e-1a2b3c4d5e6f",
+      "thread_id": "3b0f8c2e-6d41-4a57-9f0e-2c7d1a5b8e90",
+      "turn_seq": 2,
+      "role": "assistant",
+      "state": "ready",
+      "handler": "agent",
+      "created_at": 1790237704000,
+      "blocks": [
+        {
+          "id": "b_1",
+          "type": "value",
+          "state": "ready",
+          "title": "CPU of app01",
+          "fallback_text": "CPU of app01 today so far: average 25 %.",
+          "claim_ids": [
+            "c_1"
+          ],
+          "badges": [],
+          "error": null,
+          "config": {
+            "subject": {
+              "ref": "o_1",
+              "label": "app01",
+              "item_id": "vm-1001",
+              "platform": "vmware",
+              "kind": "vm",
+              "link": "/virtualization/vmware/vm?item_id=vm-1001"
+            },
+            "measure": {
+              "ref": "m_3",
+              "label": "CPU",
+              "unit": "%"
+            },
+            "window": {
+              "label": "today so far",
+              "from": 1790200800000,
+              "to": 1790237700000,
+              "timezone": "Europe/Prague",
+              "assumed": false
+            },
+            "value": {
+              "number": 25,
+              "unit": "%",
+              "text": "25 %"
+            },
+            "at": null,
+            "delta": null,
+            "status": null,
+            "status_palette": null
+          }
+        },
+        {
+          "id": "b_2",
+          "type": "table",
+          "state": "ready",
+          "title": "Busiest VMs by CPU",
+          "fallback_text": "57 VMs by average CPU today so far. The busiest are app01 25 %, web03 22.4 %, db02 19.75 %, app02 12 %, build01 9.5 % and mail01 3.25 %.",
+          "claim_ids": [],
+          "badges": [
+            {
+              "kind": "assumed",
+              "text": "No time was given, so today so far was used."
+            }
+          ],
+          "error": null,
+          "config": {
+            "columns": [
+              {
+                "key": "name",
+                "label": "VM",
+                "unit": null,
+                "kind": "link"
+              },
+              {
+                "key": "cpu_avg",
+                "label": "Average CPU",
+                "unit": "%",
+                "kind": "number"
+              },
+              {
+                "key": "health",
+                "label": "Health",
+                "unit": null,
+                "kind": "status"
+              },
+              {
+                "key": "last_sample",
+                "label": "Last sample",
+                "unit": null,
+                "kind": "time"
+              }
+            ],
+            "rows_inline": [
+              [
+                {
+                  "text": "app01",
+                  "link": "/virtualization/vmware/vm?item_id=vm-1001",
+                  "item_id": "vm-1001"
+                },
+                25,
+                {
+                  "text": "ok",
+                  "status": "ok"
+                },
+                1790237400000
+              ],
+              [
+                {
+                  "text": "web03",
+                  "link": "/virtualization/vmware/vm?item_id=vm-1017",
+                  "item_id": "vm-1017"
+                },
+                22.4,
+                {
+                  "text": "ok",
+                  "status": "ok"
+                },
+                1790237400000
+              ],
+              [
+                {
+                  "text": "db02",
+                  "link": "/virtualization/vmware/vm?item_id=vm-1009",
+                  "item_id": "vm-1009"
+                },
+                19.75,
+                {
+                  "text": "warning",
+                  "status": "warning"
+                },
+                1790237100000
+              ],
+              [
+                {
+                  "text": "app02",
+                  "link": "/virtualization/vmware/vm?item_id=vm-1002",
+                  "item_id": "vm-1002"
+                },
+                12,
+                {
+                  "text": "ok",
+                  "status": "ok"
+                },
+                1790237400000
+              ],
+              [
+                {
+                  "text": "build01",
+                  "link": "/virtualization/vmware/vm?item_id=vm-1023",
+                  "item_id": "vm-1023"
+                },
+                9.5,
+                {
+                  "text": "ok",
+                  "status": "ok"
+                },
+                1790236800000
+              ],
+              [
+                {
+                  "text": "mail01",
+                  "link": "/virtualization/vmware/vm?item_id=vm-1031",
+                  "item_id": "vm-1031"
+                },
+                3.25,
+                {
+                  "text": "ok",
+                  "status": "ok"
+                },
+                null
+              ]
+            ],
+            "data_ref": {
+              "ref": "r_2",
+              "kind": "rows",
+              "total": 57,
+              "series_index": null,
+              "page_size": 25,
+              "state": "present"
+            },
+            "total_rows": 57,
+            "order": "average CPU, highest first",
+            "status_palette": "health",
+            "collapsed": false,
+            "window": {
+              "label": "today so far",
+              "from": 1790200800000,
+              "to": 1790237700000,
+              "timezone": "Europe/Prague",
+              "assumed": true
+            }
+          }
+        }
+      ],
+      "claims": [
+        {
+          "id": "c_1",
+          "kind": "value",
+          "subject": {
+            "object_refs": [
+              "o_1"
+            ],
+            "selection_ref": null,
+            "subject_count_found": 1
+          },
+          "source": {
+            "result_refs": [
+              "r_1"
+            ],
+            "tool": "read_metrics",
+            "rows_used": 1,
+            "reloaded": false,
+            "derived": null
+          },
+          "measure_ref": "m_3",
+          "window": {
+            "kind": "calendar",
+            "label": "today so far",
+            "from": 1790200800000,
+            "to": 1790237700000,
+            "timezone": "Europe/Prague",
+            "note": null
+          },
+          "values_mode": "avg",
+          "text": "CPU of app01 today so far: average 25 %.",
+          "verification": {
+            "rule": "R-VALUE",
+            "checks": [
+              "number copied from r_1"
+            ],
+            "failed": [],
+            "passed": true
+          },
+          "turn_seq": 2,
+          "value": {
+            "number": 25,
+            "unit": "%",
+            "text": "25 %"
+          },
+          "at": null
+        }
+      ],
+      "trace": [],
+      "usage": null,
+      "standing": {
+        "text": "Carrying: app01 · CPU · today so far",
+        "refs": [
+          "o_1",
+          "m_3"
+        ]
+      },
+      "error": null,
+      "turn_ms": 3600
+    }
+  }
+]

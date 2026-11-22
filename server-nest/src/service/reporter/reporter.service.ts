@@ -1,30 +1,30 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { REPORT_ITEM_FORMAT, REPORT_ITEM_TYPE } from "@xormon/common/constants/reportItem.constants";
-import { LiveReport, NewReport, UpdateReport } from "@xormon/common/report.dto";
-import { NewReportItem, PlainReportItem, SavePlainReportItem, FullReportItem, UpdateReportItem } from "@xormon/common/reportItem.dto";
-import { MailGroup } from "@xormon/entity/mailGroup.entity";
-import { Report } from "@xormon/entity/report.entity";
-import { ReportFile } from "@xormon/entity/reportFile.entity";
-import { ReportItem } from "@xormon/entity/reportItem.entity";
+import { REPORT_ITEM_FORMAT, REPORT_ITEM_TYPE } from "@const/reportItem.constants";
+import { LiveReport, NewReport, UpdateReport } from "@dto/report.dto";
+import { NewReportItem, PlainReportItem, SavePlainReportItem, FullReportItem, UpdateReportItem } from "@dto/reportItem.dto";
+import { MailGroup } from "@entity/mailGroup.entity";
+import { Report } from "@entity/report.entity";
+import { ReportFile } from "@entity/reportFile.entity";
+import { ReportItem } from "@entity/reportItem.entity";
 import { rm as deleteFile } from "fs/promises";
 import { In, IsNull, Repository } from "typeorm";
 import { Reporter } from "./Reporter";
-import { ItemGroup } from "@xormon/entity/itemGroup.entity";
+import { ItemGroup } from "@entity/itemGroup.entity";
 import { ItemGroupWrapper } from "../custom_group/ItemGroupWrapper";
 import { User } from "../users/User";
-import { User as UserEntity } from "@xormon/entity/user.entity";
-import { ItemGroupWithLabels } from "@xormon/common/customGroup.dto";
-import { GraphBaseTimeRange, MultiGraphBox, Page, PageResponseDTO, SingleTimeRangeGraphBox, SyncGraphBox, Tab } from "@xormon/common/pageResponse.dto";
+import { User as UserEntity } from "@entity/user.entity";
+import { ItemGroupWithLabels } from "@dto/customGroup.dto";
+import { GraphBaseTimeRange, MultiGraphBox, Page, PageResponseDTO, SingleTimeRangeGraphBox, SyncGraphBox, Tab } from "@dto/pageResponse.dto";
 import { Item } from "../configuration/Item";
-import { IMetric } from "@xormon/common/architecture.dto";
-import { UNIT } from "@xormon/common/constants/subsystemMetricsResponse.constants";
+import { IMetric } from "@dto/architecture.dto";
+import { UNIT } from "@const/subsystemMetricsResponse.constants";
 import { MetricTypeKey } from "../metrics/Definitions";
-import { BOX_TYPE, CHART_TYPE } from "@xormon/common/constants/pageResponse.constants";
+import { BOX_TYPE, CHART_TYPE } from "@const/pageResponse.constants";
 import { getDataSource } from "@xormon/config/dataSource";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
 import { XormonException } from "@xormon/exception/xormon.exception";
-import { Subsystem } from "@xormon/entity/subsystem.entity";
+import { Subsystem } from "@entity/subsystem.entity";
 import { Color } from "@const/color.constants";
 import { Overview } from "../menu/menu/Overview";
 import { MetricsWrapper } from "../metrics/MetricsWrapper";
@@ -113,10 +113,11 @@ export class ReporterService {
     return reports;
   }
 
-  async getReportWithRelations(report_id: string, user_id: number, includeFiles: boolean = true) {
+  async getReportWithRelations(report_id: string, user_id: number, includeFiles: boolean = true, withDeleted: boolean = false) {
     const users = await this.userRepository.find({});
     try {
       const report = await this.reportRepository.findOne({
+        withDeleted: withDeleted,
         where: {
           report_id: report_id
         },

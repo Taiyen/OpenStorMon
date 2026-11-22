@@ -2,9 +2,10 @@ import { AreaChartOutlined } from '@ant-design/icons';
 import { CHART_TYPE } from '@const/pageResponse.constants';
 import { IMetric } from '@dto/architecture.dto';
 import { BasicResponseDTO } from '@dto/basicResponse.dto';
+import type { DashboardGraph } from '@dto/dashboard.dto';
 import { GraphBase, GraphInterval, Metric } from '@dto/pageResponse.dto';
 import { DateUtil } from '@dto/util/DateUtil';
-import { Form, Segmented } from 'antd';
+import { Checkbox, Form, Segmented } from 'antd';
 import { AxiosError } from 'axios';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { XmButton } from 'src/component/button/XmButton';
@@ -18,8 +19,13 @@ import { buildItemGroupRequest, hasSelection } from 'src/hook/useItemGroupMetric
 import { Log } from 'src/service/log.service';
 import { FormGraph, INTERVAL_OPTIONS, MetricEntry } from './graphBuilderTypes';
 
+/**
+ * Preview box tagged as custom graph, so plotting matches the dashboard one.
+ */
+type PreviewBox = GraphBase & Pick<DashboardGraph, 'type'>;
+
 interface PlotState {
-  boxes: GraphBase[];
+  boxes: PreviewBox[];
   perItem: boolean;
   range: { start: number; end: number; };
   interval: GraphInterval;
@@ -41,6 +47,7 @@ export default function GraphBuilderPreview({ cls, available, catalogLoading, re
   const entries = Form.useWatch<MetricEntry[]>('metrics', form);
   const perItem = Form.useWatch('per_item', form);
   const interval = Form.useWatch('interval', form) ?? 'day';
+  const legend = Form.useWatch('legend', form) ?? false;
 
   const [plot, setPlot] = useState<PlotState>();
   const [selectedGraph, setSelectedGraph] = useState<string>(ALL_GRAPHS);
@@ -56,7 +63,7 @@ export default function GraphBuilderPreview({ cls, available, catalogLoading, re
   const canPreview = hasSelection(rule) && !!entries?.length && !catalogLoading;
 
   const runPreview = (intv: GraphInterval) => {
-    window.clearTimeout(debounceRef.current);
+    globalThis.clearTimeout(debounceRef.current);
     const v = form.getFieldsValue(true) as FormGraph;
     const selected = v.metrics ?? [];
     const lastIndex = selected.length - 1;
@@ -93,9 +100,9 @@ export default function GraphBuilderPreview({ cls, available, catalogLoading, re
           setNote('No items match the current selection.');
           return;
         }
-        const boxes: GraphBase[] = v.per_item
-          ? items.map(i => ({ uuids: [i.item_id], metrics: plotMetrics, graphLabel: i.label }))
-          : [{ uuids: items.map(i => i.item_id), metrics: plotMetrics, graphLabel: v.label || 'Preview', aggregated: true }];
+        const boxes: PreviewBox[] = v.per_item
+          ? items.map(i => ({ type: 'custom_graph_per_item', uuids: [i.item_id], metrics: plotMetrics, graphLabel: i.label }))
+          : [{ type: 'custom_graph', uuids: items.map(i => i.item_id), metrics: plotMetrics, graphLabel: v.label || 'Preview', aggregated: true }];
         setNote(undefined);
         if (!v.per_item) allGraphsPickedRef.current = false;
         setSelectedGraph(prev => {
@@ -120,7 +127,7 @@ export default function GraphBuilderPreview({ cls, available, catalogLoading, re
 
   const hidePreview = () => {
     // A pending debounced refresh would re-open the preview right after hiding it.
-    window.clearTimeout(debounceRef.current);
+    globalThis.clearTimeout(debounceRef.current);
     abortRef.current?.abort();
     setPlot(undefined);
     setNote(undefined);
@@ -141,7 +148,7 @@ export default function GraphBuilderPreview({ cls, available, catalogLoading, re
     setLoading(true);
     if (catalogLoading) return;
     debounceRef.current = window.setTimeout(() => runPreview(intervalRef.current), 700);
-    return () => window.clearTimeout(debounceRef.current);
+    return () => globalThis.clearTimeout(debounceRef.current);
   }, [rule, entries, perItem, interval, catalogLoading]);
 
   const pickedBox = plot?.perItem && selectedGraph !== ALL_GRAPHS
@@ -153,7 +160,7 @@ export default function GraphBuilderPreview({ cls, available, catalogLoading, re
   const renderSetRef = useRef(renderSet);
   useLayoutEffect(() => {
     renderSetRef.current = renderSet;
-    setPendingGraphs(!plot ? 0 : plot.perItem && !pickedBox ? plot.boxes.length : 1);
+    setPendingGraphs(plot ? plot.perItem && !pickedBox ? plot.boxes.length : 1 : 0);
   }, [renderSet]);
   const onGraphLoaded = (token: string) => () => {
     if (renderSetRef.current === token) setPendingGraphs(c => Math.max(0, c - 1));
@@ -165,6 +172,9 @@ export default function GraphBuilderPreview({ cls, available, catalogLoading, re
       <div className="xm-gb-preview-bar">
         <Form.Item name="interval" noStyle>
           <Segmented options={INTERVAL_OPTIONS} disabled={readonly} />
+        </Form.Item>
+        <Form.Item name="legend" valuePropName="checked" noStyle>
+          <Checkbox disabled={readonly}>Legend</Checkbox>
         </Form.Item>
         <XmButton icon={<AreaChartOutlined />} loading={loading && !plot} disabled={!plot && !canPreview}
           onClick={() => plot ? hidePreview() : runPreview(interval)}>
@@ -198,7 +208,7 @@ export default function GraphBuilderPreview({ cls, available, catalogLoading, re
                   <div key={box.uuids[0]} className="xm-gb-preview-cell">
                     <div className="xm-gb-preview-cell-title">{box.graphLabel}</div>
                     <XmGraph box={box} start={plot.range.start} end={plot.range.end} interval={plot.interval}
-                      type={GraphType.dashboard} title={box.graphLabel} filename={box.graphLabel}
+                      type={GraphType.dashboard} showLegend={legend} title={box.graphLabel} filename={box.graphLabel}
                       onLoadFinished={onGraphLoaded(renderSet)} />
                   </div>
                 ))}
@@ -207,7 +217,7 @@ export default function GraphBuilderPreview({ cls, available, catalogLoading, re
             : (
               <div className="xm-gb-preview-plot" key={`${plot.revision}-${selectedGraph}`}>
                 <XmGraph box={pickedBox ?? plot.boxes[0]} start={plot.range.start} end={plot.range.end} interval={plot.interval}
-                  type={GraphType.dashboard} title={(pickedBox ?? plot.boxes[0]).graphLabel} filename={(pickedBox ?? plot.boxes[0]).graphLabel}
+                  type={GraphType.dashboard} showLegend={legend} title={(pickedBox ?? plot.boxes[0]).graphLabel} filename={(pickedBox ?? plot.boxes[0]).graphLabel}
                   onLoadFinished={onGraphLoaded(renderSet)} />
               </div>
             )}

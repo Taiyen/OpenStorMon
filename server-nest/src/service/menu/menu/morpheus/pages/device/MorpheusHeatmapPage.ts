@@ -1,11 +1,11 @@
-import { Tab, Box } from '@xormon/common/pageResponse.dto';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { TABLE_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { Tab, Box } from '@dto/pageResponse.dto';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
+import { TABLE_STYLE_CLASS } from '@const/pageResponse.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { MorpheusPage } from '../../base/MorpheusPage';
 import { Heatmap } from '../../../Heatmap';
-import { Table } from '../../../Table';
-import { URL } from '../../../URL';
+import { Table } from '@menu/menu/Table';
+import { URL } from '@menu/menu/URL';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 
 const HWTYPE = HwTypeKey.MORPHEUS;

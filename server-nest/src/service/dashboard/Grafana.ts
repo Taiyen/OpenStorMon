@@ -6,19 +6,24 @@ import { DashboardGraphContent, DashboardWrapper } from './DashboardWrapper';
 import { GrafanaItem } from '../../entity/grafanaItem.entity';
 import { Request } from 'express';
 import { Unit } from '@dto/subsystemMetricsResponse.dto';
+import { SHORTCUT, UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
 import { IsNull, Not, In, DataSource } from 'typeorm';
-import { DashboardItem } from '@xormon/entity/dashboardItem.entity';
-import { DashboardGroup } from '@xormon/entity/dashboardGroup.entity';
+import { DashboardItem } from '@entity/dashboardItem.entity';
+import { DashboardGroup } from '@entity/dashboardGroup.entity';
 import { Settings } from '../configuration/Settings';
-import { DashboardFolder } from '@xormon/entity/dashboardFolder.entity';
-import { CreateGrafanaGraphDTO, CreateGrafanaTableDTO, FindGrafanaItem, GrafanaTreeItem } from '@xormon/common/dashboard.dto';
-import { CapacityTableBox, FourGraphBox, Page, MetricAggregate } from '@xormon/common/pageResponse.dto';
-import { User } from '@xormon/entity/user.entity';
-import { Group } from '@xormon/entity/group.entity';
+import { DashboardFolder } from '@entity/dashboardFolder.entity';
+import { CreateGrafanaGraphDTO, CreateGrafanaTableDTO, DashboardGraph, FindGrafanaItem, GrafanaTreeItem } from '@dto/dashboard.dto';
+import { CapacityTableBox, FourGraphBox, Page, MetricAggregate, TableBox, CapacityTableHeader } from '@dto/pageResponse.dto';
+import { User } from '@entity/user.entity';
+import { Group } from '@entity/group.entity';
 import { MenuHandler } from '../menu/MenuHandler';
 import { NotFoundException } from '@nestjs/common';
-import { BOX_TYPE } from '@xormon/common/constants/pageResponse.constants';
+import { BOX_TYPE, TABLE_STYLE_CLASS } from '@const/pageResponse.constants';
 import { DashboardPageItem } from "../../entity/dashboardPageItem.entity";
+import { ITableColumn, Table as MenuTable } from "../menu/menu/Table";
+import { AlertingGroup } from "../../entity/alertingGroup.entity";
+import { ALERT_LEVEL } from "../../common/constants/alerting.constants";
+import { STATUS } from "../../common/constants/healthStatus.constants";
 
 interface GrafanaDashboardRequest {
   dashboard: GrafanaDashboard;
@@ -124,6 +129,7 @@ interface Table {
   headers: string[];
   grid: GraphGrid;
   columns: GrafanaDashboardPanelTargetColumn[];
+  type: 'capacity_table' | 'alerting_table';
 }
 
 interface GraphGrid {
@@ -161,15 +167,16 @@ interface GrafanaDashboardPanelOverride {
   }[];
 }
 
-interface GrafanaDashboardPanelOverride {
-  matcher: {
-    id: string;
-    options: string;
+interface GrafanaDashboardPanelTransformation {
+  id: string;
+  options: {
+    conversions: {
+      targetField: string;
+      destinationType: string;
+      dateFormat?: string;
+    }[];
+    fields: {};
   };
-  properties: {
-    id: string;
-    value: string | number;
-  }[];
 }
 
 export class Grafana {
@@ -208,7 +215,7 @@ export class Grafana {
         interval: graphData.interval,
         tabId: graphData.tabId ?? undefined
       };
-      const fourGraphBox = (await DashboardWrapper.getGraph({}, request, undefined, undefined, dashboardGraph)) as DashboardGraphContent;
+      const fourGraphBox = (await DashboardWrapper.getGraph({}, request, undefined, undefined, dashboardGraph)) as DashboardGraph;
       if (!fourGraphBox || !fourGraphBox.metrics[0]?.metric) {
         throw new Error('Graph not found');
       }
@@ -223,8 +230,21 @@ export class Grafana {
       }
     } else if (type === 'table') {
       const tableData = data as CreateGrafanaTableDTO;
-      const capacityTableBox = await this.getCapacityTableFromUrl(request, tableData.url, tableData.tab, tableData.subtab, tableData.id, tableData.tabId);
-      const table = this.makeTableObject(capacityTableBox, undefined, tableData);
+
+      let table: Table;
+      if (!tableData.url) {
+        // alerting table
+        const alertingTableBox = await this.getAlertingTable();
+        table = this.makeTableObject(alertingTableBox, undefined, tableData);
+      } else {
+        const capacityTableBox = await this.getCapacityTableFromUrl(request, tableData.url, tableData.tab, tableData.subtab, tableData.id, tableData.tabId);
+        table = this.makeTableObject(capacityTableBox, undefined, tableData);
+      }
+
+      if (!table) {
+        throw new Error('Failed to generate table from the request');
+      }
+
       const panels = await this.getTables([table]);
 
       if (!panels[0]) {
@@ -252,54 +272,57 @@ export class Grafana {
 
     const response = this.parseAndCheckResponse(apiRequest);
 
-    //console.log(response);
-
     if (response.dashboard) {
       const dashboard: GrafanaDashboard = response.dashboard;
 
-      if (dashboard.panels) {
+      if (!dashboard.panels) {
+        dashboard.panels = [];
+      }
+
+      if (data.url || !dashboard.panels.find(p => p.title === newPanel.title)) {
         dashboard.panels.push(newPanel);
+      }
 
-        //console.log(JSON.stringify(response, null, 2));
+      //console.log(JSON.stringify(response, null, 2));
 
-        const graphRequest = (
-          await RequestBuilder.simpleRequest(
-            {
-              protocol: integration.protocol === 'https' ? PROTO.HTTPS : PROTO.HTTP,
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${integration.token}`,
-              },
-              url: `${integration.protocol}://${integration.host}:${integration.port}/api/dashboards/db`,
-              body: JSON.stringify({
-                ...response,
-                message: 'automatically imported XorMon Dashboard',
-                folderUid: response.meta?.folderUid ?? undefined,
-              }),
-              timeout: 20000,
-              method: RequestMethod.POST,
+      const graphRequest = (
+        await RequestBuilder.simpleRequest(
+          {
+            protocol: integration.protocol === 'https' ? PROTO.HTTPS : PROTO.HTTP,
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${integration.token}`,
             },
-            true
-          )
-        ).body;
+            url: `${integration.protocol}://${integration.host}:${integration.port}/api/dashboards/db`,
+            body: JSON.stringify({
+              ...response,
+              message: 'automatically imported XorMon Dashboard',
+              folderUid: response.meta?.folderUid ?? undefined,
+            }),
+            timeout: 20000,
+            method: RequestMethod.POST,
+          },
+          true
+        )
+      ).body;
 
-        if (graphRequest) {
-          const graphResponse = this.parseAndCheckResponse(graphRequest);
-          if (graphResponse.status === 'success') {
-            await getDataSource()
-              .getRepository(GrafanaItem)
-              .save({
-                grafana_dashboard_uid: data.grafana_dashboard_uid,
-                url: data.url,
-                tab: data.tab,
-                subtab: data.subtab ?? undefined,
-                interval: type === 'graph' ? ((data as CreateGrafanaGraphDTO).interval ?? undefined) : undefined,
-                type: type,
-                id: type === 'table' ? ((data as CreateGrafanaTableDTO).id ?? undefined) : undefined,
-                tabId: data.tabId ?? undefined
-              });
-            return;
-          }
+      if (graphRequest) {
+        const graphResponse = this.parseAndCheckResponse(graphRequest);
+
+        if (graphResponse.status === 'success') {
+          await getDataSource()
+            .getRepository(GrafanaItem)
+            .save({
+              grafana_dashboard_uid: data.grafana_dashboard_uid,
+              url: data.url,
+              tab: data.tab,
+              subtab: data.subtab ?? undefined,
+              interval: type === 'graph' ? ((data as CreateGrafanaGraphDTO).interval ?? undefined) : undefined,
+              type: type === 'table' ? data.url ? 'capacity_table' : 'alerting_table' : 'graph',
+              id: type === 'table' ? ((data as CreateGrafanaTableDTO).id ?? undefined) : undefined,
+              tabId: data.tabId ?? undefined
+            });
+          return;
         }
       }
     }
@@ -337,7 +360,7 @@ export class Grafana {
     const dashboards = response.filter((dash) => grafanaItems.map((g) => g.grafana_dashboard_uid).includes(dash.uid));
 
     for (const dashboard of dashboards) {
-      const graphs = grafanaItems.filter((g) => g.grafana_dashboard_uid === dashboard.uid);
+      const items = grafanaItems.filter((g) => g.grafana_dashboard_uid === dashboard.uid);
       const apiRequest = (
         await RequestBuilder.simpleRequest(
           {
@@ -355,30 +378,33 @@ export class Grafana {
       ).body;
 
       const tagetDashboard = this.parseAndCheckResponse(apiRequest);
-      for (const panel of tagetDashboard?.dashboard?.panels) {
-        const body = panel.targets?.[0]?.url_options?.data;
-        if (body) {
-          const requestBody = JSON.parse(body);
-          const graph = graphs.find((g) => {
-            if (g.subtab && g.subtab !== requestBody.subtab) {
-              return false;
-            }
-            if (g.id && g.id !== requestBody.id) {
-              return false;
-            }
-            return g.url === requestBody.url && g.tab === requestBody.tab;
-          });
-          if (graph) {
-            fGraphs.push({
-              dashboard: {
-                grafana_dashboard_uid: dashboard.uid,
-                label: dashboard.title,
-              },
-              grafana_item_uid: graph.grafana_item_uid,
-              interval: graph.interval,
-              id: graph.id,
+      if (tagetDashboard?.dashboard?.panels) {
+        for (const panel of tagetDashboard?.dashboard?.panels) {
+          const body = panel.targets?.[0]?.url_options?.data;
+          if (body) {
+            const requestBody = JSON.parse(body);
+            const item = items.find((g) => {
+              if (g.subtab && g.subtab !== requestBody.subtab) {
+                return false;
+              }
+              if (g.id && g.id !== requestBody.id) {
+                return false;
+              }
+              return g.url === requestBody.url && g.tab === requestBody.tab
+                || g.id?.length === 36 && g.grafana_dashboard_uid === requestBody.uid; // uuid = alerting table
             });
-            found.push(graph.grafana_item_uid);
+            if (item) {
+              fGraphs.push({
+                dashboard: {
+                  grafana_dashboard_uid: dashboard.uid,
+                  label: dashboard.title,
+                },
+                grafana_item_uid: item.grafana_item_uid,
+                interval: item.interval,
+                id: item.id,
+              });
+              found.push(item.grafana_item_uid);
+            }
           }
         }
       }
@@ -522,7 +548,7 @@ export class Grafana {
       )
     ).body;
 
-    let folders: { uid: string; title: string }[] = [];
+    let folders: { uid: string; title: string; }[] = [];
     if (response) {
       folders = this.parseAndCheckResponse(response);
     }
@@ -614,7 +640,7 @@ export class Grafana {
     // add err handling pls
   }
 
-  private static makeTableObject(capacityTable: CapacityTableBox, grid?: GraphGrid, source?: CreateGrafanaTableDTO): Table {
+  private static makeTableObject(capacityTable: CapacityTableBox | TableBox, grid?: GraphGrid, source?: CreateGrafanaTableDTO): Table {
     let metrics: TableMetric[] = [];
     let headers: string[] = [];
     let columns: GrafanaDashboardPanelTargetColumn[] = [];
@@ -629,7 +655,13 @@ export class Grafana {
           id: 'unit',
           metric: value,
           metricSelector: value,
-          value: value.includes('Days') ? 'd' : value.includes('[%]') || header.thermometer ? 'percent' : 'bytes',
+          value: value.includes('Days')
+            ? 'd'
+            : value.includes('[%]') || (header as CapacityTableHeader).thermometer || value.includes("Rate")
+              ? 'percent'
+              : header.shortcut === SHORTCUT[UNIT.ratio]
+                ? 'short'
+                : 'bytes',
         });
       }
 
@@ -647,12 +679,13 @@ export class Grafana {
       metrics: metrics,
       headers: headers,
       grid: grid ?? undefined,
-      columns: []
+      columns: [],
+      type: source?.url ? 'capacity_table' : 'alerting_table',
     };
   }
 
   private static makeGraphObject(
-    fourGraphBox: FourGraphBox,
+    fourGraphBox: DashboardGraph,
     dashboardItem: Partial<DashboardPageItem>,
     grid?: GraphGrid,
     source?: CreateGrafanaGraphDTO
@@ -688,7 +721,7 @@ export class Grafana {
         y = 0;
       for (const dashboardGroup of dashboard.dashboard_groups) {
         for (const dashboardItem of dashboardGroup.dashboard_items) {
-          const fourGraphBox = (await DashboardWrapper.getGraph(dashboardItem, request)) as DashboardGraphContent;
+          const fourGraphBox = (await DashboardWrapper.getGraph(dashboardItem, request)) as DashboardGraph;
           if (fourGraphBox && fourGraphBox.metrics[0]?.metric) {
             graphs.push(
               this.makeGraphObject(fourGraphBox, dashboardItem, {
@@ -716,7 +749,7 @@ export class Grafana {
     }
   }
 
-  public static async updateDashboardGraph(dashboardId: string, definition: {tab?: string, newTab?: string, subTab?: string, newSubTab?: string, tabId?: string, newTabId?: string}, dataSource?: DataSource) {
+  public static async updateDashboardGraph(dashboardId: string, definition: { tab?: string, newTab?: string, subTab?: string, newSubTab?: string, tabId?: string, newTabId?: string; }, dataSource?: DataSource) {
     const integration = await this.getIntegration(dataSource);
 
     if (!integration) {
@@ -739,66 +772,70 @@ export class Grafana {
       )
     ).body;
 
-    let whereParams = [{key: 'tab', arg: 'tab', newArg: 'newTab'}, {key: 'subtab', arg: 'subTab', newArg: 'newSubTab'}, {key: 'tabId', arg: 'tabId', newArg: 'newTabId'}];
+    let whereParams = [{ key: 'tab', arg: 'tab', newArg: 'newTab' }, { key: 'subtab', arg: 'subTab', newArg: 'newSubTab' }, { key: 'tabId', arg: 'tabId', newArg: 'newTabId' }];
 
-     const response = this.parseAndCheckResponse(apiRequest);
+    const response = this.parseAndCheckResponse(apiRequest);
 
-     if (response.dashboard) {
+    if (response.dashboard) {
       const dashboard: GrafanaDashboard = response.dashboard;
+
+      if (!dashboard.panels) {
+        dashboard.panels = [];
+      }
 
       if (dashboard.panels) {
         for (const panel of dashboard.panels) {
-            for (const target of panel.targets) {
-              const data = target.url_options?.data;
-              if (data) {
-                const parsedData = JSON.parse(data as string);
-                let skip = false;
-                //console.log(parsedData);
-                for (const whereParam of whereParams) {
-                  if (definition[whereParam.arg] && definition[whereParam.arg] !== parsedData[whereParam.key]) {
-                    //console.log(`Skip: ${definition[whereParam.arg]} = ${parsedData[whereParam.arg]}]}`);
-                    skip = true;
-                    break;
-                  }
-                }
-                if (!skip) {
-                  for (const whereParam of whereParams) {
-                    if (definition[whereParam.newArg]) {
-                      parsedData[whereParam.key] = definition[whereParam.newArg];
-                    }
-                  }
-
-                  target.url_options.data = JSON.stringify(parsedData);
-
-                  // update request
-                  const updateResponse = await RequestBuilder.simpleRequest(
-                    {
-                      protocol: integration.protocol === 'https' ? PROTO.HTTPS : PROTO.HTTP,
-                      headers: {
-                        'Content-Type': 'application/json',
-                        Authorization: `Bearer ${integration.token}`,
-                      },
-                      url: `${integration.protocol}://${integration.host}:${integration.port}/api/dashboards/db`,
-                      body: JSON.stringify(response),
-                      timeout: 20000,
-                      method: RequestMethod.POST,
-                    },
-                    true
-                  )
-
-                  //console.log(updateResponse);
+          for (const target of panel.targets) {
+            const data = target.url_options?.data;
+            if (data) {
+              const parsedData = JSON.parse(data as string);
+              let skip = false;
+              //console.log(parsedData);
+              for (const whereParam of whereParams) {
+                if (definition[whereParam.arg] && definition[whereParam.arg] !== parsedData[whereParam.key]) {
+                  //console.log(`Skip: ${definition[whereParam.arg]} = ${parsedData[whereParam.arg]}]}`);
+                  skip = true;
+                  break;
                 }
               }
+              if (!skip) {
+                for (const whereParam of whereParams) {
+                  if (definition[whereParam.newArg]) {
+                    parsedData[whereParam.key] = definition[whereParam.newArg];
+                  }
+                }
+
+                target.url_options.data = JSON.stringify(parsedData);
+
+                // update request
+                const updateResponse = await RequestBuilder.simpleRequest(
+                  {
+                    protocol: integration.protocol === 'https' ? PROTO.HTTPS : PROTO.HTTP,
+                    headers: {
+                      'Content-Type': 'application/json',
+                      Authorization: `Bearer ${integration.token}`,
+                    },
+                    url: `${integration.protocol}://${integration.host}:${integration.port}/api/dashboards/db`,
+                    body: JSON.stringify(response),
+                    timeout: 20000,
+                    method: RequestMethod.POST,
+                  },
+                  true
+                );
+
+                //console.log(updateResponse);
+              }
             }
+          }
         }
       }
     }
   }
 
-    public static async getIntegration(dataSource?: DataSource): Promise<GrafanaIntegration> {
-        const settings = await Settings.get({
-            prefix: 'GRAFANA'
-        }, dataSource);
+  public static async getIntegration(dataSource?: DataSource): Promise<GrafanaIntegration> {
+    const settings = await Settings.get({
+      prefix: 'GRAFANA'
+    }, dataSource);
 
     if (!settings.GRAFANA_HOST || !settings.GRAFANA_PORT || !settings.GRAFANA_TOKEN) {
       //throw new Error("Grafana settings not found");
@@ -824,9 +861,9 @@ export class Grafana {
       folder: settings.GRAFANA_FOLDER,
       folder_id:
         settings.GRAFANA_FOLDER &&
-        settings.GRAFANA_FOLDER.length >= 1 &&
-        settings.GRAFANA_FOLDER_ID &&
-        settings.GRAFANA_FOLDER_ID.length > 0
+          settings.GRAFANA_FOLDER.length >= 1 &&
+          settings.GRAFANA_FOLDER_ID &&
+          settings.GRAFANA_FOLDER_ID.length > 0
           ? settings.GRAFANA_FOLDER_ID
           : undefined,
       user_id: user_id,
@@ -933,6 +970,7 @@ export class Grafana {
 
     return tables.map((table, index) => {
       let overrides: GrafanaDashboardPanelOverride[] = [];
+      let transformations: GrafanaDashboardPanelTransformation[] = [];
       for (const metric of table.metrics) {
         overrides.push({
           matcher: {
@@ -948,33 +986,72 @@ export class Grafana {
         });
       }
 
+      if (table.type === 'alerting_table') {
+        overrides.push({
+          "matcher": { "id": "byName", "options": "Status" },
+          "properties": [
+            { "id": "custom.cellOptions", "value": { "type": "color-text" } as any },
+            {
+              "id": "mappings", "value": [
+                {
+                  "type": "value", "options": {
+                    "0": { "text": "●", "color": "green" },
+                    "1": { "text": "●", "color": "red" }
+                  }
+                }
+              ] as any // sorry
+            }
+          ]
+        });
+        overrides.push({
+          "matcher": { "id": "byName", "options": "Last Trigger" },
+          "properties": [
+            { "id": "unit", "value": "dateTimeAsIso" }
+          ]
+        });
+        transformations.push({
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "Last Trigger",
+                "destinationType": "time",
+                "dateFormat": "X"
+              }
+            ],
+            "fields": {}
+          }
+        });
+      }
+
       return {
         datasource: {
           type: datasource.type,
           uid: datasource.uid,
         },
         id: index,
-        title: 'Capacity',
+        title: table.type === 'capacity_table' ? 'Capacity' : 'Alerting',
         type: 'table',
         pluginVersion: '11.4.0',
         targets: this.getTableTargets(table, datasource),
         gridPos: table.grid
           ? {
-              h: table.grid.h,
-              w: table.grid.w,
-              x: table.grid.x,
-              y: table.grid.y,
-            }
+            h: table.grid.h,
+            w: table.grid.w,
+            x: table.grid.x,
+            y: table.grid.y,
+          }
           : {
-              // default w/h
-              h: 6,
-              w: 20,
-              x: undefined,
-              y: undefined,
-            },
+            // default w/h
+            h: 6,
+            w: 20,
+            x: undefined,
+            y: undefined,
+          },
         fieldConfig: {
           overrides: overrides,
         },
+        transformations: transformations.length ? transformations : undefined
       };
     });
   }
@@ -1007,18 +1084,18 @@ export class Grafana {
         targets: this.getGraphTargets(graph, datasource),
         gridPos: graph.grid
           ? {
-              h: graph.grid.h,
-              w: graph.grid.w,
-              x: graph.grid.x,
-              y: graph.grid.y,
-            }
+            h: graph.grid.h,
+            w: graph.grid.w,
+            x: graph.grid.x,
+            y: graph.grid.y,
+          }
           : {
-              // default w/h
-              h: 6,
-              w: 8,
-              x: undefined,
-              y: undefined,
-            },
+            // default w/h
+            h: 6,
+            w: 8,
+            x: undefined,
+            y: undefined,
+          },
         fieldConfig: {
           defaults: {
             unit: graph.unit ? this.getUnit(graph.unit) : undefined,
@@ -1135,7 +1212,9 @@ export class Grafana {
         source: 'url',
         type: 'csv',
         uql: 'parse-json',
-        url: `${datasource.url}/api/public/v1/exporter/capacity_table`,
+        url: table.type === 'capacity_table'
+          ? `${datasource.url}/api/public/v1/exporter/capacity_table`
+          : `${datasource.url}/api/public/v1/exporter/alerting_table`,
         url_options: {
           body_content_type: 'application/json',
           body_type: 'raw',
@@ -1145,6 +1224,7 @@ export class Grafana {
             subtab: table.source.subtab,
             tabId: table.source.tabId,
             id: table.source.id,
+            guid: table.source.grafana_dashboard_uid,
           }),
           method: 'POST',
         },
@@ -1201,16 +1281,16 @@ export class Grafana {
           data: JSON.stringify(
             graph.source
               ? {
-                  url: graph.source.url,
-                  tab: graph.source.tab,
-                  subtab: graph.source.subtab,
-                  tabId: graph.source.tabId,
-                  interval: graph.source.interval,
-                }
+                url: graph.source.url,
+                tab: graph.source.tab,
+                subtab: graph.source.subtab,
+                tabId: graph.source.tabId,
+                interval: graph.source.interval,
+              }
               : {
-                  dashboard_graph_id: graph.id,
-                  dashboard_item_id: graph.id,
-                }
+                dashboard_graph_id: graph.id,
+                dashboard_item_id: graph.id,
+              }
           ),
           method: 'POST',
         },
@@ -1426,6 +1506,68 @@ export class Grafana {
     return level;
   }
 
+  static async getAlertingTable(data: boolean = false, guid?: string): Promise<TableBox> {
+    let table = new MenuTable()
+      .addHeader({ value: 'Label' })
+      .addHeader({ value: 'Status', styleClass: TABLE_STYLE_CLASS.healthStatus })
+      .addHeader({ value: 'Severity' })
+      .addHeader({ value: 'Last Trigger', unit: UNIT.timestamp, number: data ? true : undefined });
+
+    if (data && guid) {
+      const grafanaItems = await getDataSource().getRepository(GrafanaItem).find({
+        where: {
+          grafana_dashboard_uid: guid,
+          type: 'alerting_table',
+        }
+      });
+
+      const alerts = await getDataSource().getRepository(AlertingGroup).find({
+        relations: {
+          _dashboard_alerts: true,
+          alerts: true
+        }, where: {
+          alerting_group_id: In(grafanaItems.map((item) => item.id))
+        }
+      });
+
+      const scoring = {
+        [ALERT_LEVEL.undefined]: 1,
+        [ALERT_LEVEL.info]: 2,
+        [ALERT_LEVEL.warning]: 3,
+        [ALERT_LEVEL.minor]: 4,
+        [ALERT_LEVEL.major]: 5,
+        [ALERT_LEVEL.critical]: 6
+      };
+
+      let rows: ITableColumn[][] = [];
+      for (const alert of alerts) {
+        // find triggered with the highest severity
+        const triggeredAlerts = alert.alerts?.filter(a => a.triggered > (Date.now() / 1000) - a.repeat * 60).sort((a, b) => scoring[b.level] - scoring[a.level]);
+        const triggeredAlert = triggeredAlerts?.length > 0 ? triggeredAlerts[0] : null;
+        //const triggeredAlert = alert.alerts?.find(a => a.triggered > (Date.now() / 1000) - a.repeat * 60);
+        rows.push([
+          { value: alert.label, order: 0 },
+          { value: triggeredAlert ? "1" : "0", order: 1, bgStatus: triggeredAlert ? STATUS.CRITICAL : STATUS.OK },
+          { value: triggeredAlert ? triggeredAlert.level : "", order: 2 },
+          { value: triggeredAlert ? triggeredAlert.triggered : "", order: 3 },
+        ]);
+      }
+      // sort by bgStatus, STATUS.CRITICAL first, then by last triggered, then by label
+      rows.sort((a, b) => {
+        if (a[1].bgStatus === STATUS.CRITICAL && b[1].bgStatus !== STATUS.CRITICAL) {
+          return -1;
+        } else if (a[1].bgStatus !== STATUS.CRITICAL && b[1].bgStatus === STATUS.CRITICAL) {
+          return 1;
+        } else {
+          return (b[3].value as number) - (a[3].value as number) || (a[0].value as string).localeCompare((b[0].value) as string);
+        }
+      });
+      table.addRows(rows);
+    }
+
+    return table.generateBox();
+  }
+
   static async getCapacityTableFromUrl(
     request: Request,
     url: string,
@@ -1485,5 +1627,5 @@ export class Grafana {
     }
 
     return table;
-  }
+  };
 }

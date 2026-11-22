@@ -8,11 +8,6 @@
       "type": "image/x-icon"
     },
     {
-      "src": "assets/logo-white.svg",
-      "type": "image/svg+xml",
-      "sizes": "any"
-    },
-    {
       "src": "xormon-color.svg",
       "type": "image/svg+xml",
       "sizes": "any"

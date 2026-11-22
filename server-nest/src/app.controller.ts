@@ -65,15 +65,16 @@ export class AppController {
     };
   }
 
-  @Get('/api/info/tables')
-  async getTables(): Promise<TablesResponseDTO> {
-    const tables = await this.appService.getTables();
+  // @deprecated
+  // @Get('/api/info/tables')
+  // async getTables(): Promise<TablesResponseDTO> {
+  //   const tables = await this.appService.getTables();
 
-    return {
-      statusCode: HttpStatus.OK,
-      data: tables
-    };
-  }
+  //   return {
+  //     statusCode: HttpStatus.OK,
+  //     data: tables
+  //   };
+  // }
 
   @Get('/api/info/services')
   async getServices(): Promise<ServicesResponseDTO> {

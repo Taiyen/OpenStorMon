@@ -19,6 +19,7 @@ interface ArchitectureData {
   parents: string[];
   hostcfg_id: string;
   interfaces?: ArchItemInterface[];
+  mapping_value?: string; // for agent mapping
 }
 
 interface ArchItemInterface {
@@ -206,6 +207,7 @@ export class DataProcessor {
           subsystem: "node",
           parents: [this.hostcfgId],
           hostcfg_id: this.hostcfgId,
+          mapping_value: node.status.nodeInfo.systemUUID
         });
 
         let ips = node.status.addresses

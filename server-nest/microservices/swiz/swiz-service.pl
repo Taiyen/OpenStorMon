@@ -66,7 +66,7 @@ while ($client = $server->accept()) {
     my $data = "";
     $client->recv($data, 2048);
 
-    my $decoded = from_json($data);
+    my $decoded = decode_json($data);
     my $cfg     = $decoded->{data};
 
     #
@@ -354,6 +354,17 @@ sub export_device_cfg {
   #find $SVC_DIR -name '*svcconf*out' -mtime +1 -exec rm {} \;
   #find $SVC_DIR -name '*svcperf*out' -mtime +7 -exec rm {} \;
   #find $SVC_DIR -name 'N*_stats_*' -mmin +120 -exec rm {} \;
+
+  # keep raw data (customer modification)
+  my $iostats_interval   = 7200; # default 2 hours
+  my $conf_data_interval = 1800; # default 30 minutes
+  if ( exists $cfg->{keep_raw_data_days} && Xormon::isdigit($cfg->{keep_raw_data_days}) && $cfg->{keep_raw_data_days} > 0 && $cfg->{keep_raw_data_days} < 32 ) {
+    $logger->info("keep_raw_data_days=$cfg->{keep_raw_data_days}");
+    # keep raw data for a maximum of 31 days
+    $iostats_interval   = $cfg->{keep_raw_data_days} * 24 * 60 * 60;
+    $conf_data_interval = $iostats_interval;
+  }
+
   opendir( my $dir, "$wrkdir" ) || $logger->error( "Cannot open directory '$wrkdir' " . __FILE__ . ":" . __LINE__ ) && exit 1;
   my @files = grep !/^\.\.?$/, readdir($dir);
   closedir($dir);
@@ -362,9 +373,9 @@ sub export_device_cfg {
   foreach my $filename (@files) {
     my $filepath = "$wrkdir/$filename";
     if ( -f $filepath ) {
-      if    ( $filename =~ m/svcconf.*data/ && Xormon::file_time_diff($filepath) > 1800 )   { unlink($filepath); } # 30 minutes
-      elsif ( $filename =~ m/svcconf.*out/  && Xormon::file_time_diff($filepath) > 86400 )  { unlink($filepath); } #  1 day
-      elsif ( $filename =~ m/svcperf.*out/  && Xormon::file_time_diff($filepath) > 604800 ) { unlink($filepath); } #  7 days
+      if    ( $filename =~ m/svcconf.*data/ && Xormon::file_time_diff($filepath) > $conf_data_interval ) { unlink($filepath); }
+      elsif ( $filename =~ m/svcconf.*out/  && Xormon::file_time_diff($filepath) > 86400 )               { unlink($filepath); } #  1 day
+      elsif ( $filename =~ m/svcperf.*out/  && Xormon::file_time_diff($filepath) > 604800 )              { unlink($filepath); } #  7 days
     }
   }
   # iostats
@@ -376,7 +387,7 @@ sub export_device_cfg {
   foreach my $filename (@files) {
     my $filepath = "$wrkdir/iostats/$filename";
     if ( -f $filepath ) {
-      if ( $filename =~ m/N.*_stats_/ && Xormon::file_time_diff($filepath) > 7200 ) { unlink($filepath); } #  2 hours
+      if ( $filename =~ m/N.*_stats_/ && Xormon::file_time_diff($filepath) > $iostats_interval ) { unlink($filepath); }
     }
   }
 
@@ -475,12 +486,14 @@ sub ssh_time_test {
   }
 
   if ( exists $ENV{'SVC_KEY'} && $ENV{'SVC_KEY'} ne "" ) {
-    open(my $cmd,"perl $act_dir/ssh_test_svc.pl $ENV{'SVC_IP'} $ENV{'SVC_USER'} '$ENV{'SVC_KEY'}' '30' 'sshtimetest' '' '0' 2>$error_log |") || $logger->error("'ps -ef' command failed! $!" . __FILE__ . ":" . __LINE__ ) && exit 0;
+    my $ssh_cmd = "perl $act_dir/ssh_test_svc.pl " . Xormon::shell_quote($ENV{'SVC_IP'}) . " " . Xormon::shell_quote($ENV{'SVC_USER'}) . " " . Xormon::shell_quote($ENV{'SVC_KEY'}) . " '30' 'sshtimetest' '' '0' 2>$error_log";
+    open(my $cmd, "$ssh_cmd |") || $logger->error("'ps -ef' command failed! $!" . __FILE__ . ":" . __LINE__ ) && exit 0;
     @lines = <$cmd>;
     close($cmd);
   }
   else {
-    open(my $cmd,"perl $act_dir/ssh_test_svc.pl $ENV{'SVC_IP'} $ENV{'SVC_USER'} '' '30' 'sshtimetest' '$ENV{'SVC_PASSWORD'}' $ENV{'SVC_PASSWORD_ENABLE'} 2>$error_log |") || $logger->error("'ps -ef' command failed! $!" . __FILE__ . ":" . __LINE__ ) && exit 0;
+    my $ssh_cmd = "perl $act_dir/ssh_test_svc.pl " . Xormon::shell_quote($ENV{'SVC_IP'}) . " " . Xormon::shell_quote($ENV{'SVC_USER'}) . " '' '30' 'sshtimetest' " . Xormon::shell_quote($ENV{'SVC_PASSWORD'}) . " " . Xormon::shell_quote($ENV{'SVC_PASSWORD_ENABLE'}) . " 2>$error_log";
+    open(my $cmd, "$ssh_cmd |") || $logger->error("'ps -ef' command failed! $!" . __FILE__ . ":" . __LINE__ ) && exit 0;
     @lines = <$cmd>;
     close($cmd);
   }
@@ -603,7 +616,7 @@ sub ssh_statistics_frequency_test {
     close($cmd);
   }
   else {
-    open(my $cmd,"perl $act_dir/ssh_test_svc.pl $ENV{'SVC_IP'} $ENV{'SVC_USER'} '' '30' 'sshstatstest' '$ENV{'SVC_PASSWORD'}' $ENV{'SVC_PASSWORD_ENABLE'} 2>$error_log |") || $logger->error("'ps -ef' command failed! $!" . __FILE__ . ":" . __LINE__ ) && exit 0;
+    open(my $cmd,"perl $act_dir/ssh_test_svc.pl $ENV{'SVC_IP'} $ENV{'SVC_USER'} '' '30' 'sshstatstest' '' $ENV{'SVC_PASSWORD_ENABLE'} 2>$error_log |") || $logger->error("'ps -ef' command failed! $!" . __FILE__ . ":" . __LINE__ ) && exit 0;
     @output = <$cmd>;
     close($cmd);
   }
@@ -661,7 +674,7 @@ sub ssh_connection_test {
   }
   else {
     # $PERL $BINDIR/ssh_test_svc.pl $SVC_IP $SVC_USER "" "30" "sshtest" "$encode_pw" "$SVC_PASS_ENABLE" ""
-    open(my $cmd,"perl $act_dir/ssh_test_svc.pl $ENV{'SVC_IP'} $ENV{'SVC_USER'} '' '30' 'sshtest' '$ENV{'SVC_PASSWORD'}' $ENV{'SVC_PASSWORD_ENABLE'} 2>$error_log |") || $logger->error("'ps -ef' command failed! $!" . __FILE__ . ":" . __LINE__ ) && exit 0;
+    open(my $cmd,"perl $act_dir/ssh_test_svc.pl $ENV{'SVC_IP'} $ENV{'SVC_USER'} '' '30' 'sshtest' '' $ENV{'SVC_PASSWORD_ENABLE'} 2>$error_log |") || $logger->error("'ps -ef' command failed! $!" . __FILE__ . ":" . __LINE__ ) && exit 0;
     @output = <$cmd>;
     #chomp @output;
     close($cmd);

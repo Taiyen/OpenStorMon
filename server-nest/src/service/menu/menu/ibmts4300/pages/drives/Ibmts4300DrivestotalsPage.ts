@@ -2,9 +2,9 @@ import { TapeLibrarySectionPage } from '../../../tapelibrary/base/TapeLibrarySec
 import { TapeLibraryMenuType } from '../../../tapelibrary/constants/types';
 import { TapeLibraryRepository } from '../../../tapelibrary/repositories/TapeLibraryRepository';
 import { Request } from 'express';
-import { Tab, Box } from '@xormon/common/pageResponse.dto';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { Tab, Box } from '@dto/pageResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
 import { TabFactory, MPDefault } from '../../../TabFactory';
 import { Color } from '@const/color.constants';
 
@@ -55,7 +55,7 @@ export class Ibmts4300DrivestotalsPage extends TapeLibrarySectionPage {
           { metric: "drives_total", color: Color.metric.data.capacity.total, default: MPDefault.LINE },
           { metric: "drives_with_cartridge", color: Color.metric.data.capacity.used, default: MPDefault.LINE }
         ],
-        "Drive Totals", undefined, false
+        { label: "Drive Totals" }
       );
 
       return tabFactory.getTabs();

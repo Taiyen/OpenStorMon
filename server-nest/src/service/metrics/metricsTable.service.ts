@@ -1,10 +1,10 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectEntityManager, InjectRepository } from '@nestjs/typeorm';
-import { HostCfg } from '@xormon/entity/hostcfg.entity';
+import { HostCfg } from '@entity/hostcfg.entity';
 import { EntityManager, Repository } from 'typeorm';
 import { ColumnMetadata } from 'typeorm/metadata/ColumnMetadata';
 import * as winston from 'winston';
-import { PM2 } from '../configuration/PM2';
+import { PM } from '../configuration/PM';
 import { LoggerFactory } from '../log/WinstonLogger';
 import { MetricsWrapper } from './MetricsWrapper';
 import { Interval, TableGenerator } from './TableGenerator';
@@ -25,7 +25,7 @@ export class MetricsTableService implements OnModuleInit {
   private intervals: Interval[] = TableGenerator.intervals;
 
   async onModuleInit() {
-    if (PM2.isMasterBackend()) {
+    if (PM.isMasterBackend()) {
       this.logger.log("[MetricsTableService] Starting metrics table generation...");
       await this.generate();
     }

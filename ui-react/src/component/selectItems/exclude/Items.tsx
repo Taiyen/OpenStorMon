@@ -1,17 +1,17 @@
 import { Item, ItemGroupPreview, ItemsResponseDTO } from '@dto/architecture.dto';
 import { FormProviderProps } from 'antd/es/form/context';
 import { AxiosError } from "axios";
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useState, type JSX } from 'react';
 import { API_URL } from "src/data/Api";
-import { isClassLPAR } from "src/data/Class";
 import { Log } from "src/service/log.service";
 import { postApi } from "src/util/apiCalls";
 import { GLOB } from 'src/util/Glob';
+import { makeItemLabelRoot } from '../children/Items';
 import { AllItemsContext } from '../comp/AllItems';
 import ModalSelectItems from '../comp/ModalSelectItems';
 import TagsList from '../comp/TagsList';
 import useSelectModal from "../hook/useSelectModal";
-import { AdditionalApiPropsContext, RuleContext } from "../XmRule";
+import { AdditionalApiPropsContext, RuleContext, ruleHwType } from "../XmRule";
 import { EnableItemId, RuleGroup } from "../XmRuleList";
 import AddButton from './AddButton';
 
@@ -22,7 +22,6 @@ export interface CustomFormCompProps<Value> {
 
 const Items = ({ value, onChange }: CustomFormCompProps<Item[]>) => {
   const { allItems, isLoadingAll } = useContext(AllItemsContext);
-  const { getValue } = useContext(RuleContext);
   const handleFormFinish: FormProviderProps['onFormFinish'] = (_, { forms }) => {
     const { items }: { items: Item[]; } = forms['selected-items'].getFieldsValue(true);
     onChange?.(items);
@@ -34,16 +33,19 @@ const Items = ({ value, onChange }: CustomFormCompProps<Item[]>) => {
 
   function makeTreeObj(itemTree: Item) {
     let title: JSX.Element;
+    let deleted = false;
     allItems.some(item => {
       if (item.item_id === itemTree.item_id) {
         title = makeItemLabelRoot(item);
+        deleted = item.deleted ?? false;
+
         return true;
       }
 
       return false;
     });
 
-    return { title, key: itemTree.item_id };
+    return { title, key: itemTree.item_id, deleted };
   }
 
   const handleAdd = () => {
@@ -85,7 +87,7 @@ function ModalSelectItemsExclude() {
       {
         class: cls,
         subsystem,
-        hw_type: isClassLPAR(cls) ? hw_type : undefined,
+        hw_type: ruleHwType(cls, hw_type),
         regex,
         tags: tags?.map(t => t.tag_id),
         linuxExclude,
@@ -108,16 +110,19 @@ function ModalSelectItemsExclude() {
 
   function makeItemOfList({ item_id, disabled }: EnableItemId) {
     let title: JSX.Element;
+    let deleted = false;
     allItems.some(item => {
       if (item.item_id === item_id) {
         title = makeItemLabelRoot(item);
+        deleted = item.deleted ?? false;
+
         return true;
       }
 
       return false;
     });
 
-    return { title, key: item_id, disabled };
+    return { title, key: item_id, disabled, deleted };
   }
 
   return (
@@ -128,15 +133,6 @@ function ModalSelectItemsExclude() {
       treeItems={searchedItems}
       handleCheckItem={(item) => ({ item_id: item.item_id, disabled: false })}
     />
-  );
-}
-
-export function makeItemLabelRoot({ label, root_parent }: Item) {
-  return (
-    <span>
-      {label}
-      {root_parent && <span className="xm-item-root-parent">{`  (${root_parent.label})`}</span>}
-    </span>
   );
 }
 

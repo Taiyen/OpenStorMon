@@ -226,6 +226,7 @@ const CfgFilter: FC = () => {
           children: (
             <CfgTrackerPart
               showTechnologyColumn
+              exportLabel={filter.label}
               params={{ filter_id: filter.filter_id }}
               isNew={filter.isNew}
             />

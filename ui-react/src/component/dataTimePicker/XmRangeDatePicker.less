@@ -1,0 +1,74 @@
+.xm-range-picker {
+  display: contents;
+
+  .ant-picker-range {
+    .ant-picker-input-active {
+      background: var(--ant-color-primary-bg);
+      border-radius: var(--ant-border-radius-sm);
+      box-shadow: 0 0 0 3px var(--ant-color-primary-bg);
+    }
+  }
+}
+
+.xm-range-picker-panel {
+  display: contents;
+
+  .ant-picker-footer-extra {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    // Flex ignores antd's footer line-height; this restores the same row height around OK.
+    min-height: calc(var(--ant-control-height-lg) - 2 * var(--ant-line-width));
+  }
+
+  .xm-range-picker-ok {
+    margin-inline-start: auto;
+  }
+}
+
+// Hover candidate: ::before washes past antd's in-range band, ::after fades the band part it drops.
+.xm-range-picker-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.xm-range-picker-cell-candidate::before,
+.xm-range-picker-cell-dropped::after {
+  content: '';
+  position: absolute;
+  // antd's in-range band is also z 1: tree order puts our layers above it, the cell inner (2) on top.
+  z-index: 1;
+  inset-inline: 0;
+  top: 50%;
+  height: 100%;
+  // Centred like antd's band, so both edges snap to the same device pixel on HiDPI.
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.xm-range-picker-cell-candidate::before {
+  background: var(--xm-picker-candidate-bg-color);
+}
+
+.xm-range-picker-cell-dropped::after {
+  background: var(--xm-picker-dropped-bg-color);
+}
+
+.xm-range-picker-cell-candidate-start::before,
+.xm-range-picker-cell-dropped-start::after {
+  inset-inline-start: 50%;
+}
+
+.xm-range-picker-cell-candidate-end::before,
+.xm-range-picker-cell-dropped-end::after {
+  inset-inline-end: 50%;
+}
+
+.ant-picker-cell:not(.ant-picker-cell-in-view) .xm-range-picker-cell {
+  &::before,
+  &::after {
+    content: none;
+  }
+}

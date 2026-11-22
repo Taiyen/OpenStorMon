@@ -3,10 +3,10 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { FolderGroupService } from "./folder_group.service";
 import { UserModifyGuard } from '@xormon/guard/userModify.guard';
 import { XormonException } from '@xormon/exception/xormon.exception';
-import { GroupFolderResponseDTO, CreateGroupFolder, GroupsFolderResponseDTO, GroupGroupsFolderResponseDTO, GroupGroupFolderTree } from '@xormon/common/storageGroups.dto';
+import { GroupFolderResponseDTO, CreateGroupFolder, GroupsFolderResponseDTO, GroupGroupsFolderResponseDTO, GroupGroupFolderTree } from '@dto/storageGroups.dto';
 import { User } from '../users/User';
 import { Request } from 'express';
-import { BasicResponseDTO } from "@xormon/common/basicResponse.dto";
+import { BasicResponseDTO } from "@dto/basicResponse.dto";
 
 @ApiTags('Folder Group')
 @ApiBearerAuth()

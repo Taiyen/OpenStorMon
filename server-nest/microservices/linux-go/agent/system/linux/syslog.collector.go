@@ -4,32 +4,44 @@ import (
 	"myagent/logger"
 	"myagent/model"
 	"myagent/system/extendables"
-	"myagent/utils"
 	"strings"
 	"time"
 )
 
-
 type LinuxSyslogCollector struct {
 	extendables.SystemUUID
-	lastRun time.Time
-	logger  *logger.Logger
+	lastRun   time.Time
+	logger    *logger.Logger
+	available bool
 }
 
 func NewLinuxSyslogCollector(UUID string) *LinuxSyslogCollector {
-	return &LinuxSyslogCollector{
+	c := &LinuxSyslogCollector{
 		SystemUUID: extendables.SystemUUID{UUID: UUID},
 		lastRun:    time.Now(),
 		logger:     logger.GetLogger("linux_syslog"),
 	}
+	c.checkAvailability()
+	return c
 }
 
 func (c *LinuxSyslogCollector) TryInit() error {
 	return nil
 }
 
+func (c *LinuxSyslogCollector) checkAvailability() {
+	_, err := runCombinedOutput("dmesg --time-format=iso --level=err")
+	c.available = err == nil
+	if err != nil {
+		c.logger.Warn("dmesg probe failed, syslog collection unavailable: %v", err)
+	}
+}
 
-//this will sadly have to be a different type of collector since syslog not conf or
+func (c *LinuxSyslogCollector) IsAvailable() bool {
+	return c.available
+}
+
+// this will sadly have to be a different type of collector since syslog not conf or
 func (c *LinuxSyslogCollector) Collect() ([]model.SyslogEntry, error) {
 
 	//only run every 60 minutes
@@ -44,9 +56,10 @@ func (c *LinuxSyslogCollector) Collect() ([]model.SyslogEntry, error) {
 
 	for _, level := range levels {
 		//2025-02-22T07:20:11,838444+01:00 hrtimer: interrupt took 8730685 ns
-		cmd, err := utils.ExecuteCmdCommand("dmesg --time-format=iso --level=" + level)
+		cmd, err := runCombinedOutput("dmesg --time-format=iso --level=" + level)
 		if err != nil {
-			c.logger.Error("Failed to execute dmesg command: %s", err)
+			c.available = false
+			c.logger.Error("Failed to execute dmesg command: %s (%s)", err, cmd)
 			return entries, err
 		}
 
@@ -68,7 +81,7 @@ func (c *LinuxSyslogCollector) Collect() ([]model.SyslogEntry, error) {
 			//parse timestamp to time.Time
 			timestamp, err := time.Parse("2006-01-02T15:04:05.000000-07:00", timestampStr)
 			if err != nil {
-				c.logger.Error("Failed to parse timestamp %s: %w", timestampStr, err)
+				c.logger.Error("Failed to parse timestamp %s: %v", timestampStr, err)
 				continue
 			}
 
@@ -84,5 +97,6 @@ func (c *LinuxSyslogCollector) Collect() ([]model.SyslogEntry, error) {
 		}
 	}
 
+	c.available = true
 	return entries, nil
 }

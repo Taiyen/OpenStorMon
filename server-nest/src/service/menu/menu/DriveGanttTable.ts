@@ -1,11 +1,12 @@
-import { Help, DriveGanttLegend, StateTimelineStateConfig } from "@xormon/common/pageResponse.dto";
+import { Help, DriveGanttLegend, StateTimelineStateConfig } from "@dto/pageResponse.dto";
 import { getDataSource } from "@xormon/config/dataSource";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
 import { MetricsWrapper } from "@xormon/service/metrics/MetricsWrapper";
 import { In } from "typeorm";
 import { GanttTableBase } from "./GanttTableBase";
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { tapeGroupQuery } from "./tapelibrary/utils/tapeGroupId";
+import { Color } from '@const/color.constants';
 
 export interface DriveGanttGroup {
   metric: string;
@@ -54,47 +55,56 @@ export class DriveGanttTable extends GanttTableBase<number> {
   protected getStateColor(state: string): string {
     if (this.deviceType === HwTypeKey.IBMTS4300) {
       const ts4300StateColors = {
-        'unloaded': "#95a5a6",
-        'online': "#ecf0f1",
-        'ready': "#27ae60",
-        'loading': "#f39c12",
-        'unloading': "#9b59b6",
-        'cleaning': "#e67e22",
-        'locating': "#3498db",
-        'reading': "#e74c3c",
-        'writing': "#c0392b",
-        'erasing': "#8e44ad"
+        'unloaded': Color.tape.status.unloaded,
+        'online': Color.tape.status.online,
+        'ready': Color.tape.status.ready,
+        'loading': Color.tape.status.loading,
+        'unloading': Color.tape.status.unloading,
+        'cleaning': Color.tape.status.cleaning,
+        'locating': Color.tape.status.locating,
+        'reading': Color.tape.status.reading,
+        'writing': Color.tape.status.writing,
+        'erasing': Color.tape.status.erasing
       };
-      return ts4300StateColors[state] || "#95a5a6";
+      return ts4300StateColors[state] || Color.tape.status.unloaded;
     } else if (this.deviceType === HwTypeKey.IBMTS2900) {
       const ts2900StateColors = {
-        'unknown': "#95a5a6",
-        'empty': "#ecf0f1",
-        'cartridgeIn': "#27ae60",
-        'writing': "#c0392b",
-        'reading': "#e74c3c",
-        'rewinding': "#3498db",
-        'locating': "#3498db",
-        'cleaning': "#e67e22"
+        'unknown': Color.tape.status.unloaded,
+        'empty': Color.tape.status.online,
+        'cartridgeIn': Color.tape.status.ready,
+        'writing': Color.tape.status.writing,
+        'reading': Color.tape.status.reading,
+        'rewinding': Color.tape.status.locating,
+        'locating': Color.tape.status.locating,
+        'cleaning': Color.tape.status.cleaning
       };
-      return ts2900StateColors[state] || "#95a5a6";
+      return ts2900StateColors[state] || Color.tape.status.unloaded;
     } else if (this.deviceType === HwTypeKey.QUANTUMSCALAR) {
       const quantumScalarStateColors = {
-        'null': "#95a5a6",
-        'empty': "#ecf0f1",
-        'ready': "#27ae60",
+        'null': Color.tape.status.unloaded,
+        'empty': Color.tape.status.online,
+        'ready': Color.tape.status.ready,
       };
-      return quantumScalarStateColors[state] || "#95a5a6";
+      return quantumScalarStateColors[state] || Color.tape.status.unloaded;
+    } else if (this.deviceType === HwTypeKey.CYBERNETICSVTL) {
+      const cyberneticsVtlStateColors = {
+        'unknown': Color.tape.status.unloaded,
+        'empty': Color.tape.status.online,
+        'loaded': Color.tape.status.ready,
+        'reading': Color.tape.status.reading,
+        'writing': Color.tape.status.writing
+      };
+      return cyberneticsVtlStateColors[state] || Color.tape.status.unloaded;
     } else {
       const ts4500StateColors = {
-        'null': "#95a5a6",
-        'empty': "#ecf0f1",
-        'loading': "#f39c12",
-        'ready': "#27ae60",
-        'unloading': "#9b59b6",
-        'unloaded': "#3498db"
+        'null': Color.tape.status.unloaded,
+        'empty': Color.tape.status.online,
+        'loading': Color.tape.status.loading,
+        'ready': Color.tape.status.ready,
+        'unloading': Color.tape.status.unloading,
+        'unloaded': Color.tape.status.locating
       };
-      return ts4500StateColors[state] || "#95a5a6";
+      return ts4500StateColors[state] || Color.tape.status.unloaded;
     }
   }
 
@@ -107,7 +117,8 @@ export class DriveGanttTable extends GanttTableBase<number> {
       [HwTypeKey.IBMTS4300]: 'IBM TS4300',
       [HwTypeKey.IBMTS4500]: 'IBM TS4500',
       [HwTypeKey.IBMTS2900]: 'IBM TS2900 (3572-TL)',
-      [HwTypeKey.QUANTUMSCALAR]: 'Quantum Scalar'
+      [HwTypeKey.QUANTUMSCALAR]: 'Quantum Scalar',
+      [HwTypeKey.CYBERNETICSVTL]: 'Cybernetics VTL'
     };
     const deviceName = deviceTypeNames[this.deviceType] || 'Tape Library';
 
@@ -223,6 +234,16 @@ export class DriveGanttTable extends GanttTableBase<number> {
         2: 'ready'
       };
       return quantumScalarNumberToOperationMap[operationNumber] || 'null';
+    } else if (this.deviceType === HwTypeKey.CYBERNETICSVTL) {
+      // Scale from collector's driveOperationCode() — see wiki drive-operation-analysis
+      const cyberneticsVtlNumberToStateMap: Record<number, string> = {
+        0: 'unknown',
+        1: 'empty',
+        2: 'loaded',
+        3: 'reading',
+        4: 'writing'
+      };
+      return cyberneticsVtlNumberToStateMap[operationNumber] || 'unknown';
     } else {
       const ts4500NumberToOperationMap: Record<number, string> = {
         0: 'null',
@@ -282,6 +303,15 @@ export class DriveGanttTable extends GanttTableBase<number> {
         'ready': 2
       };
       return quantumScalarStateMap[operation?.toLowerCase()] || 0;
+    } else if (this.deviceType === HwTypeKey.CYBERNETICSVTL) {
+      const cyberneticsVtlStateMap: Record<string, number> = {
+        'unknown': 0,
+        'empty': 1,
+        'loaded': 2,
+        'reading': 3,
+        'writing': 4
+      };
+      return cyberneticsVtlStateMap[operation?.toLowerCase()] ?? 0;
     } else {
       const ts4500OperationMap: Record<string, number> = {
         'null': 0,
@@ -334,6 +364,14 @@ export class DriveGanttTable extends GanttTableBase<number> {
         { state: 'empty', color: this.getStateColor('empty'), description: 'No cartridge present', percentage: 0 },
         { state: 'ready', color: this.getStateColor('ready'), description: 'Cartridge loaded and ready', percentage: 70 },
       ];
+    } else if (this.deviceType === HwTypeKey.CYBERNETICSVTL) {
+      return [
+        { state: 'unknown', color: this.getStateColor('unknown'), description: 'Unknown state / no data', percentage: 0 },
+        { state: 'empty', color: this.getStateColor('empty'), description: 'No cartridge present', percentage: 0 },
+        { state: 'loaded', color: this.getStateColor('loaded'), description: 'Cartridge loaded, no activity (sampled)', percentage: 70 },
+        { state: 'reading', color: this.getStateColor('reading'), description: 'Reading data (sampled at poll time)', percentage: 100 },
+        { state: 'writing', color: this.getStateColor('writing'), description: 'Writing data (sampled at poll time)', percentage: 100 },
+      ];
     } else {
       return [
         { state: 'null', color: this.getStateColor('null'), description: 'Drive is not online', percentage: 0 },
@@ -353,7 +391,8 @@ export class DriveGanttTable extends GanttTableBase<number> {
       [HwTypeKey.IBMTS4500]: 'IBM TS4500',
       [HwTypeKey.IBMTS3500]: 'IBM TS3500',
       [HwTypeKey.IBMTS2900]: 'IBM TS2900 (3572-TL)',
-      [HwTypeKey.QUANTUMSCALAR]: 'Quantum Scalar'
+      [HwTypeKey.QUANTUMSCALAR]: 'Quantum Scalar',
+      [HwTypeKey.CYBERNETICSVTL]: 'Cybernetics VTL'
     };
 
     const deviceName = deviceTypeNames[this.deviceType] || 'Tape Library';

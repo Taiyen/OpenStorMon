@@ -1,29 +1,27 @@
-import { Item } from "@xormon/common/architecture.dto";
-import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE, TEXT_STYLE_CLASS, UNIT_PREFIX } from "@xormon/common/constants/pageResponse.constants";
-import { UNIT } from "@xormon/common/constants/subsystemMetricsResponse.constants";
-import { Box, Export, MultiGraphBox, OverviewBox, OverviewCategory, OverviewRequest, SingleTimeRangeGraphBox, SummaryBox, SyncGraphBox, Tab, TableBox, TableGroupBox, TextBox } from "@xormon/common/pageResponse.dto";
-import { PlainReport } from "@xormon/common/report.dto";
-import { PlainReportItem } from "@xormon/common/reportItem.dto";
+import { Item } from "@dto/architecture.dto";
+import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE, TEXT_STYLE_CLASS, UNIT_PREFIX } from "@const/pageResponse.constants";
+import { UNIT } from "@const/subsystemMetricsResponse.constants";
+import { Box, Export, MultiGraphBox, OverviewBox, OverviewCategory, OverviewRequest, SingleTimeRangeGraphBox, SummaryBox, SyncGraphBox, Tab, TableBox, TableGroupBox, TextBox } from "@dto/pageResponse.dto";
+import { PlainReport } from "@dto/report.dto";
+import { PlainReportItem } from "@dto/reportItem.dto";
 import { getDataSource } from "@xormon/config/dataSource";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
 import { Color } from "@const/color.constants";
 import { metricTypes } from "@xormon/service/metrics/Definitions";
 import { MetricsWrapper } from "@xormon/service/metrics/MetricsWrapper";
-import { Storage } from '@xormon/service/metrics/class/Storage';
 import { CapacityTable } from "./CapacityTable";
 import { ConfigurationTable } from "./ConfigurationTable";
-import { NutanixMetrics } from "./Nutanix";
-import { OvirtMetrics } from "./Ovirt";
 import { PTGroup, PerformanceTable } from "./PerformanceTable";
 import { PowerMetrics } from "./Power";
-import { ProxmoxMetrics } from "./Proxmox";
 import { Table } from "./Table";
+import { TabFactory } from "./TabFactory";
 import { VmwareMetrics } from "./Vmware";
-import { ClassKey } from "@xormon/common/constants/class.constants";
+import { GraphBuilder } from "./GraphBuilder";
+import { ClassKey } from "@const/class.constants";
+import { HwTypeKey } from "@const/hwTypeKey.constants";
 import { CapacityTableBuilder } from "./CapacityTableBuilder";
 import { Request } from "express";
-import { User as UserEntity } from "@xormon/entity/user.entity";
-import {Backup} from "@xormon/service/metrics/class/Backup";
+import { User as UserEntity } from "@entity/user.entity";
 import { ACLCheck } from "../../acl/ACLCheck";
 import { Any } from "typeorm/find-options/operator/Any";
 
@@ -39,14 +37,25 @@ export class Overview {
         this.categories.push({
             label: label,
             items: items
-        })
+        });
     }
 
     form(): OverviewBox {
         return {
             type: BOX_TYPE.OverviewBox,
             categories: this.categories
+        };
+    }
+
+    // Request-based ACL in the UI, group-based when rendered by the Reporter (no request).
+    private static async filterByAcl(items: ObjectItem[], req?: Request, aclGroups?: number[]): Promise<ObjectItem[]> {
+        if (req) {
+            return ACLCheck.filterObjectItemsWithRequest(req, items);
         }
+        if (aclGroups) {
+            return ACLCheck.filterObjectItemsWithGroups(aclGroups, items);
+        }
+        return items;
     }
 
     static async getPage(request: OverviewRequest, req: Request): Promise<Tab> {
@@ -85,7 +94,7 @@ export class Overview {
     }
 
     // VMWare overview
-    static async vmware(item: ObjectItem, request: OverviewRequest, req?: Request): Promise<Tab> {
+    static async vmware(item: ObjectItem, request: OverviewRequest, req?: Request, aclGroups?: number[]): Promise<Tab> {
         let tab: Tab = {
             title: "Overview",
             content: []
@@ -97,7 +106,7 @@ export class Overview {
                 type: BOX_TYPE.TextBox,
                 styleClass: TEXT_STYLE_CLASS.h2,
                 text: "Configuration"
-            } as TextBox)
+            } as TextBox);
 
             let esxis = await getDataSource().getRepository(ObjectItem).find({
                 where: {
@@ -108,11 +117,9 @@ export class Overview {
                 }, relations: {
                     parents: true
                 }
-            })
+            });
 
-            if (req) {
-                esxis = await ACLCheck.filterObjectItemsWithRequest(req, esxis);
-            }
+            esxis = await Overview.filterByAcl(esxis, req, aclGroups);
 
             let respools = await getDataSource().getRepository(ObjectItem).find({
                 where: {
@@ -123,11 +130,9 @@ export class Overview {
                 }, relations: {
                     parents: true
                 }
-            })
+            });
 
-            if (req) {
-                respools = await ACLCheck.filterObjectItemsWithRequest(req, respools);
-            }
+            respools = await Overview.filterByAcl(respools, req, aclGroups);
 
             const esxiConfigurationTable = new ConfigurationTable(esxis.map(item => item.item_id), ['vcente_name', 'cluste_name', 'host_ghz', 'host_memorySize_gb', 'hw_numCpuCores', 'hw_numCpuThreads', 'sw_fullName', 'esxi_uptime_days', 'hw_vendor', 'hw_model', 'hw_cpuModel']);
             esxiConfigurationTable.setItemLabel("ESXi");
@@ -139,7 +144,7 @@ export class Overview {
                 type: BOX_TYPE.TextBox,
                 styleClass: TEXT_STYLE_CLASS.h2,
                 text: "Resource pools configuration"
-            } as TextBox)
+            } as TextBox);
 
             const respoolConfigurationTable = new ConfigurationTable(respools.map(item => item.item_id), ['cpu_reservation', 'cpu_limit', 'cpu_alloc_type', 'cpu_shares', 'cpu_value', 'mem_reservation', 'mem_limit', 'mem_alloc_type', 'mem_shares', 'mem_value']);
             respoolConfigurationTable.setItemLabel("Resource Pool");
@@ -150,7 +155,7 @@ export class Overview {
                 type: BOX_TYPE.TextBox,
                 styleClass: TEXT_STYLE_CLASS.h2,
                 text: "Performance"
-            } as TextBox)
+            } as TextBox);
 
             const cpuMetrics = [{
                 label: 'CPU Total effective',
@@ -160,7 +165,7 @@ export class Overview {
                 label: 'CPU Utilization',
                 metric: 'cpu_usage',
                 ...metricTypes.cpu_ghz
-            }]
+            }];
 
             const memoryMetrics = [{
                 label: 'Memory Total effective',
@@ -186,7 +191,7 @@ export class Overview {
                 label: 'Memory Swap out',
                 metric: 'memory_swap',
                 ...metricTypes.memory
-            }]
+            }];
 
             const maxAvgValues = await new MetricsWrapper(cpuMetrics.map(metric => metric.metric).concat(memoryMetrics.map(metric => metric.metric)), [item.item_id]).getAvgAndMaxByTime(request.start, request.end);
 
@@ -229,9 +234,9 @@ export class Overview {
                 }, relations: {
                     parents: true
                 }
-            })
+            });
 
-            vms = await ACLCheck.filterObjectItemsWithRequest(req, vms);
+            vms = await Overview.filterByAcl(vms, req, aclGroups);
 
             tab.content.push({
                 label: "Cluster",
@@ -323,7 +328,7 @@ export class Overview {
     }
 
     // Power overview
-    static async power(item: ObjectItem, request: OverviewRequest, req?: Request): Promise<Tab> {
+    static async power(item: ObjectItem, request: OverviewRequest, req?: Request, aclGroups?: number[]): Promise<Tab> {
 
         let tab: Tab = {
             title: "Overview",
@@ -344,7 +349,7 @@ export class Overview {
                 .addHeader({ value: 'ConfigurableSystemProcessorUnits', property: 'ConfigurableSystemProcessorUnits' })
                 .addHeader({ value: 'SystemTime', property: 'SystemTime', unit: UNIT.timestamp, number: true })
                 .addHeader({ value: 'ConfigurableSystemMemory', property: 'ConfigurableSystemMemory', number: true, unit: UNIT.bytes, prefix: UNIT_PREFIX.gibi, decimal: 0 })
-                .addHeader({ value: 'SystemFirmware', property: 'SystemFirmware' })
+                .addHeader({ value: 'SystemFirmware', property: 'SystemFirmware' });
 
             await serverTable.addPropertiesItems([item.item_id]);
             tab.content.push(serverTable.generatePivotBox());
@@ -363,11 +368,9 @@ export class Overview {
                         }
                     }
                 }
-            })
+            });
 
-            if (req) {
-                vms = await ACLCheck.filterObjectItemsWithRequest(req, vms);
-            }
+            vms = await Overview.filterByAcl(vms, req, aclGroups);
 
             tab.content.push({
                 label: "Server",
@@ -471,11 +474,9 @@ export class Overview {
                         }
                     }
                 }
-            })
+            });
 
-            if (req) {
-                sea = await ACLCheck.filterObjectItemsWithRequest(req, sea);
-            }
+            sea = await Overview.filterByAcl(sea, req, aclGroups);
 
             if (sea.length > 0) {
                 tab.content.push({
@@ -516,11 +517,9 @@ export class Overview {
                         }
                     }
                 }
-            })
+            });
 
-            if (req) {
-                fibers = await ACLCheck.filterObjectItemsWithRequest(req, fibers);
-            }
+            fibers = await Overview.filterByAcl(fibers, req, aclGroups);
 
             if (fibers.length > 0) {
                 tab.content.push({
@@ -561,11 +560,9 @@ export class Overview {
                         }
                     }
                 }
-            })
+            });
 
-            if (req) {
-                generic = await ACLCheck.filterObjectItemsWithRequest(req, generic);
-            }
+            generic = await Overview.filterByAcl(generic, req, aclGroups);
 
             if (generic.length > 0) {
                 tab.content.push({
@@ -606,11 +603,9 @@ export class Overview {
                         }
                     }
                 }
-            })
+            });
 
-            if (req) {
-                genericv = await ACLCheck.filterObjectItemsWithRequest(req, genericv);
-            }
+            genericv = await Overview.filterByAcl(genericv, req, aclGroups);
 
             if (genericv.length > 0) {
                 tab.content.push({
@@ -651,11 +646,9 @@ export class Overview {
                         }
                     }
                 }
-            })
+            });
 
-            if (req) {
-                genericvirtual = await ACLCheck.filterObjectItemsWithRequest(req, genericvirtual);
-            }
+            genericvirtual = await Overview.filterByAcl(genericvirtual, req, aclGroups);
 
             if (genericvirtual.length > 0) {
                 tab.content.push({
@@ -696,11 +689,9 @@ export class Overview {
                         }
                     }
                 }
-            })
+            });
 
-            if (req) {
-                genericphysical = await ACLCheck.filterObjectItemsWithRequest(req, genericphysical);
-            }
+            genericphysical = await Overview.filterByAcl(genericphysical, req, aclGroups);
 
             if (genericphysical.length > 0) {
                 tab.content.push({
@@ -741,11 +732,9 @@ export class Overview {
                         }
                     }
                 }
-            })
+            });
 
-            if (req) {
-                hea = await ACLCheck.filterObjectItemsWithRequest(req, hea);
-            }
+            hea = await Overview.filterByAcl(hea, req, aclGroups);
 
             if (hea.length > 0) {
                 tab.content.push({
@@ -785,11 +774,9 @@ export class Overview {
                         }
                     }
                 }
-            })
+            });
 
-            if (req) {
-                sharedstoragepools = await ACLCheck.filterObjectItemsWithRequest(req, sharedstoragepools);
-            }
+            sharedstoragepools = await Overview.filterByAcl(sharedstoragepools, req, aclGroups);
 
             if (sharedstoragepools.length > 0) {
                 tab.content.push({
@@ -830,11 +817,9 @@ export class Overview {
                         }
                     }
                 }
-            })
+            });
 
-            if (req) {
-                sriovlogical = await ACLCheck.filterObjectItemsWithRequest(req, sriovlogical);
-            }
+            sriovlogical = await Overview.filterByAcl(sriovlogical, req, aclGroups);
 
             if (sriovlogical.length > 0) {
                 tab.content.push({
@@ -877,11 +862,9 @@ export class Overview {
                         }
                     }
                 }
-            })
+            });
 
-            if (req) {
-                sriovphysical = await ACLCheck.filterObjectItemsWithRequest(req, sriovphysical);
-            }
+            sriovphysical = await Overview.filterByAcl(sriovphysical, req, aclGroups);
 
             if (sriovphysical.length > 0) {
                 tab.content.push({
@@ -924,11 +907,9 @@ export class Overview {
                         }
                     }
                 }
-            })
+            });
 
-            if (req) {
-                virtualethernet = await ACLCheck.filterObjectItemsWithRequest(req, virtualethernet);
-            }
+            virtualethernet = await Overview.filterByAcl(virtualethernet, req, aclGroups);
 
             if (virtualethernet.length > 0) {
                 tab.content.push({
@@ -1003,7 +984,7 @@ export class Overview {
                 .addHeader({ value: 'Sharing Mode', property: 'CurrentSharingMode' })
                 .addHeader({ value: 'Uncapped Weight', property: 'CurrentUncappedWeight' })
                 .addHeader({ value: 'SharedPool', property: 'SharedPoolLabel' })
-                .addHeader({ value: 'OS Version', property: 'OperatingSystemVersion' })
+                .addHeader({ value: 'OS Version', property: 'OperatingSystemVersion' });
             await vmTable.addPropertiesItems([item.item_id]);
             tab.content.push(vmTable.generatePivotBox());
 
@@ -1041,33 +1022,24 @@ export class Overview {
         return tab;
     }
 
-    static async ovirt(item: ObjectItem, request: OverviewRequest, req?: Request): Promise<Tab> {
+    static async ovirt(item: ObjectItem, request: OverviewRequest, req?: Request, aclGroups?: number[]): Promise<Tab> {
         let tab: Tab = {
             title: "Overview",
             content: []
         };
 
-        let vms = await getDataSource().getRepository(ObjectItem).find({
-            relations: {
-                parents: true
-            },
-            where: {
-                subsystem: 'vm',
-                parents: {
-                    parent: item.item_id
-                }
-            }
+        const vmIds = await GraphBuilder.resolveItemIds({
+            parentId: item.item_id,
+            subsystem: 'vm',
+            relations: { parents: true },
+            postFilter: (req || aclGroups) ? (items) => Overview.filterByAcl(items, req, aclGroups) : undefined
         });
-
-        if (req) {
-            vms = await ACLCheck.filterObjectItemsWithRequest(req, vms);
-        }
 
         tab.content.push({
             type: BOX_TYPE.TextBox,
             styleClass: TEXT_STYLE_CLASS.h2,
             text: "Configuration"
-        } as TextBox)
+        } as TextBox);
 
         const hostConfigurationTable = new ConfigurationTable([item.item_id], ['fqdn_or_ip'], ['datacenter', 'cluster']);
         tab.content.push(await hostConfigurationTable.generate());
@@ -1080,18 +1052,18 @@ export class Overview {
         }
 
         const properties: Properties[] = [
-            {key: 'memory_size', isNumber: true},
-            {key: 'swap_size', isNumber: true},
-            {key: 'cpu_model', isNumber: false},
-            {key: 'cpu_speed', isNumber: true},
-            {key: 'number_of_cores', isNumber: true},
-            {key: 'number_of_sockets', isNumber: true},
-            {key: 'host_os', isNumber: false},
-            {key: 'kernel_version', isNumber: false},
-            {key: 'kvm_version', isNumber: false},
-            {key: 'threads_per_core', isNumber: true},
-            {key: 'hardware_product_name', isNumber: false},
-            {key: 'hardware_serial_number', isNumber: false},
+            { key: 'memory_size', isNumber: true },
+            { key: 'swap_size', isNumber: true },
+            { key: 'cpu_model', isNumber: false },
+            { key: 'cpu_speed', isNumber: true },
+            { key: 'number_of_cores', isNumber: true },
+            { key: 'number_of_sockets', isNumber: true },
+            { key: 'host_os', isNumber: false },
+            { key: 'kernel_version', isNumber: false },
+            { key: 'kvm_version', isNumber: false },
+            { key: 'threads_per_core', isNumber: true },
+            { key: 'hardware_product_name', isNumber: false },
+            { key: 'hardware_serial_number', isNumber: false },
         ];
         let hostConfigurationPivotTable = new Table();
 
@@ -1120,7 +1092,7 @@ export class Overview {
             type: BOX_TYPE.TextBox,
             styleClass: TEXT_STYLE_CLASS.h2,
             text: "Performance"
-        } as TextBox)
+        } as TextBox);
 
         const cpuMetrics = [{
             label: 'CPU Total Cores',
@@ -1174,90 +1146,48 @@ export class Overview {
 
         tab.content.push(perfMemoryTable.generateBox());
 
-        tab.content.push({
-            type: BOX_TYPE.SingleTimeRangeGraphBox,
-            label: "Host CPU %",
-            metrics: [
-                new OvirtMetrics.Metric('host', 'cpu_utilization_percent')
-                    .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)
-            ],
-            uuids: [item.item_id],
-            aggregated: false,
-            start: request.start,
-            end: request.end
-        } as SingleTimeRangeGraphBox);
+        const hostTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.OVIRT, 'host', [item.item_id]);
+        const timeRange = { start: request.start, end: request.end };
 
-        tab.content.push({
-            type: BOX_TYPE.SingleTimeRangeGraphBox,
-            label: "Host CPU",
-            metrics: [
-                new OvirtMetrics.Metric('host', 'cpu_utilization_cores')
-                    .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)
-            ],
-            uuids: [item.item_id],
-            aggregated: false,
-            start: request.start,
-            end: request.end
-        } as SingleTimeRangeGraphBox);
+        tab.content.push(hostTabFactory.buildBox(
+            { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary },
+            BOX_TYPE.SingleTimeRangeGraphBox, timeRange, { label: 'Host CPU %' },
+        ));
 
-        tab.content.push({
-            type: BOX_TYPE.SingleTimeRangeGraphBox,
-            label: "Host Memory",
-            metrics: [
-                new OvirtMetrics.Metric('host', 'used_mem')
-                    .getGraph(CHART_TYPE.area, true, 1, Color.metric.memory.used),
-                new OvirtMetrics.Metric('host', 'free_mem')
-                    .getGraph(CHART_TYPE.area, true, 2, Color.metric.memory.free)
-            ],
-            uuids: [item.item_id],
-            aggregated: false,
-            start: request.start,
-            end: request.end
-        } as SingleTimeRangeGraphBox);
+        tab.content.push(hostTabFactory.buildBox(
+            { metric: 'cpu_utilization_cores', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary },
+            BOX_TYPE.SingleTimeRangeGraphBox, timeRange, { label: 'Host CPU' },
+        ));
 
-        tab.content.push({
-            type: BOX_TYPE.SingleTimeRangeGraphBox,
-            label: "VM CPU %",
-            metrics: [
-                new OvirtMetrics.Metric('vm', 'cpu_utilization_percent')
-                  .getAggrGraph(CHART_TYPE.area, true, 0)
+        tab.content.push(hostTabFactory.buildBox(
+            [
+                { metric: 'used_mem', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.memory.used },
+                { metric: 'free_mem', type: CHART_TYPE.area, stacked: true, order: 2, color: Color.metric.memory.free },
             ],
-            uuids: vms.map(item => item.item_id),
-            aggregated: true,
-            start: request.start,
-            end: request.end
-        } as SingleTimeRangeGraphBox);
+            BOX_TYPE.SingleTimeRangeGraphBox, timeRange, { label: 'Host Memory' },
+        ));
 
-        tab.content.push({
-            type: BOX_TYPE.SingleTimeRangeGraphBox,
-            label: "VM CPU",
-            metrics: [
-                new OvirtMetrics.Metric('vm', 'cpu_utilization_cores')
-                  .getAggrGraph(CHART_TYPE.area, true, 0)
-            ],
-            uuids: vms.map(item => item.item_id),
-            aggregated: true,
-            start: request.start,
-            end: request.end
-        } as SingleTimeRangeGraphBox);
+        const vmTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.OVIRT, 'vm', vmIds);
 
-        tab.content.push({
-            type: BOX_TYPE.SingleTimeRangeGraphBox,
-            label: "VM Memory Used",
-            metrics: [
-                new OvirtMetrics.Metric('vm', 'used_mem')
-                  .getAggrGraph(CHART_TYPE.area, true, 0)
-            ],
-            uuids: vms.map(item => item.item_id),
-            aggregated: true,
-            start: request.start,
-            end: request.end
-        } as SingleTimeRangeGraphBox);
+        tab.content.push(vmTabFactory.buildBox(
+            { metric: 'cpu_utilization_percent', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+            BOX_TYPE.SingleTimeRangeGraphBox, timeRange, { label: 'VM CPU %', setAggregated: true },
+        ));
+
+        tab.content.push(vmTabFactory.buildBox(
+            { metric: 'cpu_utilization_cores', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+            BOX_TYPE.SingleTimeRangeGraphBox, timeRange, { label: 'VM CPU', setAggregated: true },
+        ));
+
+        tab.content.push(vmTabFactory.buildBox(
+            { metric: 'used_mem', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+            BOX_TYPE.SingleTimeRangeGraphBox, timeRange, { label: 'VM Memory Used', setAggregated: true },
+        ));
 
         return tab;
     }
 
-    static async proxmox(item: ObjectItem, request: OverviewRequest, req?: Request): Promise<Tab> {
+    static async fusioncompute(item: ObjectItem, request: OverviewRequest, req?: Request): Promise<Tab> {
         let tab: Tab = {
             title: "Overview",
             content: []
@@ -1279,42 +1209,140 @@ export class Overview {
             vms = await ACLCheck.filterObjectItemsWithRequest(req, vms);
         }
 
-        let storages = await getDataSource().getRepository(ObjectItem).find({
-            relations: {
-                parents: true
-            },
-            where: {
-                subsystem: 'storage',
-                parents: {
-                    parent: item.item_id
-                }
-            }
+        tab.content.push({
+            type: BOX_TYPE.TextBox,
+            styleClass: TEXT_STYLE_CLASS.h2,
+            text: "Configuration"
+        } as TextBox);
+
+        const hostConfigurationTable = new ConfigurationTable([item.item_id], ['ip_address', 'cpu_model', 'cpu_count', 'memory_total'], ['site', 'cluster']);
+        tab.content.push(await hostConfigurationTable.generate());
+
+        tab.content.push({
+            type: BOX_TYPE.TextBox,
+            styleClass: TEXT_STYLE_CLASS.h2,
+            text: "Performance"
+        } as TextBox);
+
+        const cpuMetrics = [{
+            label: 'CPU %',
+            metric: 'cpu_utilization_percent',
+            ...metricTypes.percent
+        }];
+
+        const memoryMetrics = [{
+            label: 'Memory Used %',
+            metric: 'memory_used_percent',
+            ...metricTypes.percent
+        }];
+
+        const maxAvgValues = await new MetricsWrapper(cpuMetrics.map(metric => metric.metric).concat(memoryMetrics.map(metric => metric.metric)), [item.item_id]).getAvgAndMaxByTime(request.start, request.end);
+
+        let perfCpuTable = new Table()
+            .addHeader({ value: item.label })
+            .addHeader({ value: 'average', number: true, decimal: metricTypes.percent.defaultPrecision, unit: metricTypes.percent.unit, prefix: metricTypes.percent.defaultPrefix })
+            .addHeader({ value: 'maximum', number: true, decimal: metricTypes.percent.defaultPrecision, unit: metricTypes.percent.unit, prefix: metricTypes.percent.defaultPrefix });
+
+        for (const metric of cpuMetrics) {
+            perfCpuTable.addRow([
+                { order: 0, value: metric.label },
+                { order: 1, value: maxAvgValues[item.item_id] && maxAvgValues[item.item_id][metric.metric] ? maxAvgValues[item.item_id][metric.metric].avg : null },
+                { order: 2, value: maxAvgValues[item.item_id] && maxAvgValues[item.item_id][metric.metric] ? maxAvgValues[item.item_id][metric.metric].max : null }
+            ]);
+        }
+
+        tab.content.push(perfCpuTable.generateBox());
+
+        let perfMemoryTable = new Table()
+            .addHeader({ value: item.label })
+            .addHeader({ value: 'average', number: true, decimal: metricTypes.percent.defaultPrecision, unit: metricTypes.percent.unit, prefix: metricTypes.percent.defaultPrefix })
+            .addHeader({ value: 'maximum', number: true, decimal: metricTypes.percent.defaultPrecision, unit: metricTypes.percent.unit, prefix: metricTypes.percent.defaultPrefix });
+
+        for (const metric of memoryMetrics) {
+            perfMemoryTable.addRow([
+                { order: 0, value: metric.label },
+                { order: 1, value: maxAvgValues[item.item_id] && maxAvgValues[item.item_id][metric.metric] ? maxAvgValues[item.item_id][metric.metric].avg : null },
+                { order: 2, value: maxAvgValues[item.item_id] && maxAvgValues[item.item_id][metric.metric] ? maxAvgValues[item.item_id][metric.metric].max : null }
+            ]);
+        }
+
+        tab.content.push(perfMemoryTable.generateBox());
+
+        const hostTf = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.FUSIONCOMPUTE, 'host', [item.item_id]);
+
+        tab.content.push(hostTf.buildBox(
+            { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary },
+            BOX_TYPE.SingleTimeRangeGraphBox,
+            { start: request.start, end: request.end },
+            { label: 'Host CPU %' }
+        ));
+
+        tab.content.push(hostTf.buildBox(
+            { metric: 'memory_used_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.memory.used },
+            BOX_TYPE.SingleTimeRangeGraphBox,
+            { start: request.start, end: request.end },
+            { label: 'Host Memory %' }
+        ));
+
+        const vmTf = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.FUSIONCOMPUTE, 'vm', vms.map(vm => vm.item_id));
+
+        tab.content.push(vmTf.buildBox(
+            { metric: 'cpu_utilization_percent', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+            BOX_TYPE.SingleTimeRangeGraphBox,
+            { start: request.start, end: request.end },
+            { label: 'VM CPU %', setAggregated: true }
+        ));
+
+        tab.content.push(vmTf.buildBox(
+            { metric: 'memory_used_percent', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+            BOX_TYPE.SingleTimeRangeGraphBox,
+            { start: request.start, end: request.end },
+            { label: 'VM Memory %', setAggregated: true }
+        ));
+
+        return tab;
+    }
+
+    static async proxmox(item: ObjectItem, request: OverviewRequest, req?: Request, aclGroups?: number[]): Promise<Tab> {
+        let tab: Tab = {
+            title: "Overview",
+            content: []
+        };
+
+        const vmIds = await GraphBuilder.resolveItemIds({
+            parentId: item.item_id,
+            subsystem: 'vm',
+            relations: { parents: true },
+            postFilter: (req || aclGroups) ? (items) => Overview.filterByAcl(items, req, aclGroups) : undefined
         });
 
-        if (req) {
-            storages = await ACLCheck.filterObjectItemsWithRequest(req, storages);
-        }
+        const storageIds = await GraphBuilder.resolveItemIds({
+            parentId: item.item_id,
+            subsystem: 'storage',
+            relations: { parents: true },
+            postFilter: (req || aclGroups) ? (items) => Overview.filterByAcl(items, req, aclGroups) : undefined
+        });
 
         tab.content.push({
             type: BOX_TYPE.TextBox,
             styleClass: TEXT_STYLE_CLASS.h2,
             text: "Configuration"
-        } as TextBox)
+        } as TextBox);
 
         // node
         let nodeTable = new Table()
             .addHeader({ value: 'Name', property: '{{this}}' })
             .addHeader({ value: 'Cluster', property: 'cluster' })
             .addHeader({ value: 'State', property: 'status' })
-            .addHeader({ value: 'Uptime', number: true, unit: UNIT.timestamp, property: 'uptime' })
-        nodeTable.addPropertiesItems([item.item_id])
+            .addHeader({ value: 'Uptime', number: true, unit: UNIT.timestamp, property: 'uptime' });
+        nodeTable.addPropertiesItems([item.item_id]);
         tab.content.push(nodeTable.generateBox());
 
         tab.content.push({
             type: BOX_TYPE.TextBox,
             styleClass: TEXT_STYLE_CLASS.h2,
             text: "Performance"
-        } as TextBox)
+        } as TextBox);
 
         const cpuMetrics = [{
             label: 'CPU Total Cores',
@@ -1324,7 +1352,7 @@ export class Overview {
             label: 'CPU Cores usage',
             metric: 'cpu_utilization_cores',
             ...metricTypes.cpu_core
-        }]
+        }];
 
         const memoryMetrics = [{
             label: 'Memory Total',
@@ -1338,7 +1366,7 @@ export class Overview {
             label: 'Memory Free',
             metric: 'memfree',
             ...metricTypes.memory
-        }]
+        }];
 
         const maxAvgValues = await new MetricsWrapper(cpuMetrics.map(metric => metric.metric).concat(memoryMetrics.map(metric => metric.metric)), [item.item_id]).getAvgAndMaxByTime(request.start, request.end);
 
@@ -1372,95 +1400,70 @@ export class Overview {
 
         tab.content.push(perfMemoryTable.generateBox());
 
-        tab.content.push({
-            type: BOX_TYPE.SingleTimeRangeGraphBox,
-            label: "NODE CPU",
-            metrics: [new ProxmoxMetrics.NodeCpuMetric().init()],
-            uuids: [item.item_id],
-            aggregated: false,
-            start: request.start,
-            end: request.end
-        } as SingleTimeRangeGraphBox);
+        const timeRange = { start: request.start, end: request.end };
+        const nodeTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.PROXMOX, 'node', [item.item_id]);
+        const vmTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.PROXMOX, 'vm', vmIds);
+        const storageTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.PROXMOX, 'storage', storageIds);
 
-        tab.content.push({
-            type: BOX_TYPE.SingleTimeRangeGraphBox,
-            label: "NODE Memory",
-            metrics: [
-                new ProxmoxMetrics.NodeMemusedMetric().init(),
-                new ProxmoxMetrics.NodeMemtotalMetric().init()
-            ],
-            uuids: [item.item_id],
-            aggregated: false,
-            start: request.start,
-            end: request.end
-        } as SingleTimeRangeGraphBox);
+        tab.content.push(nodeTabFactory.buildBox(
+            { metric: 'cpu_utilization_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.used },
+            BOX_TYPE.SingleTimeRangeGraphBox,
+            timeRange,
+            { label: 'NODE CPU' },
+        ));
 
-        tab.content.push({
-            type: BOX_TYPE.SingleTimeRangeGraphBox,
-            label: "VM CPU",
-            metrics: [
-                new ProxmoxMetrics.VmCpuCoresMetric().init()
+        tab.content.push(nodeTabFactory.buildBox(
+            [
+                { metric: 'memused', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.memory.used },
+                { metric: 'memtotal', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.memory.total },
             ],
-            uuids: vms.map(item => item.item_id),
-            aggregated: true,
-            start: request.start,
-            end: request.end
-        } as SingleTimeRangeGraphBox);
+            BOX_TYPE.SingleTimeRangeGraphBox,
+            timeRange,
+            { label: 'NODE Memory' },
+        ));
 
-        tab.content.push({
-            type: BOX_TYPE.SingleTimeRangeGraphBox,
-            label: "VM Memory",
-            metrics: [
-                new ProxmoxMetrics.VmMemusedAggrMetric().init()
-            ],
-            uuids: vms.map(item => item.item_id),
-            aggregated: true,
-            start: request.start,
-            end: request.end
-        } as SingleTimeRangeGraphBox);
+        tab.content.push(vmTabFactory.buildBox(
+            { metric: 'cpu_utilization_cores', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.cpu.used, aggregate: METRIC_AGGREGATE.items },
+            BOX_TYPE.SingleTimeRangeGraphBox,
+            timeRange,
+            { label: 'VM CPU', setAggregated: true },
+        ));
 
-        tab.content.push({
-            type: BOX_TYPE.SingleTimeRangeGraphBox,
-            label: "Storage Capacity",
-            metrics: [
-                new ProxmoxMetrics.StorageUsedAggrMetric().init()
-            ],
-            uuids: storages.map(item => item.item_id),
-            aggregated: true,
-            start: request.start,
-            end: request.end
-        } as SingleTimeRangeGraphBox);
+        tab.content.push(vmTabFactory.buildBox(
+            { metric: 'mem', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+            BOX_TYPE.SingleTimeRangeGraphBox,
+            timeRange,
+            { label: 'VM Memory', setAggregated: true },
+        ));
+
+        tab.content.push(storageTabFactory.buildBox(
+            { metric: 'used', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+            BOX_TYPE.SingleTimeRangeGraphBox,
+            timeRange,
+            { label: 'Storage Capacity', setAggregated: true },
+        ));
 
         return tab;
     }
 
-    static async nutanix(item: ObjectItem, request: OverviewRequest, req?: Request): Promise<Tab> {
+    static async nutanix(item: ObjectItem, request: OverviewRequest, req?: Request, aclGroups?: number[]): Promise<Tab> {
         let tab: Tab = {
             title: "Overview",
             content: []
         };
 
-        let vms = await getDataSource().getRepository(ObjectItem).find({
-            relations: {
-                parents: true
-            },
-            where: {
-                subsystem: 'vm',
-                parents: {
-                    parent: item.item_id
-                }
-            }
+        const vmIds = await GraphBuilder.resolveItemIds({
+            parentId: item.item_id,
+            subsystem: 'vm',
+            relations: { parents: true },
+            postFilter: (req || aclGroups) ? (items) => Overview.filterByAcl(items, req, aclGroups) : undefined
         });
-
-        if (req) {
-            vms = await ACLCheck.filterObjectItemsWithRequest(req, vms);
-        }
 
         tab.content.push({
             type: BOX_TYPE.TextBox,
             styleClass: TEXT_STYLE_CLASS.h2,
             text: "Configuration"
-        } as TextBox)
+        } as TextBox);
 
         // host
         let hostTable = new Table()
@@ -1478,7 +1481,7 @@ export class Overview {
             type: BOX_TYPE.TextBox,
             styleClass: TEXT_STYLE_CLASS.h2,
             text: "Performance"
-        } as TextBox)
+        } as TextBox);
 
         const cpuMetrics = [{
             label: 'CPU Total Cores',
@@ -1488,7 +1491,7 @@ export class Overview {
             label: 'CPU Cores usage',
             metric: 'cpu_utilization_cores',
             ...metricTypes.cpu_core
-        }]
+        }];
 
         const memoryMetrics = [{
             label: 'Memory Total',
@@ -1502,7 +1505,7 @@ export class Overview {
             label: 'Memory Free',
             metric: 'memory_free',
             ...metricTypes.memory
-        }]
+        }];
 
         const maxAvgValues = await new MetricsWrapper(cpuMetrics.map(metric => metric.metric).concat(memoryMetrics.map(metric => metric.metric)), [item.item_id]).getAvgAndMaxByTime(request.start, request.end);
 
@@ -1536,55 +1539,36 @@ export class Overview {
 
         tab.content.push(perfMemoryTable.generateBox());
 
-        tab.content.push({
-            type: BOX_TYPE.SingleTimeRangeGraphBox,
-            label: "NODE CPU",
-            metrics: [
-                new NutanixMetrics.HostCpuCoresUsageMetric().init(),
-                new NutanixMetrics.HostCpuCoresMetric().init()
-            ],
-            uuids: [item.item_id],
-            aggregated: false,
-            start: request.start,
-            end: request.end
-        } as SingleTimeRangeGraphBox);
+        const hostTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'host', [item.item_id]);
+        const timeRange = { start: request.start, end: request.end };
 
-        tab.content.push({
-            type: BOX_TYPE.SingleTimeRangeGraphBox,
-            label: "NODE Memory",
-            metrics: [
-                new NutanixMetrics.HostMemoryUsageMetric().init(),
-                new NutanixMetrics.HostMemoryFreeMetric().init()
+        tab.content.push(hostTabFactory.buildBox(
+            [
+                { metric: 'cpu_utilization_cores', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.used },
+                { metric: 'cpu_cores', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.total },
             ],
-            uuids: [item.item_id],
-            aggregated: false,
-            start: request.start,
-            end: request.end
-        } as SingleTimeRangeGraphBox);
+            BOX_TYPE.SingleTimeRangeGraphBox, timeRange, { label: 'NODE CPU' },
+        ));
 
-        tab.content.push({
-            type: BOX_TYPE.SingleTimeRangeGraphBox,
-            label: "VM CPU",
-            metrics: [
-                new NutanixMetrics.VmCpuCoresUsageAggrMetric().init()
+        tab.content.push(hostTabFactory.buildBox(
+            [
+                { metric: 'memory_used', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.memory.used },
+                { metric: 'memory_free', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.memory.free },
             ],
-            uuids: vms.map(item => item.item_id),
-            aggregated: true,
-            start: request.start,
-            end: request.end
-        } as SingleTimeRangeGraphBox);
+            BOX_TYPE.SingleTimeRangeGraphBox, timeRange, { label: 'NODE Memory' },
+        ));
 
-        tab.content.push({
-            type: BOX_TYPE.SingleTimeRangeGraphBox,
-            label: "VM Memory",
-            metrics: [
-                new NutanixMetrics.VmMemoryUsageBytesAggrMetric().init()
-            ],
-            uuids: vms.map(item => item.item_id),
-            aggregated: true,
-            start: request.start,
-            end: request.end
-        } as SingleTimeRangeGraphBox);
+        const vmTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.NUTANIX, 'vm', vmIds);
+
+        tab.content.push(vmTabFactory.buildBox(
+            { metric: 'cpu_utilization_cores', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+            BOX_TYPE.SingleTimeRangeGraphBox, timeRange, { label: 'VM CPU', setAggregated: true },
+        ));
+
+        tab.content.push(vmTabFactory.buildBox(
+            { metric: 'memory_used', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+            BOX_TYPE.SingleTimeRangeGraphBox, timeRange, { label: 'VM Memory', setAggregated: true },
+        ));
 
         return tab;
     }
@@ -1595,28 +1579,16 @@ export class Overview {
             content: []
         };
 
-        const nodes = await getDataSource().getRepository(ObjectItem).find({
-            relations: {
-                parents: true
-            },
-            where: {
-                subsystem: 'node',
-                parents: {
-                    parent: item.item_id
-                }
-            }
+        const nodeIds = await GraphBuilder.resolveItemIds({
+            parentId: item.item_id,
+            subsystem: 'node',
+            relations: { parents: true }
         });
 
-        const pools = await getDataSource().getRepository(ObjectItem).find({
-            relations: {
-                parents: true
-            },
-            where: {
-                subsystem: 'pool',
-                parents: {
-                    parent: item.item_id
-                }
-            }
+        const poolIds = await GraphBuilder.resolveItemIds({
+            parentId: item.item_id,
+            subsystem: 'pool',
+            relations: { parents: true }
         });
 
 
@@ -1626,13 +1598,13 @@ export class Overview {
             type: BOX_TYPE.TextBox,
             styleClass: TEXT_STYLE_CLASS.h2,
             text: "Device configuration"
-        } as TextBox)
+        } as TextBox);
 
         let configurationTable = new Table()
             .addHeader({ value: 'Alias name', property: '{{this}}' })
             .addHeader({ value: 'IP', property: 'ip_address' })
             .addHeader({ value: 'Version', property: 'version' });
-        await configurationTable.addPropertiesItems(nodes.map(i => i.item_id));
+        await configurationTable.addPropertiesItems(nodeIds);
         tab.content.push(configurationTable.generateBox());
 
 
@@ -1640,12 +1612,12 @@ export class Overview {
             type: BOX_TYPE.TextBox,
             styleClass: TEXT_STYLE_CLASS.h2,
             text: "Capacity"
-        } as TextBox)
+        } as TextBox);
 
         tab.content.push(await new CapacityTableBuilder("netbackup-overview", "pool", req)
             // .setUser(undefined)
             .setItemLabel("Pool")
-            .addItems(pools.map(i => i.item_id))
+            .addItems(poolIds)
             .addDefaultMetrics()
             .addUsed()
             .addTotal()
@@ -1656,7 +1628,7 @@ export class Overview {
             type: BOX_TYPE.TextBox,
             styleClass: TEXT_STYLE_CLASS.h2,
             text: "Performance statistics"
-        } as TextBox)
+        } as TextBox);
 
         const tablesInGroup: Box[] = [];
 
@@ -1669,7 +1641,7 @@ export class Overview {
                     group: "Total",
                     metric: "data_rate",
                     metricType: metricTypes.throughput,
-                })
+                });
             }
 
             if (poolMetrics.includes('read')) {
@@ -1677,7 +1649,7 @@ export class Overview {
                     group: "Read",
                     metric: "read",
                     metricType: metricTypes.throughput,
-                })
+                });
             }
 
             if (poolMetrics.includes('write')) {
@@ -1685,7 +1657,7 @@ export class Overview {
                     group: "Write",
                     metric: "write",
                     metricType: metricTypes.throughput,
-                })
+                });
             }
 
             if (dataMetrics.length !== 0) {
@@ -1693,9 +1665,7 @@ export class Overview {
                     start: request.start,
                     end: request.end
                 }, "Data");
-                dataTable.addItemIds(
-                    pools.map(pool => pool.item_id)
-                );
+                dataTable.addItemIds(poolIds);
 
                 tablesInGroup.push(await dataTable.genTable());
             }
@@ -1715,7 +1685,7 @@ export class Overview {
             type: BOX_TYPE.TextBox,
             styleClass: TEXT_STYLE_CLASS.h2,
             text: "Graphs"
-        } as TextBox)
+        } as TextBox);
 
         type SubsystemMetric = {
             [subsystem: string]: string[];
@@ -1728,13 +1698,13 @@ export class Overview {
             policy: ['data_rate', 'read', 'write', 'jobs_success', 'jobs_activity', 'jobs_fail'],
             volume: ['data_rate', 'read', 'write', 'jobs_success', 'jobs_activity', 'jobs_fail'],
             job: ['jobs_success', 'jobs_active', 'jobs_partial', 'jobs_fail'],
-        }
+        };
 
         const metrics = ['data_rate', 'read', 'write', 'jobs_success', 'jobs_activity', 'jobs_fail'];
 
         const hwTypeDefinition = MetricsWrapper.getHwTypeDefinition(ClassKey.BACKUP, item.hw_type);
         // for (const subsystem in hwTypeDefinition.subsystems) {
-        for (const subsystem  in subsystem_metric) {
+        for (const subsystem in subsystem_metric) {
 
             if (subsystem === 'device') {
                 continue;
@@ -1744,26 +1714,20 @@ export class Overview {
 
                 const subsystemDefinition = hwTypeDefinition.subsystems[subsystem];
 
-                const items = await getDataSource().getRepository(ObjectItem).find({
-                    relations: {
-                        parents: true
-                    },
-                    where: {
-                        subsystem: subsystem,
-                        parents: {
-                            parent: item.item_id
-                        }
-                    }
+                const itemIds = await GraphBuilder.resolveItemIds({
+                    parentId: item.item_id,
+                    subsystem,
+                    relations: { parents: true }
                 });
 
                 // skip subsystems with no items to avoid empty graphs
-                if (items.length === 0) continue;
+                if (itemIds.length === 0) continue;
 
                 tab.content.push({
                     type: BOX_TYPE.TextBox,
                     styleClass: TEXT_STYLE_CLASS.h2,
                     text: subsystemDefinition.label ? subsystemDefinition.label : subsystem,
-                } as TextBox)
+                } as TextBox);
 
                 const columns = MetricsWrapper.getMetricsFromEntity(item.hw_type, subsystem);
 
@@ -1777,34 +1741,22 @@ export class Overview {
                             console.warn(`[Overview] [${item.hw_type}] [${subsystem}] metric definition ${metric} not found but exists in database entity`);
                         }
 
-                        // const metricObject = Storage.metrics[metric];
-                        const metricObject = Backup.technology.netbackup.subsystems[subsystem].metrics[metric];
-                        const metricLabel = metricObject ? metricObject.label : metric;
+                        const metricLabel = definition ? definition.label : metric;
 
                         const isRespt = metric === 'resp_t';
                         const isBlocksize = metric === 'block_size';
 
-                        tab.content.push(
-                            {
-                            type: BOX_TYPE.SingleTimeRangeGraphBox,
-                            label: subsystemDefinition.label ? subsystemDefinition.label : subsystem,
-                            graphLabel: subsystemDefinition.label ? `${subsystemDefinition.label} - ${metricLabel}` : metricLabel,
-                            parent: parentType ? {
-                                label: parentType.label,
-                                subsystem: parentType.subsystem
-                            } : undefined,
-                            metrics: [{
-                                // ...Storage.metrics[metric],
-                                ...metricObject,
-                                type: (isRespt || isBlocksize) ? CHART_TYPE.line : CHART_TYPE.area,
-                                stacked: (isRespt || isBlocksize) ? false : true,
-                                order: 0,
-                            }],
-                            uuids: items.map(item => item.item_id),
-                            aggregated: true,
-                            start: request.start,
-                            end: request.end
-                        } as SingleTimeRangeGraphBox);
+                        const gb = new GraphBuilder(ClassKey.BACKUP, item.hw_type as HwTypeKey, subsystem)
+                            .addItems(itemIds)
+                            .setAggregated()
+                            .setLabel(subsystemDefinition.label ? subsystemDefinition.label : subsystem)
+                            .setGraphLabel(subsystemDefinition.label ? `${subsystemDefinition.label} - ${metricLabel}` : metricLabel)
+                            .addMetric(metric, (isRespt || isBlocksize) ? CHART_TYPE.line : CHART_TYPE.area, !(isRespt || isBlocksize), 0);
+                        if (parentType) {
+                            gb.setParent({ label: parentType.label, subsystem: parentType.subsystem });
+                        }
+
+                        tab.content.push(gb.generateTimeRangeGraph(request.start, request.end));
                     }
                 }
             } catch (e) {
@@ -1825,22 +1777,18 @@ export class Overview {
         };
         if (!['ecs'].includes(item.hw_type)) {
             // pools data
-            const pools = await getDataSource().getRepository(ObjectItem).find({
-                relations: { parents: true },
-                where: {
-                    subsystem: 'pool',
-                    parents: { parent: item.item_id }
-                }
+            const poolIds = await GraphBuilder.resolveItemIds({
+                parentId: item.item_id,
+                subsystem: 'pool',
+                relations: { parents: true }
             });
             // tiers instead of pools for capacity overview for 3par
-            let tiers = [];
+            let tierIds: string[] = [];
             if (item.hw_type === '3par') {
-                tiers = await getDataSource().getRepository(ObjectItem).find({
-                    relations: { parents: true },
-                    where: {
-                        subsystem: 'tier',
-                        parents: { parent: item.item_id }
-                    }
+                tierIds = await GraphBuilder.resolveItemIds({
+                    parentId: item.item_id,
+                    subsystem: 'tier',
+                    relations: { parents: true }
                 });
             }
 
@@ -1850,7 +1798,7 @@ export class Overview {
                 type: BOX_TYPE.TextBox,
                 styleClass: TEXT_STYLE_CLASS.h2,
                 text: "Device configuration"
-            } as TextBox)
+            } as TextBox);
 
             let configurationTable = new Table()
                 .addHeader({ value: 'Alias name', property: '{{this}}' })
@@ -1867,13 +1815,13 @@ export class Overview {
                 type: BOX_TYPE.TextBox,
                 styleClass: TEXT_STYLE_CLASS.h2,
                 text: "Capacity"
-            } as TextBox)
+            } as TextBox);
 
             // if 3par, load tiers into capacity tables instead of pools, keep 3par pools for perf tables
             tab.content.push(await new CapacityTableBuilder(`storage-overview-pool`, item.hw_type === '3par' ? "tier" : "pool", _request)
                 .setUser(user)
                 .setItemLabel(item.hw_type === '3par' ? "Tier" : "Pool")
-                .addItems((item.hw_type === '3par' ? tiers : pools).map(i => i.item_id))
+                .addItems(item.hw_type === '3par' ? tierIds : poolIds)
                 .addDefaultMetrics()
                 .addUsed()
                 .addTotal()
@@ -1886,7 +1834,7 @@ export class Overview {
                 type: BOX_TYPE.TextBox,
                 styleClass: TEXT_STYLE_CLASS.h2,
                 text: "Performance statistics"
-            } as TextBox)
+            } as TextBox);
 
             const tablesInGroup: Box[] = [];
 
@@ -1899,7 +1847,7 @@ export class Overview {
                         group: "Total",
                         metric: "io_rate",
                         metricType: metricTypes.iops,
-                    })
+                    });
                 }
 
                 if (poolMetrics.includes('read_io')) {
@@ -1907,7 +1855,7 @@ export class Overview {
                         group: "Read",
                         metric: "read_io",
                         metricType: metricTypes.iops,
-                    })
+                    });
                 }
 
                 if (poolMetrics.includes('write_io')) {
@@ -1915,7 +1863,7 @@ export class Overview {
                         group: "Write",
                         metric: "write_io",
                         metricType: metricTypes.iops,
-                    })
+                    });
                 }
 
                 if (iopsMetrics.length !== 0) {
@@ -1924,7 +1872,7 @@ export class Overview {
                         end: request.end
                     }, "IO");
                     iopsTable.addItemIds(
-                        pools.map(pool => pool.item_id)
+                        poolIds
                     );
 
                     //tab.content.push(await iopsTable.genTable());
@@ -1943,7 +1891,7 @@ export class Overview {
                         group: "Total",
                         metric: "data_rate",
                         metricType: metricTypes.throughput,
-                    })
+                    });
                 }
 
                 if (poolMetrics.includes('read')) {
@@ -1951,7 +1899,7 @@ export class Overview {
                         group: "Read",
                         metric: "read",
                         metricType: metricTypes.throughput,
-                    })
+                    });
                 }
 
                 if (poolMetrics.includes('write')) {
@@ -1959,7 +1907,7 @@ export class Overview {
                         group: "Write",
                         metric: "write",
                         metricType: metricTypes.throughput,
-                    })
+                    });
                 }
 
                 if (dataMetrics.length !== 0) {
@@ -1968,7 +1916,7 @@ export class Overview {
                         end: request.end
                     }, "Data");
                     dataTable.addItemIds(
-                        pools.map(pool => pool.item_id)
+                        poolIds
                     );
                     //tab.content.push(await dataTable.genTable());
                     tablesInGroup.push(await dataTable.genTable());
@@ -1986,7 +1934,7 @@ export class Overview {
                         group: "Total",
                         metric: "resp_t",
                         metricType: metricTypes.latency,
-                    })
+                    });
                 }
 
                 if (poolMetrics.includes('resp_t_r')) {
@@ -1994,7 +1942,7 @@ export class Overview {
                         group: "Read",
                         metric: "resp_t_r",
                         metricType: metricTypes.latency,
-                    })
+                    });
                 }
 
                 if (poolMetrics.includes('resp_t_w')) {
@@ -2002,7 +1950,7 @@ export class Overview {
                         group: "Write",
                         metric: "resp_t_w",
                         metricType: metricTypes.latency,
-                    })
+                    });
                 }
 
                 if (latencyMetrics.length !== 0) {
@@ -2011,7 +1959,7 @@ export class Overview {
                         end: request.end
                     }, "Latency");
                     latencyTable.addItemIds(
-                        pools.map(pool => pool.item_id)
+                        poolIds
                     );
                     latencyTable.setHeated();
                     //tab.content.push(await latencyTable.genTable());
@@ -2030,7 +1978,7 @@ export class Overview {
                         group: "Total",
                         metric: "block_size",
                         metricType: metricTypes.block_size,
-                    })
+                    });
                 }
 
                 if (poolMetrics.includes('block_size_r')) {
@@ -2038,7 +1986,7 @@ export class Overview {
                         group: "Read",
                         metric: "block_size_r",
                         metricType: metricTypes.block_size,
-                    })
+                    });
                 }
 
                 if (poolMetrics.includes('block_size_w')) {
@@ -2046,7 +1994,7 @@ export class Overview {
                         group: "Write",
                         metric: "block_size_w",
                         metricType: metricTypes.block_size,
-                    })
+                    });
                 }
 
                 if (blocksizeMetrics.length !== 0) {
@@ -2055,7 +2003,7 @@ export class Overview {
                         end: request.end
                     }, "Block size");
                     blocksizeTable.addItemIds(
-                        pools.map(pool => pool.item_id)
+                        poolIds
                     );
                     //tab.content.push(await blocksizeTable.genTable());
                     tablesInGroup.push(await blocksizeTable.genTable());
@@ -2078,7 +2026,7 @@ export class Overview {
             type: BOX_TYPE.TextBox,
             styleClass: TEXT_STYLE_CLASS.h2,
             text: "Graphs"
-        } as TextBox)
+        } as TextBox);
 
         const metrics = ['io_rate', 'data_rate', 'resp_t', 'block_size', 'capacity_used'];
 
@@ -2090,21 +2038,16 @@ export class Overview {
                 const subsystemDefinition = hwTypeDefinition.subsystems[subsystem];
 
                 // include device graphs
-                let items;
-
-                items = await getDataSource().getRepository(ObjectItem).find({
-                    relations: subsystem === 'device' ? undefined : { parents: true },
-                    where: {
-                        subsystem: subsystem,
-                        ...(subsystem === 'device'
-                            ? { item_id: item.item_id }
-                            : { parents: { parent: item.item_id } }
-                        )
-                    }
-                });
+                const itemIds = subsystem === 'device'
+                    ? [item.item_id]
+                    : await GraphBuilder.resolveItemIds({
+                        parentId: item.item_id,
+                        subsystem,
+                        relations: { parents: true }
+                    });
 
                 // skip subsystems with no items to avoid empty graphs
-                if (items.length === 0) continue;
+                if (itemIds.length === 0) continue;
 
                 const columns = MetricsWrapper.getMetricsFromEntity(item.hw_type, subsystem);
 
@@ -2118,8 +2061,7 @@ export class Overview {
                             console.warn(`[Overview] [${item.hw_type}] [${subsystem}] metric definition ${metric} not found but exists in database entity`);
                         }
 
-                        const metricObject = Storage.metrics[metric];
-                        const metricLabel = metricObject ? metricObject.label : metric;
+                        const metricLabel = definition ? definition.label : metric;
 
                         const isRespt = metric === 'resp_t';
                         const isBlocksize = metric === 'block_size';
@@ -2133,26 +2075,17 @@ export class Overview {
                             ? false
                             : (isRespt || isBlocksize) ? false : true;
 
-                        tab.content.push({
-                            type: BOX_TYPE.SingleTimeRangeGraphBox,
-                            label: subsystemDefinition.label ? subsystemDefinition.label : subsystem,
-                            graphLabel: subsystemDefinition.label ? `${subsystemDefinition.label} - ${metricLabel}` : metricLabel,
-                            parent: parentType ? {
-                                label: parentType.label,
-                                subsystem: parentType.subsystem
-                              } : undefined,
-                            metrics: [{
-                                // ...Storage.metrics[metric],
-                                ...metricObject,
-                                type: chartType,
-                                stacked: stacked,
-                                order: 0,
-                            }],
-                            uuids: items.map(item => item.item_id),
-                            aggregated: true,
-                            start: request.start,
-                            end: request.end
-                        } as SingleTimeRangeGraphBox);
+                        const gb = new GraphBuilder(ClassKey.STORAGE, item.hw_type as HwTypeKey, subsystem)
+                            .addItems(itemIds)
+                            .setAggregated()
+                            .setLabel(subsystemDefinition.label ? subsystemDefinition.label : subsystem)
+                            .setGraphLabel(subsystemDefinition.label ? `${subsystemDefinition.label} - ${metricLabel}` : metricLabel)
+                            .addMetric(metric, chartType, stacked, 0);
+                        if (parentType) {
+                            gb.setParent({ label: parentType.label, subsystem: parentType.subsystem });
+                        }
+
+                        tab.content.push(gb.generateTimeRangeGraph(request.start, request.end));
                     }
                 }
             } catch (e) {
@@ -2171,7 +2104,7 @@ export class Overview {
             const report: PlainReport = {
                 label: customLabel ? customLabel : 'unlabeled-report',
                 report_items: reportItems
-            }
+            };
             return report;
         } else {
             return undefined;
@@ -2189,12 +2122,12 @@ export class Overview {
     }
 
     static async tabContentToReportItems(tab: any, request: OverviewRequest, additionalReportData?: PlainReportItem): Promise<PlainReportItem[]> {
-        return (await Overview.parseBoxes(tab, request, additionalReportData)).reverse();
+        return Overview.parseBoxes(tab, request, additionalReportData);
     }
 
     static async parseBoxes(tab, request: OverviewRequest, additionalReportData?: PlainReportItem, index?: number): Promise<PlainReportItem[]> {
         let reportItems: PlainReportItem[] = [];
-        let i = index;
+        let i = index ?? 0;
         if (tab.content) {
             for (const box of tab.content) {
                 switch (box.type) {
@@ -2248,7 +2181,7 @@ export class Overview {
                         }
 
                         if (content[0]?.content) {
-                            reportItems.push(...await Overview.parseBoxes(content[0], request, additionalReportData, index));
+                            reportItems.push(...await Overview.parseBoxes(content[0], request, additionalReportData, i));
                         }
                         break;
                     }
@@ -2269,14 +2202,14 @@ export class Overview {
                                     metrics: typedBox.metrics.map(metric => metric.metric),
                                     item_ids: typedBox.uuids,
                                     stacked: typedBox.metrics.length ? (typedBox.metrics[0].stacked ? true : false)
-                                                                     : (typedBox.aggregated ? true : false),
+                                        : (typedBox.aggregated ? true : false),
                                     time_range: {
                                         date_from: new Date(typedBox.start * 1000),
                                         date_to: new Date(typedBox.end * 1000)
                                     },
                                     ...additionalReportData
                                 }
-                            })
+                            });
                         }
                         i++;
                         break;
@@ -2353,7 +2286,7 @@ export class Overview {
                             format: 'table',
                             type: 'box',
                             data: box
-                        })
+                        });
                         i++;
                         break;
                     case BOX_TYPE.TextBox:
@@ -2363,11 +2296,11 @@ export class Overview {
                             class: 'pdf_export',
                             format: 'text',
                             type: 'text',
-                            data: {text: box['text'], style: "h3"}
-                        })
+                            data: { text: box['text'], style: "h3" }
+                        });
                         i++;
                         break;
-                        case BOX_TYPE.CapacityTableBox:
+                    case BOX_TYPE.CapacityTableBox:
                         delete box['export'];
                         reportItems.push({
                             item_index: i,
@@ -2375,7 +2308,7 @@ export class Overview {
                             format: 'table',
                             type: 'box',
                             data: box
-                        })
+                        });
                         i++;
                         break;
                     case BOX_TYPE.TableGroupBox:
@@ -2386,7 +2319,7 @@ export class Overview {
                             format: 'table',
                             type: 'box',
                             data: box
-                        })
+                        });
                         i++;
                         break;
                     case BOX_TYPE.TablePivotBox:
@@ -2397,7 +2330,7 @@ export class Overview {
                             format: 'table',
                             type: 'box',
                             data: box
-                        })
+                        });
                         i++;
                         break;
                     default:

@@ -1,11 +1,11 @@
-import { BOX_TYPE, CHART_TYPE, GRAPH_INTERVAL } from '@xormon/common/constants/pageResponse.constants';
-import { MenuFolder, MenuItem, MenuLink, Newable } from '@xormon/common/menuResponse.dto';
-import { Box, ChartType, GraphBaseInterval, Metric, MultiGraphBox, Page, Tab } from '@xormon/common/pageResponse.dto';
+import { BOX_TYPE, CHART_TYPE, GRAPH_INTERVAL } from '@const/pageResponse.constants';
+import { MenuFolder, MenuItem, MenuLink, Newable } from '@dto/menuResponse.dto';
+import { Box, ChartType, GraphBaseInterval, Metric, MultiGraphBox, Page, Tab } from '@dto/pageResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants'; import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants'; import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { HealthStatus } from './HealthStatus';
 import { getTableInfoFromJSON, Table } from './Table';
 import { Top } from './Top';
@@ -15,7 +15,7 @@ import { Color } from '@const/color.constants';
 import { MPDefault, TabFactory } from './TabFactory';
 import { Summary } from './Summary';
 import { getDatabaseAgent, LinuxServerPage } from './Linux';
-import { CustomTable } from "../../../entity/customTable.entity";
+import { CustomTable } from "@entity/customTable.entity";
 
 
 const timeSpentHelp = {
@@ -324,26 +324,26 @@ export class MongodbTotalPage extends MongodbSingleItemPage {
     tabFactory.addTab("Sessions", [
       { metric: 'connections_current', default: MPDefault.LINE },
       { metric: 'connections_active', default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("IO", [
       { metric: 'io_read', default: MPDefault.LINE },
       { metric: 'io_write', default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Latency", [
       { metric: 'latency_read', default: MPDefault.LINE },
       { metric: 'latency_write', default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Network", [
       { metric: 'network_in', default: MPDefault.LINE },
       { metric: 'network_out', default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Asserts", [
       { metric: 'asserts_regular', default: MPDefault.LINE },
       { metric: 'asserts_warning', default: MPDefault.LINE },
       { metric: 'asserts_msg', default: MPDefault.LINE },
       { metric: 'asserts_user', default: MPDefault.LINE },
       { metric: 'asserts_rollovers', default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
 
 
     const instances = await this.objectItemsRepository.find({ where: { hw_type: HwTypeKey.MONGODB, subsystem: "db" } });
@@ -351,17 +351,17 @@ export class MongodbTotalPage extends MongodbSingleItemPage {
     const tabFactoryDbs = new TabFactory(ClassKey.DATABASE, HwTypeKey.MONGODB, "db", instances.map(i => i.item_id));
     tabFactoryDbs.addTab("Logical Used", [
       { metric: 'logical_capacity_used', default: MPDefault.AREA_STACKED },
-    ], undefined, { label: "Alias", subsystem: "cluster" }, true);
+    ], { parent: { label: "Alias", subsystem: "cluster" }, setAggregated: true });
     tabFactoryDbs.addTab("Wait events DB", [
       { metric: 'total_time', default: MPDefault.LINE },
-    ], undefined, { label: "Alias", subsystem: "cluster" }, true, undefined, timeSpentHelp);
+    ], { parent: { label: "Alias", subsystem: "cluster" }, setAggregated: true, help: timeSpentHelp });
 
     const collections = await this.objectItemsRepository.find({ where: { hw_type: HwTypeKey.MONGODB, subsystem: "collection" } });
 
     const tabFactoryColls = new TabFactory(ClassKey.DATABASE, HwTypeKey.MONGODB, "collection", collections.map(i => i.item_id));
     tabFactoryColls.addTab("Wait events Collection", [
       { metric: 'total_time', default: MPDefault.LINE },
-    ], undefined, { label: "Alias", subsystem: "db" }, true, undefined, timeSpentHelp);
+    ], { parent: { label: "Alias", subsystem: "db" }, setAggregated: true, help: timeSpentHelp });
 
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs(), ...tabFactoryDbs.getTabs(), ...tabFactoryColls.getTabs()));
@@ -400,10 +400,10 @@ export class MongodbCapacityclusterPage extends MongodbSingleItemPage {
     const tabFactoryDb = new TabFactory(ClassKey.DATABASE, HwTypeKey.MONGODB, "DB", items.map(i => i.item_id));
     tabFactory.addTab("Logical Used", [
       { metric: 'logical_capacity_used', default: MPDefault.AREA_STACKED },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Logical Free", [
       { metric: 'logical_capacity_free', default: MPDefault.AREA_STACKED },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
 
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs(), ...tabFactoryDb.getTabs()));
@@ -639,10 +639,10 @@ export class MongodbCapacityPage extends MongodbSingleItemPage {
     const tabFactoryColl = new TabFactory(ClassKey.DATABASE, HwTypeKey.MONGODB, this.subsystem, collections.map(i => i.item_id));
     tabFactoryColl.addTab("Collection Data", [
       { metric: 'logical_capacity_data', default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactoryColl.addTab("Collection Index", [
       { metric: 'index_capacity_used', color: Color.metric.primary, default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs(), ...tabFactoryColl.getTabs()));
     return this.page;
@@ -695,13 +695,13 @@ export class MongodbIodbPage extends MongodbSingleItemPage {
     const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.MONGODB, this.subsystem, collections.map(i => i.item_id));
     tabFactory.addTab("Total", [
       { metric: 'io_rate', default: MPDefault.AREA_STACKED },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Read", [
       { metric: 'io_read', default: MPDefault.AREA_STACKED },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Write", [
       { metric: 'io_write', default: MPDefault.AREA_STACKED },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Transaction", [
       { metric: 'transaction_total', default: MPDefault.LINE },
     ]);
@@ -757,13 +757,13 @@ export class MongodbLatencydbPage extends MongodbSingleItemPage {
     const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.MONGODB, this.subsystem, collections.map(i => i.item_id));
     tabFactory.addTab("Read", [
       { metric: 'latency_read', default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Write", [
       { metric: 'latency_write', default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Transaction", [
       { metric: 'transaction_latency_total', default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -814,7 +814,7 @@ export class MongodbWaiteventPage extends MongodbSingleItemPage {
     const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.MONGODB, this.subsystem, collections.map(i => i.item_id));
     tabFactory.addTab("Total", [
       { metric: 'total_time', default: MPDefault.LINE },
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("Events time", [
       { metric: 'readLock_time', default: MPDefault.LINE },
       { metric: 'writeLock_time', default: MPDefault.LINE },
@@ -824,11 +824,11 @@ export class MongodbWaiteventPage extends MongodbSingleItemPage {
       { metric: 'update_time', default: MPDefault.LINE },
       { metric: 'remove_time', default: MPDefault.LINE },
       { metric: 'commands_time', default: MPDefault.LINE },
-    ], undefined, undefined, true, undefined, timeSpentHelp);
+    ], { setAggregated: true, help: timeSpentHelp });
     tabFactory.addTab("IO", [
       { metric: 'latency_read_time', default: MPDefault.LINE },
       { metric: 'latency_write_time', default: MPDefault.LINE },
-    ], undefined, undefined, true, undefined, timeSpentHelp);
+    ], { setAggregated: true, help: timeSpentHelp });
     tabFactory.addTab("Events count", [
       { metric: 'readLock_count', default: MPDefault.LINE },
       { metric: 'writeLock_count', default: MPDefault.LINE },
@@ -855,7 +855,7 @@ export class MongodbWaiteventcollPage extends MongodbSingleItemPage {
     const tabFactory = new TabFactory(ClassKey.DATABASE, HwTypeKey.MONGODB, this.subsystem, [this.itemId]);
     tabFactory.addTab("Total", [
       { metric: 'total_time', default: MPDefault.LINE },
-    ], undefined, undefined, false, undefined, timeSpentHelp);
+    ], { help: timeSpentHelp });
     tabFactory.addTab("Events time", [
       { metric: 'readLock_time', default: MPDefault.LINE },
       { metric: 'writeLock_time', default: MPDefault.LINE },
@@ -865,11 +865,11 @@ export class MongodbWaiteventcollPage extends MongodbSingleItemPage {
       { metric: 'update_time', default: MPDefault.LINE },
       { metric: 'remove_time', default: MPDefault.LINE },
       { metric: 'commands_time', default: MPDefault.LINE },
-    ], undefined, undefined, false, undefined, timeSpentHelp);
+    ], { help: timeSpentHelp });
     tabFactory.addTab("IO", [
       { metric: 'latency_read_time', default: MPDefault.LINE },
       { metric: 'latency_write_time', default: MPDefault.LINE },
-    ], undefined, undefined, false, undefined, timeSpentHelp);
+    ], { help: timeSpentHelp });
     tabFactory.addTab("Events count", [
       { metric: 'readLock_count', default: MPDefault.LINE },
       { metric: 'writeLock_count', default: MPDefault.LINE },
@@ -1052,7 +1052,7 @@ async function getJSONTableBox(IPRepo, itemId, subsystem, tableDefinitions) {
       tableBoxes.push(...[]);
       continue;
     }
-    let body = getTableInfoFromJSON(JSON.parse(jsonBody.property_value), tableDefinitions[tableName], confDefinitions);
+    let body = await getTableInfoFromJSON(JSON.parse(jsonBody.property_value), tableDefinitions[tableName], confDefinitions);
     table.fillTableAtOnce(body?.header, body?.rows);
     tableBoxes.push(table.generateBox());
   }

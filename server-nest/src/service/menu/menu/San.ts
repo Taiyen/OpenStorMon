@@ -1,37 +1,41 @@
-import { BOX_TYPE, CHART_TYPE, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { MenuFolder, MenuItem, MenuLink, Newable } from '@xormon/common/menuResponse.dto';
-import { ChartType, FourGraphBox, HeatmapBox, HtmlTextBox, MenuFormPageItem, Metric, Page, PortHealthStatusBox, PortHealthStatusHwType, PortHealthStatusLegend, PortHealthStatusPort, Tab, TextBox, TopologyBox, TopologyItem, TopologyRequestBox, TopologyRequestItem, TopologyType } from '@xormon/common/pageResponse.dto';
+import { BOX_TYPE, CHART_TYPE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
+import { MenuFolder, MenuItem, MenuLink, Newable } from '@dto/menuResponse.dto';
+import { GraphTableProperty, HeatmapBox, HtmlTextBox, MenuFormPageItem, Page, PortHealthStatusBox, PortHealthStatusHwType, PortHealthStatusLegend, PortHealthStatusPort, Tab, TextBox, TopologyBox, TopologyItem, TopologyRequestBox, TopologyRequestItem, TopologyType } from '@dto/pageResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { San } from '@xormon/service/metrics/Classes';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { Tape as TapeConfig } from '@xormon/service/metrics/class/Tape';
 
 import { In, Like } from 'typeorm';
 import { HeatmapSan } from './Heatmap';
 import { URL } from './URL';
 import { Request } from 'express';
+import { GraphBuilder } from './GraphBuilder';
+import { ACLCheck } from '@xormon/service/acl/ACLCheck';
+import type { HasPerformanceIngredients } from '../MenuHandler';
 import { HealthStatus } from './HealthStatus';
 import { ConfigurationTable } from './ConfigurationTable';
 import { Color } from '@const/color.constants';
 import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { License } from '@xormon/config/License';
-import { MicroserviceVariables } from '@xormon/entity/microserviceVariables.entity';
-import { Status } from '@xormon/entity/healthStatus.entity';
-import { SanPortAlertMode } from '@xormon/common/settings.dto';
+import { MicroserviceVariables } from '@entity/microserviceVariables.entity';
+import { Status } from '@entity/healthStatus.entity';
+import { SanPortAlertMode } from '@dto/settings.dto';
 import { getGroupFoldersMenu, StorUniversalGroupAbstractFolder, UniversalGroupAbstractPage, UniversalGroupStorAbstractPage } from './AbstractMenu';
 import { Topology } from './Topology';
 import { ItemSingleProperty } from '@xormon/service/configuration/ItemPropertiesWrapper';
 import { NotFoundException } from '@nestjs/common';
-import { ClassKey } from '@xormon/common/constants/class.constants';
-import { ServerGroup } from '@xormon/entity/serverGroup.entity';
-import { ServerGroupItems } from '@xormon/entity/serverGroupItems.entity';
+import { ClassKey } from '@const/class.constants';
+import { ServerGroup } from '@entity/serverGroup.entity';
+import { ServerGroupItems } from '@entity/serverGroupItems.entity';
 import { User } from '@xormon/service/users/User';
 import { Summary } from './Summary';
 import { generateHistoricalReportPage } from '@xormon/service/reporter/Reporter';
 import { CustomTop } from "./CustomTop";
 import { HealthStatusTimeLineTabFactory } from "./HealthStatusTimelineBuilder";
+import { TabFactory } from "./TabFactory";
 
 const cpu_mem_help = {
   url: "https://xormon.com/SAN-CPU-Memory.php",
@@ -474,17 +478,16 @@ export const deriveSanPortAlertStatus = (
 export const sanGlobalPages = (): MenuItem[] => {
   let menuItems: MenuItem[] = [];
 
-  menuItems.push(new MenuLink('Data', 'san/data', 'data', undefined, true));
-  menuItems.push(new MenuLink('Frame', 'san/frame', 'frame'));
-  menuItems.push(new MenuLink('System', 'san/cpumemory', 'cpumemory'));
+  menuItems.push(new MenuLink('Totals', 'san/totals', 'totals', undefined, true));
   menuItems.push(new MenuLink('Fabric', 'san/fabric', 'fabric'));
   menuItems.push(new MenuLink('ISL', 'san/isl', 'isl'));
-  menuItems.push(new MenuLink('Heatmap', 'san/heatmap', 'heatmap'));
   menuItems.push(new MenuLink('Health Status', 'san/health-status', 'healthstatus'));
+  menuItems.push(new MenuLink('Heatmap', 'san/heatmap', 'heatmap'));
   menuItems.push(new MenuLink('Configuration', 'san/configuration', 'configuration'));
+  menuItems.push(new MenuLink('Topology', 'san/santopology', 'santopology'));
   menuItems.push(new MenuLink('Historical Reports', 'san/historical-reports', 'historical-reports'));
   menuItems.push(new MenuLink('TOP', 'san/top', 'top'));
-  menuItems.push(new MenuLink('Topology', 'san/santopology', 'santopology'));
+  menuItems.push(new MenuLink('Performance View', 'san/global-performance', 'global-performance'));
 
   return menuItems;
 };
@@ -644,7 +647,9 @@ export class SanRootFolder extends SanFolder {
       menuItems.push(...groups.sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' })));
     }
     if (devices.length >= 1) {
-      menuItems.push(...await getGroupFoldersMenu(this.request, 'sancisco/group', 'group', SanGroupFolder, undefined, "sancisco"));
+      const { groupItems, filterIds } = await getGroupFoldersMenu(this.request, 'sancisco/group', 'group', SanGroupFolder, undefined, "sancisco");
+      menuItems.push(...groupItems);
+      devices = devices.filter(d => !filterIds.has(d.item_id));
     }
     for (const device of devices.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }))) {
       if (device.parents.find(parent => parent._parent.subsystem === 'fabric') === undefined) {
@@ -770,22 +775,8 @@ export class SanSubsystemItemsFolder extends SanSubsystemFolder {
         this.children = menuItems;
       } else {
 
-        menuItems.push(new MenuLink('Summary', this.hwType.toLowerCase() + '/device-summary?item_id=' + this.itemId, 'device-summary', this.itemId, true));
-
-        let i = 0;
-        for (const page in San.technology[this.hwType]['subsystems'][this.subsystem]['totals']) {
-          const item = San.technology[this.hwType]['subsystems'][this.subsystem]['totals'][page];
-          //console.log(item);
-          menuItems.push(
-            new MenuLink(
-              item['label'],
-              this.hwType + '/' + this.subsystem + '-' + page + '?item_id=' + groupedItemId,
-              this.subsystem + '-totals',
-              undefined
-            )
-          );
-          i++;
-        }
+        // Summary is the first tab of the Total page (same as Storage)
+        menuItems.push(new MenuLink('Totals', this.hwType.toLowerCase() + '/device-totals?item_id=' + groupedItemId, 'totals', this.itemId, true));
 
         menuItems.push(new MenuLink(
           'Health Status',
@@ -870,6 +861,16 @@ export class SanItemPage extends SanSingleItemPage {
     this.subsystem = this.pageType.split('-')[0];
     this.pageType = this.pageType.split('-')[1];
 
+    // Unknown page type (e.g. an old bookmark) → device Total page, otherwise empty page
+    const subsysDef = San.technology[this.hwType]?.['subsystems']?.[this.subsystem];
+    if (this.pageType ? !subsysDef?.['totals']?.[this.pageType] : !subsysDef) {
+      const item = this.itemId ? await this.objectItemsRepository.findOneBy({ item_id: this.itemId }) : null;
+      this.page = item?.subsystem === 'device'
+        ? await new SanDevicetotalsPage(this.itemId, this.request, this.group_id).getPage()
+        : new Page('', []);
+      return this.page;
+    }
+
     let sanItems = [];
     let tabs: Tab[] = [];
     let title: string;
@@ -890,6 +891,7 @@ export class SanItemPage extends SanSingleItemPage {
 
       title = this.subsystem + ' totals';
 
+      const tabFactory = new TabFactory(ClassKey.SAN, this.hwType as HwTypeKey, this.subsystem, sanItems);
       for (const tabIndex in San.technology[this.hwType]['subsystems'][this.subsystem]['totals'][
         this.pageType
       ]['tabs']) {
@@ -897,19 +899,9 @@ export class SanItemPage extends SanSingleItemPage {
           San.technology[this.hwType]['subsystems'][this.subsystem]['totals'][this.pageType]['tabs'][
           tabIndex
           ];
-        tabs.push({
-          title: tab.label,
-          tabId: `san-${tabIndex}`,
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: tab.metrics,
-              uuids: sanItems,
-              aggregated: true,
-            } as FourGraphBox,
-          ],
-        });
+        tabFactory.addTab(tab.label, tab.metrics, { tabId: `san-${tabIndex}`, setAggregated: true });
       }
+      tabs.push(...tabFactory.getTabs());
     } else {
       // single
       let item = await this.objectItemsRepository.findOneBy({
@@ -918,25 +910,16 @@ export class SanItemPage extends SanSingleItemPage {
       sanItems.push(item.item_id);
 
       if (San.technology[this.hwType]['subsystems'][this.subsystem]['single']) {
+        const tabFactory = new TabFactory(ClassKey.SAN, this.hwType as HwTypeKey, this.subsystem, sanItems);
         for (const tabIndex in San.technology[this.hwType]['subsystems'][this.subsystem]['single']) {
           const tab = San.technology[this.hwType]['subsystems'][this.subsystem]['single'][tabIndex];
           if (!tab) {
             console.error("Cannot find tab definition for " + tabIndex);
             continue;
           }
-          tabs.push({
-            title: tab.label ? tab.label : 'unlabeled',
-            tabId: `san-${tabIndex}`,
-            content: [
-              {
-                type: BOX_TYPE.FourGraphBox,
-                metrics: tab.metrics,
-                uuids: sanItems,
-                aggregated: false,
-              } as FourGraphBox,
-            ],
-          });
+          tabFactory.addTab(tab.label ? tab.label : 'unlabeled', tab.metrics, { tabId: `san-${tabIndex}` });
         }
+        tabs.push(...tabFactory.getTabs());
 
         if (Topology.hasTopology(ClassKey.SAN, this.hwType, this.subsystem)) {
           tabs.push(
@@ -973,65 +956,10 @@ export class SanSanportcpumemoryPage extends SimpleSanPage {
     let title = 'System';
     let tabs: Tab[] = [];
 
-    tabs.push({
-      title: 'CPU',
-      tabId: `san-cpu`,
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('cpu_system')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox
-      ],
-      help: cpu_mem_help,
-    });
-    /*     tabs.push({
-          title: 'Memory',
-          tabId: `san-memory`,
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new SanMetrics.Metric('memory_used')
-                  .getGraph(CHART_TYPE.line, false, 0, Color.palette.redDark)
-              ],
-              uuids: [this.itemId],
-              aggregated: false,
-            } as FourGraphBox
-          ],
-        }); */
-    tabs.push({
-      title: 'Memory %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('memory_used_percent')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox
-      ],
-    });
-    /*     tabs.push({
-          title: 'Flash Memory',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new SanMetrics.Metric('flash_memory_used_percent')
-                  .getGraph(CHART_TYPE.line, false, 0, Color.palette.redDark)
-              ],
-              uuids: [this.itemId],
-              aggregated: false,
-            } as FourGraphBox
-          ],
-        }); */
+    const tabFactory = new TabFactory(ClassKey.SAN, this.hwType as HwTypeKey, 'sanport', [this.itemId]);
+    tabFactory.addTab('CPU', { metric: 'cpu_system', type: CHART_TYPE.line, stacked: false, color: Color.metric.primary }, { tabId: `san-cpu`, help: cpu_mem_help });
+    tabFactory.addTab('Memory %', { metric: 'memory_used_percent', type: CHART_TYPE.line, stacked: false, color: Color.metric.primary });
+    tabs.push(...tabFactory.getTabs());
 
     this.page = new Page(title, tabs);
     return this.page;
@@ -1045,72 +973,80 @@ export class SanSanportcpuflashmemoryPage extends SimpleSanPage {
     let title = 'System';
     let tabs: Tab[] = [];
 
-    tabs.push({
-      title: 'CPU',
-      tabId: `san-cpu`,
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('cpu_system')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox
-      ],
-      help: cpu_mem_help,
-    });
-    tabs.push({
-      title: 'Memory',
-      tabId: `san-memory`,
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('memory_used')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox
-      ],
-    });
-    tabs.push({
-      title: 'Memory %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('memory_used_percent')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox
-      ],
-    });
-    tabs.push({
-      title: 'Flash Memory',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('flash_memory_used_percent')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox
-      ],
-    });
+    const tabFactory = new TabFactory(ClassKey.SAN, this.hwType as HwTypeKey, 'sanport', [this.itemId]);
+    tabFactory.addTab('CPU', { metric: 'cpu_system', type: CHART_TYPE.line, stacked: false, color: Color.metric.primary }, { tabId: `san-cpu`, help: cpu_mem_help });
+    tabFactory.addTab('Memory', { metric: 'memory_used', type: CHART_TYPE.line, stacked: false, color: Color.metric.primary }, { tabId: `san-memory` });
+    tabFactory.addTab('Memory %', { metric: 'memory_used_percent', type: CHART_TYPE.line, stacked: false, color: Color.metric.primary });
+    tabFactory.addTab('Flash Memory', { metric: 'flash_memory_used_percent', type: CHART_TYPE.line, stacked: false, color: Color.metric.primary });
+    tabs.push(...tabFactory.getTabs());
 
     this.page = new Page(title, tabs);
     return this.page;
   }
 }
 
-export class SanTotalsPage extends SimpleSanPage {
+export class SanGlobalperformancePage extends SimpleSanPage implements HasPerformanceIngredients {
+  title: string = 'Performance View';
+
+  async buildBoxIngredients() {
+    let devices = await this.objectItemsRepository.find({
+      relations: {
+        hw_type_entity: true
+      },
+      where: {
+        subsystem: 'device',
+        hw_type_entity: {
+          class: 'san'
+        }
+      }
+    });
+
+    // ACL filter
+    if (this.request) {
+      const user = await User.getUserByRequest(this.request, true);
+      const devicesIds = await ACLCheck.filterItems(user.groups.map(group => group.group_id), devices.map(device => device.item_id));
+
+      devices = devices.filter(device => devicesIds.includes(device.item_id));
+    }
+
+    const itemIds = devices.map(device => device.item_id);
+    const representativeHwType = (devices.length > 0 ? devices[0].hw_type : HwTypeKey.SANBRCD) as HwTypeKey;
+
+    const typeProperty: GraphTableProperty = {
+      label: 'Switch Type',
+      search: true,
+      values: Object.fromEntries(devices.map(device => [device.item_id, {
+        value: device.hw_type_entity?.label ?? device.hw_type
+      }]))
+    };
+
+    const builder = new GraphBuilder(ClassKey.SAN, representativeHwType, 'device');
+    builder
+      .addMetric('data_in')
+      // .addMetric('frames_in')
+      .addMetric('bb_credits')
+      // .addMetric('data_out')
+      // .addMetric('frames_out')
+      .addMetric('total_errors')
+      .addItems(itemIds)
+      .setAggregated()
+      .addProperty(typeProperty)
+      .setFilterProperties(['Switch', 'Switch Type'])
+      .addUrl();
+
+    return { itemIds, properties: [typeProperty], filterProperties: ['Switch', 'Switch Type'], builder };
+  }
+
+  async getPage() {
+    const { builder } = await this.buildBoxIngredients();
+    const performanceBox = await builder.generatePerformanceBox();
+
+    this.page = new Page(this.title, [{ title: 'Performance View', content: [performanceBox] }]);
+    return this.page;
+  }
+}
+
+export class SanTotalsBasePage extends SimpleSanPage {
   title: string = 'Data';
   type: string;
 
@@ -1136,71 +1072,14 @@ export class SanTotalsPage extends SimpleSanPage {
       }
     })).map((device) => device.item_id);
 
+    const tabFactory = new TabFactory(ClassKey.SAN, HwTypeKey.SANBRCD, 'device', devicesIds);
+
     if (this.type === 'data') {
 
-      tabs.push({
-        title: 'In [B]',
-        tabId: `san-data-in-bytes`,
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new SanMetrics.Metric('data_in')
-                .getGraph(CHART_TYPE.area, true)
-            ],
-            uuids: devicesIds,
-            aggregated: true,
-          } as FourGraphBox
-        ],
-      });
-
-      tabs.push({
-        title: 'Out [B]',
-        tabId: `san-data-out-bytes`,
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new SanMetrics.Metric('data_out')
-                .getGraph(CHART_TYPE.area, true)
-            ],
-            uuids: devicesIds,
-            aggregated: true,
-          } as FourGraphBox
-        ],
-      });
-
-      tabs.push({
-        title: 'In [b]',
-        tabId: `san-data-in-bits`,
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new SanMetrics.Metric('bits_data_in')
-                .getGraph(CHART_TYPE.area, true)
-            ],
-            uuids: devicesIds,
-            aggregated: true,
-          } as FourGraphBox
-        ],
-      });
-
-      tabs.push({
-        title: 'Out [b]',
-        tabId: `san-data-out-bits`,
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new SanMetrics.Metric('bits_data_out')
-                .getGraph(CHART_TYPE.area, true)
-            ],
-            uuids: devicesIds,
-            aggregated: true,
-          } as FourGraphBox
-        ],
-      });
+      tabFactory.addTab('In [B]', { metric: 'data_in', type: CHART_TYPE.area, stacked: true }, { tabId: `san-data-in-bytes`, setAggregated: true });
+      tabFactory.addTab('Out [B]', { metric: 'data_out', type: CHART_TYPE.area, stacked: true }, { tabId: `san-data-out-bytes`, setAggregated: true });
+      tabFactory.addTab('In [b]', { metric: 'bits_data_in', type: CHART_TYPE.area, stacked: true }, { tabId: `san-data-in-bits`, setAggregated: true });
+      tabFactory.addTab('Out [b]', { metric: 'bits_data_out', type: CHART_TYPE.area, stacked: true }, { tabId: `san-data-out-bits`, setAggregated: true });
 
       // SFP Power
       const ports = await this.objectItemsRepository.find({
@@ -1227,47 +1106,12 @@ export class SanTotalsPage extends SimpleSanPage {
         let portsIds: string[] = [];
         portsIds = ports.map((item) => item.item_id);
 
-        tabs.push({
-          title: 'SFP Power in',
-          tabId: `san-sfp-power-in`,
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new SanMetrics.Metric('sfp_power_in')
-                  .getGraph(CHART_TYPE.line, false)
-              ],
-              parent: {
-                label: "Switch Name",
-                subsystem: "device",
-              },
-              uuids: portsIds,
-              skipNull: true,
-              aggregated: true,
-            } as FourGraphBox
-          ],
-        });
-
-        tabs.push({
-          title: 'SFP Power out',
-          tabId: `san-sfp-power-out`,
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new SanMetrics.Metric('sfp_power_out')
-                  .getGraph(CHART_TYPE.line, false)
-              ],
-              parent: {
-                label: "Switch Name",
-                subsystem: "device",
-              },
-              uuids: portsIds,
-              skipNull: true,
-              aggregated: true,
-            } as FourGraphBox
-          ],
-        });
+        tabFactory.setSubsystem('sanport');
+        tabFactory.setItems(portsIds);
+        tabFactory.addTab('SFP Power in', { metric: 'sfp_power_in', type: CHART_TYPE.line, stacked: false },
+          { tabId: `san-sfp-power-in`, parent: { label: "Switch Name", subsystem: "device" }, skipNull: true, setAggregated: true });
+        tabFactory.addTab('SFP Power out', { metric: 'sfp_power_out', type: CHART_TYPE.line, stacked: false },
+          { tabId: `san-sfp-power-out`, parent: { label: "Switch Name", subsystem: "device" }, skipNull: true, setAggregated: true });
 
         // SFP Power table
         let portTable = this.table()
@@ -1305,246 +1149,40 @@ export class SanTotalsPage extends SimpleSanPage {
       }
 
     } else if (this.type === 'frame') {
-      tabs.push({
-        title: 'In',
-        tabId: `san-frames-in`,
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new SanMetrics.Metric('frames_in')
-                .getGraph(CHART_TYPE.area, true)
-            ],
-            uuids: devicesIds,
-            aggregated: true,
-          } as FourGraphBox
-        ],
-      });
-
-      tabs.push({
-        title: 'Out',
-        tabId: `san-frames-out`,
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new SanMetrics.Metric('frames_out')
-                .getGraph(CHART_TYPE.area, true)
-            ],
-            uuids: devicesIds,
-            aggregated: true,
-          } as FourGraphBox
-        ],
-      });
-
-      tabs.push({
-        title: 'BB Credits',
-        tabId: `san-bb-credits`,
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new SanMetrics.Metric('bb_credits')
-                .getGraph(CHART_TYPE.line, false)
-            ],
-            uuids: devicesIds,
-            aggregated: true,
-          } as FourGraphBox
-        ],
-      });
-
-      tabs.push({
-        title: 'Total errors',
-        tabId: `san-total-errors`,
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new SanMetrics.Metric('total_errors')
-                .getGraph(CHART_TYPE.line, false)
-            ],
-            uuids: devicesIds,
-            aggregated: true,
-          } as FourGraphBox
-        ],
-      });
-
-      tabs.push({
-        title: 'CRC errors',
-        tabId: `san-crc-errors`,
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new SanMetrics.Metric('crc_errors')
-                .getGraph(CHART_TYPE.line, false)
-            ],
-            uuids: devicesIds,
-            aggregated: true,
-          } as FourGraphBox
-        ],
-      });
-
-      tabs.push({
-        title: 'PCS errors',
-        tabId: `san-pcs-errors`,
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new SanMetrics.Metric('pcs_errors')
-                .getGraph(CHART_TYPE.line, false)
-            ],
-            uuids: devicesIds,
-            aggregated: true,
-          } as FourGraphBox
-        ],
-      });
-
-      tabs.push({
-        title: 'ENC out',
-        tabId: `san-enc-out`,
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new SanMetrics.Metric('enc_out')
-                .getGraph(CHART_TYPE.line, false)
-            ],
-            uuids: devicesIds,
-            aggregated: true,
-          } as FourGraphBox
-        ],
-      });
-
-      tabs.push({
-        title: 'Disc C3 frames',
-        tabId: `san-disc-c3-frames`,
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new SanMetrics.Metric('disc_c3')
-                .getGraph(CHART_TYPE.line, false)
-            ],
-            uuids: devicesIds,
-            aggregated: true,
-          } as FourGraphBox
-        ],
-      });
-
-      tabs.push({
-        title: 'Link fail',
-        tabId: `san-link-fail`,
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new SanMetrics.Metric('link_fail')
-                .getGraph(CHART_TYPE.line, false)
-            ],
-            uuids: devicesIds,
-            aggregated: true,
-          } as FourGraphBox
-        ],
-      });
-
-      tabs.push({
-        title: 'Loss sync',
-        tabId: `san-loss-sync`,
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new SanMetrics.Metric('loss_sync')
-                .getGraph(CHART_TYPE.line, false)
-            ],
-            uuids: devicesIds,
-            aggregated: true,
-          } as FourGraphBox
-        ],
-      });
+      tabFactory.addTab('In', { metric: 'frames_in', type: CHART_TYPE.area, stacked: true }, { tabId: `san-frames-in`, setAggregated: true });
+      tabFactory.addTab('Out', { metric: 'frames_out', type: CHART_TYPE.area, stacked: true }, { tabId: `san-frames-out`, setAggregated: true });
+      tabFactory.addTab('BB Credits', { metric: 'bb_credits', type: CHART_TYPE.line, stacked: false }, { tabId: `san-bb-credits`, setAggregated: true });
+      tabFactory.addTab('Total errors', { metric: 'total_errors', type: CHART_TYPE.line, stacked: false }, { tabId: `san-total-errors`, setAggregated: true });
+      tabFactory.addTab('CRC errors', { metric: 'crc_errors', type: CHART_TYPE.line, stacked: false }, { tabId: `san-crc-errors`, setAggregated: true });
+      tabFactory.addTab('PCS errors', { metric: 'pcs_errors', type: CHART_TYPE.line, stacked: false }, { tabId: `san-pcs-errors`, setAggregated: true });
+      tabFactory.addTab('ENC out', { metric: 'enc_out', type: CHART_TYPE.line, stacked: false }, { tabId: `san-enc-out`, setAggregated: true });
+      tabFactory.addTab('Disc C3 frames', { metric: 'disc_c3', type: CHART_TYPE.line, stacked: false }, { tabId: `san-disc-c3-frames`, setAggregated: true });
+      tabFactory.addTab('Link fail', { metric: 'link_fail', type: CHART_TYPE.line, stacked: false }, { tabId: `san-link-fail`, setAggregated: true });
+      tabFactory.addTab('Loss sync', { metric: 'loss_sync', type: CHART_TYPE.line, stacked: false }, { tabId: `san-loss-sync`, setAggregated: true });
 
     } else if (this.type === 'cpumemory') {
 
-      tabs.push({
-        title: 'CPU',
-        tabId: `san-cpu`,
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new SanMetrics.Metric('cpu_system')
-                .getGraph(CHART_TYPE.line, false)
-            ],
-            uuids: devicesIds,
-            aggregated: true,
-          } as FourGraphBox
-        ],
-        help: cpu_mem_help,
-      });
-
-      tabs.push({
-        title: 'Memory',
-        tabId: `san-memory`,
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new SanMetrics.Metric('memory_used')
-                .getGraph(CHART_TYPE.line, false)
-            ],
-            uuids: devicesIds,
-            aggregated: true,
-          } as FourGraphBox
-        ],
-      });
-
-      tabs.push({
-        title: 'Memory %',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new SanMetrics.Metric('memory_used_percent')
-                .getGraph(CHART_TYPE.line, false)
-            ],
-            uuids: devicesIds,
-            aggregated: true,
-          } as FourGraphBox
-        ],
-      });
-
-      tabs.push({
-        title: 'Flash Memory',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new SanMetrics.Metric('flash_memory_used_percent')
-                .getGraph(CHART_TYPE.line, false)
-            ],
-            uuids: devicesIds,
-            aggregated: true,
-          } as FourGraphBox
-        ],
-      });
+      tabFactory.addTab('CPU', { metric: 'cpu_system', type: CHART_TYPE.line, stacked: false }, { tabId: `san-cpu`, setAggregated: true, help: cpu_mem_help });
+      tabFactory.addTab('Memory', { metric: 'memory_used', type: CHART_TYPE.line, stacked: false }, { tabId: `san-memory`, setAggregated: true });
+      tabFactory.addTab('Memory %', { metric: 'memory_used_percent', type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
+      tabFactory.addTab('Flash Memory', { metric: 'flash_memory_used_percent', type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
 
     }
 
+    tabs.push(...tabFactory.getTabs());
 
     this.page = new Page(title, tabs);
     return this.page;
   }
 }
 
-export class SanDataPage extends SanTotalsPage {
+export class SanDataPage extends SanTotalsBasePage {
   constructor(itemId: string, request: Request) {
     super(itemId, request, 'data');
   }
 }
 
-export class SanFramePage extends SanTotalsPage {
+export class SanFramePage extends SanTotalsBasePage {
   constructor(itemId: string, request: Request) {
     super(itemId, request, 'frame');
   }
@@ -1553,8 +1191,7 @@ export class SanFramePage extends SanTotalsPage {
 export class SanFabricPage extends SimpleSanPage {
 
   async getPage() {
-    let title = 'Fabric totals';
-    let tabs: Tab[] = [];
+    const title = 'Fabric totals';
 
     const fabrics = await this.objectItemsRepository.findBy({
       subsystem: 'fabric',
@@ -1562,213 +1199,28 @@ export class SanFabricPage extends SimpleSanPage {
     });
     const fabricIds = fabrics.map(item => item.item_id);
 
-    tabs.push({
-      title: 'In [B]',
-      tabId: `san-data-in-bytes`,
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('data_in')
-              .getGraph(CHART_TYPE.area, true)
-          ],
-          uuids: fabricIds,
-          aggregated: true,
-        } as FourGraphBox
-      ],
-    });
+    const factory = new TabFactory(ClassKey.SAN, HwTypeKey.SANBRCD, 'fabric', fabricIds);
 
-    tabs.push({
-      title: 'Out [B]',
-      tabId: `san-data-out-bytes`,
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('data_out')
-              .getGraph(CHART_TYPE.area, true)
-          ],
-          uuids: fabricIds,
-          aggregated: true,
-        } as FourGraphBox
-      ],
-    });
+    // Data tab
+    factory.addSubtab('Data', 'san-data-in-bytes',  'In [B]',  { metric: 'data_in',       type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
+    factory.addSubtab('Data', 'san-data-out-bytes', 'Out [B]', { metric: 'data_out',      type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
+    factory.addSubtab('Data', 'san-data-in-bits',   'In [b]',  { metric: 'bits_data_in',  type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
+    factory.addSubtab('Data', 'san-data-out-bits',  'Out [b]', { metric: 'bits_data_out', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-    tabs.push({
-      title: 'In [b]',
-      tabId: `san-data-in-bits`,
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('bits_data_in')
-              .getGraph(CHART_TYPE.area, true)
-          ],
-          uuids: fabricIds,
-          aggregated: true,
-        } as FourGraphBox
-      ],
-    });
+    // Frame tab
+    factory.addSubtab('Frame', 'san-frames-in',  'In',  { metric: 'frames_in',  type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
+    factory.addSubtab('Frame', 'san-frames-out', 'Out', { metric: 'frames_out', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-    tabs.push({
-      title: 'Out [b]',
-      tabId: `san-data-out-bits`,
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('bits_data_out')
-              .getGraph(CHART_TYPE.area, true)
-          ],
-          uuids: fabricIds,
-          aggregated: true,
-        } as FourGraphBox
-      ],
-    });
+    // BB Credits standalone tab
+    factory.addTab('BB Credits', { metric: 'bb_credits', type: CHART_TYPE.line, stacked: false }, { tabId: 'san-bb-credits', setAggregated: true });
 
-    tabs.push({
-      title: 'Frames in',
-      tabId: `san-frames-in`,
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('frames_in')
-              .getGraph(CHART_TYPE.area, true)
-          ],
-          uuids: fabricIds,
-          aggregated: true,
-        } as FourGraphBox
-      ],
-    });
-
-    tabs.push({
-      title: 'Frames out',
-      tabId: `san-frames-out`,
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('frames_out')
-              .getGraph(CHART_TYPE.area, true)
-          ],
-          uuids: fabricIds,
-          aggregated: true,
-        } as FourGraphBox
-      ],
-    });
-
-    tabs.push({
-      title: 'BB Credits',
-      tabId: `san-bb-credits`,
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('bb_credits')
-              .getGraph(CHART_TYPE.line, false)
-          ],
-          uuids: fabricIds,
-          aggregated: true,
-        } as FourGraphBox
-      ],
-    });
-
-    tabs.push({
-      title: 'CRC errors',
-      tabId: `san-crc-errors`,
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('crc_errors')
-              .getGraph(CHART_TYPE.line, true)
-          ],
-          uuids: fabricIds,
-          aggregated: true,
-        } as FourGraphBox
-      ],
-    });
-
-    tabs.push({
-      title: 'PCS errors',
-      tabId: `san-pcs-errors`,
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('pcs_errors')
-              .getGraph(CHART_TYPE.line, true)
-          ],
-          uuids: fabricIds,
-          aggregated: true,
-        } as FourGraphBox
-      ],
-    });
-
-    tabs.push({
-      title: 'ENC out',
-      tabId: `san-enc-out`,
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('enc_out')
-              .getGraph(CHART_TYPE.line, true)
-          ],
-          uuids: fabricIds,
-          aggregated: true,
-        } as FourGraphBox
-      ],
-    });
-
-    tabs.push({
-      title: 'Disc C3 frames',
-      tabId: `san-disc-c3-frames`,
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('disc_c3')
-              .getGraph(CHART_TYPE.line, false)
-          ],
-          uuids: fabricIds,
-          aggregated: true,
-        } as FourGraphBox
-      ],
-    });
-
-    tabs.push({
-      title: 'Link fail',
-      tabId: `san-link-fail`,
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('link_fail')
-              .getGraph(CHART_TYPE.line, true)
-          ],
-          uuids: fabricIds,
-          aggregated: true,
-        } as FourGraphBox
-      ],
-    });
-
-    tabs.push({
-      title: 'Loss sync',
-      tabId: `san-loss-sync`,
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('loss_sync')
-              .getGraph(CHART_TYPE.line, true)
-          ],
-          uuids: fabricIds,
-          aggregated: true,
-        } as FourGraphBox
-      ],
-    });
+    // Error tab
+    factory.addSubtab('Error', 'san-crc-errors',     'CRC',            { metric: 'crc_errors', type: CHART_TYPE.line, stacked: true },  { setAggregated: true });
+    factory.addSubtab('Error', 'san-pcs-errors',     'PCS',            { metric: 'pcs_errors', type: CHART_TYPE.line, stacked: true },  { setAggregated: true });
+    factory.addSubtab('Error', 'san-enc-out',        'ENC out',        { metric: 'enc_out',    type: CHART_TYPE.line, stacked: true },  { setAggregated: true });
+    factory.addSubtab('Error', 'san-disc-c3-frames', 'Disc C3 frames', { metric: 'disc_c3',    type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
+    factory.addSubtab('Error', 'san-link-fail',      'Link fail',      { metric: 'link_fail',  type: CHART_TYPE.line, stacked: true },  { setAggregated: true });
+    factory.addSubtab('Error', 'san-loss-sync',      'Loss sync',      { metric: 'loss_sync',  type: CHART_TYPE.line, stacked: true },  { setAggregated: true });
 
     //Fabric table (only for Brocade)
     let fabricTable = this.table()
@@ -1840,23 +1292,12 @@ export class SanFabricPage extends SimpleSanPage {
 
     vsanTable.sortByIndex(0);
 
-    tabs.push({
-      title: 'Configuration',
-      content: [
-        {
-          type: BOX_TYPE.TextBox,
-          styleClass: TEXT_STYLE_CLASS.h2,
-          text: 'Fabrics'
-        } as TextBox,
-        fabricTable.generateBox(),
-        {
-          type: BOX_TYPE.TextBox,
-          styleClass: TEXT_STYLE_CLASS.h2,
-          text: 'vSAN'
-        } as TextBox,
-        vsanTable.generateBox(),
-      ],
-    });
+    factory.addContentTab('Configuration', [
+      { type: BOX_TYPE.TextBox, styleClass: TEXT_STYLE_CLASS.h2, text: 'Fabrics' } as TextBox,
+      fabricTable.generateBox(),
+      { type: BOX_TYPE.TextBox, styleClass: TEXT_STYLE_CLASS.h2, text: 'vSAN' } as TextBox,
+      vsanTable.generateBox(),
+    ]);
 
     const sannavmgmt = await getDataSource().getRepository(ObjectItem).findBy({ hw_type: In(['sannav']), subsystem: 'mgmt' });
 
@@ -1906,13 +1347,10 @@ export class SanFabricPage extends SimpleSanPage {
             ]);
           }
 
-          tabs.push({
-            title: 'SANnav Zones',
-            content: [
-              zonesText,
-              zonesTable.generateBox(),
-            ],
-          });
+          factory.addContentTab('SANnav Zones', [
+            zonesText,
+            zonesTable.generateBox(),
+          ]);
         }
       }
     }
@@ -1974,13 +1412,10 @@ export class SanFabricPage extends SimpleSanPage {
         }
       }
 
-      tabs.push({
-        title: 'Brocade Zones',
-        content: [
-          zonesText,
-          zonesTable.generateBox(),
-        ],
-      });
+      factory.addContentTab('Brocade Zones', [
+        zonesText,
+        zonesTable.generateBox(),
+      ]);
 
       // HBA
       const hbaText: TextBox = {
@@ -2053,28 +1488,25 @@ export class SanFabricPage extends SimpleSanPage {
         }
       }
 
-      tabs.push({
-        title: 'HBAs',
-        content: [
-          hbaText,
-          hbaTable.generateBox(),
-        ],
-      });
+      factory.addContentTab('HBAs', [
+        hbaText,
+        hbaTable.generateBox(),
+      ]);
 
     }
 
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, factory.getTabs());
     return this.page;
   }
 }
 
-export class SanCpumemoryPage extends SanTotalsPage {
+export class SanCpumemoryPage extends SanTotalsBasePage {
   constructor(itemId: string, request: Request) {
     super(itemId, request, 'cpumemory');
   }
 }
 
-export class SanCpuflashmemoryPage extends SanTotalsPage {
+export class SanCpuflashmemoryPage extends SanTotalsBasePage {
   constructor(itemId: string, request: Request) {
     super(itemId, request, 'cpuflashmemory');
   }
@@ -2374,8 +1806,6 @@ export class SanIslPage extends SimpleSanPage {
 
   async getPage() {
     let title = 'ISL';
-    let tabs: Tab[] = [];
-
     const topology = await Topology.getPage({
       type: 'switch-switch'
     }, this.request);
@@ -2416,416 +1846,38 @@ export class SanIslPage extends SimpleSanPage {
     }
 
 
-    tabs.push({
-      title: 'In [B]',
-      tabId: 'isl-in-bytes',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('data_in')
-              .getGraph(CHART_TYPE.line, false)
-          ],
-          uuids: portIds,
-          aggregated: true,
-          label: "Source Port",
-          properties: [
-            {
-              label: "Source Switch",
-              values: sourceSwitch,
-              search: true
-            },
-            {
-              label: "Target Port",
-              values: mapping,
-              search: true
-            },
-            {
-              label: "Target Switch",
-              values: destinationSwitch,
-              search: true
-            }
-          ]
-        } as FourGraphBox
-      ],
-    });
+    const islProperties = (search: boolean = false) => [
+      { label: "Source Switch", values: sourceSwitch, search },
+      { label: "Target Port", values: mapping, search },
+      { label: "Target Switch", values: destinationSwitch, search },
+    ];
 
-    tabs.push({
-      title: 'Out [B]',
-      tabId: 'isl-out-bytes',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('data_out')
-              .getGraph(CHART_TYPE.line, false)
-          ],
-          uuids: portIds,
-          aggregated: true,
-          label: "Port",
-          properties: [
-            {
-              label: "Source Switch",
-              values: sourceSwitch
-            },
-            {
-              label: "Destination Port",
-              values: mapping
-            },
-            {
-              label: "Destination Switch",
-              values: destinationSwitch
-            }
-          ]
-        } as FourGraphBox
-      ],
-    });
+    const factory = new TabFactory(ClassKey.SAN, HwTypeKey.SANBRCD, 'sanport', portIds);
 
-    tabs.push({
-      title: 'In [b]',
-      tabId: 'isl-in-bits',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('bits_data_in')
-              .getGraph(CHART_TYPE.line, false)
-          ],
-          uuids: portIds,
-          aggregated: true,
-          label: "Source Port",
-          properties: [
-            {
-              label: "Source Switch",
-              values: sourceSwitch,
-              search: true
-            },
-            {
-              label: "Target Port",
-              values: mapping,
-              search: true
-            },
-            {
-              label: "Target Switch",
-              values: destinationSwitch,
-              search: true
-            }
-          ]
-        } as FourGraphBox
-      ],
-    });
+    // Data tab
+    factory.addSubtab('Data', 'isl-in-bytes',  'In [B]',  { metric: 'data_in',         type: CHART_TYPE.line, stacked: false }, { setAggregated: true, label: "Source Port", properties: islProperties(true) });
+    factory.addSubtab('Data', 'isl-out-bytes', 'Out [B]', { metric: 'data_out',        type: CHART_TYPE.line, stacked: false }, { setAggregated: true, label: "Port", properties: islProperties() });
+    factory.addSubtab('Data', 'isl-in-bits',   'In [b]',  { metric: 'bits_data_in',    type: CHART_TYPE.line, stacked: false }, { setAggregated: true, label: "Port", properties: islProperties() });
+    factory.addSubtab('Data', 'isl-out-bits',  'Out [b]', { metric: 'bits_data_out',   type: CHART_TYPE.line, stacked: false }, { setAggregated: true, label: "Port", properties: islProperties() });
+    factory.addSubtab('Data', 'isl-in-util',   'In [%]',  { metric: 'utilization_in',  type: CHART_TYPE.line, stacked: false }, { setAggregated: true, label: "Port", properties: islProperties() });
+    factory.addSubtab('Data', 'isl-out-util',  'Out [%]', { metric: 'utilization_out', type: CHART_TYPE.line, stacked: false }, { setAggregated: true, label: "Port", properties: islProperties() });
 
-    tabs.push({
-      title: 'Out [b]',
-      tabId: 'isl-out-bits',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('bits_data_out')
-              .getGraph(CHART_TYPE.line, false)
-          ],
-          uuids: portIds,
-          aggregated: true,
-          label: "Port",
-          properties: [
-            {
-              label: "Source Switch",
-              values: sourceSwitch
-            },
-            {
-              label: "Destination Port",
-              values: mapping
-            },
-            {
-              label: "Destination Switch",
-              values: destinationSwitch
-            }
-          ]
-        } as FourGraphBox
-      ],
-    });
+    // Frame tab
+    factory.addSubtab('Frame', 'isl-frames-in',  'In',  { metric: 'frames_in',  type: CHART_TYPE.line, stacked: false }, { setAggregated: true, label: "Port", properties: islProperties() });
+    factory.addSubtab('Frame', 'isl-frames-out', 'Out', { metric: 'frames_out', type: CHART_TYPE.line, stacked: false }, { setAggregated: true, label: "Port", properties: islProperties() });
 
-    tabs.push({
-      title: 'Frames in',
-      tabId: 'isl-frames-in',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('frames_in')
-              .getGraph(CHART_TYPE.line, false)
-          ],
-          uuids: portIds,
-          aggregated: true,
-          label: "Port",
-          properties: [
-            {
-              label: "Source Switch",
-              values: sourceSwitch
-            },
-            {
-              label: "Destination Port",
-              values: mapping
-            },
-            {
-              label: "Destination Switch",
-              values: destinationSwitch
-            }
-          ]
-        } as FourGraphBox
-      ],
-    });
+    // BB Credits standalone tab
+    factory.addTab('BB Credits', { metric: 'bb_credits', type: CHART_TYPE.line, stacked: false }, { tabId: 'isl-bb-credits', setAggregated: true, label: "Port", properties: islProperties() });
 
-    tabs.push({
-      title: 'Frames out',
-      tabId: 'isl-frames-out',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('frames_out')
-              .getGraph(CHART_TYPE.line, false)
-          ],
-          uuids: portIds,
-          aggregated: true,
-          label: "Port",
-          properties: [
-            {
-              label: "Source Switch",
-              values: sourceSwitch
-            },
-            {
-              label: "Destination Port",
-              values: mapping
-            },
-            {
-              label: "Destination Switch",
-              values: destinationSwitch
-            }
-          ]
-        } as FourGraphBox
-      ],
-    });
+    // Error tab
+    factory.addSubtab('Error', 'isl-crc-errors',     'CRC',            { metric: 'crc_errors', type: CHART_TYPE.line, stacked: false }, { setAggregated: true, label: "Port", properties: islProperties() });
+    factory.addSubtab('Error', 'isl-pcs-errors',     'PCS',            { metric: 'pcs_errors', type: CHART_TYPE.line, stacked: false }, { setAggregated: true, label: "Port", properties: islProperties() });
+    factory.addSubtab('Error', 'isl-enc-out',        'ENC out',        { metric: 'enc_out',    type: CHART_TYPE.line, stacked: false }, { setAggregated: true, label: "Port", properties: islProperties() });
+    factory.addSubtab('Error', 'isl-disc-c3-frames', 'Disc C3 frames', { metric: 'disc_c3',    type: CHART_TYPE.line, stacked: false }, { setAggregated: true, label: "Port", properties: islProperties() });
+    factory.addSubtab('Error', 'isl-link-fail',      'Link fail',      { metric: 'link_fail',  type: CHART_TYPE.line, stacked: false }, { setAggregated: true, label: "Port", properties: islProperties() });
+    factory.addSubtab('Error', 'isl-loss-sync',      'Loss sync',      { metric: 'loss_sync',  type: CHART_TYPE.line, stacked: false }, { setAggregated: true, label: "Port", properties: islProperties() });
 
-    tabs.push({
-      title: 'BB Credits',
-      tabId: 'isl-bb-credits',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('bb_credits')
-              .getGraph(CHART_TYPE.line, false)
-          ],
-          uuids: portIds,
-          aggregated: true,
-          label: "Port",
-          properties: [
-            {
-              label: "Source Switch",
-              values: sourceSwitch
-            },
-            {
-              label: "Destination Port",
-              values: mapping
-            },
-            {
-              label: "Destination Switch",
-              values: destinationSwitch
-            }
-          ]
-        } as FourGraphBox
-      ],
-    });
-
-    tabs.push({
-      title: 'CRC errors',
-      tabId: 'isl-crc-errors',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('crc_errors')
-              .getGraph(CHART_TYPE.line, false)
-          ],
-          uuids: portIds,
-          aggregated: true,
-          label: "Port",
-          properties: [
-            {
-              label: "Source Switch",
-              values: sourceSwitch
-            },
-            {
-              label: "Destination Port",
-              values: mapping
-            },
-            {
-              label: "Destination Switch",
-              values: destinationSwitch
-            }
-          ]
-        } as FourGraphBox
-      ],
-    });
-
-    tabs.push({
-      title: 'PCS errors',
-      tabId: 'isl-pcs-errors',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('pcs_errors')
-              .getGraph(CHART_TYPE.line, false)
-          ],
-          uuids: portIds,
-          aggregated: true,
-          label: "Port",
-          properties: [
-            {
-              label: "Source Switch",
-              values: sourceSwitch
-            },
-            {
-              label: "Destination Port",
-              values: mapping
-            },
-            {
-              label: "Destination Switch",
-              values: destinationSwitch
-            }
-          ]
-        } as FourGraphBox
-      ],
-    });
-
-    tabs.push({
-      title: 'ENC out',
-      tabId: 'isl-enc-out',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('enc_out')
-              .getGraph(CHART_TYPE.line, false)
-          ],
-          uuids: portIds,
-          aggregated: true,
-          label: "Port",
-          properties: [
-            {
-              label: "Source Switch",
-              values: sourceSwitch
-            },
-            {
-              label: "Destination Port",
-              values: mapping
-            },
-            {
-              label: "Destination Switch",
-              values: destinationSwitch
-            }
-          ]
-        } as FourGraphBox
-      ],
-    });
-
-    tabs.push({
-      title: 'Disc C3 frames',
-      tabId: 'isl-disc-c3-frames',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('disc_c3')
-              .getGraph(CHART_TYPE.line, false)
-          ],
-          uuids: portIds,
-          aggregated: true,
-          label: "Port",
-          properties: [
-            {
-              label: "Source Switch",
-              values: sourceSwitch
-            },
-            {
-              label: "Destination Port",
-              values: mapping
-            },
-            {
-              label: "Destination Switch",
-              values: destinationSwitch
-            }
-          ]
-        } as FourGraphBox
-      ],
-    });
-
-    tabs.push({
-      title: 'Link fail',
-      tabId: 'isl-link-fail',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('link_fail')
-              .getGraph(CHART_TYPE.line, false)
-          ],
-          uuids: portIds,
-          aggregated: true,
-          label: "Port",
-          properties: [
-            {
-              label: "Source Switch",
-              values: sourceSwitch
-            },
-            {
-              label: "Destination Port",
-              values: mapping
-            },
-            {
-              label: "Destination Switch",
-              values: destinationSwitch
-            }
-          ]
-        } as FourGraphBox
-      ],
-    });
-
-    tabs.push({
-      title: 'Loss sync',
-      tabId: 'isl-loss-sync',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new SanMetrics.Metric('loss_sync')
-              .getGraph(CHART_TYPE.line, false)
-          ],
-          uuids: portIds,
-          aggregated: true,
-          label: "Port",
-          properties: [
-            {
-              label: "Source Switch",
-              values: sourceSwitch
-            },
-            {
-              label: "Destination Port",
-              values: mapping
-            },
-            {
-              label: "Destination Switch",
-              values: destinationSwitch
-            }
-          ]
-        } as FourGraphBox
-      ],
-    });
-
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, factory.getTabs());
     return this.page;
   }
 }
@@ -3218,6 +2270,7 @@ export class SanHealthstatusPage extends SimpleSanPage {
         continue;
       }
 
+      const deviceUrl = URL.generate(device.hw_type, device.subsystem, device.item_id, undefined, undefined, this.group_id);
       let ports: PortHealthStatusPort[] = [];
 
       for (const port of dPorts) {
@@ -3247,21 +2300,25 @@ export class SanHealthstatusPage extends SimpleSanPage {
       if (device.hw_type === 'sanbrcd') {
         sanbrcd['devices'].push({
           label: device.label,
+          url: deviceUrl,
           ports: ports
         });
       } else if (device.hw_type === 'sanbrcdrestapi') {
         sanbrcdrestapi['devices'].push({
           label: device.label,
+          url: deviceUrl,
           ports: ports
         });
       } else if (device.hw_type === 'sannav') {
         sannav['devices'].push({
           label: device.label,
+          url: deviceUrl,
           ports: ports
         });
       } else if (device.hw_type === 'sancisco') {
         cisco['devices'].push({
           label: device.label,
+          url: deviceUrl,
           ports: ports
         });
       }
@@ -3594,27 +2651,203 @@ export class SanGroupFolder extends SanSubsystemFolder {
   }
 }
 
-export class SanMetrics {
-  static Metric = class extends Metric {
-    constructor(metric: string) {
-      super();
-      this.metric = metric;
-      if (San.metrics[metric]) {
-        const definition = San.metrics[metric];
-        this.unit = definition.unit;
-        this.shortcut = definition.shortcut;
-        this.label = definition.label;
-        this.defaultPrecision = definition.defaultPrecision ? definition.defaultPrecision : undefined;
-        this.defaultPrefix = definition.defaultPrefix ? definition.defaultPrefix : undefined;
-        this.unitLabel = definition.unitLabel ? definition.unitLabel : undefined;
+export class SanTotalsPage extends SimpleSanPage {
+  async getPage() {
+    const title = 'Totals';
+
+    const devicesIds = (await this.objectItemsRepository.find({
+      relations: { hw_type_entity: true },
+      where: { subsystem: 'device', hw_type_entity: { class: 'san' } }
+    })).map((device) => device.item_id);
+
+    const factory = new TabFactory(ClassKey.SAN, HwTypeKey.SANBRCD, 'device', devicesIds);
+
+    // Data tab
+    factory.addSubtab('Data', 'san-data-in-bytes',  'In [B]',  { metric: 'data_in',       type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
+    factory.addSubtab('Data', 'san-data-out-bytes', 'Out [B]', { metric: 'data_out',      type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
+    factory.addSubtab('Data', 'san-data-in-bits',   'In [b]',  { metric: 'bits_data_in',  type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
+    factory.addSubtab('Data', 'san-data-out-bits',  'Out [b]', { metric: 'bits_data_out', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
+
+    // Frame tab
+    factory.addSubtab('Frame', 'san-frames-in',  'In',  { metric: 'frames_in',  type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
+    factory.addSubtab('Frame', 'san-frames-out', 'Out', { metric: 'frames_out', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
+
+    // BB Credits standalone tab
+    factory.addTab('BB Credits', { metric: 'bb_credits', type: CHART_TYPE.line, stacked: false }, { tabId: 'san-bb-credits', setAggregated: true });
+
+    // Error tab
+    factory.addSubtab('Error', 'san-total-errors',   'Total',          { metric: 'total_errors', type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
+    factory.addSubtab('Error', 'san-crc-errors',     'CRC',            { metric: 'crc_errors',   type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
+    factory.addSubtab('Error', 'san-pcs-errors',     'PCS',            { metric: 'pcs_errors',   type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
+    factory.addSubtab('Error', 'san-enc-out',        'ENC out',        { metric: 'enc_out',      type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
+    factory.addSubtab('Error', 'san-disc-c3-frames', 'Disc C3 frames', { metric: 'disc_c3',      type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
+    factory.addSubtab('Error', 'san-link-fail',      'Link fail',      { metric: 'link_fail',    type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
+    factory.addSubtab('Error', 'san-loss-sync',      'Loss sync',      { metric: 'loss_sync',    type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
+
+    // System tab
+    factory.addSubtab('System', 'san-cpu',    'CPU',          { metric: 'cpu_system',                type: CHART_TYPE.line, stacked: false }, { setAggregated: true, help: cpu_mem_help });
+    factory.addSubtab('System', 'san-memory', 'Memory',       { metric: 'memory_used',               type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
+    factory.addSubtab('System', 'san-mem-pc', 'Memory %',     { metric: 'memory_used_percent',       type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
+    factory.addSubtab('System', 'san-flash',  'Flash Memory', { metric: 'flash_memory_used_percent', type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
+
+    // SFP Power tab (only for Brocade/SANnav ports)
+    const ports = await this.objectItemsRepository.find({
+      where: {
+        parents: { _parent: { subsystem: 'device', hw_type: In(['sanbrcd', 'sannav', 'sanbrcdrestapi']) } },
+        hw_type: In(['sanbrcd', 'sannav', 'sanbrcdrestapi']),
+        subsystem: 'sanport'
+      },
+      relations: { parents: { _parent: true } }
+    });
+
+    if (ports.length > 0) {
+      const portsIds = ports.map((item) => item.item_id);
+
+      factory.setItems(portsIds);
+      factory.setSubsystem('sanport');
+
+      factory.addSubtab('SFP Power', 'san-sfp-power-in',  'In',  { metric: 'sfp_power_in',  type: CHART_TYPE.line, stacked: false }, { setAggregated: true, skipNull: true, parent: { label: 'Switch Name', subsystem: 'device' } });
+      factory.addSubtab('SFP Power', 'san-sfp-power-out', 'Out', { metric: 'sfp_power_out', type: CHART_TYPE.line, stacked: false }, { setAggregated: true, skipNull: true, parent: { label: 'Switch Name', subsystem: 'device' } });
+
+      let portTable = this.table()
+        .addHeader({ value: 'Switch' })
+        .addHeader({ value: 'Port' })
+        .addHeader({ value: 'SFP Power in',  unit: UNIT.sfp_power_in,  number: true })
+        .addHeader({ value: 'SFP Power out', unit: UNIT.sfp_power_out, number: true });
+
+      const lastValues = await (new MetricsWrapper(['sfp_power_in', 'sfp_power_out'], portsIds)).getLastHourValueFromTable();
+      for (const port of ports) {
+        const device = port.parents.find(parent => parent._parent.subsystem === 'device');
+        if (lastValues[port.item_id]) {
+          const value_in  = lastValues[port.item_id]['sfp_power_in'];
+          const value_out = lastValues[port.item_id]['sfp_power_out'];
+          if (value_in || value_out) {
+            portTable.addRow([
+              { order: 0, value: device ? device._parent.label : 'undefined' },
+              { order: 1, value: port.label, url: URL.generate(port.hw_type, 'sanport', port.item_id) },
+              { order: 2, value: value_in  ? value_in  : null },
+              { order: 3, value: value_out ? value_out : null },
+            ]);
+          }
+        }
+      }
+      portTable.sortByIndex(3, true);
+      portTable.sortByIndex(2, true);
+
+      factory.addContentSubtab('SFP Power', 'san-sfp-power-table', 'Table', [portTable.generateBox()]);
+    }
+
+    this.page = new Page(title, factory.getTabs());
+    return this.page;
+  }
+}
+
+export class SanDevicetotalsPage extends SimpleSanPage {
+  async getPage() {
+    const device = await this.objectItemsRepository.findOneBy({ item_id: this.itemId });
+    if (!device) return new Page('Totals', []);
+    const hwType = device.hw_type;
+
+    const parentChildren = await this.itemRelationsRepository.find({ where: { parent: this.itemId.toString() } });
+    const childrenIds = parentChildren.map(r => r.child);
+    const sanportItems = await this.objectItemsRepository.find({
+      where: { item_id: In(childrenIds), subsystem: 'sanport' }
+    });
+    const portIds = sanportItems.map(p => p.item_id);
+
+    const factory = new TabFactory(ClassKey.SAN, hwType as HwTypeKey, 'sanport', portIds);
+
+    // ── Data tab ──────────────────────────────────────────────────────────────
+    factory.addSubtab('Data', 'san-data-in-bytes',    'In [B]',  { metric: 'data_in',         type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
+    factory.addSubtab('Data', 'san-data-out-bytes',   'Out [B]', { metric: 'data_out',        type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
+    factory.addSubtab('Data', 'san-data-in-bits',     'In [b]',  { metric: 'bits_data_in',    type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
+    factory.addSubtab('Data', 'san-data-out-bits',    'Out [b]', { metric: 'bits_data_out',   type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
+    factory.addSubtab('Data', 'san-data-in-percent',  'In [%]',  { metric: 'utilization_in',  type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
+    factory.addSubtab('Data', 'san-data-out-percent', 'Out [%]', { metric: 'utilization_out', type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
+
+    // ── Frame tab — only hwTypes with frames_in/frames_out (not sannav) ──────
+    if (hwType !== 'sannav') {
+      factory.addSubtab('Frame', 'san-frames-in',  'In',  { metric: 'frames_in',  type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
+      factory.addSubtab('Frame', 'san-frames-out', 'Out', { metric: 'frames_out', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
+    }
+
+    // ── BB Credits standalone tab ──────────────────────────────────────────────
+    factory.addTab('BB Credits', { metric: 'bb_credits', type: CHART_TYPE.line, stacked: false }, { tabId: 'san-bb-credits', setAggregated: true });
+
+    // ── Error tab — same order as SanTotalsPage: Total, CRC, PCS, ENC out, Disc C3, Link fail, Loss sync
+    // Total is a device-level metric
+    factory.setItems([this.itemId]);
+    factory.setSubsystem('device');
+    factory.addSubtab('Error', 'san-total-errors', 'Total', { metric: 'total_errors', type: CHART_TYPE.line, stacked: false });
+    factory.setItems(portIds);
+    factory.setSubsystem('sanport');
+    factory.addSubtab('Error', 'san-crc-errors', 'CRC', { metric: 'crc_errors', type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
+    // sancisco has only CRC + Link fail + Loss sync; others add PCS, ENC out, Disc C3
+    if (hwType !== 'sancisco') {
+      factory.addSubtab('Error', 'san-pcs-errors',     'PCS',            { metric: 'pcs_errors', type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
+      factory.addSubtab('Error', 'san-enc-out',        'ENC out',        { metric: 'enc_out',    type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
+      factory.addSubtab('Error', 'san-disc-c3-frames', 'Disc C3 frames', { metric: 'disc_c3',    type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
+    }
+    factory.addSubtab('Error', 'san-link-fail',  'Link fail', { metric: 'link_fail',  type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
+    factory.addSubtab('Error', 'san-loss-sync',  'Loss sync', { metric: 'loss_sync',  type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
+
+    // ── System tab — switch to device level ───────────────────────────────────
+    factory.setItems([this.itemId]);
+    factory.setSubsystem('device');
+    factory.addSubtab('System', 'san-cpu', 'CPU', { metric: 'cpu_system', type: CHART_TYPE.line, stacked: false }, { help: cpu_mem_help });
+    if (hwType === 'sanbrcdrestapi') {
+      factory.addSubtab('System', 'san-memory', 'Memory',       { metric: 'memory_used',               type: CHART_TYPE.line, stacked: false });
+      factory.addSubtab('System', 'san-mem-pc', 'Memory %',     { metric: 'memory_used_percent',       type: CHART_TYPE.line, stacked: false });
+      factory.addSubtab('System', 'san-flash',  'Flash Memory', { metric: 'flash_memory_used_percent', type: CHART_TYPE.line, stacked: false });
+    } else {
+      factory.addSubtab('System', 'san-mem-pc', 'Memory %', { metric: 'memory_used_percent', type: CHART_TYPE.line, stacked: false });
+    }
+
+    // ── SFP Power tab (sanbrcd, sanbrcdrestapi, sannav; not sancisco) ─────────
+    if (hwType !== 'sancisco' && portIds.length > 0) {
+      factory.setItems(portIds);
+      factory.setSubsystem('sanport');
+
+      factory.addSubtab('SFP Power', 'san-sfp-power-in',  'In',  { metric: 'sfp_power_in',  type: CHART_TYPE.line, stacked: false }, { setAggregated: true, skipNull: true });
+      factory.addSubtab('SFP Power', 'san-sfp-power-out', 'Out', { metric: 'sfp_power_out', type: CHART_TYPE.line, stacked: false }, { setAggregated: true, skipNull: true });
+      if (hwType === 'sanbrcdrestapi') {
+        factory.addSubtab('SFP Power', 'san-remote-sfp-power-in',    'Remote Power in',    { metric: 'remote_sfp_power_in',    type: CHART_TYPE.line, stacked: false }, { setAggregated: true, skipNull: true });
+        factory.addSubtab('SFP Power', 'san-remote-sfp-power-out',   'Remote Power out',   { metric: 'remote_sfp_power_out',   type: CHART_TYPE.line, stacked: false }, { setAggregated: true, skipNull: true });
+        factory.addSubtab('SFP Power', 'san-sfp-temperature',        'Temperature',        { metric: 'sfp_temperature',        type: CHART_TYPE.line, stacked: false }, { setAggregated: true, skipNull: true });
+        factory.addSubtab('SFP Power', 'san-remote-sfp-temperature', 'Remote Temperature', { metric: 'remote_sfp_temperature', type: CHART_TYPE.line, stacked: false }, { setAggregated: true, skipNull: true });
+        factory.addSubtab('SFP Power', 'san-sfp-voltage',            'Voltage',            { metric: 'sfp_voltage',            type: CHART_TYPE.line, stacked: false }, { setAggregated: true, skipNull: true });
+        factory.addSubtab('SFP Power', 'san-remote-sfp-voltage',     'Remote Voltage',     { metric: 'remote_sfp_voltage',     type: CHART_TYPE.line, stacked: false }, { setAggregated: true, skipNull: true });
+      }
+
+      const lastValues = await (new MetricsWrapper(['sfp_power_in', 'sfp_power_out'], portIds)).getLastHourValueFromTable();
+      let portTable = this.table()
+        .addHeader({ value: 'Port' })
+        .addHeader({ value: 'SFP Power in',  unit: UNIT.sfp_power_in,  number: true })
+        .addHeader({ value: 'SFP Power out', unit: UNIT.sfp_power_out, number: true });
+      let hasData = false;
+      for (const port of sanportItems) {
+        if (lastValues[port.item_id]) {
+          const value_in  = lastValues[port.item_id]['sfp_power_in'];
+          const value_out = lastValues[port.item_id]['sfp_power_out'];
+          if (value_in || value_out) {
+            hasData = true;
+            portTable.addRow([
+              { order: 0, value: port.label, url: URL.generate(port.hw_type, 'sanport', port.item_id) },
+              { order: 1, value: value_in  ?? null },
+              { order: 2, value: value_out ?? null },
+            ]);
+          }
+        }
+      }
+      if (hasData) {
+        portTable.sortByIndex(2, true);
+        portTable.sortByIndex(1, true);
+        factory.addContentSubtab('SFP Power', 'san-sfp-power-table', 'Table', [portTable.generateBox()]);
       }
     }
-    getGraph(type: ChartType, stacked?: boolean, order?: number, color?: string) {
-      this.type = type;
-      this.stacked = stacked ? stacked : false;
-      this.order = order ? order : 0;
-      this.color = color ? color : undefined;
-      return this;
-    }
-  };
+
+    const summary = await (new Summary(this.itemId, this.request, undefined, this.group_id)).genSafe();
+    this.page = new Page('Totals', [...(summary ? [summary] : []), ...factory.getTabs()]);
+    return this.page;
+  }
 }

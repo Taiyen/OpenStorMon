@@ -1,18 +1,14 @@
-import { LeftOutlined } from "@ant-design/icons";
 import { BasicResponseDTO } from "@dto/basicResponse.dto";
 import { Export } from "@dto/exporter.dto";
-import TabPane from "antd/es/tabs/TabPane";
 import { AxiosError } from "axios";
 import { FC, useEffect, useState } from "react";
 import { useAppGlobStore } from "src/appGlobalStore";
 import { XmButton } from "src/component/button/XmButton";
-import { XmEmailGroups } from "src/component/emailGroups/XmEmailGroups";
 import { XmHelp } from "src/component/help/XmHelp";
-import XmTabsSticky from "src/component/stickyTab/XmTabsSticky";
+import { useAvailableWidth } from "src/component/table/useAvailableWidth";
 import { API_URL } from "src/data/Api";
 import { saveBlobToFile } from "../../../component/apiDownloader/XmApiDownloader";
 import { Log } from "../../../service/log.service";
-import { showUnSaveModal } from "../reporter/helpers/functions";
 import ExporterForm from "./components/ExporterForm";
 import ExporterTable from "./components/ExporterTable/ExporterTable";
 import { deleteExportAPI, getExportsAPI, repeatExporterAPI } from "./helpers/ExporterAPI";
@@ -29,6 +25,7 @@ const Exporter: FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [currentLabel, setCurrentLabel] = useState("");
   const info = useAppGlobStore(state => state.info);
+  const [wrapperRef, availWidth] = useAvailableWidth<HTMLDivElement>();
 
   useEffect(() => {
     void getApiRes();
@@ -154,93 +151,58 @@ const Exporter: FC = () => {
     setIsDuplicate(false);
   };
 
-  const handleTab = (key: string) => {
-    if (key === "1") {
-      if (isFormEdited) {
-        showUnSaveModal(setIsCreatingNewExporter, setIsFormEdited);
-      } else {
-        setIsCreatingNewExporter(false);
-        setIsEditForm(false);
-        setIsDuplicate(false);
-      }
-    }
-  };
-
-  return (
-    <XmTabsSticky defaultActiveKey='1' onTabClick={handleTab}>
-      <TabPane
-        tab={
-          isCreatingNewExporter ? (
-            <>
-              <LeftOutlined />
-              <span>Exports</span>
-            </>
-          ) : (
-            "Exports"
-          )
-        }
-        key='1'
-      >
-        {isCreatingNewExporter ? (
-          <div className='xm-exporter-tabpane-flex'>
-            <ExporterForm
-              setIsCreatingNewExporter={setIsCreatingNewExporter}
-              upDateExports={upDateExports}
-              dataSourceHistory={dataSourceHistory}
-              isEditForm={isEditForm}
-              setIsEditForm={setIsEditForm}
-              currentId={currentId}
-              isFormEdited={isFormEdited}
-              setIsFormEdited={setIsFormEdited}
-              currentLabel={currentLabel}
-              isDuplicate={isDuplicate}
-            />
-          </div>
-        ) : (
-          <div className='xm-exporter-tabpane'>
-            <XmButton className='xm-exporter-form-button' onClick={handleCreateNewExporter}>
-              Create New Export
-            </XmButton>
-            <div>
-              <XmHelp
-                href='https://xormon.com/exporter.php'
-                style={{
-                  top: 8,
-                  right: 0,
-                  position: "absolute",
-                }}
-              />
-              <ExporterTable
-                dataSourceHistory={dataSourceHistory}
-                isLoading={isLoading}
-                handleRun={handleRun}
-                showModalDuplicate={showModalDuplicate}
-                showModalEdit={showModalEdit}
-                // showModalCode={showModalCode}
-                deleteExport={deleteExport}
-              />
-            </div>
-            <p style={{ marginTop: "0.5em" }}>
-              Note: Performance data is exported in base units (capacity in bytes, throughput in
-              bytes/sec., CPU utilization in Hz, etc.)
-              {info.backend.free && (
-                <div className='xm-license-limit'>
-                  Free Edition limitation is 1 export, check limits of the{" "}
-                  <a href='https://xormon.com/support-ng.php' target='_blank'>
-                    Free edition
-                  </a>
-                </div>
-              )}
-            </p>
-          </div>
-        )}
-      </TabPane>
-      <TabPane tab='Email' key='2'>
-        <div style={{ marginTop: 4 }}>
-          <XmEmailGroups />
+  return isCreatingNewExporter ? (
+    <ExporterForm
+      setIsCreatingNewExporter={setIsCreatingNewExporter}
+      upDateExports={upDateExports}
+      dataSourceHistory={dataSourceHistory}
+      isEditForm={isEditForm}
+      setIsEditForm={setIsEditForm}
+      currentId={currentId}
+      isFormEdited={isFormEdited}
+      setIsFormEdited={setIsFormEdited}
+      currentLabel={currentLabel}
+      isDuplicate={isDuplicate}
+    />
+  ) : (
+    <div ref={wrapperRef}>
+      <div className='xm-exporter-tabpane'>
+        <XmButton className='xm-exporter-form-button' onClick={handleCreateNewExporter}>
+          Create New Export
+        </XmButton>
+        <div>
+          <XmHelp
+            href='https://xormon.com/exporter.php'
+            style={{
+              top: 8,
+              right: 0,
+              position: "absolute",
+            }}
+          />
+          <ExporterTable
+            dataSourceHistory={dataSourceHistory}
+            isLoading={isLoading}
+            handleRun={handleRun}
+            showModalDuplicate={showModalDuplicate}
+            showModalEdit={showModalEdit}
+            deleteExport={deleteExport}
+            parentWidth={availWidth}
+          />
         </div>
-      </TabPane>
-    </XmTabsSticky>
+        <p style={{ marginTop: "0.5em" }}>
+          Note: Performance data is exported in base units (capacity in bytes, throughput in
+          bytes/sec., CPU utilization in Hz, etc.)
+          {info.backend.free && (
+            <div className='xm-license-limit'>
+              Free Edition limitation is 1 export, check limits of the{" "}
+              <a href='https://xormon.com/support-ng.php' target='_blank'>
+                Free edition
+              </a>
+            </div>
+          )}
+        </p>
+      </div>
+    </div>
   );
 };
 

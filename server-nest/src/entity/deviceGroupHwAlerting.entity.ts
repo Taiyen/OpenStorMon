@@ -6,7 +6,7 @@ import { User } from './user.entity';
 import { ItemGroup } from './itemGroup.entity';
 import { DataSource } from 'typeorm';
 import { getDataSource } from '@xormon/config/dataSource';
-import { AlertIntegrations } from '@xormon/common/elements/alert.elements';
+import { AlertIntegrations } from '@common/elements/alert.elements';
 import { HwEventDeviceGroupIntegration } from './deviceGroupHwAlertingIntegration.entity';
 import { HwEventDeviceGroupZabbixIntegration } from './deviceGroupHwAlertingZabbixIntegration.entity';
 import { Group } from './group.entity';

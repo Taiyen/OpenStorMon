@@ -1,5 +1,6 @@
 import { LOG_TYPE } from '@const/log.constants';
 import { BasicResponseDTO } from './basicResponse.dto';
+import { ClientDiagnostics } from './selftest.dto';
 
 export type LogType = typeof LOG_TYPE[keyof typeof LOG_TYPE];
 
@@ -14,6 +15,8 @@ export class LogItem {
 export class LogRequest {
   sql?: string;
   compact?: boolean;
+  /** connection check run by the exporting browser, stored next to the server logs */
+  diagnostics?: ClientDiagnostics;
 }
 
 export class UILog {

@@ -1,4 +1,4 @@
-import { MetricGranularity } from '@xormon/common/constants/metricGranularity.constants';
+import { MetricGranularity } from '@const/metricGranularity.constants';
 import {
   Backup,
   Cloud,

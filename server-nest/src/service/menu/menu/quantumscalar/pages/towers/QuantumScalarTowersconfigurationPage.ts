@@ -6,11 +6,11 @@
  */
 
 import { TapeLibraryConfigurationBasePage } from '../../../tapelibrary/base/TapeLibraryConfigurationBasePage';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { TapeLibraryMenuType } from '../../../tapelibrary/constants/types';
-import { Table } from '../../../Table';
+import { Table } from '@menu/menu/Table';
 import { Request } from 'express';
-import { Tab, Box } from '@xormon/common/pageResponse.dto';
+import { Tab, Box } from '@dto/pageResponse.dto';
 import { TapeSubsystemConfigurationHelper } from '../../../tapelibrary/helpers/TapeSubsystemConfigurationHelper';
 import { QuantumScalarTowerDataLoader } from '../../data-loaders/QuantumScalarTowerDataLoader';
 

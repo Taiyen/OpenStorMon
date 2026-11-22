@@ -71,6 +71,7 @@ export const gpfsNode = createSchema({
     read_error: {},
     read_io: {},
     read_packet: {},
+    resp_t: {},
     resp_t_r: {},
     resp_t_w: {},
     rpc_recive_tcp: {},
@@ -95,5 +96,5 @@ export const gpfsNode = createSchema({
     write_io: {},
     write_packet: {},
   },
-  tmpColumns: { avg: [0, 15] },
+  tmpColumns: { avg: [1, 15] },
 });

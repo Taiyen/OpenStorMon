@@ -1,11 +1,11 @@
 import { CallHandler, ExecutionContext, HttpStatus, Injectable, NestInterceptor } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ITEM_STATUS } from '@xormon/common/constants/aclResponse.constants';
-import { MenuLink } from '@xormon/common/menuResponse.dto';
-import { TimeseriesResponseDTO } from '@xormon/common/timeseriesResponse.dto';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { User as UserEntity } from '@xormon/entity/user.entity';
+import { ITEM_STATUS } from '@const/aclResponse.constants';
+import { MenuLink } from '@dto/menuResponse.dto';
+import { TimeseriesResponseDTO } from '@dto/timeseriesResponse.dto';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { User as UserEntity } from '@entity/user.entity';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import { getLinuxMappedIds, getLinuxMapping } from '@xormon/service/menu/menu/Linux';
 import { URL as MenuURL } from '@xormon/service/menu/menu/URL';
@@ -37,6 +37,11 @@ export class TimeseriesInterceptor implements NestInterceptor {
         map(async (data:TimeseriesResponseDTO) => {
           // if no metric with items in resp.
           if (!Object.keys(data.data.metrics)[0]) {
+            return data;
+          }
+
+          // custom sources (netflow) have no object_items behind their series
+          if (request.body?.custom?.netflow) {
             return data;
           }
 
@@ -85,50 +90,17 @@ export class TimeseriesInterceptor implements NestInterceptor {
           }
 
           const items = data.data.metrics[Object.keys(data.data.metrics)[0]];
-          const itemIds = items.map(item => item.metadata.uuid);
+          const itemIds = items.map(item => item.metadata.uuid).filter((uuid): uuid is string => uuid != null);
 
-          //const filteredIds = await ACLCheck.filterItemsWithRequest(request, itemIds);
-          const filteredIds = await ACLCheck.filterItemsByRulesTopDown(groupIds, itemIds);
-
-          // place mapped agents back
-          for (const itemId of itemIds) {
-            let uuid = itemId;
-            const mapping = linuxMapping.find(item => item.agent_id === uuid);
-            if (mapping) {
-              const filteredMappedId = await ACLCheck.filterItemsByRulesTopDown(groupIds, [mapping.item_id]);
-              if (filteredMappedId.includes(mapping.item_id)) {
-                filteredIds.push(mapping.agent_id);
-              }
-            }
-            else {
-              /* workaroutf for Others */
-              if (uuid == null) {
-                filteredIds.push(uuid);
-                continue;
-              }
-
-              /* workaround for identifying agent subsystem objects */
-              if (uuid.startsWith('Linux_') || uuid.startsWith('power_') || uuid.startsWith('as400_')) {
-                let itemWithParents = await ACLCheck.getItemWithParents(uuid);
-                if (itemWithParents && itemWithParents.parents) {
-                  for (let parent of itemWithParents.parents) {
-                    const mapping = linuxMapping.find(item => item.agent_id === parent.parent);
-                    if (mapping) {
-                      const filteredMappedId = await ACLCheck.filterItemsByRulesTopDown(groupIds, [mapping.item_id]);
-                      if (filteredMappedId.includes(mapping.item_id)) {
-                        filteredIds.push(uuid);
-                        break;
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
+          const filteredIds = new Set(await ACLCheck.filterTimeseriesIds(groupIds, itemIds));
 
           // filter items
+          // Series without uuid are the aggregates "Others" and "Deleted (N)". They are built in the controller
+          // only from items already filtered by ACL there (MetricsController.getMetrics, PerformanceBuilder.setAclGroups),
+          // so they can't contain anything the user isn't allowed to see. This is defence in depth only –
+          // the controller filter is what makes this passthrough safe.
           for (const metric in data.data.metrics) {
-            data.data.metrics[metric] = data.data.metrics[metric].filter(item => filteredIds.includes(item.metadata.uuid));
+            data.data.metrics[metric] = data.data.metrics[metric].filter(item => item.metadata.uuid == null || filteredIds.has(item.metadata.uuid));
           }
 
           return data;

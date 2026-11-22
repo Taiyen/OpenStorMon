@@ -8,7 +8,7 @@ interface XmExportContentIconProps {
 const XmExportContentIcon = ({ exportProp }: XmExportContentIconProps) => {
   return (
     <div className="export-content-icon-wrapper">
-      <XmExportIcon exportableTypes={{ XLSX: false, JSON: false, CSV: false }} export={exportProp} size="large" />
+      <XmExportIcon exportableTypes={{ XLSX: false, JSON: false, CSV: false }} export={exportProp} />
     </div>
   );
 }

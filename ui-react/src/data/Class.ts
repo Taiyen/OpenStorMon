@@ -18,11 +18,25 @@ export function isClassSTOR(cls: string) {
   return (STOR as readonly string[]).includes(cls);
 }
 
+/** Classes whose item selection binds to a HW type. LAN joined in v2.4; storage and SAN stay class-wide. */
+export function isClassWithHwType(cls: string) {
+  return isClassLPAR(cls) || cls === ClassKey.LAN;
+}
+
+/**
+ * LAN selection saved before LAN HW types, i.e. across all LAN technologies.
+ * Never matches an unsaved row: a subsystem cannot be picked there without a HW type.
+ */
+export function isLegacyLanSelection(sel: { class?: string; hw_type?: string; subsystem?: string; } | undefined) {
+  return sel?.class === ClassKey.LAN && !sel.hw_type && !!sel.subsystem;
+}
+
 export function isClassNetwork(cls: string) {
   return cls === ClassKey.SAN || cls === ClassKey.LAN;
 }
 
-/** Classes routed under /:class/type/:segment (SAN, LAN, Tape). */
-export function isClassTypeNav(cls: string) {
-  return cls === ClassKey.SAN || cls === ClassKey.LAN || cls === ClassKey.TAPE;
-}
+/**
+ * Classes routed under /:class/type/:segment (SAN, LAN, Tape). The rule lives once, beside the server's
+ * own use of it for the links the public API hands out, so the two can never disagree.
+ */
+export { isClassTypeNav } from "@dto/ui-path";

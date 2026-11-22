@@ -1,8 +1,8 @@
-import { Body, Controller, Get, HttpException, HttpStatus, Post, Req, Res, UnauthorizedException, UsePipes } from '@nestjs/common';
+import { Body, Controller, HttpException, HttpStatus, Post, Req, Res, UnauthorizedException, UsePipes } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { BasicResponseDTO } from '@xormon/common/basicResponse.dto';
-import { LoginRequestDTO, LoginResponseDTO } from '@xormon/common/session.dto';
-import { auditEventId } from '@xormon/entity/auditEvent.entity';
+import { BasicResponseDTO } from '@dto/basicResponse.dto';
+import { LoginRequestDTO, LoginResponseDTO } from '@dto/session.dto';
+import { auditEventId } from '@entity/auditEvent.entity';
 import { JoiValidationPipe } from '@xormon/pipe/joiValidation.pipe';
 import { Audit } from '@xormon/service/configuration/Audit';
 import { User } from '@xormon/service/users/User';
@@ -13,8 +13,8 @@ import { LdapService } from '../ldap/ldap.service';
 import { XormonException } from '@xormon/exception/xormon.exception';
 import { App } from '../configuration/App';
 import { Crypto } from '../configuration/Crypto';
-import { User as UserEntity } from '@xormon/entity/user.entity';
-import { Group } from '@xormon/entity/group.entity';
+import { User as UserEntity } from '@entity/user.entity';
+import { Group } from '@entity/group.entity';
 import { OidcService } from '../oidc/oidc.service';
 import { Settings } from "@xormon/service/configuration/Settings";
 
@@ -28,7 +28,7 @@ export class SessionController {
     private readonly oidcService: OidcService
   ) { }
 
-  @Get('v1/logout')
+  @Post('v1/logout')
   async logout(@Req() req: Request): Promise<BasicResponseDTO> {
     const ssoRedirect = await this.oidcService.logoutUrl(req);
 
@@ -65,6 +65,7 @@ export class SessionController {
           const groups = await this.ldapService.getGroupsByLdapGroups(ldap.ldap_id, ldap.groups);
           user = await this.usersService.saveLdapUser(ldap.ldap_id, loginRequest.username.toLowerCase(), ldap.email, ldap.readonly && !SessionController.hasAdminGroup(groups));
           user.groups = groups;
+          await this.usersService.saveUserLdapGroups(user.user_id, ldap.groups);
         } else {
           throw new UnauthorizedException({
             statusCode: HttpStatus.UNAUTHORIZED,

@@ -1,9 +1,10 @@
 import { TapeLibraryCartridgesPage } from './TapeLibraryCartridgesPage';
 import { Request } from 'express';
-import { Tab, Box, TextBox } from '@xormon/common/pageResponse.dto';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
 import { Table } from '@xormon/service/menu/menu/Table';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { BOX_TYPE, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
+import { BOX_TYPE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
+import { Color } from '@const/color.constants';
 
 /**
  * Diagnostic Cartridges Configuration Page
@@ -389,11 +390,11 @@ export abstract class TapeLibraryDiagnosticCartridgesPage extends TapeLibraryCar
     }
 
     if (lifetimeRemaining <= 0) {
-      return '#f8d7da'; // Light red - at end of life
+      return Color.tape.diagnosticCartridge.lifetime.endOfLife; // Light red - at end of life
     } else if (lifetimeRemaining <= 10) {
-      return '#fff3cd'; // Light yellow - low remaining
+      return Color.tape.diagnosticCartridge.lifetime.lowRemaining; // Light yellow - low remaining
     } else {
-      return '#d4edda'; // Light green - good
+      return Color.tape.diagnosticCartridge.lifetime.good; // Light green - good
     }
   }
 
@@ -402,9 +403,9 @@ export abstract class TapeLibraryDiagnosticCartridgesPage extends TapeLibraryCar
    */
   private getUsageLevelColor(usageLevel: string): string | undefined {
     const levelColors = {
-      'low': '#d4edda',     // Light green
-      'medium': '#fff3cd',  // Light yellow
-      'high': '#f8d7da'     // Light red
+      'low': Color.tape.diagnosticCartridge.usage.low,     // Light green
+      'medium': Color.tape.diagnosticCartridge.usage.medium,  // Light yellow
+      'high': Color.tape.diagnosticCartridge.usage.high     // Light red
     };
 
     return levelColors[usageLevel?.toLowerCase()] || undefined;

@@ -1,4 +1,4 @@
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { EntitySubscriberInterface, EventSubscriber, InsertEvent } from 'typeorm';
 
 @EventSubscriber()

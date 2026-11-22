@@ -9,7 +9,7 @@ export class LockedUserMiddleware implements NestMiddleware {
   constructor() {}
 
   async use(req: Request, res: Response, next: NextFunction) {
-    const user = await User.findUserByUsername(req.body.username);
+    const user = await User.findLocalLoginUser(req.body.username);
 
     if (user && user.locked) {
       await User.incrementLoginAttempt(user.username);

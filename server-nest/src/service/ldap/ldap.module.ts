@@ -1,12 +1,12 @@
 import { forwardRef, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { User } from '@xormon/entity/user.entity';
-import { GroupLdapGroup } from '@xormon/entity/groupLdapGroup.entity';
-import { Ldap } from '@xormon/entity/ldap.entity';
-import { LdapGroup } from '@xormon/entity/ldapGroup.entity';
+import { User } from '@entity/user.entity';
+import { GroupLdapGroup } from '@entity/groupLdapGroup.entity';
+import { Ldap } from '@entity/ldap.entity';
+import { LdapGroup } from '@entity/ldapGroup.entity';
 import { LdapController } from './ldap.controller';
 import { LdapService } from './ldap.service';
-import { LdapCertificate } from '@xormon/entity/ldapCertificate.entity';
+import { LdapCertificate } from '@entity/ldapCertificate.entity';
 import { LdapCertService } from './ldap.cert.service';
 import { UsersModule } from '@xormon/service/users/users.module';
 
@@ -17,6 +17,6 @@ import { UsersModule } from '@xormon/service/users/users.module';
   ],
   controllers: [LdapController],
   providers: [LdapService, LdapCertService],
-  exports: [LdapService], 
+  exports: [LdapService],
 })
 export class LdapModule {}

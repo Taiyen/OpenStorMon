@@ -1,7 +1,12 @@
+import { EyeOutlined } from '@ant-design/icons';
+import { ItemGroupPreview } from '@dto/architecture.dto';
 import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import { Divider, Form, Segmented } from 'antd';
 import { AxiosError } from 'axios';
 import { useEffect, useRef, useState } from 'react';
+import { XmButton } from 'src/component/button/XmButton';
+import { makePreviewApiData } from 'src/component/selectItems/comp/preview/CgPreviewHandler';
+import { usePreviewModal } from 'src/component/selectItems/comp/preview/Preview';
 import XmRule from 'src/component/selectItems/XmRule';
 import { RuleGroup } from 'src/component/selectItems/XmRuleList';
 import { XmSpinner } from 'src/component/spinner/XmSpinner';
@@ -27,6 +32,16 @@ export default function GraphBuilderRowDetail({ cls, seed }: Readonly<Props>) {
 
   const { readonly } = GLOB.userInfo;
   const perItem = Form.useWatch('per_item', form) ?? false;
+
+  const [showItemsPreview, itemsPreviewCtx] = usePreviewModal();
+
+  const handleResultPreview = () => {
+    const r = (rule ?? {}) as RuleGroup;
+    const data: ItemGroupPreview = makePreviewApiData({
+      cls, hwType: hwType ?? '', subsystem, parents: r.parents, regex: r.regex, tags: r.tags, items: r.items, exclude: r.exclude,
+    });
+    showItemsPreview({ subsystem, hw_type: hwType, data });
+  };
 
   useEffect(() => {
     if (!perItem) return;
@@ -57,8 +72,8 @@ export default function GraphBuilderRowDetail({ cls, seed }: Readonly<Props>) {
   useEffect(() => {
     if (!loaded || !justLoadedRef.current) return;
     justLoadedRef.current = false;
-    const id = window.setTimeout(() => resetFormTouched(form), 0);
-    return () => window.clearTimeout(id);
+    const id = globalThis.setTimeout(() => resetFormTouched(form), 0);
+    return () => globalThis.clearTimeout(id);
   }, [loaded, form]);
 
   useEffect(() => {
@@ -81,6 +96,7 @@ export default function GraphBuilderRowDetail({ cls, seed }: Readonly<Props>) {
           patch.metrics = values.metrics;
           patch.per_item = values.per_item;
           patch.interval = values.interval;
+          patch.legend = values.legend;
         }
         form.setFieldsValue(patch);
         justLoadedRef.current = true;
@@ -125,12 +141,20 @@ export default function GraphBuilderRowDetail({ cls, seed }: Readonly<Props>) {
   return (
     <div className="xm-graph-builder-detail">
 
-      <Divider titlePlacement="left" orientationMargin="0">Items</Divider>
+      <Divider titlePlacement="start" className="xm-divider-flush">Items</Divider>
       {loaded
         ? <XmRule cls={cls} hw_type={hwType ?? ''} subsystem={subsystem} mountPoint={['rule']} />
         : <XmSpinner size="small" />}
+      {loaded && hasSelection(rule) && !!rule?.exclude && (
+        <div className="xm-gb-result-preview">
+          <XmButton icon={<EyeOutlined />} disabled={readonly} onClick={handleResultPreview}>
+            Preview result
+          </XmButton>
+        </div>
+      )}
+      {itemsPreviewCtx}
 
-      <Divider titlePlacement="left" orientationMargin="0">Graph mode</Divider>
+      <Divider titlePlacement="start" className="xm-divider-flush">Graph mode</Divider>
       <Form.Item
         name="per_item"
         getValueProps={(v?: boolean) => ({ value: v ? 'per_item' : 'single' })}
@@ -145,7 +169,7 @@ export default function GraphBuilderRowDetail({ cls, seed }: Readonly<Props>) {
         />
       </Form.Item>
 
-      <Divider titlePlacement="left" orientationMargin="0">Metrics</Divider>
+      <Divider titlePlacement="start" className="xm-divider-flush">Metrics</Divider>
       <Form.Item
         name="metrics"
         rules={[{
@@ -160,7 +184,7 @@ export default function GraphBuilderRowDetail({ cls, seed }: Readonly<Props>) {
         <GraphBuilderMetricsField available={metrics} loading={metricsLoading} perItem={perItem} itemsSelected={hasSelection(rule)} />
       </Form.Item>
 
-      <Divider titlePlacement="left" orientationMargin="0">Display</Divider>
+      <Divider titlePlacement="start" className="xm-divider-flush">Display</Divider>
       <GraphBuilderPreview cls={cls} available={metrics} catalogLoading={metricsLoading} readonly={readonly} />
     </div>
   );

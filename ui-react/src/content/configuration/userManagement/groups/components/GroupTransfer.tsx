@@ -1,9 +1,11 @@
 import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import { UserDTO } from '@dto/usersResponse.dto';
 import { Spin, Transfer } from 'antd';
+import type { TransferDirection } from 'antd/es/transfer';
 import { AxiosError } from 'axios';
 import { FC, useEffect, useState } from 'react';
 import { Log } from 'src/service/log.service';
+import { buildTransferActions } from '../../helpers/transferActions';
 import { useGroupsAclStore, useGroupsStore, useUsersGroupsStore } from '../../store/storeUserManagement';
 import { updTransferAPI } from '../api/GroupsAPI';
 
@@ -20,51 +22,59 @@ const GroupTransfer: FC = () => {
   const [dataSourceUsers, setDataSourceUsers] = useState<UserDTO[]>([]);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [targetKeys, setTargetKeys] = useState<string[]>([]);
-  const [isTransferLoading, setIsTransferLoading] = useState(false);
+  const [savingDirection, setSavingDirection] = useState<TransferDirection | null>(null);
 
   useEffect(() => {
     setDataSourceUsers(
       usersData?.map((user) => ({
         ...user,
-        disabled: (selectedDataGroup?.key === 1 && user.readonly) || user.user_id === 1,
+        disabled: selectedDataGroup?.key === 1 && (user.readonly || user.user_id === 1),
       })) || []
     );
   }, [usersData, selectedDataGroup?.key]);
 
+  // Keyed on the id: selectedDataGroup is recreated on every refetch
   useEffect(() => {
     setSelectedKeys([]);
+    setCheckedACL(null);
+  }, [selectedDataGroup?.key, setCheckedACL]);
+
+  useEffect(() => {
     setTargetKeys(
       sortArrayByName(
         usersData || [],
         selectedDataGroup?.users?.map(({ user_id }) => user_id.toString()) || []
       )
     );
-    setCheckedACL(null);
-  }, [selectedDataGroup, setCheckedACL, usersData]);
+  }, [selectedDataGroup, usersData]);
 
   const onSelectChange = (sourceSelectedKeys: string[], targetSelectedKeys: string[]) => {
     setSelectedKeys([...sourceSelectedKeys, ...targetSelectedKeys]);
   };
 
-  const onChange = async (nextTargetKeys: string[]) => {
+  const onChange = async (nextTargetKeys: string[], direction: TransferDirection) => {
     setIsEditingGroup(true);
-    setIsTransferLoading(true);
+    const previousTargetKeys = targetKeys;
     const { label, description, key } = selectedDataGroup;
     const tmpData = {
       name: label,
       description: description,
       user_ids: nextTargetKeys.length > 0 ? nextTargetKeys.map((e) => +e) : [],
     };
+    setTargetKeys(sortArrayByName(usersData, [...nextTargetKeys]));
+    setSavingDirection(direction);
     try {
       await updTransferAPI(tmpData, key.toString());
-      setTargetKeys(sortArrayByName(usersData, nextTargetKeys));
       Log.success('Group assignment saved');
     } catch (error) {
+      if (useGroupsStore.getState().selectedDataGroup?.key === key) {
+        setTargetKeys(previousTargetKeys);
+      }
       const axiosError = error as AxiosError<BasicResponseDTO>;
       console.error(axiosError);
     } finally {
       await getDataUsersGroups();
-      setIsTransferLoading(false);
+      setSavingDirection(null);
     }
   };
 
@@ -83,9 +93,10 @@ const GroupTransfer: FC = () => {
   };
 
   return (
-    <Spin spinning={loadingUserGroupData || isTransferLoading}>
+    <Spin spinning={loadingUserGroupData}>
       <Transfer
         titles={['Available', 'Members']}
+        actions={buildTransferActions(savingDirection)}
         dataSource={dataSourceUsers}
         rowKey={(record) => record.user_id.toString()}
         render={(item) => item.username}
@@ -94,10 +105,12 @@ const GroupTransfer: FC = () => {
         onSelectChange={onSelectChange}
         showSelectAll
         targetKeys={targetKeys}
-        listStyle={{
-          width: '100%',
-          height: 'calc(100vh - 250px)',
-          overflow: 'auto'
+        styles={{
+          section: {
+            width: '100%',
+            height: 'calc(100vh - 250px)',
+            overflow: 'auto'
+          }
         }}
         disabled={!selectedDataGroup}
         showSearch

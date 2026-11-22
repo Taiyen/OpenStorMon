@@ -1,9 +1,9 @@
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { sharedProperties, ToolDefinition } from './ToolDefinition';
 import { getDataSource } from '@xormon/config/dataSource';
 import { Any, In } from 'typeorm';
 import { findItems } from './configuration.tool';
-import { HealthStatus } from '@xormon/entity/healthStatus.entity';
+import { HealthStatus } from '@entity/healthStatus.entity';
 
 export const HealthStatusTool: ToolDefinition = {
   NAME: 'healthStatus',

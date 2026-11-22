@@ -1,8 +1,8 @@
 import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import { Tag } from '@dto/tag.dto';
-import { Button, Form, Input, Space } from 'antd';
+import { Button, Form, Input, InputRef, Space } from 'antd';
 import { AxiosError } from 'axios';
-import { FC, useContext, useEffect, useState } from 'react';
+import { FC, useContext, useEffect, useRef, useState } from 'react';
 import { XmModal } from "src/component/modal/XmModal";
 import { isValidateWhiteSpace } from 'src/content/configuration/userManagement/groups/helpers/functions';
 import { Log } from 'src/service/log.service';
@@ -17,7 +17,7 @@ const formLayout = {
 };
 
 const buttonsLayout = {
-  wrapperCol: { offset: 5 },
+  wrapperCol: { offset: 5, span: 18 },
 };
 
 const isValidateTagValueLabel = (value: string, state: TagValues[]): boolean => {
@@ -34,6 +34,7 @@ const TagValueModalForm: FC = () => {
     setModalStatus,
     tableDscrpValuesForValidation,
   } = useContext(TagContext);
+  const labelInputRef = useRef<InputRef>(null);
 
   const { isEdit, value, name } = modalStatus;
 
@@ -83,6 +84,7 @@ const TagValueModalForm: FC = () => {
       title={`New ${name === 'Property' ? 'Tag' : name}`}
       width={400}
       open={isModalValueOpen}
+      afterOpenChange={(open) => open && labelInputRef.current?.focus()}
       onOk={() => form.submit()}
       onCancel={closeModal}
       footer={false}
@@ -137,9 +139,9 @@ const TagValueModalForm: FC = () => {
             { type: 'string', min: 0, max: 39 },
           ]}
         >
-          <Input placeholder={`Enter Label for ${name === 'Property' ? 'Tag' : name}`} allowClear />
+          <Input ref={labelInputRef} placeholder={`Enter Label for ${name === 'Property' ? 'Tag' : name}`} allowClear />
         </Form.Item>
-        <Form.Item {...buttonsLayout} style={{ textAlign: 'right', marginRight: 15 }}>
+        <Form.Item {...buttonsLayout} style={{ textAlign: 'right' }}>
           <Space size={8}>
             <Button onClick={closeModal}>Cancel</Button>
             <Button type='primary' htmlType='submit' loading={isLoading}>

@@ -221,6 +221,7 @@ export abstract class Db2SingleItemPage extends Db2Page {
   parentSubsystem: string = 'dbfolder';
   parentId: string;
   withItemId: boolean = true;
+  total: boolean = false;
 }
 
 export class Db2SummaryPage extends Db2SingleItemPage {
@@ -391,7 +392,7 @@ export class Db2AgentsPage extends Db2SingleItemPage {
       { metric: 'NUMPOOLEDAGENTS', color: Color.db2.metric.agents.numPooled, default: MPDefault.LINE },
       { metric: 'NUMASSOCAGENTS', color: Color.db2.metric.agents.numAssoc, default: MPDefault.LINE },
       { metric: 'NUMCOORDAGENTS', color: Color.db2.metric.agents.numCoord, default: MPDefault.LINE },
-    ]);
+    ], { setAggregated: aggregated });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -423,10 +424,10 @@ export class Db2LocksPage extends Db2SingleItemPage {
       { metric: 'NUMLOCKSWAITING', color: Color.db2.metric.locks.waiting, default: MPDefault.LINE },
       { metric: 'LOCKESCALS', color: Color.db2.metric.locks.escalations, default: MPDefault.LINE },
       { metric: 'LOCKTIMEOUTS', color: Color.db2.metric.locks.timeouts, default: MPDefault.LINE },
-    ]);
+    ], { setAggregated: aggregated });
     tabFactory.addTab('Deadlocks', [
       { metric: 'DEADLOCKS', color: Color.db2.metric.locks.deadlocks, default: MPDefault.LINE },
-    ]);
+    ], { setAggregated: aggregated });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -458,11 +459,11 @@ export class Db2IoPage extends Db2SingleItemPage {
       { metric: 'LOGICALREADS', color: Color.db2.metric.io.read.logical, default: MPDefault.LINE },
       { metric: 'PHYSICALREADS', color: Color.db2.metric.io.read.physical, default: MPDefault.LINE },
       { metric: 'DIRECTREADS', color: Color.db2.metric.io.read.direct, default: MPDefault.LINE },
-    ]);
+    ], { setAggregated: aggregated });
     tabFactory.addTab('IO Write', [
       { metric: 'WRITES', color: Color.db2.metric.io.write.writes, default: MPDefault.LINE },
       { metric: 'DIRECTWRITES', color: Color.db2.metric.io.write.direct, default: MPDefault.LINE },
-    ]);
+    ], { setAggregated: aggregated });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -492,14 +493,14 @@ export class Db2LatencyPage extends Db2SingleItemPage {
     tabFactory.addTab('Latency direct', [
       { metric: 'DIRECTREADTIME', color: Color.db2.metric.latency.direct.read, default: MPDefault.LINE },
       { metric: 'DIRECTWRITETIME', color: Color.db2.metric.latency.direct.write, default: MPDefault.LINE },
-    ]);
+    ], { setAggregated: aggregated });
     tabFactory.addTab('Latency pool', [
       { metric: 'POOLWRITETIME', color: Color.db2.metric.latency.pool.write, default: MPDefault.LINE },
       { metric: 'POOLREADTIME', color: Color.db2.metric.latency.pool.read, default: MPDefault.LINE },
-    ]);
+    ], { setAggregated: aggregated });
     tabFactory.addTab('Latency log', [
       { metric: 'LOGDISKWAITTIME', color: Color.db2.metric.latency.log.wait, default: MPDefault.LINE },
-    ]);
+    ], { setAggregated: aggregated });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -533,19 +534,19 @@ export class Db2RowsPage extends Db2SingleItemPage {
       { metric: 'ROWSUPDATED', color: Color.db2.metric.rows.total.updated, default: MPDefault.LINE },
       { metric: 'ROWSDELETED', color: Color.db2.metric.rows.total.deleted, default: MPDefault.LINE },
       { metric: 'ROWSINSERTED', color: Color.db2.metric.rows.total.inserted, default: MPDefault.LINE },
-    ]);
+    ], { setAggregated: aggregated });
     tabFactory.addTab('INT', [
       { metric: 'INTROWSDELETED', color: Color.db2.metric.rows.int.deleted, default: MPDefault.LINE },
       { metric: 'INTROWSINSERTED', color: Color.db2.metric.rows.int.inserted, default: MPDefault.LINE },
       { metric: 'INTROWSUPDATED', color: Color.db2.metric.rows.int.updated, default: MPDefault.LINE },
-    ]);
+    ], { setAggregated: aggregated });
     tabFactory.addTab('FED', [
       { metric: 'FEDROWSRETURNED', color: Color.db2.metric.rows.fed.returned, default: MPDefault.LINE },
       { metric: 'FEDROWSREAD', color: Color.db2.metric.rows.fed.read, default: MPDefault.LINE },
       { metric: 'FEDROWSUPDATED', color: Color.db2.metric.rows.fed.updated, default: MPDefault.LINE },
       { metric: 'FEDROWSDELETED', color: Color.db2.metric.rows.fed.deleted, default: MPDefault.LINE },
       { metric: 'FEDROWSINSERTED', color: Color.db2.metric.rows.fed.inserted, default: MPDefault.LINE },
-    ]);
+    ], { setAggregated: aggregated });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -575,15 +576,15 @@ export class Db2NetworkPage extends Db2SingleItemPage {
     tabFactory.addTab('Remote', [
       { metric: 'TCPIPSENDVOLUME', color: Color.db2.metric.network.remote.send, default: MPDefault.AREA_STACKED },
       { metric: 'TCPIPRECVVOLUME', color: Color.db2.metric.network.remote.receive, default: MPDefault.AREA_STACKED },
-    ]);
+    ], { setAggregated: aggregated });
     tabFactory.addTab('Local clients', [
       { metric: 'IPCSENDVOLUME', color: Color.db2.metric.network.local.send, default: MPDefault.AREA_STACKED },
       { metric: 'IPCRECVVOLUME', color: Color.db2.metric.network.local.receive, default: MPDefault.AREA_STACKED },
-    ]);
+    ], { setAggregated: aggregated });
     tabFactory.addTab('FCM', [
       { metric: 'FCMSENDVOLUME', color: Color.db2.metric.network.fcm.send, default: MPDefault.AREA_STACKED },
       { metric: 'FCMRECVVOLUME', color: Color.db2.metric.network.fcm.receive, default: MPDefault.AREA_STACKED },
-    ]);
+    ], { setAggregated: aggregated });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -593,7 +594,6 @@ export class Db2NetworkPage extends Db2SingleItemPage {
 export class Db2SqlqueryPage extends Db2SingleItemPage {
   subsystem = 'member';
   title: string = 'SQL query';
-  total: boolean;
 
   async getPage() {
     let aggregated = false;
@@ -613,11 +613,11 @@ export class Db2SqlqueryPage extends Db2SingleItemPage {
     tabFactory.addTab('Transaction', [
       { metric: 'TOTALAPPCOMMITS', color: Color.db2.metric.query.transaction.commits, default: MPDefault.AREA_STACKED },
       { metric: 'TOTALAPPROLLBACKS', color: Color.db2.metric.query.transaction.rollbacks, default: MPDefault.AREA_STACKED },
-    ]);
+    ], { setAggregated: aggregated });
     tabFactory.addTab('Compilation', [
       { metric: 'PKGCACHELOOKUPS', color: Color.db2.metric.query.compilation.lookups, default: MPDefault.LINE },
       { metric: 'PKGCACHEINSERTS', color: Color.db2.metric.query.compilation.inserts, default: MPDefault.LINE },
-    ]);
+    ], { setAggregated: aggregated });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -660,14 +660,14 @@ export class Db2WaitsPage extends Db2SingleItemPage {
       { metric: 'POOLWRITETIME', color: Color.db2.metric.waits.total.poolWriteTime, default: MPDefault.LINE },
       { metric: 'DIRECTREADTIME', color: Color.db2.metric.waits.total.directReadTime, default: MPDefault.LINE },
       { metric: 'DIRECTWRITETIME', color: Color.db2.metric.waits.total.directWriteTime, default: MPDefault.LINE },
-    ]);
+    ], { setAggregated: aggregated });
     tabFactory.addTab('IO', [
       { metric: 'LOGDISKWAITTIME', color: Color.db2.metric.waits.io.logDiskWaitTime, default: MPDefault.LINE },
       { metric: 'POOLREADTIME', color: Color.db2.metric.waits.io.poolReadTime, default: MPDefault.LINE },
       { metric: 'POOLWRITETIME', color: Color.db2.metric.waits.io.poolWriteTime, default: MPDefault.LINE },
       { metric: 'DIRECTREADTIME', color: Color.db2.metric.waits.io.directReadTime, default: MPDefault.LINE },
       { metric: 'DIRECTWRITETIME', color: Color.db2.metric.waits.io.directWriteTime, default: MPDefault.LINE },
-    ]);
+    ], { setAggregated: aggregated });
     tabFactory.addTab('Network', [
       { metric: 'TCPIPSENDWAITTIME', color: Color.db2.metric.waits.network.tcpipSendWaitTime, default: MPDefault.LINE },
       { metric: 'TCPIPRECVWAITTIME', color: Color.db2.metric.waits.network.tcpipRecvWaitTime, default: MPDefault.LINE },
@@ -675,13 +675,13 @@ export class Db2WaitsPage extends Db2SingleItemPage {
       { metric: 'IPCRECVWAITTIME', color: Color.db2.metric.waits.network.ipcRecvWaitTime, default: MPDefault.LINE },
       { metric: 'FCMSENDWAITTIME', color: Color.db2.metric.waits.network.fcmSendWaitTime, default: MPDefault.LINE },
       { metric: 'FCMRECVWAITTIME', color: Color.db2.metric.waits.network.fcmRecvWaitTime, default: MPDefault.LINE },
-    ]);
+    ], { setAggregated: aggregated });
     tabFactory.addTab('Misc', [
       { metric: 'CFWAITTIME', color: Color.db2.metric.waits.misc.cfWaitTime, default: MPDefault.LINE },
       { metric: 'LOCKWAITTIME', color: Color.db2.metric.waits.misc.lockWaitTime, default: MPDefault.LINE },
       { metric: 'AGENTWAITTIME', color: Color.db2.metric.waits.misc.agentWaitTime, default: MPDefault.LINE },
       { metric: 'WLMQUEUETIMETOTAL', color: Color.db2.metric.waits.misc.wlmQueueTimeTotal, default: MPDefault.LINE },
-    ]);
+    ], { setAggregated: aggregated });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -713,7 +713,7 @@ export class Db2SessionPage extends Db2SingleItemPage {
       { metric: 'TOTALSECCONS', color: Color.db2.metric.session.totalSecondaryConnections, default: MPDefault.LINE },
       { metric: 'APPLSCURCONS', color: Color.db2.metric.session.applsCurConnections, default: MPDefault.LINE },
       { metric: 'CONNECTIONSTOP', color: Color.db2.metric.session.connectionsTop, default: MPDefault.LINE },
-    ]);
+    ], { setAggregated: aggregated });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -745,7 +745,7 @@ export class Db2RatioPage extends Db2SingleItemPage {
       { metric: 'RATIOCACHE', color: Color.db2.metric.ratio.cache, default: MPDefault.LINE },
       { metric: 'RATIOBUFFER', color: Color.db2.metric.ratio.buffer, default: MPDefault.LINE },
       { metric: 'RATIOCPUT', color: Color.db2.metric.ratio.cPut, default: MPDefault.LINE },
-    ]);
+    ], { setAggregated: aggregated });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;
@@ -817,25 +817,25 @@ export class Db2BufferpoolPage extends Db2SingleItemPage {
       { metric: 'LOGICALREADS', color: Color.db2.metric.bufferPool.ioRead.logical, default: MPDefault.LINE },
       { metric: 'PHYSICALREADS', color: Color.db2.metric.bufferPool.ioRead.physical, default: MPDefault.LINE },
       { metric: 'DIRECTREADS', color: Color.db2.metric.bufferPool.ioRead.direct, default: MPDefault.LINE },
-    ]);
+    ], { setAggregated: aggregated });
     tabFactory.addTab('IO Write', [
       { metric: 'WRITES', color: Color.db2.metric.bufferPool.ioWrite.writes, default: MPDefault.LINE },
-      { metric: 'DIRECWRITES', color: Color.db2.metric.bufferPool.ioWrite.direct, default: MPDefault.LINE },
-    ]);
+      { metric: 'DIRECTWRITES', color: Color.db2.metric.bufferPool.ioWrite.direct, default: MPDefault.LINE },
+    ], { setAggregated: aggregated });
     tabFactory.addTab('Latency direct', [
       { metric: 'DIRECTREADTIME', color: Color.db2.metric.bufferPool.latencyDirect.read, default: MPDefault.LINE },
       { metric: 'DIRECTWRITETIME', color: Color.db2.metric.bufferPool.latencyDirect.write, default: MPDefault.LINE },
-    ]);
+    ], { setAggregated: aggregated });
     tabFactory.addTab('Latency pool', [
       { metric: 'POOLWRITETIME', color: Color.db2.metric.bufferPool.latencyPool.write, default: MPDefault.LINE },
       { metric: 'POOLREADTIME', color: Color.db2.metric.bufferPool.latencyPool.read, default: MPDefault.LINE },
-    ]);
+    ], { setAggregated: aggregated });
     tabFactory.addTab('Ratio', [
       { metric: 'RATINLOG', color: Color.db2.metric.ratio.log, default: MPDefault.LINE },
       { metric: 'RATIOCACHE', color: Color.db2.metric.ratio.cache, default: MPDefault.LINE },
       { metric: 'RATIOBUFFER', color: Color.db2.metric.ratio.buffer, default: MPDefault.LINE },
       { metric: 'RATIOCPUT', color: Color.db2.metric.ratio.cPut, default: MPDefault.LINE },
-    ]);
+    ], { setAggregated: aggregated });
 
     this.page = new Page(title, tabs.concat(...tabFactory.getTabs()));
     return this.page;

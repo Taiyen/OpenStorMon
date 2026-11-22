@@ -1,5 +1,7 @@
 import { Device } from "@dto/storageGroups.dto";
 
+import type { JSX } from "react";
+
 export interface DataNode {
   title: string | JSX.Element;
   key: string;

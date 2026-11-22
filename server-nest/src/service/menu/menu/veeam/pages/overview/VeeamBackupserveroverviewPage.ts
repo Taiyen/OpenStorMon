@@ -1,21 +1,21 @@
 import { Request } from 'express';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { VeeamOverviewBase } from '../../base/VeeamOverviewBase';
 import { VeeamJobRepository } from '../../repositories/VeeamJobRepository';
-import { Box, MultiGraphBox, Tab, TextBox } from '@xormon/common/pageResponse.dto';
-import { BOX_TYPE, GRAPH_INTERVAL, METRIC_AGGREGATE, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
+import { Box, MultiGraphBox, Tab, TextBox } from '@dto/pageResponse.dto';
+import { BOX_TYPE, GRAPH_INTERVAL, METRIC_AGGREGATE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
 import { GraphBuilder } from '@xormon/service/menu/menu/GraphBuilder';
-import { ClassKey } from '@xormon/common/constants/class.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { URL } from '@xormon/service/menu/menu/URL';
 import { Color } from '@const/color.constants';
 import { Table } from '@xormon/service/menu/menu/Table';
 import { Summary } from '@xormon/service/menu/menu/Summary';
 import { DataType } from '../../constants/enums';
-import { Status } from '@xormon/common/healthStatus.dto';
-import { STATUS } from '@xormon/common/constants/healthStatus.constants';
+import { Status } from '@dto/healthStatus.dto';
+import { STATUS } from '@const/healthStatus.constants';
 import { VeeamDataResponse, JobData } from '../../repositories/VeeamProtectedDataRepository';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 import { FormatHelper } from '../../helpers/FormatHelper';
 
 /**

@@ -1,11 +1,11 @@
-import { Box, Page, Tab } from "@xormon/common/pageResponse.dto";
+import { Box, Page, Tab } from "@dto/pageResponse.dto";
 import { VeeamPage } from './VeeamPage';
 import { Request } from 'express';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { VeeamBackupRepository } from '../repositories/VeeamBackupRepository';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { MPDefault, TabFactory } from '../../TabFactory';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { ClassKey } from '@const/class.constants';
 import { Color } from '@const/color.constants';
 
 const HWTYPE = HwTypeKey.VEEAM;

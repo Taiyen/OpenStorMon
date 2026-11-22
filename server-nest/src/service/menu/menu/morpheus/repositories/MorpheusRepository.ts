@@ -1,7 +1,7 @@
 import { Repository } from 'typeorm';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { getDataSource } from '@xormon/config/dataSource';
 
 const HWTYPE = HwTypeKey.MORPHEUS;

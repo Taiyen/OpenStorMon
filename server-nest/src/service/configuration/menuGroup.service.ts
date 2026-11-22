@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { MenuGroupSubsystems } from "@xormon/common/menuGroup.dto";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
+import { MenuGroupSubsystems } from "@dto/menuGroup.dto";
+import { ObjectItem } from "@entity/objectItem.entity";
 import { createHash } from "@xormon/util/crypto";
 import { Repository } from "typeorm";
 

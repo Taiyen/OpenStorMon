@@ -1,4 +1,4 @@
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { TapeLibraryLogicalLibrariesFolder, TapeLibraryLogicalLibraryFolder, TapeLibraryDrivesFolder, TapeLibraryDriveItemsFolder } from '../folders/library/logical/TapeLibraryLogicalLibrariesFolder';
 import { TapeLibraryRoboticAccessorsFolder } from '../folders/robotics/TapeLibraryRoboticAccessorsFolder';
 import { TapeLibraryCartridgesFolder } from '../folders/cartridges/TapeLibraryCartridgesFolder';

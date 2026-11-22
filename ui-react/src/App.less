@@ -1,6 +1,6 @@
-@import '/node_modules/react-reflex/styles.css';
 @import './styles/_util';
 @import './styles/_upload';
+@import './styles/_collapse';
 @import './styles/_form';
 @import './styles/_menu.less';
 @import './styles/_notification';
@@ -14,161 +14,228 @@
 @import './styles/plain.less';
 
 body {
-  // background-color: var(--xm-bg-color);
+  --top-header-height: 40px;
+  // stacking order of the splitter dragger, the logo-separator strip above it and the Xbot window (aiChat.less)
+  --xm-z-splitter-dragger: 100;
+  --xm-z-chat-window: 999;
+  // how long a menu or panel folds - read by DomUtil.menuAnimMs
+  --xm-menu-anim-time: .15s;
+  // the panel sizes and heights follow the viewport too - animate only a menu toggle (DomUtil.animateMenu), not a window resize
+  --xm-menu-anim-duration: 0s;
 
+  &.xm-menu-anim {
+    --xm-menu-anim-duration: var(--xm-menu-anim-time);
+  }
 
   div#root {
     height: 100%;
     background-color: var(--xm-bg-color-page);
 
-    .ant-app {
+    overflow: hidden;
+
+    .ant-layout {
       height: 100%;
-    }
 
-    .reflex-splitter {
-      background-color: var(--xm-menu-left-bg-color);
-      border-left: none;
-      border-right: none;
-      user-select: none;
-      width: 3px !important;
-      position: relative;
+      .ant-layout-content {
 
-      &:hover {
-        background-color: var(--xm-color-highlight);
+        >.ant-splitter {
 
-        &::before {
-          visibility: hidden;
+          &.xm-blue,
+          &.xm-dark,
+          &.xm-light {
+            >.ant-splitter-bar {
+              &::before {
+                content: '';
+                top: 0;
+                left: 0;
+                position: absolute;
+                height: 40px;
+                width: 5px;
+                background-color: var(--xm-logo-separator-bg-color, var(--xm-color-primary));
+                transition: background-color 0.2s ease-out !important;
+                // above the dragger (no resize affordance in the header row), below the body-portaled Xbot window
+                z-index: calc(var(--xm-z-splitter-dragger) + 1);
+              }
+            }
+          }
+
+          // LEFT PANEL
+          .ant-splitter-panel.left-panel {
+            background: var(--xm-menu-left-bg-color);
+            color: var(--xm-menu-left-color);
+            width: 100%;
+            height: 100vh;
+            top: 0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+
+            a.logo {
+              background-color: var(--xm-logo-bg-color, var(--xm-color-primary));
+              height: var(--top-header-height);
+              display: flex;
+              justify-content: center;
+              align-items: center;
+              flex-shrink: 0;
+
+              .logo-container {
+                display: flex;
+                position: relative;
+                width: min-content;
+                margin: 0 auto;
+
+                .logo-text {
+                  position: absolute;
+                  top: 23px;
+                  right: 0;
+                  font-size: 0.8em;
+                  line-height: 0;
+                  color: var(--xm-logo-color);
+                }
+              }
+            }
+
+            .left-tree {
+              display: flex;
+              flex-direction: column;
+              height: calc(100vh - var(--top-header-height));
+
+              .ant-tree-directory {
+                .ant-tree-treenode {
+                  &::before {
+                    content: none;
+                  }
+                }
+              }
+            }
+          }
+
+          >.ant-splitter-panel.left-panel,
+          >.ant-splitter-panel.right-panel {
+            transition: flex-basis var(--xm-menu-anim-duration) ease;
+          }
+
+          &:has(>.ant-splitter-mask) {
+
+            >.ant-splitter-panel.left-panel,
+            >.ant-splitter-panel.right-panel {
+              transition: none;
+            }
+          }
+
+          &.has-splitter-bar-collapsed {
+            .ant-splitter-panel.left-panel {
+              flex-basis: 0 !important;
+            }
+
+            >.ant-splitter-bar {
+              pointer-events: none;
+
+              &::before {
+                display: none;
+              }
+            }
+
+            .ant-splitter-panel.right-panel {
+              flex-basis: 100% !important;
+            }
+          }
+
+          // SPLITTER
+          >.ant-splitter-bar {
+
+            .ant-splitter-bar-dragger {
+              width: 3px;
+              top: 0;
+              background: var(--xm-color-highlight);
+              opacity: 0;
+              transition: opacity 0.1s ease-in-out;
+              transform: translateZ(0);
+              z-index: var(--xm-z-splitter-dragger);
+
+              &:hover {
+                opacity: 1;
+              }
+
+              // no antd handle lines: the whole bar lights up on hover instead
+              &::before,
+              &::after {
+                display: none;
+              }
+            }
+          }
+
+          // RIGHT PANEL
+          .ant-splitter-panel.right-panel {
+            .ant-layout-header {
+              height: var(--top-header-height);
+              line-height: var(--top-header-height);
+              padding: 0;
+              overflow: hidden;
+              transition: height var(--xm-menu-anim-duration) ease;
+            }
+
+            &.xm-menu-hidden {
+              .ant-layout-header {
+                height: 0;
+              }
+
+              .ant-layout-content div#main-scroll {
+                height: calc(100vh - var(--xm-autoplay-bar-height, 0px));
+              }
+
+              .xm-base-tabs>.ant-tabs-nav,
+              .xm-subtabs>.xm-tab-sticky-parent>.xm-tab-sticky>.ant-tabs-nav {
+                display: none;
+              }
+            }
+
+            .ant-layout-content {
+              background-color: var(--xm-bg-color-page);
+              overflow: hidden;
+
+              div#main-scroll {
+                height: calc(100vh - var(--top-header-height) - var(--xm-autoplay-bar-height, 0px));
+                transition: height var(--xm-menu-anim-duration) ease;
+                flex: 1 1 auto;
+                flex-direction: column;
+                display: flex;
+                overflow: auto;
+                position: relative;
+                padding: 0 0.5em;
+
+                &:has(.ant-tabs-top) {
+                  padding-right: 0;
+
+                  .ant-tabs-body-holder:not(:has(.xm-subtabs)) {
+                    padding-right: 0.5em;
+
+                    .ant-tabs-nav {
+                      margin-right: -0.5em;
+                    }
+                  }
+
+                  .ant-tabs-body-holder:not(:has(.xm-subtabs)) .ant-tabs-body-holder {
+                    padding-right: 0;
+                  }
+                }
+
+                >pre {
+                  margin-bottom: 0;
+                }
+
+                .xm-single-page {
+                  margin: 0.5em;
+                }
+
+                .ant-tabs-content:focus-visible {
+                  outline: none;
+                }
+              }
+            }
+          }
         }
       }
     }
-  }
-
-  &.xm-blue,
-  &.xm-original,
-  &.xm-light {
-    .reflex-splitter {
-      &::before {
-        content: '';
-        top: 0;
-        left: 0;
-        position: absolute;
-        height: 40px;
-        width: 3px;
-        background-color: var(--xm-logo-separator-bg-color, var(--xm-color-primary));
-        transition: background-color 0.2s ease-out !important;
-        z-index: 1000;
-      }
-    }
-  }
-
-  &.xm-blue {
-    .reflex-splitter:hover::before {
-      visibility: visible !important;
-    }
-  }
-}
-
-.left_movable_panel {
-  background: var(--xm-menu-left-bg-color);
-  color: var(--xm-menu-left-color);
-  //min-width: 150px;
-  width: 100%;
-  height: 100vh;
-  top: 0;
-  display: flex;
-  flex-direction: column;
-
-  .logo {
-    box-sizing: border-box;
-    background-color: var(--xm-logo-bg-color, var(--xm-color-primary));
-    padding: 0.10em 1em;
-    border: 0;
-    // border-bottom: 1px solid var(--ant-color-border);
-    box-shadow: none;
-    text-align: center;
-
-    height: 40px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-
-    &-container {
-      display: flex;
-      position: relative;
-      width: min-content;
-      margin: 0 auto;
-    }
-
-    &-text {
-      position: absolute;
-      top: 24px;
-      right: 0;
-      font-size: 0.8em;
-      line-height: 0;
-      color: var(--xm-logo-color);
-    }
-  }
-
-  .nav-menu {
-    display: flex;
-    justify-content: center;
-    position: fixed;
-    top: 3rem;
-    transition: 850ms;
-    color: var(--xm-menu-left-color);
-  }
-
-  .nav-text {
-    text-decoration: none;
-    color: var(--ant-color-text-inverse);
-    align-items: center;
-  }
-
-  .ant-tree-treenode {
-    &::before {
-      content: none;
-    }
-  }
-}
-
-div#main-scroll {
-  flex: 1 1 auto;
-  flex-direction: column;
-  display: flex;
-  overflow: auto;
-  position: relative;
-  padding: 0 0.5em;
-
-  &:has(.xm-tab-sticky) {
-    padding-right: 0;
-
-    .ant-tabs-content-holder:not(:has(.xm-subtabs)) {
-      padding-right: 0.5em;
-
-      .ant-tabs-nav {
-        margin-right: -0.5em;
-      }
-    }
-  }
-
-  >pre {
-    margin-bottom: 0;
-  }
-
-  .xm-single-page {
-    margin: 0.5em;
-  }
-
-  // Removes focus outline on panels
-  .ant-tabs-tabpane {
-    &:focus-visible {
-      outline: none;
-    }
-  }
-
-  // TODO: For some reason different behavior on different instances (Css import missing)
-  // SAN - Health Status - Details - Brocade/ Cisco
-  .xm-table-part {
-    margin: 0 auto;
   }
 }

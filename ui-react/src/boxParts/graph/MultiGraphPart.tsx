@@ -1,6 +1,6 @@
 import { Box, BoxType, GraphBase, GraphBaseInterval, GraphBaseTimeRange, Metric, MultiGraphBox } from "@dto/pageResponse.dto";
 import { DateUtil } from "@dto/util/DateUtil";
-import { uniqueArrayFilterFce } from "@dto/util/util";
+import { sameMembers, uniqueArrayFilterFce } from "@dto/util/util";
 import { Col, Row } from "antd";
 import React from "react";
 import { LazyLoadComponent } from "react-lazy-load-image-component";
@@ -38,15 +38,7 @@ export default class MultiGraphPart extends AbstractGraphPart<MultiGraphBox, Reg
   }
 
   private setHiddenItemsIf(itemKeys: string[]) {
-    if (itemKeys.length === this.state.hiddenItems.length) {
-      for (const ik of itemKeys) {
-        if (this.state.hiddenItems.includes(ik))
-          continue;
-        this.setState({ hiddenItems: itemKeys });
-        return;
-      }
-      return;
-    }
+    if (sameMembers(itemKeys, this.state.hiddenItems)) return;
     this.setState({ hiddenItems: itemKeys });
   }
 

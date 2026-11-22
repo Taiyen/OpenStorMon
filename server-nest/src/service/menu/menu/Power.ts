@@ -1,11 +1,11 @@
-import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE, TEXT_STYLE_CLASS, UNIT_PREFIX, GRAPH_INTERVAL } from '@xormon/common/constants/pageResponse.constants';
-import { UNIT, SHORTCUT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { MenuFolder, MenuItem, MenuLink, Newable } from '@xormon/common/menuResponse.dto';
-import { ChartType, FourGraphBox, HeatmapBox, HtmlTextBox, MenuFormPageItem, Metric, MetricAggregate, Page, SingleGraphBox, SingleTimeRangeGraphBox, Tab, TextBox, TopologyRequestBox, TopologyRequestItem, LogRequestBox } from '@xormon/common/pageResponse.dto';
+import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE, TEXT_STYLE_CLASS, UNIT_PREFIX, GRAPH_INTERVAL } from '@const/pageResponse.constants';
+import { UNIT, SHORTCUT } from '@const/subsystemMetricsResponse.constants';
+import { MenuFolder, MenuItem, MenuLink, Newable } from '@dto/menuResponse.dto';
+import { ChartType, FourGraphBox, GraphTableProperty, HeatmapBox, HtmlTextBox, MenuFormPageItem, Metric, MetricAggregate, Page, SingleGraphBox, SingleTimeRangeGraphBox, Tab, TextBox, TopologyRequestBox, TopologyRequestItem, LogRequestBox } from '@dto/pageResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
 import { Color } from '@const/color.constants';
 import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { HealthStatus } from './HealthStatus';
@@ -20,8 +20,8 @@ import { Request } from 'express';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import { Prediction } from '@xormon/service/metrics/Prediction';
 import { License } from '@xormon/config/License';
-import { ClassKey } from '@xormon/common/constants/class.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { getGroupFoldersMenu, UniversalGroupAbstractFolder, UniversalGroupAbstractPage } from './AbstractMenu';
 import { Any, ILike, In, IsNull, Not, Repository } from 'typeorm';
 import { ConfigurationDetection } from '@xormon/service/configuration/ConfigurationDetection';
@@ -31,12 +31,12 @@ import { ItemPropertiesWrapper } from '@xormon/service/configuration/ItemPropert
 import { Summary } from './Summary';
 import { LogWrapper } from './LogWrapper';
 import { createLazyContentURL } from './MenuDefinitions';
-import { AgentMapping } from '@xormon/entity/agentMapping.entity';
-import { ServerGroup } from '@xormon/entity/serverGroup.entity';
-import { ServerGroupItems } from '@xormon/entity/serverGroupItems.entity';
+import { AgentMapping } from '@entity/agentMapping.entity';
+import { ServerGroup } from '@entity/serverGroup.entity';
+import { ServerGroupItems } from '@entity/serverGroupItems.entity';
 import { CustomTop } from './CustomTop';
 import { Advisor, errorNoAvailablePerfData } from './Advisor';
-import { TopInterval } from '@xormon/common/exporter.dto';
+import { TopInterval } from '@dto/exporter.dto';
 import { generateHistoricalReportPage } from '@xormon/service/reporter/Reporter';
 import { LinuxServerPage } from './Linux';
 import { ConfigurationTable } from "./ConfigurationTable";
@@ -544,18 +544,25 @@ export class PowerRootFolder extends PowerFolder {
 
     if (checkPowerServerSide) {
       menuItems.push(new MenuLink('Configuration', this.hwType + '/configuration', 'configuration'));
-      menuItems.push(new MenuLink('Advisor', this.hwType + '/advisor', 'advisor'));
-      menuItems.push(new MenuLink('LPAR TOP', this.hwType + '/top', 'top'));
       menuItems.push(new MenuLink('Health Status', this.hwType + '/health-status', 'healthstatus'));
-      menuItems.push(new MenuLink('Overview', this.hwType + '/overview', 'overview'));
-      menuItems.push(new MenuLink('CPU Workload Estimator', this.hwType + '/estimator', 'estimator'));
-      //menuItems.push(new MenuLink('RMC Check', this.hwType + '/rmccheck', 'rmccheck'));
-      menuItems.push(new MenuLink('Historical Reports', this.hwType + '/historical-reports', 'historical-reports'));
+      menuItems.push(new MenuLink('Advisor', this.hwType + '/advisor', 'advisor'));
       menuItems.push(new MenuLink('Topology', this.hwType + '/topology', 'topology'));
+      menuItems.push(new MenuLink('Logs', this.hwType + '/logs', 'logs'));
+
+      const reportsFolder = new MenuFolder('Reports', this.hwType + '/reports', this.hwType, 'reports');
+      reportsFolder.children = [
+        new MenuLink('Overview', this.hwType + '/overview', 'overview'),
+        new MenuLink('Performance View', this.hwType + '/vm-performance', 'vm-performance'),
+        new MenuLink('LPAR TOP', this.hwType + '/top', 'top'),
+        new MenuLink('CPU Workload Estimator', this.hwType + '/estimator', 'estimator'),
+        //menuItems.push(new MenuLink('RMC Check', this.hwType + '/rmccheck', 'rmccheck'),
+        new MenuLink('Historical Reports', this.hwType + '/historical-reports', 'historical-reports'),
+      ];
+      menuItems.push(reportsFolder);
+      menuItems.push(new MenuLink('divider', 'divider-' + this.hwType + '-reports', 'divider', 'divider-' + this.hwType + '-reports'));
+    } else {
+      menuItems.push(new MenuLink('Logs', this.hwType + '/logs', 'logs'));
     }
-
-    menuItems.push(new MenuLink('Logs', this.hwType + '/logs', 'logs'));
-
 
     //menuItems.push(new MenuLink('Filesystem', this.hwType + '/filesystem', 'filesystem'));
 
@@ -570,7 +577,10 @@ export class PowerRootFolder extends PowerFolder {
         subsystem: subsystemServer,
       },
     });
-    menuItems.push(...await getGroupFoldersMenu(this.request, 'power/group', 'group', PowerGroupFolder, undefined, this.hwType));
+    const { groupItems, filterIds } = await getGroupFoldersMenu(this.request, 'power/group', 'group', PowerGroupFolder, undefined, this.hwType);
+    menuItems.push(...groupItems);
+
+    servers = servers.filter(d => !filterIds.has(d.item_id));
 
     for (let item of servers.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }))) {
       let path = this.hwType + '/' + subsystemServer + '?ids=' + item.item_id;
@@ -1432,6 +1442,7 @@ export class PowerTotalFolder extends PowerFolder {
       'cmc',
       'cmcpool',
       'cmcserver',
+      ...PowerViostotalFolder.subsystems,
     ];
 
     for (const childSubsystem of getAvailableSubsystems()) {
@@ -1450,9 +1461,45 @@ export class PowerTotalFolder extends PowerFolder {
       }
     }
 
+    const viosItem = await this.objectItemsRepository.findOneBy({
+      hw_type: this.hwType,
+      subsystem: In(PowerViostotalFolder.subsystems),
+    });
+    if (viosItem) {
+      menuItems.push(new MenuFolder('VIOS', this.hwType + '/vios-total', this.hwType, 'vios-total', null, PowerViostotalFolder));
+    }
+
     menuItems.push(new MenuLink('Filesystem', this.hwType + '/filesystem', 'filesystem'));
     menuItems.push(new MenuLink('Multipath', this.hwType + '/multipath', 'multipath'));
     menuItems.push(new MenuLink('RMC Check', this.hwType + '/rmccheck', 'rmccheck'));
+
+    this.children = menuItems;
+    return menuItems;
+  }
+}
+
+// Totals > VIOS: totals of VIOS-related subsystems
+export class PowerViostotalFolder extends PowerFolder {
+  static readonly subsystems = ['fiber', 'sriovlogical', 'genericvirtual', 'genericphysical', 'sea', 'generic', 'genericv'];
+
+  async getChildren() {
+    let menuItems = [];
+
+    for (const childSubsystem of getAvailableSubsystems()) {
+      if (!PowerViostotalFolder.subsystems.includes(childSubsystem.subsystem)) {
+        continue;
+      }
+
+      const childSubsystemItems = await this.objectItemsRepository.findOne({
+        where: {
+          hw_type: this.hwType,
+          subsystem: childSubsystem.subsystem
+        }
+      });
+      if (childSubsystemItems) {
+        menuItems.push(new MenuLink(childSubsystem.label, this.hwType + '/' + childSubsystem.subsystem + 'total', childSubsystem.subsystem + 'total'));
+      }
+    }
 
     this.children = menuItems;
     return menuItems;
@@ -1693,33 +1740,15 @@ export class PowerTopologyPage extends PowerPage {
         }
       });
 
-      if (seas.length > 0 || sriov.length > 0) {
-        if (seas.length) {
-          topologies.push({
-            label: 'Virtual Network',
-            type: 'power-sea',
-            hw_type: 'power',
-            item_id: this.itemId ? this.itemId : undefined
-          });
-        }
-        if (sriov.length) {
-          topologies.push({
-            label: 'SR-IOV',
-            type: 'power-sriov',
-            hw_type: 'power',
-            item_id: this.itemId ? this.itemId : undefined
-          });
-        }
-      }
-      else {
-        //// neutral empty
-        //topologies.push({
-        //  label: 'Topology',
-        //  type: 'power-sea',
-        //  hw_type: 'power',
-        //  item_id: this.itemId ? this.itemId : undefined
-        //});
-      }
+      //if (!seas.length && !sriov.length) {
+      //  // neutral empty
+      //  topologies.push({
+      //    label: 'Topology',
+      //    type: 'power-sea',
+      //    hw_type: 'power',
+      //    item_id: this.itemId ? this.itemId : undefined
+      //  });
+      //}
 
       topologies.push(
         {
@@ -1729,6 +1758,33 @@ export class PowerTopologyPage extends PowerPage {
           item_id: this.itemId ? this.itemId : undefined
         }
       );
+
+      topologies.push(
+        {
+          label: "LPAR - Storage",
+          type: "storage-vm-topology",
+          hw_type: 'power',
+          item_id: this.itemId ? this.itemId : undefined
+        }
+      );
+
+      if (seas.length) {
+        topologies.push({
+          label: 'Virtual Network',
+          type: 'power-sea',
+          hw_type: 'power',
+          item_id: this.itemId ? this.itemId : undefined
+        });
+      }
+
+      if (sriov.length) {
+        topologies.push({
+          label: 'SR-IOV',
+          type: 'power-sriov',
+          hw_type: 'power',
+          item_id: this.itemId ? this.itemId : undefined
+        });
+      }
 
       content.push({
         type: BOX_TYPE.TopologyRequestBox,
@@ -3504,6 +3560,12 @@ export class PowerTotalPage extends PowerPage {
       if (menuItem.title === 'Totals') {
         const totalsFolder = new PowerTotalFolder(this.itemId, this.request, this.group_id);
         menuItem.children = await totalsFolder.getChildren();
+        for (const totalsItem of menuItem.children) {
+          if (totalsItem._new === PowerViostotalFolder) {
+            const viosFolder = new PowerViostotalFolder(this.itemId, this.request, this.group_id);
+            totalsItem.children = await viosFolder.getChildren();
+          }
+        }
       }
     }
     return menuItems;
@@ -4080,34 +4142,6 @@ export class PowerServertotalPage extends PowerTotalPage {
     });
     */
 
-    // new method vms
-    let vms = await this.objectItemsRepository.find({
-      where: {
-        hw_type: this.hwType,
-        subsystem: 'vm'
-      },
-    });
-    const vm_ids = await ACLCheck.filterItemsWithRequest(this.request, vms.map(item => item.item_id));
-    tabs.push({
-      title: 'Memory LPAR',
-      tabId: 'memory-lpar',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new PowerMetrics.VmLogicalMemAggrMetric().init(),
-          ],
-          uuids: vm_ids,
-          aggregated: true,
-          label: 'LPAR',
-          parent: {
-            label: 'Server',
-            subsystem: 'server'
-          }
-        } as FourGraphBox,
-      ],
-    });
-
     tabs.push({
       title: 'Power Consumption',
       tabId: 'power-consumption',
@@ -4121,41 +4155,6 @@ export class PowerServertotalPage extends PowerTotalPage {
           aggregated: true,
         } as FourGraphBox,
       ],
-    });
-
-    let sans = await this.objectItemsRepository.find({
-      where: {
-        hw_type: HwTypeKey.LINUX,
-        subsystem: 'san',
-        item_id: ILike("power%"),
-        label: ILike("fcs%")
-      },
-      relations: {
-        parents: true
-      }
-    });
-
-    tabs.push({
-      title: 'SFP Power',
-      tabId: 'sfp-power',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            await new PowerMetrics.SanRxPowerAggrMetric().init(),
-            await new PowerMetrics.SanTxPowerAggrMetric().init(),
-          ],
-          uuids: sans.map(san => san.item_id),
-          aggregated: true,
-          label: 'SAN',
-          parent: {
-            label: 'LPAR',
-            subsystem: 'server'
-          },
-          skipNull: true
-        } as FourGraphBox,
-      ],
-      help: interface_help,
     });
 
 
@@ -4335,7 +4334,7 @@ export class PowerVmtotalPage extends PowerTotalPage {
 
     //do not show the memory allocation tab - only the os agent tab
     tabs.push({
-      title: 'Memory',
+      title: 'Memory Allocation',
       tabId: 'memory',
       content: [
         {
@@ -4472,6 +4471,41 @@ export class PowerVmtotalPage extends PowerTotalPage {
       });
     }
 
+    let sans = await this.objectItemsRepository.find({
+      where: {
+        hw_type: HwTypeKey.LINUX,
+        subsystem: 'san',
+        item_id: ILike("power%"),
+        label: ILike("fcs%")
+      },
+      relations: {
+        parents: true
+      }
+    });
+
+    tabs.push({
+      title: 'SFP Power',
+      tabId: 'sfp-power',
+      content: [
+        {
+          type: BOX_TYPE.FourGraphBox,
+          metrics: [
+            await new PowerMetrics.SanRxPowerAggrMetric().init(),
+            await new PowerMetrics.SanTxPowerAggrMetric().init(),
+          ],
+          uuids: sans.map(san => san.item_id),
+          aggregated: true,
+          label: 'SAN',
+          parent: {
+            label: 'LPAR',
+            subsystem: 'server'
+          },
+          skipNull: true
+        } as FourGraphBox,
+      ],
+      help: interface_help,
+    });
+
 
     this.page = new Page(title, tabs);
     return this.page;
@@ -4482,26 +4516,94 @@ export type LsDiskLineT = { disk_size: string; path_prop: string; label?: string
 export type Multilin = { wwid: string; alias?: string; attributes: string; paths: string, status: string, statusColor?: string; };
 
 export class PowerMultipathPage extends PowerTotalPage {
-  // NOTE: multipath is showed also under HS, so please check it during changes
-  // TODO: refactor to share definitions
-  //
-  title: string = 'Multipath';
-  async getPage() {
-    let tabs: Tab[] = [];
 
-    const items = await this.objectItemsRepository.find({
+  title: string = 'Multipath';
+
+  async getMultipathTabs(): Promise<Tab[]> {
+    let items = (await this.objectItemsRepository.find({
       relations: {
         properties: true
       }, where: {
-        item_id: ILike("power_%"),
         hw_type: 'linux',
         subsystem: 'server',
         properties: {
           property_name: "LSDISK"
         }
       }
+    })).filter(item => item.item_id.startsWith("power_") || item.item_id.startsWith("nohmc_"));
+
+    const linuxItems = (await this.objectItemsRepository.find({
+      relations: {
+        properties: true,
+        agent: true
+      }, where: {
+        hw_type: 'linux',
+        subsystem: 'server',
+        properties: {
+          property_name: "MULTILIN"
+        }
+      }
+    })).filter(item => item.item_id.startsWith("power_"));
+
+    let remappedLinuxItems = linuxItems.length === 0 ? [] : await this.objectItemsRepository.find({
+      relations: {
+        properties: true
+      }, where: {
+        agent: {
+          agent_id: Any([...linuxItems.map(item => item.agent.agent_id)]),
+        },
+        hw_type: 'power',
+      }
     });
 
+    let ibmiItems = await this.objectItemsRepository.find({
+      relations: {
+        properties: true
+      }, where: {
+        hw_type: 'as400',
+        subsystem: 'server',
+        properties: {
+          property_name: "MultiPath"
+        }
+      }
+    });
+
+    if (this.request) {
+      const powerItems = items.filter(i => i.item_id.startsWith("power_"));
+      const standaloneItems = items.filter(i => i.item_id.startsWith("nohmc_"));
+
+      const agentMapping = await getDataSource().getRepository(AgentMapping).findBy({
+        agent_id: In([...powerItems.map(i => i.item_id), ...ibmiItems.map(i => i.item_id)]),
+      });
+      const agentMap: { [agent_id: string]: string; } = {};
+      for (const agentMappingItem of agentMapping) {
+        agentMap[agentMappingItem.agent_id] = agentMappingItem.item_id;
+      }
+
+      let filteredIds = await ACLCheck.filterItemsWithRequest(this.request,
+        powerItems
+          .filter(i => agentMap[i.item_id])
+          .map(i => agentMap[i.item_id])
+      );
+      const filteredPowerItems = powerItems.filter(i => agentMap[i.item_id] && filteredIds.includes(agentMap[i.item_id]));
+
+      const standaloneAllowedIds = await ACLCheck.filterItemsWithRequest(this.request, standaloneItems.map(i => i.item_id));
+      const filteredStandaloneItems = standaloneItems.filter(i => standaloneAllowedIds.includes(i.item_id));
+
+      items = [...filteredPowerItems, ...filteredStandaloneItems];
+
+      const remappedFilteredIds = await ACLCheck.filterItemsWithRequest(this.request, remappedLinuxItems.map(i => i.item_id));
+      remappedLinuxItems = remappedLinuxItems.filter(i => remappedFilteredIds.includes(i.item_id));
+
+      filteredIds = await ACLCheck.filterItemsWithRequest(this.request,
+        ibmiItems
+          .filter(i => agentMap[i.item_id])
+          .map(i => agentMap[i.item_id])
+      );
+      ibmiItems = ibmiItems.filter(i => agentMap[i.item_id] && filteredIds.includes(agentMap[i.item_id]));
+    }
+
+    // keep visible, even empty
     let lsdiskTable = this.table()
       .addHeader({ value: 'System' })
       .addHeader({ value: 'Disk name' })
@@ -4558,8 +4660,9 @@ export class PowerMultipathPage extends PowerTotalPage {
         }
 
         for (const key in itemIdMultiLine) {
+          const url = item.item_id.startsWith("power_") ? URL.generate('power', 'vm', item.item_id.replace("power_", "")) : URL.generate('power', 'agentstandalone', item.item_id);
           lsdiskTable.addRow([
-            { order: 0, value: item.label, url: URL.generate('power', 'vm', item.item_id.replace("power_", "")) },
+            { order: 0, value: item.label, url: url },
             { order: 1, value: key },
             { order: 2, value: +itemIdMultiLine[key].disk_size },
             { order: 3, value: null },
@@ -4572,19 +4675,7 @@ export class PowerMultipathPage extends PowerTotalPage {
       }
     }
 
-    const linuxItems = await this.objectItemsRepository.find({
-      relations: {
-        properties: true
-      }, where: {
-        hw_type: 'linux',
-        subsystem: 'server',
-        properties: {
-          property_name: "MULTILIN"
-        }
-      }
-    });
-
-    for (const item of linuxItems) {
+    for (const item of remappedLinuxItems) {
 
       if (item.properties[0]) {
         let lsdiskLines: { [item_id: string]: Multilin; } = JSON.parse(item.properties[0].property_value);
@@ -4639,73 +4730,64 @@ export class PowerMultipathPage extends PowerTotalPage {
     }
 
 
+    lsdiskTable.sortByIndex(0, false, true);
     lsdiskTable.sortByValues(7, ['Critical', 'Warning', 'OK'], true);
-    tabs.push({
-      title: 'AIX / Linux',
-      content: [
-        lsdiskTable.generateBox(),
-      ],
-      help: multipath_help,
-    });
 
     //
     // IBMi Multipath
     //
-    const ibmiItems = await this.objectItemsRepository.find({
-      relations: {
-        properties: true
-      }, where: {
-        hw_type: 'as400',
-        subsystem: 'server',
-        properties: {
-          property_name: "MultiPath"
+    // keep visible, even empty
+    let ibmiMultipathTable = this.table()
+      .addHeader({ value: 'System', trim: false })
+      .addHeader({ value: 'Resource name', trim: false })
+      .addHeader({ value: 'Serial number', trim: false })
+      .addHeader({ value: 'Hardware status', trim: false })
+      .addHeader({ value: 'Host WWPN', trim: false })
+      .addHeader({ value: 'Protection status', trim: false })
+      .addHeader({ value: 'Mirrored unit status', trim: false });
+
+    for (const item of ibmiItems) {
+
+      if (item.properties[0]) {
+        let row: { [item_id: string]: { sql_hardware_status: string; sql_host_wwpn: string; sql_resource_name: string; sql_protection_status: string; sql_serial_number: string; sql_mirrored_unit_status: string; }; } = JSON.parse(item.properties[0].property_value);
+
+
+        for (const itemId in row) {
+          const line = row[itemId];
+          ibmiMultipathTable.addRow([
+            { order: 0, value: item.label, url: URL.generate('power', 'vm', item.item_id.replace("as400_", "")) },
+            { order: 1, value: line.sql_resource_name },
+            { order: 2, value: line.sql_serial_number },
+            { order: 3, value: line.sql_hardware_status },
+            { order: 4, value: line.sql_host_wwpn },
+            { order: 5, value: line.sql_protection_status },
+            { order: 6, value: line.sql_mirrored_unit_status },
+          ]);
         }
       }
-    });
-    if (ibmiItems.length > 0) {
+    }
 
-      let ibmiMultipathTable = this.table()
-        .addHeader({ value: 'System', trim: false })
-        .addHeader({ value: 'Resource name', trim: false })
-        .addHeader({ value: 'Serial number', trim: false })
-        .addHeader({ value: 'Hardware status', trim: false })
-        .addHeader({ value: 'Host WWPN', trim: false })
-        .addHeader({ value: 'Protection status', trim: false })
-        .addHeader({ value: 'Mirrored unit status', trim: false });
-
-      for (const item of ibmiItems) {
-
-        if (item.properties[0]) {
-          let row: { [item_id: string]: { sql_hardware_status: string; sql_host_wwpn: string; sql_resource_name: string; sql_protection_status: string; sql_serial_number: string; sql_mirrored_unit_status: string; }; } = JSON.parse(item.properties[0].property_value);
-
-
-          for (const itemId in row) {
-            const line = row[itemId];
-            ibmiMultipathTable.addRow([
-              { order: 0, value: item.label, url: URL.generate('power', 'vm', item.item_id.replace("as400_", "")) },
-              { order: 1, value: line.sql_resource_name },
-              { order: 2, value: line.sql_serial_number },
-              { order: 3, value: line.sql_hardware_status },
-              { order: 4, value: line.sql_host_wwpn },
-              { order: 5, value: line.sql_protection_status },
-              { order: 6, value: line.sql_mirrored_unit_status },
-            ]);
-          }
-        }
-      }
-
-      tabs.push({
+    return [
+      {
+        title: 'AIX / Linux',
+        content: [
+          lsdiskTable.generateBox(),
+        ],
+        help: multipath_help,
+      },
+      {
         title: 'IBMi',
         content: [
           ibmiMultipathTable.generateBox(),
         ],
         help: multipath_help,
-      });
-    }
+      },
+    ];
+  }
 
-    this.page = new Page(this.title, tabs);
+  async getPage() {
+    this.page = new Page(this.title, await this.getMultipathTabs());
     return this.page;
-
   }
 
   async getPath() {
@@ -5727,258 +5809,12 @@ export class PowerHealthstatusPage extends PowerPage {
     //
     // Multipath
     //
-    let linuxItemsLsdisk = await this.objectItemsRepository.find({
-      relations: {
-        properties: true,
-      }, where: {
-        item_id: ILike("power_%"),
-        hw_type: 'linux',
-        subsystem: 'server',
-        properties: {
-          property_name: "LSDISK"
-        }
-      }
-    });
-
-    let linuxItemsMultilin = await this.objectItemsRepository.find({
-      relations: {
-        properties: true,
-      }, where: {
-        hw_type: 'linux',
-        subsystem: 'server',
-        properties: {
-          property_name: "MULTILIN"
-        }
-      }
-    });
-
-    let ibmiItems = await this.objectItemsRepository.find({
-      relations: {
-        properties: true,
-      }, where: {
-        hw_type: 'as400',
-        subsystem: 'server',
-        properties: {
-          property_name: "MultiPath"
-        }
-      }
-    });
-
-    const agentMapping = await getDataSource().getRepository(AgentMapping).findBy({
-      agent_id: In([...linuxItemsLsdisk.map(i => i.item_id), ...linuxItemsMultilin.map(i => i.item_id), ...ibmiItems.map(i => i.item_id)]),
-    });
-    const agentMap: { [agent_id: string]: string; } = {};
-    for (const agentMappingItem of agentMapping) {
-      agentMap[agentMappingItem.agent_id] = agentMappingItem.item_id;
-    }
-
-    //ACL filter
-    if (this.request) {
-      let filteredIds = await ACLCheck.filterItemsWithRequest(this.request,
-        linuxItemsLsdisk
-          .filter(i => agentMap[i.item_id])
-          .map(i => agentMap[i.item_id])
-      );
-      linuxItemsLsdisk = linuxItemsLsdisk.filter(i => agentMap[i.item_id] && filteredIds.includes(agentMap[i.item_id]));
-
-      filteredIds = await ACLCheck.filterItemsWithRequest(this.request,
-        linuxItemsMultilin
-          .filter(i => agentMap[i.item_id])
-          .map(i => agentMap[i.item_id])
-      );
-      linuxItemsMultilin = linuxItemsMultilin.filter(i => agentMap[i.item_id] && filteredIds.includes(agentMap[i.item_id]));
-
-      filteredIds = await ACLCheck.filterItemsWithRequest(this.request,
-        ibmiItems
-          .filter(i => agentMap[i.item_id])
-          .map(i => agentMap[i.item_id])
-      );
-      ibmiItems = ibmiItems.filter(i => agentMap[i.item_id] && filteredIds.includes(agentMap[i.item_id]));
-    }
-
-    // keep visible, even empty
-    let lsdiskTable = this.table()
-      .addHeader({ value: 'System' })
-      .addHeader({ value: 'Disk name' })
-      .addHeader({ value: 'Disk size[MB]' })
-      .addHeader({ value: 'Disk ID', trim: false })
-      .addHeader({ value: 'Path properties', trim: false, newLines: true })
-      .addHeader({ value: 'Path info', trim: false, newLines: true })
-      .addHeader({ value: 'Path status', trim: false, newLines: true })
-      .addHeader({ value: 'Status' });
-
-    let ibmiMultipathTable = this.table()
-      .addHeader({ value: 'System', trim: false })
-      .addHeader({ value: 'Resource name', trim: false })
-      .addHeader({ value: 'Serial number', trim: false })
-      .addHeader({ value: 'Hardware status', trim: false })
-      .addHeader({ value: 'Host WWPN', trim: false })
-      .addHeader({ value: 'Protection status', trim: false })
-      .addHeader({ value: 'Mirrored unit status', trim: false });
-
-    if (ibmiItems.length > 0 || linuxItemsMultilin.length > 0 || linuxItemsLsdisk.length > 0) {
-
-      for (const item of linuxItemsLsdisk) {
-
-        if (item.properties[0]) {
-          let lsdiskLines: { [item_id: string]: LsDiskLineT; } = JSON.parse(item.properties[0].property_value);
-
-          let itemIdMultiLine: {
-            [key: string]: LsDiskLineT;
-          } = {};
-
-          for (const itemId in lsdiskLines) {
-
-            const line = lsdiskLines[itemId];
-
-            itemIdMultiLine[line.label] = itemIdMultiLine[line.label] ? itemIdMultiLine[line.label] : {
-              path_info: "",
-              path_prop: "",
-              path_stat: "",
-              status: "",
-              statusColor: "",
-              disk_size: ""
-            };
-
-            if (line && line.status) {
-              if (line.status.includes('OK')) {
-                itemIdMultiLine[line.label].statusColor = Color.status.ok;
-              }
-              else if (line.status.includes('Critical')) {
-                itemIdMultiLine[line.label].statusColor = Color.status.critical;
-              }
-              else if (line.status.includes('Warning')) {
-                itemIdMultiLine[line.label].statusColor = Color.status.warning;
-              }
-            }
-            else {
-              line.status = "";
-            }
-
-            itemIdMultiLine[line.label].path_prop = !itemIdMultiLine[line.label].path_prop ? line.path_prop : itemIdMultiLine[line.label].path_prop + "\n" + line.path_prop;
-            itemIdMultiLine[line.label].path_info = !itemIdMultiLine[line.label].path_info ? line.path_info : itemIdMultiLine[line.label].path_info + "\n" + line.path_info;
-            itemIdMultiLine[line.label].path_stat = !itemIdMultiLine[line.label].path_stat ? line.path_stat : itemIdMultiLine[line.label].path_stat + "\n" + line.path_stat;
-            itemIdMultiLine[line.label].status = line.status;
-            itemIdMultiLine[line.label].disk_size = line.disk_size;
-          }
-
-          for (const key in itemIdMultiLine) {
-            lsdiskTable.addRow([
-              { order: 0, value: item.label, url: URL.generate('power', 'vm', item.item_id.replace("power_", "")) },
-              { order: 1, value: key },
-              { order: 2, value: +itemIdMultiLine[key].disk_size },
-              { order: 3, value: null },
-              { order: 4, value: itemIdMultiLine[key].path_prop },
-              { order: 5, value: itemIdMultiLine[key].path_info },
-              { order: 6, value: itemIdMultiLine[key].path_stat },
-              { order: 7, value: itemIdMultiLine[key].status.trim(), bgColor: itemIdMultiLine[key].statusColor },
-            ]);
-          }
-        }
-      }
-
-
-      for (const item of linuxItemsMultilin) {
-
-        if (item.properties[0]) {
-          let lsdiskLines: { [item_id: string]: Multilin; } = JSON.parse(item.properties[0].property_value);
-
-          let itemIdMultiLine: {
-            [key: string]: Multilin;
-          } = {};
-
-          for (const itemId in lsdiskLines) {
-            const line = lsdiskLines[itemId];
-            itemIdMultiLine[line.alias] = itemIdMultiLine[line.alias] ? itemIdMultiLine[line.alias] : {
-              attributes: "",
-              paths: "",
-              wwid: line.wwid,
-              status: "",
-              statusColor: "",
-            };
-
-            if (line && line.paths) {
-              if (!line.status && (line.paths.includes('active') || line.paths.includes('ghost') || line.paths.includes('ready'))) {
-                itemIdMultiLine[line.alias].statusColor = Color.status.ok;
-                line.status = "Ok";
-              }
-              else {
-                itemIdMultiLine[line.alias].statusColor = Color.status.critical;
-                line.status = "Critical";
-              }
-            } else {
-              line.status = "";
-            }
-
-            itemIdMultiLine[line.alias].attributes = !itemIdMultiLine[line.alias].attributes ? line.attributes : itemIdMultiLine[line.alias].attributes + "\n" + line.attributes;
-            itemIdMultiLine[line.alias].paths = !itemIdMultiLine[line.alias].paths ? line.paths?.replace(/\//g, '\n').trimEnd() : itemIdMultiLine[line.alias].paths + "\n" + line.paths?.replace(/\//g, '\n').trimEnd();
-            itemIdMultiLine[line.alias].status = line.status;
-          }
-
-          for (const key in itemIdMultiLine) {
-            lsdiskTable.addRow([
-              { order: 0, value: item.label, url: URL.generate('power', 'vm', item.item_id.replace("power_", "")) },
-              { order: 1, value: key },
-              { order: 2, value: null },
-              { order: 3, value: itemIdMultiLine[key].wwid },
-              { order: 4, value: itemIdMultiLine[key].attributes },
-              { order: 5, value: itemIdMultiLine[key].paths },
-              { order: 6, value: null },
-              { order: 7, value: itemIdMultiLine[key].status.trim(), bgColor: itemIdMultiLine[key].statusColor },
-            ]);
-          }
-        }
-      }
-      lsdiskTable.sortByValues(7, ['Critical', 'Warning', 'OK'], true);
-
-      //
-      // IBMi Multipath
-      //
-      if (ibmiItems.length > 0) {
-
-        for (const item of ibmiItems) {
-
-          if (item.properties[0]) {
-            let row: { [item_id: string]: { sql_hardware_status: string; sql_host_wwpn: string; sql_resource_name: string; sql_protection_status: string; sql_serial_number: string; sql_mirrored_unit_status: string; }; } = JSON.parse(item.properties[0].property_value);
-
-
-            for (const itemId in row) {
-              const line = row[itemId];
-              ibmiMultipathTable.addRow([
-                { order: 0, value: item.label, url: URL.generate('power', 'vm', item.item_id.replace("as400_", "")) },
-                { order: 1, value: line.sql_resource_name },
-                { order: 2, value: line.sql_serial_number },
-                { order: 3, value: line.sql_hardware_status },
-                { order: 4, value: line.sql_host_wwpn },
-                { order: 5, value: line.sql_protection_status },
-                { order: 6, value: line.sql_mirrored_unit_status },
-              ]);
-            }
-          }
-        }
-
-      }
-    }
-
+    // keep tabs visible, even empty
+    const multipathTabs = await new PowerMultipathPage(this.itemId, this.request, this.group_id).getMultipathTabs();
     tabs.push({
       title: 'Multipath',
       content: [],
-      subTabs: [
-        {
-          title: 'AIX / Linux',
-          content: [
-            lsdiskTable.generateBox(),
-          ],
-          help: multipath_help,
-        },
-        {
-          title: 'IBMi',
-          content: [
-            ibmiMultipathTable.generateBox(),
-          ],
-          help: multipath_help,
-        },
-      ]
+      subTabs: multipathTabs,
     });
 
     //
@@ -6700,7 +6536,15 @@ export class PowerServerPage extends PowerPage {
           uuids: [this.itemId],
           aggregated: false,
         } as FourGraphBox,
-
+        await Prediction.generatePredictionBox({
+          item_id: this.itemId,
+          metric: new PowerMetrics.ServerCpu_utilization_coresMetric().init(),
+          other_metrics: [],
+          frequency: '20m',
+          command: 'predict_cpu',
+          interval: 'month',
+          max: maxCpuCores
+        }),
         await Prediction.generatePredictionBox({
           item_id: this.itemId,
           metric: new PowerMetrics.ServerCpu_utilization_coresMetric().init(),
@@ -6708,15 +6552,6 @@ export class PowerServerPage extends PowerPage {
           frequency: '6h',
           command: 'predict_cpu',
           interval: 'year',
-          max: maxCpuCores
-        }),
-        await Prediction.generatePredictionBox({
-          item_id: this.itemId,
-          metric: new PowerMetrics.ServerCpu_utilization_coresMetric().init(),
-          other_metrics: [],
-          frequency: '5m',
-          command: 'predict_cpu',
-          interval: 'month',
           max: maxCpuCores
         }),
       ],
@@ -8237,18 +8072,18 @@ export class PowerVmPage extends PowerSingleItemPage {
           item_id: this.itemId,
           metric: new PowerMetrics.VmCpu_utilization_coresMetric().init(),
           other_metrics: [],
-          frequency: '6h',
+          frequency: '20m',
           command: 'predict_vm',
-          interval: 'year',
+          interval: 'month',
           max: maxCpuCores
         }),
         await Prediction.generatePredictionBox({
           item_id: this.itemId,
           metric: new PowerMetrics.VmCpu_utilization_coresMetric().init(),
           other_metrics: [],
-          frequency: '5m',
+          frequency: '6h',
           command: 'predict_vm',
-          interval: 'month',
+          interval: 'year',
           max: maxCpuCores
         }),
       ],
@@ -9088,6 +8923,53 @@ export class PowerVmPage extends PowerSingleItemPage {
 
 }
 
+
+export class PowerVmperformancePage extends PowerPage {
+  title: string = 'Performance View';
+  withItemId: boolean = false;
+
+  protected async buildBoxIngredients(): Promise<{ itemIds: string[]; properties: GraphTableProperty[]; filterProperties: string[]; builder: GraphBuilder; }> {
+    let vms = await this.objectItemsRepository.findBy({
+      hw_type: this.hwType,
+      subsystem: 'vm',
+    });
+
+    //ACL filter
+    if (this.request) {
+      vms = await ACLCheck.filterObjectItemsWithRequest(this.request, vms);
+    }
+    const vmIds = vms.map(vm => vm.item_id);
+
+    const serverProperty = await GraphBuilder.addParentAsProperty('Server', vmIds, 'server');
+
+    const filterProperties = ['Server'];
+    const properties = [serverProperty];
+
+    const builder = new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.POWER, 'vm')
+      .addMetric('cpu_utilization_percent')
+      .addMetric('cpu_utilization_cores')
+      .addMetric('mem_util')
+      .addItems(vmIds)
+      .setNameColumnLabel('LPAR')
+      .setAggregated()
+      .addProperty(serverProperty)
+      .setFilterProperties(filterProperties)
+      .addUrl();
+
+    return { itemIds: vmIds, properties, filterProperties, builder };
+  }
+
+  async getPage() {
+    const { builder } = await this.buildBoxIngredients();
+    const vmBox = await builder.generatePerformanceBox();
+
+    const tabs: Tab[] = [
+      { title: 'Performance View', content: [vmBox] },
+    ];
+    this.page = new Page(this.title, tabs);
+    return this.page;
+  }
+}
 
 export class PowerServervmtotalsPage extends PowerServerTotalsPage {
   withItemId: boolean = true;
@@ -10285,7 +10167,7 @@ export class PowerPoolPage extends PowerSingleItemPage {
             ...extraMetrics,
             await new PowerMetrics.PoolconfiguredProcUnitsMetric().init(),
             await new PowerMetrics.PoolassignedProcUnitsMetric().init(), // allocated
-            await new PowerMetrics.PoolutilizedProcUnitsMetric().init(),
+            await new PowerMetrics.PoolutilizedProcUnitsMaxMetric().init(),
             //await new PowerMetrics.PoolconfiguredProcUnitsMetric().init(),
             //await new PowerMetrics.PoolborrowedProcUnitsMetric().init(),
           ],

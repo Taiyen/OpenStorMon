@@ -27,6 +27,16 @@ export class LdapBase {
   readonly_user_group?: string[];
   full_dn_auth?: boolean;
   disabled?: boolean;
+  /**
+   * Full DN of a technical (service) account. When set, the server binds with it to search the directory
+   * instead of relying on the logging-in user being able to.
+   */
+  technical_dn?: string;
+  /**
+   * Never holds the actual password in a response - `null` means one is stored, `undefined` that there is none.
+   * On save `null` keeps the stored one, `undefined` unsets it, a string replaces it.
+   */
+  technical_password?: string;
 }
 
 export class LdapGroup {
@@ -52,7 +62,11 @@ export class Ldap extends LdapBase {
 export class LdapSave extends LdapBase {
   login: string;
   password: string;
-  technical?: boolean;
+  /**
+   * Bind with {@link login} verbatim as the DN and skip the user lookup - only used when testing a configuration
+   * with one-off service account credentials. Unrelated to the persisted {@link LdapBase.technical_dn}.
+   */
+  login_is_dn?: boolean;
   ldap_id?: string;
 }
 

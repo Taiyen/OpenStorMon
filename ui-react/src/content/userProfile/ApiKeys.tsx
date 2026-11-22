@@ -4,10 +4,9 @@ import { UserApiKey, UserApiKeysResponseDTO } from "@dto/usersResponse.dto";
 import { DateUtil } from "@dto/util/DateUtil";
 import { Button } from "antd";
 import axios, { AxiosError, AxiosResponse } from "axios";
-import moment from "moment";
 import { useRef, useState } from "react";
-import { GridScope } from "src/component/grid/Grid";
-import { ColProps, IGridEntry } from "src/component/grid/gridTypes";
+import { XmTableScope } from "src/component/table/XmTable";
+import { ColProps, XmTableEntry } from "src/component/table/tableTypes";
 import useGetApiData from "src/hook/useGetApiData";
 import { Log } from "src/service/log.service";
 import { GLOB } from 'src/util/Glob';
@@ -17,22 +16,21 @@ import DeleteApiKeyModal from "./DeleteApiKeyModal";
 
 const ApiKeysDescription = () => {
   return (
-    <>
+    <div className="api-keys-description">
       <h2>API Keys</h2>
       <p>
         Use the button below to create API keys that can be used to authenticate to the XorMon public API.
         <br />
-        <a href="/openapi.html" rel="noopener noreferrer" target="_blank">Public API</a>&#32;
-        is only available to customers with <a href="https://xormon.com/support-ng.php" rel="noopener noreferrer" target="_blank">Premium Support</a>.
+        <a href="/openapi.html" rel="noopener noreferrer" target="_blank">Public API</a> is only available to customers with <a href="https://xormon.com/support-ng.php" rel="noopener noreferrer" target="_blank">Premium Support</a>.
       </p>
-    </>
+    </div>
   );
 };
 
 const ApiKeys = () => {
   const [reload, setReload] = useState(false);
   const [keys, , loading] = useGetApiData<UserApiKey[], UserApiKeysResponseDTO>('/api/users/v1/user/keys', 'Failed to get list of API keys', [reload], []);
-  const [gs] = useState(() => new GridScope<TableData>());
+  const [tscope] = useState(() => new XmTableScope<TableData>());
   const [showModalAdd, setShowModalAdd] = useState(false);
   const [showModalDelete, setShowModalDelete] = useState(false);
   const keyForDeletion = useRef<TableData>({ apiKey: '', key: '', label: '', expiration: '' });
@@ -78,12 +76,12 @@ const ApiKeys = () => {
         >
           Add Key
         </Button>
-        <gs.Grid
+        <tscope.XmTable
           dataSource={keys.map(key => ({ ...key, 'apiKey': key.api_key, key: key.api_key }))}
           key={'api-keys-table'}
           loading={loading}
           columns={columns(handleDelete)}
-          size="small"
+          fillHeight
         />
       </div>
       <AddApiKeyModal open={showModalAdd} onCancel={toggleModalAdd} onOkCallback={handleReload} tokensLabels={keys.map(key => key.label)} />
@@ -102,25 +100,29 @@ const handleCopy = (apiKey: string) => () => {
   void navigator.clipboard.writeText(apiKey);
 };
 
-const columns = (clickDelete: (key: TableData) => () => void): ColProps<TableData & IGridEntry>[] => ([
+const columns = (clickDelete: (key: TableData) => () => void): ColProps<TableData & XmTableEntry>[] => ([
   {
     title: 'Label',
     dataIndex: 'label',
     key: 'label',
     minWidth: '5em',
+    sorter: (a, b) => GLOB.naturalSort(a?.label, b?.label),
+    filter: { field: ['label'] }
   },
   {
     title: 'Expiration',
     dataIndex: 'expiration',
     key: 'expiration',
     width: '9em',
-    render: (val: never, key: TableData) => moment(key.expiration).format(DateUtil.DATETIME_FORMAT)
+    sorter: (a, b) => GLOB.naturalSort(a?.expiration, b?.expiration),
+    render: (val: never, key: TableData) => DateUtil.getDateISO(key.expiration, false)
   },
   {
     title: 'API key',
     dataIndex: 'apiKey',
     key: 'api-key',
     minWidth: '18em',
+    filter: { field: ['apiKey'] }
   },
   { /// Actions
     key: "actions",

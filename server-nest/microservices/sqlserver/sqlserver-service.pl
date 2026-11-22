@@ -28,7 +28,7 @@ my $server = IO::Socket->new(
   LocalHost => Xormon::getServiceHost(),
   LocalPort => $port,
   ReusePort => 1,
-  Listen    => 5,
+  Listen    => $Xormon::LISTEN_BACKLOG,
 ) || die "Can't open socket: $@";
 Xormon::log("Service listening on port $port");
 
@@ -37,10 +37,12 @@ my $client;
 # waiting for a new client connection
 while ( $client = $server->accept() ) {
 
-  my $pid;
-  unless ( defined( $pid = fork() ) ) {
-    Xormon::error("Wait for fork");
+  my $pid = fork();
+  unless ( defined $pid ) {
+    # without the next, the parent would fall into the child branch (undef == 0) and exit
+    Xormon::error("Fork failed: $!");
     sleep 5;
+    next;
   }
   if ( $pid == 0 ) {
 
@@ -57,10 +59,12 @@ while ( $client = $server->accept() ) {
     #     <configuration_from_hostcfg>
     #   }
     # }
-    # read up to 2048 characters from the connected client
-    my $data = "";
-    $client->recv( $data, 2048 );
-    my $decoded = from_json($data);
+    my $data = Xormon::recvTask($client);
+    my $decoded = eval { decode_json($data) };
+    unless ( ref($decoded) eq "HASH" ) {
+      Xormon::error( "Invalid task message from " . $client->peerhost() . ": " . ( $@ || "not a JSON object" ) );
+      exit();
+    }
     my $cfg     = $decoded->{data};
     $logger = XormonLogger->new( 'sqlserver', $cfg->{hostcfg_id}, $cfg->{hostalias} );
     $logger->info("Connection from $client_address:$client_port");
@@ -80,15 +84,22 @@ while ( $client = $server->accept() ) {
         $xormon->setDestinations( $decoded->{'destinations'} );
       }
 
-      # get data from technology
-      my $dataToBackend = api2json( $xormon, $cfg );
+      # a die inside the fetch must not skip endJob, otherwise the job stays "running" and blocks a slot
+      my $rc = eval {
+        # get data from technology
+        my $dataToBackend = api2json( $xormon, $cfg );
 
-      #print Dumper $dataToBackend;
-      # send data to backend
-      my $rc = $xormon->saveJSON2($dataToBackend);
+        #print Dumper $dataToBackend;
+        # send data to backend
+        $xormon->saveJSON2($dataToBackend);
+      };
+      if ($@) {
+        $logger->error( "Task [fetch] for " . $cfg->{hostalias} . " failed: $@" );
+      }
       ############################### END AGENT SECTION ###############################
       # status code
       my $status;
+      $rc //= "";
       if ( $rc eq "201" ) {
         $status = "successful";
       }
@@ -100,6 +111,25 @@ while ( $client = $server->accept() ) {
       }
       $xormon->endJob( 'fetch', $cfg->{hostalias}, $status, $$ );
       $logger->info( "Task [fetch] for " . $cfg->{hostalias} . " is done" );
+    }
+    elsif ( $decoded->{task} eq "conf" ) {
+      $client->send("Task successfuly started");
+      $client->shutdown(SHUT_WR);
+      my $xormon = Xormon->new( "$client_address", $decoded->{jwt}, 'sqlserver', $cfg->{hostcfg_id}, $cfg->{hostalias}, $cfg->{debug} );
+
+      $xormon->startJob( 'conf', $cfg->{hostalias}, $$ );
+      if ( defined $decoded->{'destinations'} ) {
+        $xormon->setDestinations( $decoded->{'destinations'} );
+      }
+
+      my $rc = eval { $xormon->saveJSON2( conf2json( $xormon, $cfg ) ) };
+      if ($@) {
+        $logger->error( "Task [conf] for " . $cfg->{hostalias} . " failed: $@" );
+      }
+      $rc //= "";
+      my $status = $rc eq "201" ? "successful" : $rc eq "401" ? "unauthorized" : "error";
+      $xormon->endJob( 'conf', $cfg->{hostalias}, $status, $$ );
+      $logger->info( "Task [conf] for " . $cfg->{hostalias} . " is done" );
     }
     elsif ( $decoded->{task} eq "test" ) {
       apitest( $client, $cfg );
@@ -125,6 +155,9 @@ my $use_whitelist;
 my @health_status;
 my @architecture;
 my %instances;
+# failed queries of the current run, see add_query_error
+my @query_errors;
+my $DB_SKIP_RETRY = 86400;
 
 sub api2json {
   my $xormon = shift;
@@ -139,18 +172,9 @@ sub api2json {
   $use_whitelist = $cdata->{use_whitelist};
   my $odbc_inst   = "/etc/odbcinst.ini";
   my $mvc_dir     = $FindBin::Bin;
-  my $driver_file = "$mvc_dir/sqlserver_driver.txt";
   my %perf;
-  my $additional_options = ";MultiSubnetFailover=Yes";
+  my $additional_options = connection_options($cdata);
 
-  if ( defined $cdata->{$alias} ) {
-    if ( $cdata->{$alias} =~ /MultiSubnetFailover/ ) {
-      $additional_options = ";$cdata->{$alias}";
-    }
-    else {
-      $additional_options .= ";$cdata->{$alias}";
-    }
-  }
 
   if ($use_whitelist) {
     foreach my $db ( @{ $cdata->{dbs} } ) {
@@ -173,21 +197,13 @@ sub api2json {
   my $driver = SQLServer::get_driver();
   chomp($driver);
 
-  if ( $driver eq "err-incodriver" ) {
-
-    #my $cat = `cat $driver_file`;
-    warn("Incorrect driver in the file \"$driver_file\" ");    #\nFILE contents: $cat");
-    exit 1;
-  }
-  elsif ( $driver eq "err-driverne" ) {
+  if ( $driver eq "err-driverne" ) {
 
     #my $cat = `cat $odbc_inst`;
-    warn("Could't find suitable driver in the file \"$odbc_inst\" \n ");    #FILE contents:\n $cat");
-    exit 1;
+    die("Could't find suitable driver in the file \"$odbc_inst\" \n ");    #FILE contents:\n $cat");
   }
   elsif ( $driver eq "err-instne" ) {
-    warn("File \"$odbc_inst\" doesn't exist.");
-    exit 1;
+    die("File \"$odbc_inst\" doesn't exist.");
   }
   my $db_id = SQLServer::md5_string("$cdata->{hostcfg_id}-$alias-$db_name");
   my $data = get_data( $driver, $ip, $db_name, $port, $username, $password, "", $db_id, $additional_options );
@@ -200,11 +216,16 @@ sub api2json {
 
     my $act_perf = make_perf( $data, $db_name );
 
-    #warn Dumper \%instances;
-    for my $instance ( keys %instances ) {
+    my $accessible = accessible_databases( $data->{accessible_dbs}{$db_name}{data} );
+    my $skip_state = db_skip_load($xormon);
+    db_skip_prune( $skip_state, $accessible );
+    for my $instance ( sort keys %instances ) {
       next if ( $instance eq $db_name );
+      next if ( $accessible && !$accessible->{$instance} );
+      next if ( db_skip_active( $skip_state, $instance ) );
       my $db_id = SQLServer::md5_string("$cdata->{hostcfg_id}-$alias-$instance");
       my $n_data = get_data( $driver, $ip, $instance, $port, $username, $password, "MULTIDATA", $db_id, $additional_options );
+      db_skip_result( $skip_state, $instance, $n_data eq "err" ? DBI->errstr : undef );
       next if ( $n_data eq "err" );
 
       #    warn Dumper $n_data;
@@ -215,11 +236,20 @@ sub api2json {
       }
     }
 
+    db_skip_save( $xormon, $skip_state );
+
     my $act_conf = make_conf( $data, $db_name );
 
-    $act_perf->{capacity} = $act_conf->{capacity};
 
     my $ret = compare_perf( $alias, $act_perf );
+    log_query_errors();
+
+    # no previous sample (first run, a gap of 7+ minutes): the counter baseline is stored, deltas come with the next run
+    unless ( ref($ret) eq "HASH" ) {
+      $logger->info("No previous counter sample, baseline stored; performance data from the next run");
+      $xormon->saveStatus( \@health_status );
+      return ();
+    }
 
     #print Dumper \@architecture;
     #save architecture
@@ -249,6 +279,9 @@ sub api2json {
           'remote data archive' => 'remote_data_archive',
           'hostname'            => 'hostname',
         );
+
+        # without it getDatabaseAgent can only match the OS agent by hostname
+        $cnf{$db_id}{ip_address} = $sp[0];
 
         if ( $act_conf->{_cluster}->{main}->{cluster} ) {
           $cnf{$db_id}{main} = encode_json( $act_conf->{_cluster}->{main}->{cluster} );
@@ -314,6 +347,84 @@ sub api2json {
     #warn Dumper \%perf;
     return \%perf;
   }
+  else {
+    # connection failed: get_data has put the error into @health_status
+    $xormon->saveStatus( \@health_status );
+    $xormon->hasData( 0, "Unable to connect to $ip" );
+    return ();
+  }
+}
+
+sub connection_options {
+  my ($cdata) = @_;
+  my $custom  = $cdata->{ $cdata->{hostalias} };
+  return ";MultiSubnetFailover=Yes" unless defined $custom;
+  return $custom =~ /MultiSubnetFailover/ ? ";$custom" : ";MultiSubnetFailover=Yes;$custom";
+}
+
+sub conf2json {
+  my ( $xormon, $cdata ) = @_;
+
+  $alias = $cdata->{hostalias};
+  my $db_name            = $cdata->{instance};
+  my $additional_options = connection_options($cdata);
+  my %whitelist          = map { $_ => 1 } @{ $cdata->{dbs} // [] };
+
+  my $driver = SQLServer::get_driver( reset => 1 );
+  die("No usable SQL Server ODBC driver ($driver)") unless ( $driver =~ /^\{/ );
+  $logger->info("ODBC driver: $driver");
+
+  my $dbh = connect_db( $driver, $cdata->{host}, $db_name, $cdata->{port}, $cdata->{username}, $cdata->{password}, $additional_options );
+  die( "Connection failed: " . ( DBI->errstr // "unknown error" ) ) unless $dbh;
+  my %queries = %{ get_queries("CONF") };
+  my @databases = map { $_->{name} } @{ get_query_result( $dbh, $queries{databases}, 'databases', $db_name ) };
+  $dbh->disconnect();
+  @databases = grep { $whitelist{$_} } @databases if ( $cdata->{use_whitelist} );
+
+  my $skip_state = db_skip_load($xormon);
+  my $timestamp  = time;
+  my %perf;
+  for my $database (@databases) {
+    next if ( db_skip_active( $skip_state, $database ) );
+    my $db_dbh = connect_db( $driver, $cdata->{host}, $database, $cdata->{port}, $cdata->{username}, $cdata->{password}, $additional_options );
+    db_skip_result( $skip_state, $database, $db_dbh ? undef : DBI->errstr );
+    unless ($db_dbh) {
+      add_query_error( 'connect', $database, DBI->errstr );
+      next;
+    }
+    my $rows = get_query_result( $db_dbh, $queries{capacity}, 'capacity', $database );
+    $db_dbh->disconnect();
+    next unless ( @{$rows} );
+
+    my $db_id = SQLServer::md5_string("$cdata->{hostcfg_id}-$alias-$database");
+    $perf{sqlserver}{db}{$db_id}{$timestamp} = capacity_from_spaceused( $rows->[0] );
+  }
+  db_skip_save( $xormon, $skip_state );
+  log_query_errors();
+
+  my $collected = defined $perf{sqlserver} ? scalar( keys %{ $perf{sqlserver}{db} } ) : 0;
+  $logger->info( "Capacity collected for $collected of " . scalar(@databases) . " database(s)" );
+
+  return \%perf;
+}
+
+# sp_spaceused @oneresultset = 1 row -> capacity metrics in GB
+sub capacity_from_spaceused {
+  my ($row) = @_;
+
+  my $data              = convert_to_gb( $row->{'data'},              'data' );
+  my $index_size        = convert_to_gb( $row->{'index_size'},        'index_size' );
+  my $reserved          = convert_to_gb( $row->{'reserved'},          'reserved' );
+  my $unallocated_space = convert_to_gb( $row->{'unallocated space'}, 'unallocated space' );
+  my $database_size     = convert_to_gb( $row->{'database_size'},     'database_size' );
+  my $unused            = convert_to_gb( $row->{'unused'},            'unused' );
+
+  return {
+    used      => $data + $index_size,
+    available => $unallocated_space,
+    log_space => $database_size - ( $unallocated_space + $reserved ),
+    unused    => $unused,
+  };
 }
 
 sub apitest {
@@ -328,17 +439,8 @@ sub apitest {
   $use_whitelist = $cdata->{use_whitelist};
   my $odbc_inst          = "/etc/odbcinst.ini";
   my $mvc_dir            = $FindBin::Bin;
-  my $driver_file        = "$mvc_dir/sqlserver_driver.txt";
-  my $additional_options = ";MultiSubnetFailover=Yes";
+  my $additional_options = connection_options($cdata);
 
-  if ( defined $cdata->{$alias} ) {
-    if ( $cdata->{$alias} =~ /MultiSubnetFailover/ ) {
-      $additional_options = ";$cdata->{$alias}";
-    }
-    else {
-      $additional_options .= ";$cdata->{$alias}";
-    }
-  }
 
   #my $test        = Test->new($client);
   my $test = Test->new($client);
@@ -353,12 +455,7 @@ sub apitest {
   my $driver = SQLServer::get_driver();
   chomp($driver);
 
-  if ( $driver eq "err-incodriver" ) {
-    push( @rows, "Incorrect driver in the file \"$driver_file\" " );    #\nFILE contents: $cat");
-    $test->addSection( "Data test", 0, \@rows );
-    return $test->stop();
-  }
-  elsif ( $driver eq "err-driverne" ) {
+  if ( $driver eq "err-driverne" ) {
     push( @rows, "Could't find suitable driver in the file \"$odbc_inst\" \n Follow the installation documentation" );
     $test->addSection( "Data test", 0, \@rows );
     return $test->stop();
@@ -375,16 +472,32 @@ sub apitest {
 
   my $data = get_data( $driver, $ip, $db_name, $port, $username, $password, undef, undef, $additional_options );
   undef @rows;
-  if ( defined $data and $data ne "err" ) {
-    push( @rows, "Data ok." );
-    $test->addSection( "Data test", 1, \@rows );
-    return $test->stop();
-  }
-  else {
+  unless ( ref($data) eq "HASH" ) {
     push( @rows, "Invalid data." );
     $test->addSection( "Data test", 0, \@rows );
     return $test->stop();
   }
+  push( @rows, "Data ok." );
+  $test->addSection( "Data test", 1, \@rows );
+
+  # a login alone is not enough: report missing permissions and every failed collector query
+  my $dbh      = connect_db( $driver, $ip, $db_name, $port, $username, $password, $additional_options );
+  my $problems = $dbh ? check_permissions($dbh) : [];
+  $dbh->disconnect() if $dbh;
+
+  my %seen;
+  for my $e (@query_errors) {
+    next if $seen{"$e->{query}\0$e->{error}"}++;
+    push( @{$problems}, "Query '$e->{query}' failed: $e->{error}" );
+  }
+
+  if ( @{$problems} ) {
+    $test->addSection( "Permissions", 0, $problems, \1 );
+  }
+  else {
+    $test->addSection( "Permissions", 1, ["All checks passed."] );
+  }
+  return $test->stop();
 }
 
 sub get_data {
@@ -398,16 +511,7 @@ sub get_data {
   my $db_id              = shift;
   my $additional_options = shift;
 
-  $_port = ",".$_port;
-  if ($_ip =~ /\\/) {
-    $_port = "";
-  }
-
-  my $dbh = DBI->connect(
-    "DBI:ODBC:driver=$_driver;Server=$_ip$_port;database=$_database;
-               ApplicationIntent=ReadOnly;Encrypt=no$additional_options",
-    $_user, $_password, { PrintError => 0, RaiseError => 0, ReadOnly => 1 }
-  );
+  my $dbh = connect_db( $_driver, $_ip, $_database, $_port, $_user, $_password, $additional_options );
 
   my $time_is_now = time;
   my $err         = DBI->errstr;
@@ -436,7 +540,7 @@ sub get_data {
   my $result = $dbh->do("SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED");
   #trade
   for my $query_name ( keys %queries ) {
-    my $array_ref = get_query_result( $dbh, $queries{$query_name} );
+    my $array_ref = get_query_result( $dbh, $queries{$query_name}, $query_name, $_database );
     $_data{$query_name}{$_database}{data} = $array_ref;
     $_data{$query_name}{$_database}{info}{db_name} = $_database;
   }
@@ -447,19 +551,143 @@ sub get_data {
   return \%_data;
 }
 
+sub connect_db {
+  my ( $_driver, $_ip, $_database, $_port, $_user, $_password, $additional_options ) = @_;
+
+  # a named instance (host\instance) is resolved by the SQL Browser, the port must not be set
+  $_port = $_ip =~ /\\/ ? "" : ",$_port";
+
+  return DBI->connect(
+    "DBI:ODBC:driver=$_driver;Server=$_ip$_port;database=$_database;
+               ApplicationIntent=ReadOnly;Encrypt=no$additional_options",
+    $_user, $_password, { PrintError => 0, RaiseError => 0, ReadOnly => 1 }
+  );
+}
+
+sub accessible_databases {
+  my ($rows) = @_;
+  return undef unless ( $rows && @{$rows} );
+  return { map { $_->{name} => 1 } @{$rows} };
+}
+
+sub db_skip_load {
+  my ($xormon) = @_;
+  my $data = eval { $xormon->getData() };
+  $data = {} unless ( ref($data) eq "HASH" );
+  $data->{db_skip} = {} unless ( ref( $data->{db_skip} ) eq "HASH" );
+  return { data => $data, changed => 0 };
+}
+
+sub db_skip_active {
+  my ( $state, $database ) = @_;
+  my $entry = $state->{data}{db_skip}{$database};
+  return 0 unless ( ref($entry) eq "HASH" );
+  return ( time - ( $entry->{checked} // 0 ) ) < $DB_SKIP_RETRY;
+}
+
+sub db_skip_result {
+  my ( $state, $database, $error ) = @_;
+  my $skip = $state->{data}{db_skip};
+
+  unless ( defined $error ) {
+    if ( delete $skip->{$database} ) {
+      $state->{changed} = 1;
+      $logger->info("Database $database is accessible again, collected every run");
+    }
+    return;
+  }
+
+  # timeout or network error (SQLSTATE 08xxx, HYT00): not specific to this database, try again next run
+  return if ( $error =~ /\(SQL-(?:08|HYT)/ );
+
+  $error =~ s/\s+/ /g;
+  my $since = ref( $skip->{$database} ) eq "HASH" ? $skip->{$database}{since} : time;
+  $skip->{$database} = { since => $since, checked => time, error => $error };
+  $state->{changed} = 1;
+  $logger->error( "Database $database: connection failed, next attempt in " . ( $DB_SKIP_RETRY / 3600 ) . " h: $error" );
+}
+
+sub db_skip_prune {
+  my ( $state, $accessible ) = @_;
+  return unless ($accessible);
+  for my $database ( keys %{ $state->{data}{db_skip} } ) {
+    next if ( $accessible->{$database} );
+    delete $state->{data}{db_skip}{$database};
+    $state->{changed} = 1;
+  }
+}
+
+sub db_skip_save {
+  my ( $xormon, $state ) = @_;
+  my @skipped = sort keys %{ $state->{data}{db_skip} };
+  $logger->info( "Skipping " . scalar(@skipped) . " database(s) after a failed connection: " . join( ", ", @skipped ) ) if (@skipped);
+  return unless ( $state->{changed} );
+  my $rc = eval { $xormon->saveData( $state->{data} ) } // "";
+  $logger->error("Unable to save the list of skipped databases (RC: $rc)") unless ( $rc =~ /^2\d\d$/ );
+}
+
+sub check_permissions {
+  my ($dbh) = @_;
+  my @problems;
+
+  my $perm = get_query_result( $dbh, q(SELECT HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW SERVER STATE') AS view_server_state;), 'permissions', 'master' );
+  if ( @{$perm} && !$perm->[0]{view_server_state} ) {
+    push( @problems, "Missing permission VIEW SERVER STATE: performance counters, waits, CPU and IO statistics are not collected (GRANT VIEW SERVER STATE TO <login>)" );
+  }
+
+  my $no_access = get_query_result( $dbh, q(SELECT name FROM sys.databases WHERE state_desc = 'ONLINE' AND HAS_DBACCESS(name) = 0 ORDER BY name;), 'database_access', 'master' );
+  if ( @{$no_access} ) {
+    my @names = map { $_->{name} } @{$no_access};
+    my $list  = join( ", ", @names[ 0 .. ( $#names < 9 ? $#names : 9 ) ] ) . ( @names > 10 ? ", ..." : "" );
+    push( @problems, "No access to " . scalar(@names) . " database(s) ($list): their capacity, files and filegroups are not collected" );
+  }
+
+  return \@problems;
+}
+
 sub get_query_result {
-  my $_dbh  = shift;
-  my $query = shift;
+  my ( $_dbh, $query, $query_name, $database ) = @_;
   my @array;
 
-  #warn $query;
   my $sth = $_dbh->prepare($query);
-  $sth->execute();
+  unless ( $sth and $sth->execute() ) {
+    add_query_error( $query_name, $database, $sth ? $sth->errstr : $_dbh->errstr );
+    return \@array;
+  }
+
+  # a batch can start with statements that return no result set (USE ...): move to the first one with columns
+  while ( !$sth->{NUM_OF_FIELDS} ) {
+    return \@array unless $sth->{odbc_more_results};
+  }
+
   while ( my $ref = $sth->fetchrow_hashref() ) {
     push( @array, $ref );
   }
+  add_query_error( $query_name, $database, $sth->errstr ) if $sth->err;
 
   return \@array;
+}
+
+sub add_query_error {
+  my ( $query_name, $database, $error ) = @_;
+  $error //= "unknown error";
+  $error =~ s/\s+/ /g;
+  push( @query_errors, { query => $query_name // "?", database => $database // "?", error => $error } );
+}
+
+# One log line per distinct failure instead of a DBI warning per database and fetch
+sub log_query_errors {
+  my %grouped;
+  for my $e (@query_errors) {
+    push( @{ $grouped{ $e->{query} }{ $e->{error} } }, $e->{database} );
+  }
+  for my $query ( sort keys %grouped ) {
+    for my $error ( sort keys %{ $grouped{$query} } ) {
+      my @dbs    = @{ $grouped{$query}{$error} };
+      my $sample = join( ", ", @dbs[ 0 .. ( $#dbs < 4 ? $#dbs : 4 ) ] ) . ( @dbs > 5 ? ", ..." : "" );
+      $logger->error( "Query '$query' failed on " . scalar(@dbs) . " database(s) ($sample): $error" );
+    }
+  }
 }
 
 sub make_perf {
@@ -471,7 +699,6 @@ sub make_perf {
     c_counters  => 1,
     counters    => 1,
     wait_events => 1,
-    capacity    => 1,
   );
 
   my %perf;
@@ -980,14 +1207,28 @@ sub get_queries {
    exec sp_spaceused @oneresultset = 1
   );
 
+  my $accessible_dbs = q(
+  IF OBJECT_ID('sys.dm_hadr_availability_replica_states') IS NULL
+    SELECT name FROM sys.databases WHERE state_desc = 'ONLINE' AND HAS_DBACCESS(name) = 1 ORDER BY name;
+  ELSE
+    EXEC('SELECT d.name FROM sys.databases AS d
+      WHERE d.state_desc = ''ONLINE'' AND HAS_DBACCESS(d.name) = 1
+        AND NOT EXISTS (
+          SELECT 1 FROM sys.dm_hadr_availability_replica_states AS ars
+          INNER JOIN sys.availability_replicas AS ar ON ar.replica_id = ars.replica_id
+          WHERE ars.replica_id = d.replica_id AND ars.role_desc = ''SECONDARY''
+            AND ar.secondary_role_allow_connections_desc = ''NO'')
+      ORDER BY d.name;');
+  );
+
   my $hostname = q(
-    select host_name() as hostname;
+    SELECT CAST(SERVERPROPERTY('ComputerNamePhysicalNetBIOS') AS nvarchar(128)) AS hostname;
   );
 
   my %queries = (
-    hostname => $hostname,
-    capacity => $size,
-    db_list  => $dbs,
+    hostname       => $hostname,
+    db_list        => $dbs,
+    accessible_dbs => $accessible_dbs,
 ##    datafiles   => $datafiles,
     datafiles2 => $datafiles2,
     counters   => $p_counters,
@@ -1003,10 +1244,19 @@ sub get_queries {
     wait_events => $waitevents_l,
   );
   my %multidata = (
-    capacity   => $size,
     datafiles2 => $datafiles2,
     flgrps     => $filegroups,
   );
+
+  # hourly conf task, one connection per database
+  my %conf = (
+    databases => $accessible_dbs,
+    capacity  => $size,
+  );
+
+  if ( $multidata && $multidata eq "CONF" ) {
+    return \%conf;
+  }
   if ($multidata) {
     return \%multidata;
   }
@@ -1025,7 +1275,6 @@ sub make_conf {
     m1         => 1,
     m2         => 1,
     m3         => 1,
-    capacity   => 1,
     hostname   => 1,
   );
 
@@ -1054,24 +1303,6 @@ sub make_conf {
             $value =~ s/[\r\n]//g;
             $perf{_cluster}{main}{cluster}[0]{$key} = $value;
           }
-        }
-      }
-    }
-    elsif ( $type eq "capacity" ) {
-      for my $_db_name ( keys %{ $_data{$type} } ) {
-        foreach my $row ( @{ $_data{$type}{$_db_name}{data} } ) {
-          my %row_dup = %{$row};
-
-          my $_data              = convert_to_gb( $row->{'data'},              'data' );
-          my $_index_size        = convert_to_gb( $row->{'index_size'},        'index_size' );
-          my $_reserved          = convert_to_gb( $row->{'reserved'},          'reserved' );
-          my $_unallocated_space = convert_to_gb( $row->{'unallocated space'}, 'unallocated space' );
-          my $_database_size     = convert_to_gb( $row->{'database_size'},     'database_size' );
-          my $_unused            = convert_to_gb( $row->{'unused'},            'unused' );
-          $perf{$type}{$_db_name}{used}      = $_data + $_index_size;
-          $perf{$type}{$_db_name}{available} = $_unallocated_space;
-          $perf{$type}{$_db_name}{log_space} = $_database_size - ( $_unallocated_space + $_reserved );
-          $perf{$type}{$_db_name}{unused}    = $_unused;
         }
       }
     }

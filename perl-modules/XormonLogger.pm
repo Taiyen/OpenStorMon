@@ -14,6 +14,10 @@ $Term::ANSIColor::AUTORESET = 1;
 sub new {
   my ( $self, $hwtype, $devuid, $alias, $colored, $debug ) = @_;
 
+  # $alias comes from the decoded task payload (characters), while the log file
+  # names and line prefixes built from it are bytes - encode it once here.
+  utf8::encode($alias) if defined $alias && utf8::is_utf8($alias);
+
   my $o = {};
   $o->{hwtype}      = $hwtype;
   $o->{alias}       = $alias;
@@ -23,7 +27,7 @@ sub new {
   my $logdir = dirname( $ENV{pm_err_log_path} );
 
   if ( !-d "$logdir/$hwtype" ) {
-    mkdir( "$logdir/$hwtype", 0755 ) || Xormin::log( "Cannot mkdir $logdir/$hwtype $!" . __FILE__ . ":" . __LINE__ ) && exit;
+    mkdir( "$logdir/$hwtype", 0755 ) || Xormon::log( "Cannot mkdir $logdir/$hwtype $!" . __FILE__ . ":" . __LINE__ ) && exit;
   }
 
   if ( !-f "$logdir/$hwtype/${devuid}_${alias}.alias" ) {
@@ -34,7 +38,9 @@ sub new {
   my $fstderr = "$logdir/$hwtype/$devuid.err.log";
 
   open( $o->{stdout}, ">>", $fstdout );
+  binmode( $o->{stdout}, ':utf8' );
   open( $o->{stderr}, '>>', $fstderr );
+  binmode( $o->{stderr}, ':utf8' );
 
   if ($colored) {
     $o->{colored} = 1;
@@ -50,6 +56,7 @@ sub _logline {
   if ($text) {
     my $act_time = localtime();
     chomp($text);
+    utf8::encode($text) if utf8::is_utf8($text);
     my $FH = $self->{$channel};
     $| = 1;
     if ($self->{colored}) {
@@ -59,8 +66,10 @@ sub _logline {
       print $FH ( "$act_time [PID $$] : $text\n" );
     }
     if ($channel eq 'stdout'){
+      binmode( STDOUT, ':utf8' );
       print STDOUT "[$self->{'alias'}] $text\n";
     } else {
+      binmode( STDERR, ':utf8' );
       print STDERR "[$self->{'alias'}] $text\n";
     }
   }

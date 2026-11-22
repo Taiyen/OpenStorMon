@@ -22,8 +22,9 @@ import {
 } from 'react';
 import { useAppGlobStore } from "src/appGlobalStore";
 import { getMenuFavorites } from "src/component/breadcrumb/menuFavoritesService";
-import { GridScope } from 'src/component/grid/Grid';
-import { ColProps } from "src/component/grid/gridTypes";
+import { XmScopeLock, XmScopeLockTooltip } from 'src/component/scopeLock/XmScopeLock';
+import { XmTableScope } from 'src/component/table/XmTable';
+import { ColProps } from "src/component/table/tableTypes";
 import { usePrompt } from 'src/hook/usePrompt';
 import { Log } from 'src/service/log.service';
 import { GLOB } from 'src/util/Glob';
@@ -158,7 +159,11 @@ const EditableCell: FC<EditableCellProps> = ({
   let childNode = children;
 
   if (editable) {
-    childNode = editing ? (
+    childNode = record.readonly ? (
+      <div className='editable-cell-value-wrap xm-aliases-cell-locked'>
+        {children}
+      </div>
+    ) : editing ? (
       <Form.Item
         className='xm-aliases-edit-form-item'
         name={dataIndex}
@@ -205,7 +210,7 @@ type EditableTableProps = Parameters<typeof Table>[0];
 type ColumnTypes = Exclude<EditableTableProps['columns'], Iitem>;
 
 const AliasesTable: FC = () => {
-  const [gs] = useState(() => new GridScope<Iitem>('plain'));
+  const [tscope] = useState(() => new XmTableScope<Iitem>('plain'));
   const {
     aliasesData,
     setAliasesData,
@@ -215,16 +220,14 @@ const AliasesTable: FC = () => {
     setOriginalAliasesData,
     setUseReset,
     tableKey,
-    filteredData,
     setFilteredData,
     selectedRowKeys,
     setSelectedRowKeys,
+    hideReadonly,
   } = useContext(AliasesContext);
 
   const [isUnSavedAliases, setIsUnSavedAliases] = useState(false);
   const [pageSize, setPageSize] = useState(200);
-  // Shift+Click anchor, by item_id.
-  const anchorKeyRef = useRef<string | null>(null);
 
   const { readonly } = GLOB.userInfo;
 
@@ -246,80 +249,26 @@ const AliasesTable: FC = () => {
 
   useEffect(() => {
     setSelectedRowKeys([]);
-    anchorKeyRef.current = null;
   }, [tableKey, setSelectedRowKeys]);
 
   // O(1) lookup set for alias validation (js-set-map-lookups)
   const aliasSet = useMemo(() => new Set(aliasesData.map(item => item.alias)), [aliasesData]);
 
-  // Display order for Shift ranges — mirror the table's alias sort (new rows are appended unsorted).
-  const visibleData = useMemo(
-    () => (filteredData.length > 0 ? filteredData : [...aliasesData].sort((a, b) => a.alias.localeCompare(b.alias))),
-    [filteredData, aliasesData]
+  const displayData = useMemo(
+    () => (hideReadonly ? aliasesData.filter((item) => !item.readonly) : aliasesData),
+    [hideReadonly, aliasesData]
   );
-  const indexByKey = useMemo(() => {
-    const map = new Map<string, number>();
-    visibleData.forEach((item, index) => map.set(item.item_id, index));
-    return map;
-  }, [visibleData]);
-
-  // Shift+Click range toggle by the clicked row's state (AntD native deselect is all-or-nothing).
-  const applyShiftRange = useCallback((record: Iitem) => {
-    const targetIndex = indexByKey.get(record.item_id) ?? -1;
-    if (targetIndex === -1) return;
-
-    const anchorIndex = anchorKeyRef.current !== null ? (indexByKey.get(anchorKeyRef.current) ?? -1) : -1;
-
-    // No anchor yet → single toggle and set the anchor.
-    if (anchorIndex === -1) {
-      anchorKeyRef.current = record.item_id;
-      setSelectedRowKeys((prev) =>
-        prev.some((key) => String(key) === record.item_id)
-          ? prev.filter((key) => String(key) !== record.item_id)
-          : [...prev, record.item_id]
-      );
-      return;
-    }
-
-    const start = Math.min(anchorIndex, targetIndex);
-    const end = Math.max(anchorIndex, targetIndex);
-    const rangeKeys = visibleData.slice(start, end + 1).map((item) => item.item_id);
-
-    setSelectedRowKeys((prev) => {
-      // Clicked row unselected → select the range; selected → deselect the range.
-      if (!prev.some((key) => String(key) === record.item_id)) {
-        return [...new Set([...prev, ...rangeKeys])];
-      }
-      const rangeSet = new Set(rangeKeys);
-      return prev.filter((key) => !rangeSet.has(String(key)));
-    });
-  }, [indexByKey, visibleData, setSelectedRowKeys]);
 
   const rowSelection = useMemo(() => ({
     selectedRowKeys,
-    // Shift handled in onRow; ignore AntD's native range result.
-    onChange: (newSelectedRowKeys: Key[], _rows: Iitem[], info: { type: string }) => {
-      if (info?.type === 'multiple') return;
-      setSelectedRowKeys(newSelectedRowKeys);
-    },
+    onChange: (newSelectedRowKeys: Key[]) => setSelectedRowKeys(newSelectedRowKeys),
     getCheckboxProps: (record: Iitem) => ({
-      disabled: readonly,
+      disabled: readonly || record.readonly === true,
       name: record.item_id,
     }),
+    renderCell: (_value: boolean, record: Iitem, _index: number, originNode: ReactNode) =>
+      record.readonly ? <XmScopeLockTooltip>{originNode}</XmScopeLockTooltip> : originNode,
   }), [selectedRowKeys, setSelectedRowKeys, readonly]);
-
-  const onRow = useCallback((record: Iitem) => ({
-    onClickCapture: (event: React.MouseEvent) => {
-      if (event.shiftKey) {
-        // Capture-phase: stopPropagation + the onChange type==='multiple' guard neutralize AntD's native shift.
-        event.preventDefault();
-        event.stopPropagation();
-        applyShiftRange(record);
-      } else {
-        anchorKeyRef.current = record.item_id;
-      }
-    },
-  }), [applyShiftRange]);
 
   const refreshMenuFavorites = async () => {
     const response = await getMenuFavorites();
@@ -428,7 +377,9 @@ const AliasesTable: FC = () => {
       width: 60,
       render: (_: unknown, record: Iitem) =>
         aliasesDataLength >= 1 ? (
-          readonly || selectedRowKeys.length > 0 ? (
+          record.readonly ? (
+            <XmScopeLock className='xm-aliases-delete-icon' />
+          ) : readonly || selectedRowKeys.length > 0 ? (
             <DeleteOutlined className='xm-aliases-delete-icon xm-aliases-delete-icon-disabled' />
           ) : (
             <Popconfirm
@@ -522,19 +473,19 @@ const AliasesTable: FC = () => {
     , [aliasesDataLength, pageSize]);
 
   return (
-    <gs.Grid
+    <tscope.XmTable
       tableLayout="fixed"
       key={tableKey}
       components={components}
-      dataSource={aliasesData}
+      dataSource={displayData}
       columns={columns}
       loading={isLoadingData}
       rowKey={(record: Iitem) => record.item_id}
+      rowClassName={(record: Iitem) => (record.readonly ? 'xm-scope-locked-row' : '')}
       onChange={handleTableChange}
       pagination={pagination}
-      topOffset={170}
+      fillHeight
       rowSelection={rowSelection}
-      onRow={onRow}
     />
   );
 };

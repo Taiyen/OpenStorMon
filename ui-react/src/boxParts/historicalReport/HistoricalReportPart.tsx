@@ -10,7 +10,8 @@ import dayjs from "dayjs";
 import { PropsWithChildren, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { XmBreadcrumb } from 'src/component/breadcrumb/XmBreadcrumb';
 import { TimeRange } from 'src/component/dataTimePicker/XmDateTimePicker';
-import XmRangeDatePicker, { RANGE_PICKER_PRESETS } from 'src/component/dataTimePicker/XmRangeDatePicker';
+import XmRangeDatePicker from 'src/component/dataTimePicker/XmRangeDatePicker';
+import { RANGE_PICKER_PRESETS } from 'src/component/dataTimePicker/rangePickerPresets';
 import { XmModal } from 'src/component/modal/XmModal';
 import { XmSelect } from 'src/component/select/XmSelect';
 import { CustomFormCompProps } from 'src/component/selectItems/comp/Items';
@@ -51,7 +52,7 @@ const HistoricalReportPart = ({ box: { items } }: Props) => {
   const lastFetchedSubs = useRef<Record<'cls' | 'hwType', string>>({ cls: undefined, hwType: undefined });
   const [subsystems, setSubsystems] = useState<Subsystem[]>([]);
   const [isLoadingReport, setIsLoadingReport] = useState(false);
-  const reportData = useRef<Page>();
+  const reportData = useRef<Page>(undefined);
   const [activeTab, setActiveTab] = useState<string>('config');
 
   const handleValuesChange = (changedValues: Partial<FormData>) => {
@@ -123,7 +124,7 @@ const HistoricalReportPart = ({ box: { items } }: Props) => {
         <Form.Item name='parent_id' label='Device' rules={[{ required: true, message: '' }]}>
           <XmSelect className='xm-device-select'
             placeholder='Select device'
-            filterSort={(a, b) => GLOB.naturalSort(a.label, b.label)}
+            showSearch={{ filterSort: (a, b) => GLOB.naturalSort(a.label, b.label) }}
             options={items.map(item => ({
               label: item.label,
               value: item.item_id,
@@ -255,7 +256,8 @@ const MetricsList = ({ cls, hwType, subsystem, parent, formPathIndx, cardLabel, 
   const [showModal, modalContextHolder] = usePreviewModal();
   const [isItemSelectOpen, setIsItemSelectOpen] = useState(false);
 
-  const handlePreview = cgPreviewHandler(cls, hwType, subsystem, showModal)([form.getFieldValue('rule')]);
+  const rule = Form.useWatch('rule', form);
+  const handlePreview = cgPreviewHandler(cls, hwType, subsystem, showModal)([rule]);
   const loadMetrics = useCallback((rule: RuleGroup) => {
     onRuleChange(rule);
     setIsLoading(true);

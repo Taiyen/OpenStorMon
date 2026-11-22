@@ -36,10 +36,39 @@
     grid-template-columns: 1fr 2fr 4em auto;
     grid-template-rows: auto;
     align-items: stretch;
+    transition: border-color 0.2s, box-shadow 0.2s;
+
+    &:hover {
+      border-color: var(--ant-color-primary-hover);
+    }
+
+    &:focus-within {
+      border-color: var(--ant-color-primary);
+      box-shadow: 0 0 0 var(--ant-control-outline-width) var(--ant-control-outline);
+    }
 
     &.xm-error {
       border-color: @xm-danger;
+
+      &:hover {
+        border-color: var(--ant-color-error-border-hover);
+      }
+
+      &:focus-within {
+        border-color: @xm-danger;
+        box-shadow: 0 0 0 var(--ant-control-outline-width) var(--ant-color-error-outline);
+      }
     }
+  }
+
+  .xm-link-error {
+    color: @xm-danger;
+    font-size: 0.85em;
+    line-height: 1.5;
+    padding: 0.15em 0.6em 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .xm-sep-left {
@@ -64,6 +93,8 @@
   .xm-link-list {
     max-height: 23.2em;
     overflow-y: auto;
+    padding: var(--ant-control-outline-width);
+    margin: calc(-1 * var(--ant-control-outline-width));
 
     >div {
       flex-shrink: 0;
@@ -72,6 +103,11 @@
 
   .xm-link-input.ant-input-status-error::placeholder {
     color: @xm-danger;
+  }
+
+  // focus is shown on the row border
+  .xm-link-box .xm-link-input:focus-visible {
+    outline: none;
   }
 
   .ant-btn.xm-link-delete {

@@ -19,6 +19,9 @@ export abstract class DateUtil {
   static readonly TIME_FORMAT = 'HH:mm';
   static readonly DATETIME_FORMAT = 'YYYY-MM-DD HH:mm';
 
+  /** Includes milliseconds, so re-reading a date in another timezone loses no precision */
+  private static readonly WALL_CLOCK_FORMAT = 'YYYY-MM-DD HH:mm:ss.SSS';
+
   /**
    * Target timezone offset in milliseconds minus client browser timezone offset
    */
@@ -30,6 +33,32 @@ export abstract class DateUtil {
     dayjs.tz.setDefault(timezone);
     const offsetTarget = dayjs().tz().utcOffset() * 60 * 1000;
     DateUtil._offset = offsetTarget - DateUtil.OFFSET_BROWSER;
+  }
+
+  /**
+   * Current time in the display timezone, the one set by {@link setOffset}. Use instead of
+   * `dayjs()` wherever the user reads the result, such as date picker presets.
+   */
+  static now() {
+    return dayjs().tz();
+  }
+
+  /**
+   * Same instant, shown with the display timezone's digits. For values handed *to* a date
+   * picker, whose input would otherwise read in the browser's timezone.
+   */
+  static toDisplayTz<T extends dayjs.Dayjs | null | undefined>(date: T): T {
+    return (date ? date.tz() : date) as T;
+  }
+
+  /**
+   * Same digits, re-read as the display timezone. For values coming back *from* a date picker,
+   * where what the user saw is what they meant. Does nothing to values that already carry the
+   * display timezone, so in practice it only fixes hand-typed text, which the picker parses in
+   * the browser's timezone.
+   */
+  static fromDisplayTz<T extends dayjs.Dayjs | null | undefined>(date: T): T {
+    return (date ? dayjs.tz(date.format(DateUtil.WALL_CLOCK_FORMAT)) : date) as T;
   }
 
   /**
@@ -58,6 +87,15 @@ export abstract class DateUtil {
    */
   static getShortDate(date?: DateTypes) {
     return dayjs(date).tz().format('MMM DD, YYYY');
+  }
+
+  /**
+   * Returns date formatted as 'MMM D, YYYY HH:mm'
+   * @param date date to format
+   * @returns
+   */
+  static getShortDateWithTime(date?: DateTypes) {
+    return dayjs(date).tz().format('MMM D, YYYY HH:mm');
   }
 
   /**

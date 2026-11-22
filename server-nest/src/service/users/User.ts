@@ -1,36 +1,55 @@
 import { HttpException, HttpStatus, Module, UnauthorizedException } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { Group } from '@xormon/common/groupsResponse.dto';
-import { RegisterUserDTO, UpdateLoggedUserDTO, UpdateUserDTO } from '@xormon/common/usersResponse.dto';
+import { Group } from '@dto/groupsResponse.dto';
+import { RegisterUserDTO, UpdateLoggedUserDTO, UpdateUserDTO } from '@dto/usersResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { Dashboard } from '@xormon/entity/dashboard.entity';
-import { Group as GroupEntity } from '@xormon/entity/group.entity';
-import { GroupLdapGroup } from '@xormon/entity/groupLdapGroup.entity';
-import { User as UserEntity } from '@xormon/entity/user.entity';
+import { Dashboard } from '@entity/dashboard.entity';
+import { Group as GroupEntity } from '@entity/group.entity';
+import { GroupLdapGroup } from '@entity/groupLdapGroup.entity';
+import { User as UserEntity } from '@entity/user.entity';
 import { Request } from 'express';
+import { SessionData } from 'express-session';
 import { In, IsNull, LessThan, LessThanOrEqual } from 'typeorm';
 import { App } from '../configuration/App';
 import { ApiKey } from '../public/ApiKey';
 import { RecentlySearchedWrapper } from '../search/RecentlySearchedWrapper';
 import { Settings } from '../configuration/Settings';
-import { Version } from '@xormon/entity/version.entity';
-import { auditEventId } from '@xormon/entity/auditEvent.entity';
-import { Audit as AuditEntity} from '@xormon/entity/audit.entity';
+import { Version } from '@entity/version.entity';
+import { auditEventId } from '@entity/auditEvent.entity';
+import { Audit as AuditEntity } from '@entity/audit.entity';
 import { Audit} from '@xormon/service/configuration/Audit';
 import { XormonException } from '@xormon/exception/xormon.exception';
 import { StatusCodeParser } from 'ldapts';
-import { PasswordUtil } from "@xormon/common/util/PasswordUtil";
+import { PasswordUtil } from "@common/util/PasswordUtil";
 import { SettingKey } from "@dto/settings.dto";
-import { Session } from '@xormon/entity/session.entity';
+import { Session } from '@entity/session.entity';
 import { AlertingGroup } from "../../entity/alertingGroup.entity";
-import { Report } from '@xormon/entity/report.entity';
-import { UserPasswordHistory } from '@xormon/entity/userPasswordHistory.entity';
+import { Report } from '@entity/report.entity';
+import { UserPasswordHistory } from '@entity/userPasswordHistory.entity';
+import { DashboardGroup } from "../../entity/dashboardGroup.entity";
+import { XORMON_TOKEN } from '@xormon/service/token/tokenCookie';
+import { DashboardGraph } from "../../common/dashboard.dto";
+
+/** What login stores in the session, see SessionController.doLogin. */
+declare module 'express-session' {
+  interface SessionData {
+    userId?: number;
+    isAdmin?: boolean;
+    groups?: number[];
+    wsToken?: string;
+  }
+}
+
+/** Session data as stored in the DB, without the live express-session methods. */
+export type StoredSession = Partial<SessionData>;
 
 @Module({
   imports: [TypeOrmModule.forFeature([UserEntity])],
 })
 export class User {
   static bcrypt = require('bcryptjs');
+  private static readonly DEFAULT_FAILED_LOGIN_ATTEMPTS_LIMIT = 10;
+  private static readonly UPDATABLE_FIELDS = ['email', 'timezone', 'password', 'configuration', 'groups_id', 'active', 'locked', 'readonly', 'passwordNeverExpires'];
   private static readonly MAX_STORED_PASSWORD_HISTORY = 10;
 
   /**
@@ -231,56 +250,42 @@ export class User {
     return req.session['wsToken'];
   }
 
-  static async getUserIdByWsToken(wsToken: string) {
+  /** @returns the stored session data behind a ws token, null when no session carries it */
+  static async getSessionByWsToken(wsToken: string): Promise<StoredSession | null> {
     const session = await getDataSource()
       .getRepository(Session)
       .createQueryBuilder('session')
-      .select()
-      .where('session.sess ::jsonb @> :sess', {
-        sess: {
-          wsToken: wsToken
-        }
-      })
+      .where('session.sess ::jsonb @> :sess', { sess: { wsToken } })
       .getOne();
 
-    if (session) {
-      return session.sess['userId'];
-    } else {
-      return null;
+    return (session?.sess as StoredSession) ?? null;
+  }
+
+  static async getUserIdByWsToken(wsToken: string): Promise<number | null> {
+    return (await User.getSessionByWsToken(wsToken))?.userId ?? null;
+  }
+
+  /** Loads the user of a session; the groups of LDAP and SSO users are resolved at login and live only there. */
+  static async getUserBySession(sess: StoredSession, withGroups: boolean = false): Promise<UserEntity> {
+    const user = await getDataSource().getRepository(UserEntity).findOne({
+      where: { user_id: sess.userId },
+      relations: withGroups ? { groups: true, _ldap: true } : undefined,
+    });
+
+    if ((user.ldap_id || user.sso_server) && withGroups && Array.isArray(sess.groups)) {
+      user.groups = await getDataSource().getRepository(GroupEntity).findBy({ group_id: In(sess.groups) });
     }
+
+    if (user.configuration === null) {
+      user.configuration = {};
+    }
+
+    return user;
   }
 
   static async getUserByRequest(req: Request, withGroups: boolean = false): Promise<UserEntity> {
     if (req.session['userId']) {
-      // User by session
-
-      const user = withGroups
-        ? await getDataSource().getRepository(UserEntity).findOne({
-          where: {
-            user_id: req.session['userId']
-          }, relations: {
-            groups: true,
-            _ldap: true,
-          }
-        })
-        : await getDataSource().getRepository(UserEntity).findOneBy({
-          user_id: req.session['userId']
-        });
-
-      if ((user.ldap_id || user.sso_server) && withGroups && Array.isArray(req.session['groups'])) {
-        // tmp solution
-        user.groups = await getDataSource().getRepository(GroupEntity).findBy({
-          group_id: In(req.session['groups'])
-        });
-      }
-
-      if (user.configuration === null) {
-        user.configuration = {};
-      }
-
-      return user;
-
-
+      return User.getUserBySession(req.session, withGroups);
     } else if (req.header('apiKey') || req.header('apikey')) {
       const user = await ApiKey.getUserByRequest(req, withGroups);
 
@@ -292,6 +297,7 @@ export class User {
         const groups = await getDataSource().getRepository(GroupLdapGroup).find({
           where: {
             ldap_id: user.ldap_id,
+            ldap_group: In(user.ldap_groups?.map(g => g.ldap_group) || [])
           },
           relations: {
             _group: true,
@@ -307,10 +313,10 @@ export class User {
 
       return user;
 
-    } else if (req.cookies['xormon-token'] || (req.header('authorization') && req.header('authorization').includes('Bearer'))) {
+    } else if (req.cookies[XORMON_TOKEN] || (req.header('authorization') && req.header('authorization').includes('Bearer'))) {
       // user by JWT token
 
-      const codedToken = req.cookies['xormon-token'] ? req.cookies['xormon-token'] : req.header('authorization').replace('Bearer ', '');
+      const codedToken = req.cookies[XORMON_TOKEN] ? req.cookies[XORMON_TOKEN] : req.header('authorization').replace('Bearer ', '');
 
       const jwt = require('jsonwebtoken');
       const secret = App.getSecret();
@@ -417,6 +423,16 @@ export class User {
       });
 
       if (dashboard) {
+        // create default group
+        await getDataSource().getRepository(DashboardGroup).save({
+          dashboard_id: dashboard.dashboard_id,
+          label: 'DefaultGroup',
+          width: 6,
+          height: 2,
+          x: DashboardGraph.DEFAULT_COORDINATE,
+          y: DashboardGraph.DEFAULT_COORDINATE
+        });
+
         registered.dashboard_id = dashboard.dashboard_id;
         await entityManager.getRepository(UserEntity).save(registered);
       }
@@ -439,7 +455,7 @@ export class User {
     }
 
     for (const updateItem in update) {
-      if (updateItem === 'username') {
+      if (!User.UPDATABLE_FIELDS.includes(updateItem)) {
         continue;
       }
 
@@ -559,19 +575,21 @@ export class User {
           }
         }
 
-      } else if (['active', 'readonly'].includes(updateItem)) {
-        if (user.user_id !== 1) {
+      } else if (updateItem === 'readonly') {
+        if (user.user_id !== 1 && typeof update[updateItem] === 'boolean') {
           user[updateItem] = update[updateItem];
         }
-      } else if (typeof update[updateItem] === "boolean") {
-        user[updateItem] = update[updateItem];
+      } else if (updateItem === 'passwordNeverExpires') {
+        if (typeof update[updateItem] === 'boolean') {
+          user[updateItem] = update[updateItem];
+        }
       } else if (updateItem === "email") {
         if (update[updateItem] === '') {
           user[updateItem] = null;
         } else {
           user[updateItem] = update[updateItem] ? update[updateItem] : user[updateItem];
         }
-      } else {
+      } else if (updateItem === 'timezone') {
         user[updateItem] = update[updateItem] ? update[updateItem] : user[updateItem];
       }
 
@@ -586,25 +604,47 @@ export class User {
     }
   }
 
+  /**
+   * LDAP and SSO accounts are authenticated externally, so the automatic failed-attempt lockout skips them.
+   * An admin can still lock them manually.
+   * @param user user with its LDAP / SSO binding columns loaded
+   * @returns true when failed attempts must not count or lock the account
+   */
+  static isLockingExempt(user: Pick<UserEntity, 'ldap_id' | 'sso_server'> | null | undefined): boolean {
+    return !!(user?.ldap_id || user?.sso_server);
+  }
+
+  // SSO accounts log in through OIDC only, so the local login never matches them
+  private static localLoginWhere(username: string) {
+    return { username, sso_server: IsNull() };
+  }
+
+  /**
+   * Account the local (username + password) login works with.
+   * @param username submitted username
+   * @returns the local or LDAP user, null for an unknown or SSO-only username
+   */
+  static async findLocalLoginUser(username: string) {
+    if (!username) {
+      return null;
+    }
+    return await getDataSource().getRepository(UserEntity).findOneBy(this.localLoginWhere(username));
+  }
+
   static async incrementLoginAttempt(username: string) {
-    const failedLoginAttempts = await getDataSource()
-      .getRepository(UserEntity)
-      .findOne({
-        where: { username },
-        select: ['failed_login_attempts']
-      })
+    const user = await this.findLocalLoginUser(username);
     try {
-      if (!failedLoginAttempts) {
+      if (!user) {
         throw new XormonException(`User with username "${username}" not found.`, HttpStatus.NOT_FOUND);
       }
-      const settings = await Settings.get({
-        keys: ['GLOB_FAILED_LOGIN_ATTEMPTS_LIMIT']
-      })
-      const failedLoginAttemptsLimitSettings = settings['GLOB_FAILED_LOGIN_ATTEMPTS_LIMIT'];
+      if (this.isLockingExempt(user)) {
+        return;
+      }
+      const failedLoginAttemptsLimit = await this.getFailedLoginAttemptsLimit();
 
       // prevent integer overflow in db
-      if (!(failedLoginAttempts.failed_login_attempts > (+failedLoginAttemptsLimitSettings) + 100)) {
-        await getDataSource().getRepository(UserEntity).increment({ username }, 'failed_login_attempts', 1);
+      if (!(user.failed_login_attempts > failedLoginAttemptsLimit + 100)) {
+        await getDataSource().getRepository(UserEntity).increment(this.localLoginWhere(username), 'failed_login_attempts', 1);
       }
     } catch (e) {
       console.error('Error', e);
@@ -612,16 +652,16 @@ export class User {
   }
 
   static async resetLoginAttempts(username: string) {
-    return await getDataSource().getRepository(UserEntity).update({ username }, { failed_login_attempts: 0, locked: false });
+    return await getDataSource().getRepository(UserEntity).update(this.localLoginWhere(username), { failed_login_attempts: 0, locked: false });
   }
 
   // only admin can lock/unlock user
   static async lockUserByUsername(username: string) {
-    await getDataSource().getRepository(UserEntity).update({ username }, { locked: true })
+    await getDataSource().getRepository(UserEntity).update(this.localLoginWhere(username), { locked: true })
   }
 
   static async unlockUserByUsername(username: string) {
-    await getDataSource().getRepository(UserEntity).update({ username }, { locked: false })
+    await getDataSource().getRepository(UserEntity).update(this.localLoginWhere(username), { locked: false })
   }
 
   static async isUserLocked(username: string): Promise<boolean | null> {
@@ -635,24 +675,29 @@ export class User {
     return user ? user.locked : null;
   }
 
-  static async checkLoginAttemptsLimit(username: string) {
-    const settings = await Settings.get({
-      keys: ['GLOB_FAILED_LOGIN_ATTEMPTS_LIMIT']
-    })
-    const failedLoginAttemptsLimitSettings = settings['GLOB_FAILED_LOGIN_ATTEMPTS_LIMIT'];
+  static async getFailedLoginAttemptsLimit(): Promise<number> {
+    const key = SettingKey.GLOB.get('FAILED_LOGIN_ATTEMPTS_LIMIT');
+    const settings = await Settings.get({ keys: [key] });
+    const limit = Math.floor(Number(settings[key]));
+    if (settings[key] == null || settings[key] === '' || !Number.isFinite(limit) || limit < 1) {
+      return this.DEFAULT_FAILED_LOGIN_ATTEMPTS_LIMIT;
+    }
+    return limit;
+  }
 
-    const failedLoginAttempts = await getDataSource()
-      .getRepository(UserEntity)
-      .findOne({
-        where: { username },
-        select: ['failed_login_attempts']
-      })
+  static async checkLoginAttemptsLimit(username: string) {
+    const failedLoginAttemptsLimit = await this.getFailedLoginAttemptsLimit();
+
+    const user = await this.findLocalLoginUser(username);
     try {
-      if (failedLoginAttempts.failed_login_attempts >= Number(failedLoginAttemptsLimitSettings) - 1) {
+      // unknown or SSO-only username: nothing to lock
+      if (!user || this.isLockingExempt(user)) {
+        return;
+      }
+
+      if (user.failed_login_attempts >= failedLoginAttemptsLimit - 1) {
         await this.lockUserByUsername(username);
         throw new XormonException("Your account is locked due to failed login attempts", HttpStatus.FORBIDDEN)
-      } else {
-        await this.unlockUserByUsername(username)
       }
     } catch (e) {
       console.error('Error', e);

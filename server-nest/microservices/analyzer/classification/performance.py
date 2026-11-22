@@ -58,6 +58,8 @@ def process_dataframe_series(payload):
     compound_interval       = payload["compound_interval"]
     debug_print             = payload["debug_print"]
     debug_plot              = payload["debug_plot"]
+    use_sensitivity         = payload["use_sensitivity"]
+    sensitivity             = payload["sensitivity"]
 
     series = np.nan_to_num(series,0)
 
@@ -72,7 +74,10 @@ def process_dataframe_series(payload):
 
     time_delta = time.perf_counter()
 
-    labels = classification_function(series)
+    if use_sensitivity:
+        labels = classification_function(series, sensitivity=sensitivity)
+    else:
+        labels = classification_function(series)
 
     time_delta = time.perf_counter() - time_delta
 
@@ -143,6 +148,8 @@ def evaluate_classifier(
         benchmark_type='default',
         timers=True,
         benchmark_dataset='vm', # create dataset iterator instead of passed df (?)
+        sensitivity=50,
+        use_sensitivity=False
     ):
     """
     Runs detection on provided dataframe.
@@ -185,6 +192,8 @@ def evaluate_classifier(
             "debug_print": False,
             "debug_plot": debug_plot,
             "timers": True,
+            "sensitivity": sensitivity,
+            "use_sensitivity": use_sensitivity,
         }
         payloads.append(payload)
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 const useHourGlass = (deps: React.DependencyList, timeout?: number): [boolean, () => void] => {
   const [timeIsUp, setTimeIsUp] = useState(true);
-  const timer = useRef<number>();
+  const timer = useRef<number>(undefined);
   const loaded = useRef(false);
 
   const resetTimer = useCallback(() => {

@@ -1,6 +1,6 @@
 import { UnifiedDrivesConfigurationPage } from '../../../tapelibrary/base/UnifiedDrivesConfigurationPage';
 import { TS4500DriveDataLoader } from '../../data-loaders/TS4500DriveDataLoader';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { Request } from 'express';
 
 /**

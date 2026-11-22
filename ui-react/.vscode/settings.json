@@ -1,5 +1,5 @@
 {
-  "typescript.tsdk": "node_modules/typescript/lib",
+  "js/ts.tsdk.path": "node_modules/typescript/lib",
   "files.exclude": {
     "**/.vscode": false
   },
@@ -32,9 +32,7 @@
     "xorux"
   ],
   "open-in-browser.default": "Google Chrome",
-
   /* Formatting */
-
   // General settings
   "editor.formatOnSave": true,
   "editor.formatOnSaveMode": "file",
@@ -44,21 +42,29 @@
   "editor.detectIndentation": true,
   "files.trimTrailingWhitespace": true,
   "editor.defaultFormatter": "vscode.typescript-language-features",
-
   // Typescript
-  "[typescript]": { "editor.defaultFormatter": "vscode.typescript-language-features" },
-  "typescript.format.semicolons": "insert",
-  "typescript.preferences.quoteStyle": "double",
-
+  "[typescript]": {
+    "editor.defaultFormatter": "vscode.typescript-language-features"
+  },
+  "js/ts.format.semicolons": "insert",
+  "js/ts.preferences.quoteStyle": "double",
   // LESS / HTML
-  "[less]": { "editor.defaultFormatter": "vscode.css-language-features", "editor.formatOnSaveMode":"file" },
-  "[html]": { "editor.defaultFormatter": "vscode.html-language-features", "editor.formatOnSaveMode":"file" },
-
+  "[less]": {
+    "editor.defaultFormatter": "vscode.css-language-features",
+    "editor.formatOnSaveMode": "file"
+  },
+  "[html]": {
+    "editor.defaultFormatter": "vscode.html-language-features",
+    "editor.formatOnSaveMode": "file"
+  },
   // JSON / Markdown
-  "[json]": { "editor.defaultFormatter": "vscode.json-language-features" },
-  "[markdown]": { "editor.defaultFormatter": "vscode.markdown-language-features" },
-
+  "[json]": {
+    "editor.defaultFormatter": "vscode.json-language-features"
+  },
+  "[markdown]": {
+    "editor.defaultFormatter": "vscode.markdown-language-features"
+  },
   // Auto import
-  "typescript.suggest.autoImports": true,
-  "typescript.preferences.importModuleSpecifier": "non-relative"
+  "js/ts.suggest.autoImports": true,
+  "js/ts.preferences.importModuleSpecifier": "non-relative"
 }

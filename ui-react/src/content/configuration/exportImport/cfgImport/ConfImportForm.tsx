@@ -202,10 +202,9 @@ const ConfImportForm: FC<Props> = ({ isModalOpen, setIsModalOpen }) => {
                         width: "150px",
                       }}
                       strokeColor='#3c6c84'
-                      size='small'
+                      size={{ width: 150, height: 6 }}
                       status='active'
                       percent={progress}
-                      width={150}
                     />
                   )}
                 </Form.Item>

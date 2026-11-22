@@ -1,24 +1,34 @@
 .xm-cfg-tracker-top-menu,
 .xm-cfg-tracker-left-menu,
-.xm-cfg-tracker-left-menu .ant-tabs-content-holder {
+.xm-cfg-tracker-left-menu .ant-tabs-body-holder,
+.xm-cfg-tracker-left-menu .ant-tabs-body {
   height: inherit;
 }
 
-.xm-cfg-tracker-left-menu .ant-tabs-content-holder {
-  //overflow: auto;
+.xm-cfg-tracker-left-menu .ant-tabs-body-holder {
+  min-width: 0;
+  overflow-x: auto;
+
+  // Sub-pixel guard againts horizontal scrollbar.
+  >.ant-tabs-body {
+    max-width: calc(100% - 1px);
+  }
 }
 
 .xm-btn-retention {
   margin: 0.5em 0.5em;
 }
 
-.xm-cfg-tracker-picker {
-  width: 30em;
-  margin: 0 0 0.5em 4px;
+// Mirrors .xm-options-form-desc from Global Options retention fields
+.xm-retention-desc {
+  color: var(--ant-color-text-secondary);
+  margin-top: 0.25em;
+  line-height: 1.4;
+}
 
-  &.table {
-    margin-bottom: 1em;
-  }
+// Same top offset as the Filters section content
+.xm-cfg-tracker>.ant-card {
+  margin-top: 0.5em;
 }
 
 .xm-cfg-tracker .xm-cfg-tracker-table {
@@ -30,10 +40,10 @@
 
 .xm-cfg-tracker-date-tableutil-container {
   display: flex;
-  margin-top: 0.25em;
+  align-items: center;
+  padding: 0.5em 0;
 
   .xm-table-util {
-    align-self: flex-start;
     justify-content: flex-start;
     flex-direction: row;
     margin-left: 1rem;

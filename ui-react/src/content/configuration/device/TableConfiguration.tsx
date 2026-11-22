@@ -1,11 +1,11 @@
 import { IHwTypeBase } from '@dto/architecture.dto';
 import { BaseDeviceProps } from "@hostcfgs/deviceProps";
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { useAppGlobStore } from 'src/appGlobalStore';
-import { ColProps, GridProps } from "src/component/grid/gridTypes";
+import { ColProps, XmTableProps } from "src/component/table/tableTypes";
 import { RoutePath } from 'src/data/Routes';
-import { GridScope } from '../../../component/grid/Grid';
+import { XmTableScope } from '../../../component/table/XmTable';
 import { HostCfgItem } from './ConfigurationTypes';
 
 interface TableConfigurationProps<P extends BaseDeviceProps = BaseDeviceProps> {
@@ -16,20 +16,18 @@ interface TableConfigurationProps<P extends BaseDeviceProps = BaseDeviceProps> {
     hwType: IHwTypeBase;
     key: string;
   };
-  onChange?: GridProps<HostCfgItem<P>>['onChange'];
-  topOffset?: number;
+  onChange?: XmTableProps<HostCfgItem<P>>['onChange'];
   _key?: string;
 }
 
 export default function TableConfiguration<P extends BaseDeviceProps = BaseDeviceProps>(props: Readonly<TableConfigurationProps<P>>) {
 
-  const { columns, dataSource, subTypeLimit, topOffset, _key } = props;
-  const [gs] = useState(() => new GridScope<HostCfgItem<P>>('plain'));
+  const { columns, dataSource, subTypeLimit, _key } = props;
+  const [tscope] = useState(() => new XmTableScope<HostCfgItem<P>>());
   const info = useAppGlobStore(state => state.info);
 
   return <div>
-    <gs.Grid className='xm-table-fill'
-      noScrollY
+    <tscope.XmTable
       dataSource={dataSource}
       renderProps={{ noClipboard: true }}
       pagination={false}
@@ -37,7 +35,7 @@ export default function TableConfiguration<P extends BaseDeviceProps = BaseDevic
       onRow={record => ({ className: (record.disabled ? 'text-gray ' : '') + (record.limited ? 'text-danger' : '') })}
       columns={columns}
       onChange={props.onChange}
-      topOffset={topOffset}
+      // fillHeight - turned off (text below eats available height)
       key={_key}
     />
     {dataSource.some(hci => hci.limited) && <div className='xm-license-limit'>

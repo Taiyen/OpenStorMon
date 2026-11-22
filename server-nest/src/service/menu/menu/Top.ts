@@ -1,14 +1,14 @@
-import { TOP_INTERVAL } from '@xormon/common/constants/exporter.constants';
-import { BOX_TYPE, EXPORT_METHOD } from '@xormon/common/constants/pageResponse.constants';
-import { TopInterval } from '@xormon/common/exporter.dto';
-import { Tab, TableCell, TextBox, TopBox, TopBoxTable } from '@xormon/common/pageResponse.dto';
-import { TopOrderByField } from '@xormon/common/reportItem.dto';
-import { Unit } from '@xormon/common/subsystemMetricsResponse.dto';
+import { TOP_INTERVAL } from '@const/exporter.constants';
+import { BOX_TYPE, EXPORT_METHOD } from '@const/pageResponse.constants';
+import { TopInterval } from '@dto/exporter.dto';
+import { Tab, TableCell, TextBox, TopBox, TopBoxTable } from '@dto/pageResponse.dto';
+import { TopOrderByField } from '@dto/reportItem.dto';
+import { Unit } from '@dto/subsystemMetricsResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { Top as TopEntity } from '@xormon/entity/top.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { Top as TopEntity } from '@entity/top.entity';
 import { ItemRegexWrapper } from '@xormon/service/architecture/ItemRegexWrapper';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 
 import { MetricItem } from '@xormon/service/metrics/Metric';
 import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
@@ -17,8 +17,8 @@ import { HeaderDefinition, ITableColumn, Table } from './Table';
 import { URL } from './URL';
 import { Request } from 'express';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
-import { Subsystem } from '@xormon/entity/subsystem.entity';
-import { IMetric } from '@xormon/common/architecture.dto';
+import { Subsystem } from '@entity/subsystem.entity';
+import { IMetric } from '@dto/architecture.dto';
 import { getLinuxMappedIds, getLinuxMapping } from './Linux';
 
 interface TopExport {

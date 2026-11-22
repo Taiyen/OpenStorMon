@@ -2,8 +2,8 @@ import { Body, Controller, HttpStatus, Post, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { EventService } from './event.service';
 import { Request } from 'express';
-import { EventsRequest } from "@xormon/common/event.dto";
-import { EventRowsResponseDTO } from "@xormon/common/event.dto";
+import { EventsRequest } from "@dto/event.dto";
+import { EventRowsResponseDTO } from "@dto/event.dto";
 
 @ApiTags('Event')
 @ApiBearerAuth()

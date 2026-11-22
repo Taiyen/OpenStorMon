@@ -1,13 +1,13 @@
 import { TapeLibraryDriveChartGanttPage } from '../../../tapelibrary/base/TapeLibraryDriveChartGanttPage';
 import { Request } from 'express';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { TabFactory, MPDefault } from '../../../TabFactory';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { ClassKey } from '@const/class.constants';
 import { Color } from '@const/color.constants';
-import { Tab, Box, TextBox } from '@xormon/common/pageResponse.dto';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
 import { Table } from '@xormon/service/menu/menu/Table';
 import { DriveGanttTable } from '@xormon/service/menu/menu/DriveGanttTable';
-import { BOX_TYPE, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
+import { BOX_TYPE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
 
 /**
  * IBM TS3500 Drive Page
@@ -117,7 +117,7 @@ export class Ibmts3500DrivePage extends TapeLibraryDriveChartGanttPage {
           color: color,
           default: MPDefault.LINE
         },
-        tabTitle, undefined, false
+        { label: tabTitle }
       );
 
       const tabs = tabFactory.getTabs();

@@ -40,12 +40,12 @@ const HeatmapForm: FC = () => {
       .then((response) => {
         const { data } = response
         setDataTiers(data)
-        setIsLoading(false)
       })
       .catch((error) => {
         const axiosError = error as AxiosError<BasicResponseDTO>
         console.error(axiosError)
       })
+      .finally(() => setIsLoading(false))
   }
 
   const getEditTier = async (id: string) => {
@@ -101,12 +101,11 @@ const HeatmapForm: FC = () => {
 
   const deleteTier = async (id: string) => {
     setIsLoading(true)
-    await deleteTierAPI(id)
-      .then(() => upDateTiers())
-      .catch((error) => {
-        const axiosError = error as AxiosError<BasicResponseDTO>
-        console.error(axiosError)
-      })
+    await deleteTierAPI(id).catch((error) => {
+      const axiosError = error as AxiosError<BasicResponseDTO>
+      console.error(axiosError)
+    })
+    await upDateTiers()
   }
 
   const clickCancelModal = () => {

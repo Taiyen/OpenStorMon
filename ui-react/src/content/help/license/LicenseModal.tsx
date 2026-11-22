@@ -4,10 +4,8 @@ import { Modal, Upload } from 'antd';
 import { AxiosError } from 'axios';
 import { Dispatch, FC, SetStateAction } from 'react';
 import { XmModal } from "src/component/modal/XmModal";
-import { API_URL } from 'src/data/Api';
-import { DataService } from 'src/service/data.service';
 import { Log } from 'src/service/log.service';
-import { postApi } from 'src/util/apiCalls';
+import { uploadLicense } from './LicenseFunctions';
 
 const { Dragger } = Upload;
 
@@ -25,23 +23,14 @@ const LicenseModal: FC<Props> = ({ isModalOpen, setIsModalOpen, onLicenseUploade
     customRequest: (options) => {
       const { onSuccess, file } = options;
 
-      const fmData = new FormData();
-      fmData.append('file', file);
-      //try {
-      postApi(API_URL.LICENSE, fmData).then(
-        async (resp) => {
-          await DataService.checkVersionReload();
+      uploadLicense(file as File).then(
+        () => {
           onSuccess('Ok');
           setIsModalOpen(false);
           onLicenseUploaded?.();
         },
         (reason: AxiosError) => Log.error('Failed to update license!', reason)
       );
-
-      // } catch (err) {
-      //   console.error('Error: ', err)
-      //   //onError({ err })
-      // }
     },
     beforeUpload: (file) => {
       const isLIC = file.name.endsWith('lic');

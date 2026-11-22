@@ -26,6 +26,7 @@ const UsersManagement: FC = () => {
   const [activeCheckbox, setActiveCheckbox] = useState(false);
   const [readonlyCheckbox, setReadonlyCheckbox] = useState(false);
   const [lockedCheckbox, setLockedCheckbox] = useState(false);
+  const [isSavingFlags, setIsSavingFlags] = useState(false);
 
   const { username, email, timezone, groups, logged, active, readonly, locked } = selectedUserData || {};
 
@@ -48,6 +49,7 @@ const UsersManagement: FC = () => {
       active: checked,
     };
     setActiveCheckbox(checked);
+    setIsSavingFlags(true);
     try {
       await putApi<UserResponseDTO, UpdateUserDTO>(URL_USER_MANAGEMENT.USERS + selectedUserId, user);
     } catch (error) {
@@ -56,6 +58,7 @@ const UsersManagement: FC = () => {
       console.error(axiosError);
     } finally {
       await getDataUsersGroups();
+      setIsSavingFlags(false);
     }
   };
 
@@ -65,6 +68,7 @@ const UsersManagement: FC = () => {
       readonly: checked,
     };
     setReadonlyCheckbox(checked);
+    setIsSavingFlags(true);
     try {
       await putApi<UserResponseDTO, UpdateUserDTO>(URL_USER_MANAGEMENT.USERS + selectedUserId, user);
     } catch (error) {
@@ -73,6 +77,7 @@ const UsersManagement: FC = () => {
       console.error(axiosError);
     } finally {
       await getDataUsersGroups();
+      setIsSavingFlags(false);
     }
   };
 
@@ -82,6 +87,7 @@ const UsersManagement: FC = () => {
       locked: checked,
     };
     setLockedCheckbox(checked);
+    setIsSavingFlags(true);
     try {
       await putApi<UserResponseDTO, UpdateUserDTO>(URL_USER_MANAGEMENT.USERS + selectedUserId, user);
     } catch (error) {
@@ -90,6 +96,7 @@ const UsersManagement: FC = () => {
       console.error(axiosError);
     } finally {
       await getDataUsersGroups();
+      setIsSavingFlags(false);
     }
   };
 
@@ -102,12 +109,12 @@ const UsersManagement: FC = () => {
     try {
       await axios.delete<BasicResponseDTO>(URL_USER_MANAGEMENT.USERS + selectedUserId);
       setSelectedUserId(null);
+      Log.success('User deleted successfully!');
     } catch (error) {
       const axiosError = error as AxiosError<BasicResponseDTO>;
       console.error(axiosError);
     } finally {
       await getDataUsersGroups();
-      Log.success('User deleted successfully!');
     }
   };
 
@@ -143,7 +150,7 @@ const UsersManagement: FC = () => {
             <Form.Item label='Read-only' className='xm-users-description'>
               <Checkbox
                 data-testid='user-readonly-checkbox'
-                disabled={isAdmin || isAdminGroup}
+                disabled={isAdmin || isAdminGroup || isSavingFlags}
                 checked={readonlyCheckbox}
                 onChange={handleReadonlyCheckBox}
               />
@@ -151,14 +158,14 @@ const UsersManagement: FC = () => {
             <Form.Item label='Enabled' className='xm-users-description'>
               <Checkbox
                 data-testid='user-enabled-checkbox'
-                disabled={isAdmin}
+                disabled={isAdmin || isSavingFlags}
                 checked={activeCheckbox}
                 onChange={handleActiveCheckBox}
               />
             </Form.Item>
             <Form.Item label='Locked' className='xm-users-description'>
               <Checkbox
-                disabled={isAdmin}
+                disabled={isAdmin || isSavingFlags}
                 checked={lockedCheckbox}
                 onChange={handleCheckboxCheckBox}
               />

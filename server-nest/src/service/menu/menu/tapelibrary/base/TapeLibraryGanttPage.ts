@@ -1,8 +1,8 @@
 import { TapeLibraryPage } from './TapeLibraryPage';
-import { Tab, Box, TextBox } from '@xormon/common/pageResponse.dto';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
 import { Request } from 'express';
 import { DriveGanttTable, DriveGanttGroup } from '@xormon/service/menu/menu/DriveGanttTable';
-import { BOX_TYPE, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
+import { BOX_TYPE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
 import { TapeLibraryRepository } from '../repositories/TapeLibraryRepository';
 import { User } from '@xormon/service/users/User';
 import { URL } from '@xormon/service/menu/menu/URL';

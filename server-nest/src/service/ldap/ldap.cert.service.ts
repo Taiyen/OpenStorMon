@@ -1,7 +1,7 @@
 
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { LdapCertificate } from '@xormon/entity/ldapCertificate.entity';
+import { LdapCertificate } from '@entity/ldapCertificate.entity';
 import * as fs from 'fs';
 import { Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';

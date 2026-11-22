@@ -1,4 +1,4 @@
-import { PROTO } from "@dto/hostcfgs/hostcfgData.types";
+import { PROTO } from "@common/hostcfgs/hostcfgData.types";
 import { WriteStream } from "fs";
 import * as http from "http";
 import * as https from "https";

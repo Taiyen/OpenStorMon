@@ -1,8 +1,8 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { getDataSource } from '@xormon/config/dataSource';
-import { AdminGroup } from '@xormon/entity/adminGroup.entity';
-import { User as UserEntity } from '@xormon/entity/user.entity';
+import { AdminGroup } from '@entity/adminGroup.entity';
+import { User as UserEntity } from '@entity/user.entity';
 import { User } from '@xormon/service/users/User';
 import { In, Repository } from 'typeorm';
 

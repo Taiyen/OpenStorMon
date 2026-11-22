@@ -32,4 +32,7 @@ export class CustomLink {
 
   @Column('boolean', { default: false, name: 'new_tab' })
   newTab?: boolean;
+
+  @Column('boolean', { default: false })
+  target?: boolean;
 }

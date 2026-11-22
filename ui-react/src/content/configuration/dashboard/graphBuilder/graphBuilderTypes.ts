@@ -14,9 +14,8 @@ import type { DefaultOptionType } from 'antd/es/select';
 import type { NamePath } from 'antd/lib/form/interface';
 import { AxiosResponse } from 'axios';
 import type { ReactNode } from 'react';
-import { defaultRule, formatRuleDataForApi } from 'src/component/selectItems/XmRule';
+import { defaultRule, formatRuleDataForApi, ruleHwType } from 'src/component/selectItems/XmRule';
 import { RuleGroup } from 'src/component/selectItems/XmRuleList';
-import { isClassLPAR } from 'src/data/Class';
 import { MenuNode } from 'src/model/MenuNode';
 
 export type SubsPromise = Promise<AxiosResponse<SubsystemsResponseDTO>>;
@@ -26,7 +25,7 @@ export type SubsPromise = Promise<AxiosResponse<SubsystemsResponseDTO>>;
 export type GbTreeNode = Omit<DefaultOptionType, 'title'> & { title?: ReactNode; group_id?: number; group_root?: boolean; };
 
 export const GROUPS_DIVIDER_KEY = MenuNode.GROUPS_DIVIDER_KEY;
-export const GROUPS_DIVIDER_LABEL = '----------- Group Dashboards -----------';
+export const GROUPS_DIVIDER_LABEL = '---------- Group Dashboards ----------';
 
 export function resetFormTouched(form: FormInstance) {
   const values = form.getFieldsValue(true);
@@ -53,6 +52,7 @@ export function resetFormTouched(form: FormInstance) {
   form.setFields(fields);
 }
 
+/** Class-wide subsystems of storage, SAN and legacy (pre HW type) LAN rows. */
 export const subTypes = {
   [ClassKey.STORAGE]: [
     { class: ClassKey.SAN, hw_type: ClassKey.STORAGE, label: 'Device', subsystem: 'device' },
@@ -103,6 +103,7 @@ export interface GraphBuilderFormValues {
   metrics: MetricEntry[];
   per_item: boolean;
   interval: GraphInterval;
+  legend: boolean;
 }
 
 // Stable row identity: the graph id for saved rows, a client-generated key for new
@@ -125,6 +126,7 @@ export const emptyFormValues: Partial<GraphBuilderFormValues> = {
   metrics: [],
   per_item: false,
   interval: 'day',
+  legend: false,
 };
 
 export function customGraphToFormValues(g: DashboardCustomGraph): GraphBuilderFormValues {
@@ -146,6 +148,7 @@ export function customGraphToFormValues(g: DashboardCustomGraph): GraphBuilderFo
     rule,
     per_item: g.per_item ?? false,
     interval: g.interval ?? 'day',
+    legend: g.legend ?? false,
     metrics: [...g.metrics]
       .sort((a, b) => b.order - a.order)
       .map(({ metric, type, stacked, aggregation, color }) => ({ metric, type, stacked, aggregation, color })),
@@ -186,10 +189,11 @@ export function formValuesToDTO(v: GraphBuilderFormValues): CreateDashboardCusto
     dashboard_group_id: v.dashboard_group_id,
     label: v.label,
     class: v.class,
-    hw_type: isClassLPAR(v.class) ? v.hw_type : undefined,
+    hw_type: ruleHwType(v.class, v.hw_type),
     subsystem: v.subsystem,
     metrics,
     per_item: v.per_item,
     interval: v.interval,
+    legend: v.legend,
   };
 }

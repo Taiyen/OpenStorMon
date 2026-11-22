@@ -1,0 +1,23 @@
+import { ClientFactory } from "../ts-modules/MicroServiceCore/factories/ClientFactory";
+import { ServiceFactory } from "../ts-modules/MicroServiceCore/factories/ServiceFactory";
+import { FetchTask } from "./FetchTask";
+import { TestTask } from "./TestTask";
+
+process.on("SIGCHLD", () => {
+  console.log("Ignoring child process exit.");
+});
+
+const service = ServiceFactory.createMicroservice();
+service.setClientHandlerFactory((clientSocket: unknown) => {
+  return ClientFactory.createClient(clientSocket, {
+    test: TestTask,
+    fetch: FetchTask,
+  });
+});
+service.start();
+
+process.on("exit", () => {
+  if (service && typeof service.stop === "function") {
+    service.stop();
+  }
+});

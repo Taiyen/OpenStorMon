@@ -1,6 +1,6 @@
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { Newable } from '@xormon/common/menuResponse.dto';
-import { Box, Page, Tab, TableBox } from '@xormon/common/pageResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { Newable } from '@dto/menuResponse.dto';
+import { Box, Page, Tab, TableBox } from '@dto/pageResponse.dto';
 import { AbstractFolder, AbstractPage } from '../../AbstractMenu';
 import { Request } from 'express';
 import { VeeamBRRepository } from '../repositories/VeeamBRRepository';

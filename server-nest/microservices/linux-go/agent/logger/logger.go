@@ -86,14 +86,14 @@ var (
 	once           sync.Once
 )
 
-func runningUnderPM2() bool {
-	_, ok := os.LookupEnv("pm_id")
+func runningUnderManager() bool {
+	_, ok := os.LookupEnv("XORMON_PROCESS_ID")
 	return ok
 }
 
 func Init(level string, debugComponents []string, logFile string, timestamp bool) {
 	once.Do(func() {
-		if !runningUnderPM2() {
+		if !runningUnderManager() {
 			timestamp = true
 		}
 		fmt.Printf("Initializing logger with level=%s, debugComponents=%v, logFile=%s, timestamp=%v\n", level, debugComponents, logFile, timestamp)
@@ -156,11 +156,11 @@ func (m *LogManager) log(level Level, name string, format string, args ...any) {
 	if m.timestamp {
 		timestamp := time.Now().Format("2006-01-02 15:04:05")
 		line = fmt.Sprintf("%s [%s] [%s] %s\n", timestamp, level, name, msg)
-		} else {
-			line = fmt.Sprintf("[%s] [%s] %s\n", level, name, msg)
-		}
-		m.mu.Lock()
-		defer m.mu.Unlock()
+	} else {
+		line = fmt.Sprintf("[%s] [%s] %s\n", level, name, msg)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
 
 	// ERROR and WARN go to stderr, INFO and DEBUG go to stdout
 	if level >= WARN {

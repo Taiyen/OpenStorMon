@@ -1,6 +1,40 @@
 @import '/src/styles/_form-validation.less';
 
 .xm-profile {
+  // Chained on purpose: antd.less rules are `body .ant-descriptions ...` and would otherwise win.
+  &.ant-descriptions {
+    background-color: transparent;
+    padding-top: 0.5em;
+
+    .ant-descriptions-header {
+      padding: 0;
+    }
+  }
+
+  .ant-descriptions-view {
+    background-color: var(--ant-color-bg-container);
+  }
+
+  // _table.less forces min-width:0 !important, killing antd's own min-width:100% here.
+  .ant-descriptions-view > table {
+    width: 100%;
+  }
+
+  &-actions {
+    float: right;
+    display: flex;
+    gap: var(--ant-margin-xs);
+    margin-left: 1em;
+  }
+
+  &-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5em;
+    max-width: 50em;
+    padding: 1em 0;
+  }
+
   &-form-block {
     display: flex;
     align-items: center;

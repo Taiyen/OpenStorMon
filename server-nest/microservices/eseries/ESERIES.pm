@@ -12,6 +12,7 @@ use HTTP::Request;
 use Data::Dumper;
 use Xormon;
 use JSON qw(encode_json decode_json);
+use POSIX qw(strftime);
 use Test;
 use XormonLogger;
 
@@ -89,16 +90,44 @@ sub collect {
   $logger->info("sunix : $cfg->{'sunix'} : ".localtime($cfg->{'sunix'}));
 
   #
-  # connection status
+  # connection status - try apiHost first, fall back to apiHost2
   #
-  if ( get_system_cfg() ) {
-    $xormon->isConnected(1);
+  my @api_hosts = ( $cfg->{'apiHost'} );
+  if ( defined $cfg->{'apiHost2'} && $cfg->{'apiHost2'} ne "" ) {
+    push( @api_hosts, $cfg->{'apiHost2'} );
   }
-  else {
+  my %host_key_map = ( $cfg->{'apiHost'} => 'apiHost' );
+  if ( defined $cfg->{'apiHost2'} && $cfg->{'apiHost2'} ne "" ) {
+    $host_key_map{ $cfg->{'apiHost2'} } = 'apiHost2';
+  }
+  # sticky: prefer previously working host
+  if ( defined $service_data_in->{active_host} && $service_data_in->{active_host} ne "" ) {
+    if ( grep { $_ eq $service_data_in->{active_host} } @api_hosts ) {
+      my $prev_key = $host_key_map{ $service_data_in->{active_host} } // 'unknown';
+      $logger->info("Trying previously active host first: $prev_key ($service_data_in->{active_host})");
+      unshift( @api_hosts, $service_data_in->{active_host} );
+    }
+  }
+  my $connected = 0;
+  foreach my $host (@api_hosts) {
+    my $host_key = $host_key_map{$host} // 'unknown';
+    $logger->info("Trying $host_key: $host");
+    $cfg->{'apiHost'} = $host;
+    if ( get_system_cfg() ) {
+      $connected = 1;
+      $service_data_out->{active_host} = $host;
+      $logger->info("Connected using $host_key: $host");
+      last;
+    }
+    $logger->error("Connection failed for $host_key: $host");
+  }
+  if ( !$connected ) {
+    $logger->error("All hosts unreachable, cannot connect!");
     $xormon->isConnected(0, "Connection failed!");
     $xormon->hasData(-1);
     return "error";
   }
+  $xormon->isConnected(1);
 
   #
   # collect perf data
@@ -209,6 +238,7 @@ sub collect {
     get_ports_cfg();
     get_nodes_cfg();
     #get_workload_cfg();
+    get_snapshot_images_cfg();
 
     send_conf();
   }
@@ -360,11 +390,30 @@ sub connection_test {
   $cfg->{'sunix_ms'}    = $cfg->{'sunix'}."000";
 
   #
-  # test IP and port
+  # test IP and port - test all configured hosts, warn if one is unreachable
   #
-  my ( $code, $text ) = Xormon::conntest_tcp($cfg->{'apiHost'},$cfg->{'apiPort'});
-  $test->addSection("API host network connection", $code, $text);
-  if ( $code == 0 ) { return $test->stop(); }
+  my @test_hosts = ( { key => 'apiHost',  host => $cfg->{'apiHost'} } );
+  if ( defined $cfg->{'apiHost2'} && $cfg->{'apiHost2'} ne "" ) {
+    push( @test_hosts, { key => 'apiHost2', host => $cfg->{'apiHost2'} } );
+  }
+  my @host_results = ();
+  foreach my $entry (@test_hosts) {
+    my ( $code, $text ) = Xormon::conntest_tcp( $entry->{host}, $cfg->{'apiPort'} );
+    push( @host_results, { key => $entry->{key}, host => $entry->{host}, code => $code, text => $text } );
+  }
+  my @working_hosts = grep { $_->{code} != 0 } @host_results;
+  foreach my $r (@host_results) {
+    my $label = "$r->{key} ($r->{host}) network connection";
+    if ( $r->{code} != 0 ) {
+      $test->addSection( $label, 1, $r->{text} );
+    } elsif ( scalar(@working_hosts) > 0 ) {
+      $test->addSection( $label, 0, $r->{text}, \1 );  # warning: unreachable but fallback available
+    } else {
+      $test->addSection( $label, 0, $r->{text} );      # error: all hosts unreachable
+    }
+  }
+  if ( scalar(@working_hosts) == 0 ) { return $test->stop(); }
+  $cfg->{'apiHost'} = $working_hosts[0]->{host};
 
   #
   # collect system cfg
@@ -694,6 +743,113 @@ sub send_conf {
     }
   }
 
+  #
+  # SNAPSHOT VOLUMES (classic — subsystem=snapshot_volume + saveSnapshots)
+  # fetched first to build basePIT->name map for snapshot-images config table
+  #
+  my %snap_status_map = (
+    'optimal'       => 'ok',
+    'unknown'       => 'warning',
+    'stopped'       => 'warning',
+    'failed'        => 'error',
+    'overThreshold' => 'warning',
+    'full'          => 'error',
+  );
+
+  my %snapshots;
+  my %pit_to_sv_name;
+  my $sv_result = new_get_request("/devmgr/v2/storage-systems/$data{conf}{DEVICE}{id}/snapshot-volumes");
+
+  if ( defined $sv_result && $sv_result ne "0" && ref($sv_result) eq "ARRAY" ) {
+    foreach my $sv ( @{$sv_result} ) {
+      next unless exists $sv->{id} && exists $sv->{baseVol};
+
+      my $sv_id     = $sv->{id};
+      my $name      = $sv->{label} // $sv->{name} // $sv_id;
+      my $base_vol  = $sv->{baseVol};
+      my $status    = $snap_status_map{ $sv->{status} // '' } // 'warning';
+      my $view_time = $sv->{viewTime} // 0;
+
+      if ( exists $sv->{basePIT} && $sv->{basePIT} ) {
+        $pit_to_sv_name{ $sv->{basePIT} } = $name;
+      }
+
+      my $source_vol_label = '';
+      if ( exists $data{conf}{VOLUME}{$base_vol} && exists $data{conf}{VOLUME}{$base_vol}{label} ) {
+        $source_vol_label = $data{conf}{VOLUME}{$base_vol}{label};
+      }
+
+      my %sv_arch = (
+        "item_id"    => $sv_id,
+        "label"      => $name,
+        "hw_type"    => "ESERIES",
+        "subsystem"  => "snapshot_volume",
+        "hostcfg_id" => $cfg->{'hostcfg_id'},
+        "parents"    => [$cfg->{'hostcfg_id'}]
+      );
+      push(@architecture, \%sv_arch);
+
+      push @{ $snapshots{snapshots} }, {
+        source_hostcfg_id => $cfg->{'hostcfg_id'},
+        source_item_id    => $base_vol,
+        source_vol_id     => $source_vol_label || $base_vol,
+        target_item_id    => $sv_id,
+        target_vol_id     => $name,
+        name              => $name,
+        severity          => $status,
+        start_time        => $view_time ? $view_time * 1000 : undef,
+      };
+    }
+  }
+
+  #
+  # SNAPSHOT IMAGES (config table — subsystem=snapshot)
+  #
+  if ( exists $data{conf}{SNAPSHOT_IMAGE} ) {
+    foreach my $id ( sort keys %{ $data{conf}{SNAPSHOT_IMAGE} } ) {
+      my $pit      = $data{conf}{SNAPSHOT_IMAGE}{$id};
+      my $base_vol = $pit->{baseVol} // '';
+      my $pit_seq  = $pit->{pitSequenceNumber} // '';
+      my $pit_ts   = $pit->{pitTimestamp} // 0;
+      my $pit_cap  = $pit->{pitCapacity} // 0;
+      my $repo_cap = $pit->{repositoryCapacityUtilization} // 0;
+      my $status   = $snap_status_map{ $pit->{status} // '' } // 'warning';
+
+      my $source_vol = '';
+      if ( $base_vol && exists $data{conf}{VOLUME}{$base_vol} && exists $data{conf}{VOLUME}{$base_vol}{label} ) {
+        $source_vol = $data{conf}{VOLUME}{$base_vol}{label};
+      }
+
+      my $start_time = '';
+      if ( $pit_ts ) {
+        $start_time = strftime('%d.%m.%Y %H:%M:%S', localtime($pit_ts));
+      }
+
+      my $target_vol = $pit_to_sv_name{$id} // '';
+
+      my $uid   = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."snapshot".$id) );
+      my $label = $source_vol ? "$source_vol.$pit_seq" : "snap-$pit_seq";
+
+      my %arch = (
+        "item_id"    => $uid,
+        "label"      => $label,
+        "hw_type"    => "ESERIES",
+        "subsystem"  => "snapshot",
+        "hostcfg_id" => $cfg->{'hostcfg_id'},
+        "parents"    => [$cfg->{'hostcfg_id'}]
+      );
+      push(@architecture, \%arch);
+
+      $conf{$uid}{name}                   = $label;
+      $conf{$uid}{source_volume_item_id}  = $base_vol;
+      $conf{$uid}{target_volume}          = $target_vol;
+      $conf{$uid}{start_time}             = $start_time;
+      $conf{$uid}{physical_capacity_used} = $repo_cap;
+      $conf{$uid}{logical_capacity_total} = $pit_cap;
+      $conf{$uid}{status}                 = $status;
+    }
+  }
+
   #save architecture
   my $rc_arch = $xormon->saveArchitecture(\@architecture);
   $logger->info("save architecture: $rc_arch");
@@ -701,6 +857,12 @@ sub send_conf {
   #save configuration
   my $rc_conf = $xormon->saveConfJSON(\%conf);
   $logger->info("save conf: $rc_conf");
+
+  #save snapshots
+  if ( exists $snapshots{snapshots} && scalar(@{ $snapshots{snapshots} }) > 0 ) {
+    my $rc_snap = $xormon->saveSnapshots(\%snapshots);
+    $logger->info("save snapshots: $rc_snap");
+  }
 
   #print "#################### Architecture\n";
   #print Dumper @architecture;
@@ -845,6 +1007,19 @@ sub get_volumes_cfg {
   return 1;
 }
 
+sub get_snapshot_images_cfg {
+  my $result = new_get_request("/devmgr/v2/storage-systems/$data{conf}{DEVICE}{id}/snapshot-images");
+
+  if ( defined $result && $result ne "0" && ref($result) eq "ARRAY" ) {
+    foreach my $pit ( @{$result} ) {
+      next unless exists $pit->{id};
+      $data{conf}{SNAPSHOT_IMAGE}{ $pit->{id} } = $pit;
+    }
+  }
+
+  return 1;
+}
+
 sub get_host_groups_cfg {
   my $result = new_get_request("/devmgr/v2/storage-systems/$data{conf}{DEVICE}{id}/host-groups");
 
@@ -923,29 +1098,14 @@ sub prepare_perf {
           }
         }
         # calculate block size
-        if ( exists $data_out{eseries}{volume}{$id}{$timestamp}{io_rate} && Xormon::isdigit($data_out{eseries}{volume}{$id}{$timestamp}{io_rate}) && exists $data_out{eseries}{volume}{$id}{$timestamp}{data_rate} ) {
-          if ( $data_out{eseries}{volume}{$id}{$timestamp}{io_rate} == 0 ) {
-            $data_out{eseries}{volume}{$id}{$timestamp}{block_size} = 0;
-          }
-          else {
-            $data_out{eseries}{volume}{$id}{$timestamp}{block_size} = Xormon::formatNumberByType("float4",$data_out{eseries}{volume}{$id}{$timestamp}{data_rate} / $data_out{eseries}{volume}{$id}{$timestamp}{io_rate});
-          }
+        if ( exists $data_out{eseries}{volume}{$id}{$timestamp}{io_rate} && Xormon::isdigit($data_out{eseries}{volume}{$id}{$timestamp}{io_rate}) && $data_out{eseries}{volume}{$id}{$timestamp}{io_rate} != 0 && exists $data_out{eseries}{volume}{$id}{$timestamp}{data_rate} ) {
+          $data_out{eseries}{volume}{$id}{$timestamp}{block_size} = Xormon::formatNumberByType("float4",$data_out{eseries}{volume}{$id}{$timestamp}{data_rate} / $data_out{eseries}{volume}{$id}{$timestamp}{io_rate});
         }
-        if ( exists $data_out{eseries}{volume}{$id}{$timestamp}{read_io} && Xormon::isdigit($data_out{eseries}{volume}{$id}{$timestamp}{read_io}) && exists $data_out{eseries}{volume}{$id}{$timestamp}{read} ) {
-          if ( $data_out{eseries}{volume}{$id}{$timestamp}{read_io} == 0 ) {
-            $data_out{eseries}{volume}{$id}{$timestamp}{block_size_r} = 0;
-          }
-          else {
-            $data_out{eseries}{volume}{$id}{$timestamp}{block_size_r} = Xormon::formatNumberByType("float4",$data_out{eseries}{volume}{$id}{$timestamp}{read} / $data_out{eseries}{volume}{$id}{$timestamp}{read_io});
-          }
+        if ( exists $data_out{eseries}{volume}{$id}{$timestamp}{read_io} && Xormon::isdigit($data_out{eseries}{volume}{$id}{$timestamp}{read_io}) && $data_out{eseries}{volume}{$id}{$timestamp}{read_io} != 0 && exists $data_out{eseries}{volume}{$id}{$timestamp}{read} ) {
+          $data_out{eseries}{volume}{$id}{$timestamp}{block_size_r} = Xormon::formatNumberByType("float4",$data_out{eseries}{volume}{$id}{$timestamp}{read} / $data_out{eseries}{volume}{$id}{$timestamp}{read_io});
         }
-        if ( exists $data_out{eseries}{volume}{$id}{$timestamp}{write_io} && Xormon::isdigit($data_out{eseries}{volume}{$id}{$timestamp}{write_io}) && exists $data_out{eseries}{volume}{$id}{$timestamp}{write} ) {
-          if ( $data_out{eseries}{volume}{$id}{$timestamp}{write_io} == 0 ) {
-            $data_out{eseries}{volume}{$id}{$timestamp}{block_size_w} = 0;
-          }
-          else {
-            $data_out{eseries}{volume}{$id}{$timestamp}{block_size_w} = Xormon::formatNumberByType("float4",$data_out{eseries}{volume}{$id}{$timestamp}{write} / $data_out{eseries}{volume}{$id}{$timestamp}{write_io});
-          }
+        if ( exists $data_out{eseries}{volume}{$id}{$timestamp}{write_io} && Xormon::isdigit($data_out{eseries}{volume}{$id}{$timestamp}{write_io}) && $data_out{eseries}{volume}{$id}{$timestamp}{write_io} != 0 && exists $data_out{eseries}{volume}{$id}{$timestamp}{write} ) {
+          $data_out{eseries}{volume}{$id}{$timestamp}{block_size_w} = Xormon::formatNumberByType("float4",$data_out{eseries}{volume}{$id}{$timestamp}{write} / $data_out{eseries}{volume}{$id}{$timestamp}{write_io});
         }
         # add capacity
         if ( exists $data{conf}{VOLUME}{$id}{capacity} ) { $data_out{eseries}{volume}{$id}{$timestamp}{capacity_total} = $data{conf}{VOLUME}{$id}{capacity}; }
@@ -1416,7 +1576,7 @@ sub get_system_cfg {
   my $result = new_get_request("/devmgr/v2/storage-systems");
 
   if ( defined $result && $result eq "0" ) {
-    $logger->error( "get_system_cfg failed! Cannot continue, exiting...  $!" . __FILE__ . ":" . __LINE__ ) && return 0;
+    $logger->error( "get_system_cfg failed! $!" . __FILE__ . ":" . __LINE__ ) && return 0;
   }
 
   # parse data

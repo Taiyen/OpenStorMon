@@ -1,59 +1,43 @@
 import { BasicResponseDTO } from "@dto/basicResponse.dto";
-import axios, { AxiosError } from "axios";
-import { useEffect, useRef, useState } from "react";
-import { Log } from "src/service/log.service";
+import { Dispatch, SetStateAction, useEffect, useState } from "react";
+import { useLatestGet } from "./useLatestRequest";
 
 interface Data<T> extends BasicResponseDTO {
   data: T;
 }
 
-type LOAD_DATA_STATE = 'NO' | 'YES' | 'SKIP_INIT';
-
+/**
+ * Declarative GET bound to render state: fetches on mount and whenever `deps` change, aborting the previous fetch
+ * @param apiPath GET endpoint
+ * @param errorMsg toast text on failure
+ * @param deps values whose change triggers a refetch
+ * @param initialData state before the first response
+ * @param enabled false skips fetching until it turns true
+ * @param showError false keeps failures silent
+ * @param apiParams query parameters
+ * @returns the data, its setter and the loading flag
+ */
 const useGetApiData = <T, P extends Data<T>>(
   apiPath: string,
   errorMsg: string,
   deps: readonly unknown[],
   initialData?: T | (() => T),
-  loadData: LOAD_DATA_STATE = 'YES',
+  enabled = true,
   showError = true,
-  apiParams?: unknown): [T, React.Dispatch<React.SetStateAction<T>>, boolean, AbortController] => {
-  const [apiInit] = useState(apiPath);   // TODO: In CG parents comp, the api prop is changing. Prevent or modify this behaver.
+  apiParams?: unknown): [T, Dispatch<SetStateAction<T>>, boolean] => {
   const [data, setData] = useState<T>(initialData);
-  const [loading, setLoading] = useState(loadData !== 'SKIP_INIT');
-  const controller = useRef<AbortController>();
-  const initRun = useRef(true);
+  const [get, loading, abort] = useLatestGet<P>(enabled);
 
+  // refetch is caller-controlled through deps; apiParams is a fresh object every render
   useEffect(() => {
-    if (initRun.current && loadData === 'SKIP_INIT')
-      return () => {
-        initRun.current = false;
-      };
+    if (!enabled) return;
+    void get(apiPath, { errorMessage: errorMsg, silent: !showError, config: { params: apiParams } })
+      .then(result => { if (result !== undefined) setData(result); });
+    // a deps change or disabling drops the in-flight fetch instead of storing its late result
+    return abort;
+  }, [...deps, enabled, get, abort]);
 
-    if (loadData === 'NO') {
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    controller.current = new AbortController();
-    const getData = () => {
-      axios.get<P>(apiPath, { signal: controller.current.signal, params: apiParams }).then(
-        ({ data: { data } }) => setData(data),
-        (reason: AxiosError) => {
-          if (showError)
-            Log.error(errorMsg, reason);
-        }
-      ).finally(() => setLoading(false));
-    };
-
-    getData();
-    return () => {
-      controller.current.abort();
-      initRun.current = false;
-    };
-  }, [...deps, loadData, apiInit]);
-
-  return [data, setData, loading, controller.current];
+  return [data, setData, loading];
 };
 
 export default useGetApiData;

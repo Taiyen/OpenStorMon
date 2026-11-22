@@ -2487,7 +2487,6 @@ sub login_api{
   my $md5_data = "$cfg->{'username'}" . "_" . "$cfg->{'password'}";
   my $md5_hash = md5_hex($md5_data);
 
-  #print "$md5_hash\n";
   # create the URL and send an http GET request
   my $ua = LWP::UserAgent->new( ssl_opts => { SSL_cipher_list => 'DEFAULT:!DH', verify_hostname => 0, SSL_verify_mode => 0 } );
   $ua->timeout(60);
@@ -2498,8 +2497,9 @@ sub login_api{
   #print ("Sending to $url\n");
   my $req = HTTP::Request->new( GET => $url );
   my $res = $ua->request($req);
+  my $raw_response = $res->content;
   if ( !$res->is_success ) {
-    my $report = $res->content;
+    my $report = $raw_response;
     chop $report;
     if (!$connection_test){
       $logger->error("Request error $report : command : login");
@@ -2510,7 +2510,7 @@ sub login_api{
     return "";
   }
   my $parser  = XML::LibXML->new();
-  my $doc     = $parser->parse_string( $res->content );
+  my $doc     = $parser->parse_string( $raw_response );
   my $root    = $doc->getDocumentElement;
   my @objects = $root->getElementsByTagName('OBJECT');
   my @props   = $objects[0]->getElementsByTagName('PROPERTY');
@@ -2526,6 +2526,9 @@ sub login_api{
         $sessionKey = $prop->textContent;
       }
     }
+  }
+  if ($sessionKey eq "" || $sessionKey eq "Authentication Unsuccessful") {
+    $logger->error("DEBUG login_api: ip=$ip user=$cfg->{'username'} md5=$md5_hash raw=$raw_response sessionKey=$sessionKey");
   }
   return $sessionKey;
 }
@@ -2543,9 +2546,10 @@ sub get_sessionkey {
   my $req = HTTP::Request->new( GET => $url );
   $req->header( 'Authorization' => "Basic $base64_key" );
   my $res = $ua->request($req);
+  my $raw_response = $res->content;
 
   if ( !$res->is_success ) {
-    my $report = $res->content;
+    my $report = $raw_response;
     if ( $protocol =~ m/https/ || $protocol =~ m/HTTPS/ ) {
       if (!$connection_test){
         $logger->error("Request error \"$report\" : $protocol://$ip/api/login/");
@@ -2566,7 +2570,7 @@ sub get_sessionkey {
   }
 
   my $parser  = XML::LibXML->new();
-  my $doc     = $parser->parse_string( $res->content );
+  my $doc     = $parser->parse_string( $raw_response );
   my $root    = $doc->getDocumentElement;
   my @objects = $root->getElementsByTagName('OBJECT');
   my @props   = $objects[0]->getElementsByTagName('PROPERTY');
@@ -2574,10 +2578,12 @@ sub get_sessionkey {
   foreach my $prop (@props) {
     my $name = $prop->getAttribute('name');
 
-    #print "Property = " . $name . "\n";
     if ( $name eq 'response' ) {
       $sessionKey = $prop->textContent;
     }
+  }
+  if ($sessionKey eq "" || $sessionKey eq "Authentication Unsuccessful") {
+    $logger->error("DEBUG get_sessionkey: ip=$ip user=$cfg->{username} base64=$base64_key raw=$raw_response sessionKey=$sessionKey");
   }
   return $sessionKey;
 }
@@ -2706,7 +2712,7 @@ sub get_storage_type{
   }
   foreach my $ip (@storage_ip) {
     $session_key = login_api($ip);
-    if ($session_key ne ""){
+    if ($session_key ne "" && $session_key ne "Authentication Unsuccessful"){
       $host_api = $ip;
       last;
     }

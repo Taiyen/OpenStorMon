@@ -39,6 +39,19 @@ sub get_cluster_usage_stats {
     return {};
 }
 
+# v3 names the cluster role in service_list, the way v4 names it in clusterFunction:
+# a Prism Element answers ['AOS'], a Prism Central ['PRISM_CENTRAL'].
+sub is_prism_central_cluster {
+    my ($self, $cluster) = @_;
+    my $services = $cluster->{status}{resources}{config}{service_list} // [];
+    for my $service (@{$services}) {
+        if ($service eq 'PRISM_CENTRAL') {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 # === Host methods ===
 
 sub get_host_uuid {

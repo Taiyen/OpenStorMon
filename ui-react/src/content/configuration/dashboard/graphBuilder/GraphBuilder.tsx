@@ -46,7 +46,7 @@ function buildDashGroupTree(src: DashTreeSourceNode[]): TreeNode[] {
       isLeaf: n.type === 'group',
       selectable: n.type === 'group',
       ...(n.type === 'group' ? {} : { children }),
-      ...(n.groupId != null ? { group_id: n.groupId } : {}),
+      ...(n.groupId == null ? {} : { group_id: n.groupId }),
       ...(n.groupRoot ? { group_root: true } : {}),
     };
   };
@@ -79,7 +79,7 @@ export default function GraphBuilder() {
     ctx: { getNodes: () => dashGroupTreeRef.current, setNodes: updateTree },
     relabel: (n, label) => { n.title = label; n.label = label; },
   }), [updateTree]);
-  const reloadAbortRef = useRef<AbortController>();
+  const reloadAbortRef = useRef<AbortController>(undefined);
 
   const reloadGraphs = useCallback(() => {
     reloadAbortRef.current?.abort();

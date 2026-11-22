@@ -6,10 +6,16 @@
     "baseUrl": "./src",
     "paths": {
       "@xormon/*": ["xormon/*"],
-      "@dto/*": ["common/*"],
       "@const/*": ["common/constants/*"],
-      "@hostcfg/*": ["common/hostcfg/*"],
-      "@resolve/*": ["resolve/*"]
+      "@hostcfgs/*": ["common/hostcfgs/*"],
+      "@dto/*": ["common/*"],
+      "@resolve/*": ["resolve/*"],
+      "@menu/*": ["service/menu/*"],
+      "@metrics/*": ["service/metrics/*"],
+      "@entity/*": ["entity/*"],
+      "@config/*": ["config/*"],
+      "@common/*": ["common/*"]
+
     },
     "preserveSymlinks": true,
     "listFiles": true

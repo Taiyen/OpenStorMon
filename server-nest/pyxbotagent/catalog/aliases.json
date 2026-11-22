@@ -1,0 +1,197 @@
+[
+ {
+  "phrase": "capacity",
+  "target": {
+   "kind": "metric_family",
+   "class": null,
+   "platform": null,
+   "subsystem": null,
+   "key": null,
+   "family": "capacity"
+  },
+  "source": "metric-families.json measure_words",
+  "decision": "Owner decision 2026-09-03, adjusted 16:55 (ZADANI-prehled-mereni-polozky)"
+ },
+ {
+  "phrase": "cpu",
+  "target": {
+   "kind": "metric_family",
+   "class": null,
+   "platform": null,
+   "subsystem": null,
+   "key": null,
+   "family": "cpu_capacity"
+  },
+  "source": "measure-word-families.json words[0] (NG's family table server-nest/src/service/metrics/data/metric-families.json families: the four families named cpu_)",
+  "decision": "Owner decision 2026-09-26: a bare CPU on a compute kind is CPU %, the measure NG marks grain_default; decided 2026-09-27 as recommended, open to the owner's change: cpu and processor name the four cpu families (docs/prestavba/ZADANI-v6-kolo7-2026-09-27.md, question 1)"
+ },
+ {
+  "phrase": "processor",
+  "target": {
+   "kind": "metric_family",
+   "class": null,
+   "platform": null,
+   "subsystem": null,
+   "key": null,
+   "family": "cpu_capacity"
+  },
+  "source": "measure-word-families.json words[1] (NG's family table server-nest/src/service/metrics/data/metric-families.json families: the four families named cpu_)",
+  "decision": "Owner decision 2026-09-26: a bare CPU on a compute kind is CPU %, the measure NG marks grain_default; decided 2026-09-27 as recommended, open to the owner's change: cpu and processor name the four cpu families (docs/prestavba/ZADANI-v6-kolo7-2026-09-27.md, question 1)"
+ },
+ {
+  "phrase": "cpu",
+  "target": {
+   "kind": "metric_family",
+   "class": null,
+   "platform": null,
+   "subsystem": null,
+   "key": null,
+   "family": "cpu_consumption"
+  },
+  "source": "measure-word-families.json words[0] (NG's family table server-nest/src/service/metrics/data/metric-families.json families: the four families named cpu_)",
+  "decision": "Owner decision 2026-09-26: a bare CPU on a compute kind is CPU %, the measure NG marks grain_default; decided 2026-09-27 as recommended, open to the owner's change: cpu and processor name the four cpu families (docs/prestavba/ZADANI-v6-kolo7-2026-09-27.md, question 1)"
+ },
+ {
+  "phrase": "processor",
+  "target": {
+   "kind": "metric_family",
+   "class": null,
+   "platform": null,
+   "subsystem": null,
+   "key": null,
+   "family": "cpu_consumption"
+  },
+  "source": "measure-word-families.json words[1] (NG's family table server-nest/src/service/metrics/data/metric-families.json families: the four families named cpu_)",
+  "decision": "Owner decision 2026-09-26: a bare CPU on a compute kind is CPU %, the measure NG marks grain_default; decided 2026-09-27 as recommended, open to the owner's change: cpu and processor name the four cpu families (docs/prestavba/ZADANI-v6-kolo7-2026-09-27.md, question 1)"
+ },
+ {
+  "phrase": "cpu",
+  "target": {
+   "kind": "metric_family",
+   "class": null,
+   "platform": null,
+   "subsystem": null,
+   "key": null,
+   "family": "cpu_frequency"
+  },
+  "source": "measure-word-families.json words[0] (NG's family table server-nest/src/service/metrics/data/metric-families.json families: the four families named cpu_)",
+  "decision": "Owner decision 2026-09-26: a bare CPU on a compute kind is CPU %, the measure NG marks grain_default; decided 2026-09-27 as recommended, open to the owner's change: cpu and processor name the four cpu families (docs/prestavba/ZADANI-v6-kolo7-2026-09-27.md, question 1)"
+ },
+ {
+  "phrase": "processor",
+  "target": {
+   "kind": "metric_family",
+   "class": null,
+   "platform": null,
+   "subsystem": null,
+   "key": null,
+   "family": "cpu_frequency"
+  },
+  "source": "measure-word-families.json words[1] (NG's family table server-nest/src/service/metrics/data/metric-families.json families: the four families named cpu_)",
+  "decision": "Owner decision 2026-09-26: a bare CPU on a compute kind is CPU %, the measure NG marks grain_default; decided 2026-09-27 as recommended, open to the owner's change: cpu and processor name the four cpu families (docs/prestavba/ZADANI-v6-kolo7-2026-09-27.md, question 1)"
+ },
+ {
+  "phrase": "cpu",
+  "target": {
+   "kind": "metric_family",
+   "class": null,
+   "platform": null,
+   "subsystem": null,
+   "key": null,
+   "family": "cpu_utilization"
+  },
+  "source": "measure-word-families.json words[0] (NG's family table server-nest/src/service/metrics/data/metric-families.json families: the four families named cpu_)",
+  "decision": "Owner decision 2026-09-26: a bare CPU on a compute kind is CPU %, the measure NG marks grain_default; decided 2026-09-27 as recommended, open to the owner's change: cpu and processor name the four cpu families (docs/prestavba/ZADANI-v6-kolo7-2026-09-27.md, question 1)"
+ },
+ {
+  "phrase": "processor",
+  "target": {
+   "kind": "metric_family",
+   "class": null,
+   "platform": null,
+   "subsystem": null,
+   "key": null,
+   "family": "cpu_utilization"
+  },
+  "source": "measure-word-families.json words[1] (NG's family table server-nest/src/service/metrics/data/metric-families.json families: the four families named cpu_)",
+  "decision": "Owner decision 2026-09-26: a bare CPU on a compute kind is CPU %, the measure NG marks grain_default; decided 2026-09-27 as recommended, open to the owner's change: cpu and processor name the four cpu families (docs/prestavba/ZADANI-v6-kolo7-2026-09-27.md, question 1)"
+ },
+ {
+  "phrase": "iops",
+  "target": {
+   "kind": "metric_family",
+   "class": null,
+   "platform": null,
+   "subsystem": null,
+   "key": null,
+   "family": "iops"
+  },
+  "source": "metric-families.json measure_words",
+  "decision": "Owner decision 2026-09-03, adjusted 16:55 (ZADANI-prehled-mereni-polozky)"
+ },
+ {
+  "phrase": "latency",
+  "target": {
+   "kind": "metric_family",
+   "class": null,
+   "platform": null,
+   "subsystem": null,
+   "key": null,
+   "family": "latency"
+  },
+  "source": "metric-families.json measure_words; metric-families.json family_head_synonyms.latency",
+  "decision": "Owner decision 2026-09-03, adjusted 16:55 (ZADANI-prehled-mereni-polozky) | NG/catalog labels: read/write latency and read/write response time name the same duration family; qualifiers remain unchanged. Expansion requires the recorded metric family and a phrase boundary."
+ },
+ {
+  "phrase": "response time",
+  "target": {
+   "kind": "metric_family",
+   "class": null,
+   "platform": null,
+   "subsystem": null,
+   "key": null,
+   "family": "latency"
+  },
+  "source": "metric-families.json measure_words; metric-families.json family_head_synonyms.latency",
+  "decision": "Owner decision 2026-09-03, adjusted 16:55 (ZADANI-prehled-mereni-polozky) | NG/catalog labels: read/write latency and read/write response time name the same duration family; qualifiers remain unchanged. Expansion requires the recorded metric family and a phrase boundary."
+ },
+ {
+  "phrase": "memory",
+  "target": {
+   "kind": "metric_family",
+   "class": null,
+   "platform": null,
+   "subsystem": null,
+   "key": null,
+   "family": "memory"
+  },
+  "source": "metric-families.json family_head_synonyms.memory",
+  "decision": "21 Sep: RAM names the memory family, preserving the existing used/free/total qualifiers and units; not a single-key alias."
+ },
+ {
+  "phrase": "ram",
+  "target": {
+   "kind": "metric_family",
+   "class": null,
+   "platform": null,
+   "subsystem": null,
+   "key": null,
+   "family": "memory"
+  },
+  "source": "metric-families.json family_head_synonyms.memory",
+  "decision": "21 Sep: RAM names the memory family, preserving the existing used/free/total qualifiers and units; not a single-key alias."
+ },
+ {
+  "phrase": "throughput",
+  "target": {
+   "kind": "metric_family",
+   "class": null,
+   "platform": null,
+   "subsystem": null,
+   "key": null,
+   "family": "throughput"
+  },
+  "source": "metric-families.json measure_words",
+  "decision": "Owner decision 2026-09-03, adjusted 16:55 (ZADANI-prehled-mereni-polozky)"
+ }
+]

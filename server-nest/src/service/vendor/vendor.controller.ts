@@ -1,6 +1,6 @@
 import { Controller, Get, HttpStatus, Param, ParseBoolPipe, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { VendorModelsResponseDTO, VendorsWithModelsResponseDTO } from '@xormon/common/vendor.dto';
+import { VendorModelsResponseDTO, VendorsWithModelsResponseDTO } from '@dto/vendor.dto';
 import { VendorService } from './vendor.service';
 
 @ApiTags('Vendors')

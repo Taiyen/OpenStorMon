@@ -39,6 +39,10 @@ export class CollectorFactory {
         const { QuantumScalarCollector } = await import('../../quantumscalar/QuantumScalarCollector');
         return new QuantumScalarCollector(taskInfo, serviceClient, logger);
 
+      case TapeLibraryType.CYBERNETICS_VTL:
+        const { CyberneticsVtlCollector } = await import('../../cyberneticsvtl/CyberneticsVtlCollector');
+        return new CyberneticsVtlCollector(taskInfo, serviceClient, logger);
+
       default:
         throw new Error(`Unsupported tape library type: ${libraryType}`);
     }

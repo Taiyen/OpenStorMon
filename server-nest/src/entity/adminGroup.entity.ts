@@ -1,7 +1,7 @@
 import { RuleType } from '../common/adminGroups.dto';
 import { Entity, Column, PrimaryColumn, PrimaryGeneratedColumn, ManyToOne } from 'typeorm';
 import { Group } from './group.entity';
-import { RULE_TYPE } from '@xormon/common/constants/adminGroups.constants';
+import { RULE_TYPE } from '@const/adminGroups.constants';
 
 @Entity({ name: 'admin_groups', synchronize: false })
 export class AdminGroup {

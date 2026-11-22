@@ -355,16 +355,16 @@ func buildMetricBatch(hostID, serverItemID string, fsItemIDs, lanItemIDs, procIt
 			MemUtil:       optFloat(memUtil),
 
 			// Process & Load (fields 17-26)
-			CpuPhysical:      optFloat(6),
-			Pgs1:             optFloat(jitter(50, 30)),
-			Pgs2:             optFloat(jitter(40, 20)),
-			Pgs3:             optFloat(jitter(10, 8)),
-			Pgs4:             optFloat(jitter(5, 4)),
-			LoadAvrg:         optFloat(loadAvrg),
+			CpuPhysical:       optFloat(6),
+			Pgs1:              optFloat(jitter(50, 30)),
+			Pgs2:              optFloat(jitter(40, 20)),
+			Pgs3:              optFloat(jitter(10, 8)),
+			Pgs4:              optFloat(jitter(5, 4)),
+			LoadAvrg:          optFloat(loadAvrg),
 			LogicalProcessors: optFloat(logicalProcs),
-			BlockedProcesses: optFloat(math.Max(0, jitter(1, 2))),
-			BlockedRaw:       optFloat(math.Max(0, jitter(0.5, 1))),
-			BlockedDirect:    optFloat(math.Max(0, jitter(0.2, 0.5))),
+			BlockedProcesses:  optFloat(math.Max(0, jitter(1, 2))),
+			BlockedRaw:        optFloat(math.Max(0, jitter(0.5, 1))),
+			BlockedDirect:     optFloat(math.Max(0, jitter(0.2, 0.5))),
 
 			// Disk I/O (fields 27-32)
 			ReadIops:     optFloat(jitter(150, 100)),
@@ -387,13 +387,13 @@ func buildMetricBatch(hostID, serverItemID string, fsItemIDs, lanItemIDs, procIt
 			PhysProcessors:   optFloat(1),
 
 			// Cache & Performance (fields 41-47) — second table
-			HitPercent:   optFloat(jitter(85, 10)),
-			IohPercent:   optFloat(jitter(5, 3)),
-			MissPercent:  optFloat(jitter(15, 10)),
+			HitPercent:    optFloat(jitter(85, 10)),
+			IohPercent:    optFloat(jitter(5, 3)),
+			MissPercent:   optFloat(jitter(15, 10)),
 			L2HitPercent:  optFloat(jitter(90, 8)),
 			L2MissPercent: optFloat(jitter(10, 8)),
-			L2MissPref:   optFloat(jitter(2, 1.5)),
-			LoadAvrgPerc: optFloat(loadAvrg / logicalProcs * 100),
+			L2MissPref:    optFloat(jitter(2, 1.5)),
+			LoadAvrgPerc:  optFloat(loadAvrg / logicalProcs * 100),
 		})
 
 		// Filesystem metrics
@@ -568,10 +568,10 @@ func buildItemProperties(serverItemID, hostID, agentID string, index int, fsItem
 					"linux_distro":          "Debian GNU/Linux 12 (bookworm)",
 					"model_name":            "AMD Ryzen 5 PRO 4650GE with Radeon Graphics",
 					"sockets":               "1",
-					"cores_per_socket":       "6",
-					"threads_per_core":       "2",
+					"cores_per_socket":      "6",
+					"threads_per_core":      "2",
 					"cpu_count":             "12",
-					"cpu_mhz":              "4001.83",
+					"cpu_mhz":               "4001.83",
 					"mem_total":             fmt.Sprintf("%d", memTotalBytes),
 					"memory_total_kb":       fmt.Sprintf("%d", memTotalBytes+315392),
 					"disk_space":            "256060514304",

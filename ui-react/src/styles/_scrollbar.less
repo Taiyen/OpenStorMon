@@ -4,83 +4,137 @@
 @width-bar: 8px;
 @border-radius-bar: 10px;
 
-@th-color-lp-hover: var(--xm-color-menu-scroll); // #162831;
-@th-color-lp: color-mix(in hsl, var(--xm-color-menu-scroll) 95%, white); // #1e3642;
+// ==================== Colour definitions ====================
+// Single source of truth for every scrollbar in the app. Three renderers have to agree:
+//   1. `scrollbar-color` (:root below) - what Chrome and Firefox actually paint. Chrome
+//      honours it and then IGNORES the ::-webkit-scrollbar-* pseudos entirely, so those
+//      pseudos only matter on engines without `scrollbar-color` support.
+//   2. the ::-webkit-scrollbar-* pseudos below.
+//   3. the left menu tree, which is virtualized and draws its own overlay bar
+//      (see SideNavBar.less) - it can use neither of the above.
+:root {
+  // Main scrollbars
+  --xm-scroll-thumb: var(--xm-color-scroll);
+  --xm-scroll-thumb-hover: color-mix(in srgb, var(--xm-color-scroll) 73%, black);
+  --xm-scroll-track: transparent;
+  --xm-scroll-thumb-popup: color-mix(in srgb, var(--xm-color-scroll) 50%, transparent);
 
-@th-color-hover: var(--xm-color-scroll); // #c4c4c9;
-@th-color: color-mix(in hsl, var(--xm-color-scroll) 95%, white); // #e3e3e4;
-@bkg-color: color-mix(in hsl, var(--xm-color-scroll) 90%, white); // #fff;
+  // Left menu - kept separate so a theme can diverge, matches the main bars by default.
+  --xm-menu-left-scroll-thumb: var(--xm-scroll-thumb);
+  --xm-menu-left-scroll-thumb-hover: var(--xm-scroll-thumb-hover);
+  --xm-menu-left-scroll-track: var(--xm-scroll-track);
+}
+
+@th-color-lp-hover: var(--xm-menu-left-scroll-thumb-hover);
+@th-color-lp: var(--xm-menu-left-scroll-thumb);
+
+@th-color-hover: var(--xm-scroll-thumb-hover);
+@th-color: var(--xm-scroll-thumb);
+@th-color-popup: var(--xm-scroll-thumb-popup);
+@bkg-color: var(--xm-scroll-track);
 
 //scrollbar background left panel styles
-.left_movable_panel ::-webkit-scrollbar {
-  width: @width-bar;
-  height: @width-bar;
-  border-radius: @border-radius-bar;
-  background-color: var(--xm-menu-left-scroll-color);
-}
+// .left_movable_panel ::-webkit-scrollbar {
+//   width: @width-bar;
+//   height: @width-bar;
+//   border-radius: @border-radius-bar;
+//   background-color: var(--xm-menu-left-scroll-color);
+// }
 
-.left_movable_panel ::-moz-scrollbar {
-  width: @width-bar;
-  height: @width-bar;
-  border-radius: @border-radius-bar;
-  background-color: var(--xm-menu-left-scroll-color);
-}
+// .left_movable_panel ::-moz-scrollbar {
+//   width: @width-bar;
+//   height: @width-bar;
+//   border-radius: @border-radius-bar;
+//   background-color: var(--xm-menu-left-scroll-color);
+// }
 
-.left_movable_panel ::scrollbar {
-  width: @width-bar;
-  height: @width-bar;
-  border-radius: @border-radius-bar;
-  background-color: var(--xm-menu-left-scroll-color);
-}
+// .left_movable_panel ::scrollbar {
+//   width: @width-bar;
+//   height: @width-bar;
+//   border-radius: @border-radius-bar;
+//   background-color: var(--xm-menu-left-scroll-color);
+// }
 
 //scrollbar thumb left panel styles
-.left_movable_panel ::-webkit-scrollbar-thumb {
-  background-color: @th-color-lp;
-  border-radius: @border-radius-bar;
-}
+// .left_movable_panel ::-webkit-scrollbar-thumb {
+//   background-color: @th-color-lp;
+//   border-radius: @border-radius-bar;
+// }
 
-.left_movable_panel ::-webkit-scrollbar-thumb:hover {
-  background-color: @th-color-lp-hover;
-}
+// .left_movable_panel ::-webkit-scrollbar-thumb:hover {
+//   background-color: @th-color-lp-hover;
+// }
 
-.left_movable_panel ::-moz-scrollbar {
-  background-color: @th-color-lp;
-  border-radius: @border-radius-bar;
-}
+// .left_movable_panel ::-moz-scrollbar {
+//   background-color: @th-color-lp;
+//   border-radius: @border-radius-bar;
+// }
 
-.left_movable_panel ::-moz-scrollbar:hover {
-  background-color: @th-color-lp-hover;
-}
+// .left_movable_panel ::-moz-scrollbar:hover {
+//   background-color: @th-color-lp-hover;
+// }
 
-.left_movable_panel ::scrollbar {
-  background-color: @th-color-lp;
-  border-radius: @border-radius-bar;
-}
+// .left_movable_panel ::scrollbar {
+//   background-color: @th-color-lp;
+//   border-radius: @border-radius-bar;
+// }
 
-.left_movable_panel ::scrollbar:hover {
-  background-color: @th-color-lp-hover;
-}
+// .left_movable_panel ::scrollbar:hover {
+//   background-color: @th-color-lp-hover;
+// }
 
 //scrollbar corner left panel styles
-.left_movable_panel ::-webkit-scrollbar-corner {
-  background-color: var(--xm-menu-left-scroll-color);
-}
+// .left_movable_panel ::-webkit-scrollbar-corner {
+//   background-color: var(--xm-menu-left-scroll-color);
+// }
 
-.left_movable_panel ::-moz-scrollbar-corner {
-  background-color: var(--xm-menu-left-scroll-color);
-}
+// .left_movable_panel ::-moz-scrollbar-corner {
+//   background-color: var(--xm-menu-left-scroll-color);
+// }
 
-.left_movable_panel scrollbar-corner {
-  background-color: var(--xm-menu-left-scroll-color);
-}
+// .left_movable_panel scrollbar-corner {
+//   background-color: var(--xm-menu-left-scroll-color);
+// }
 
-.left_movable_panel {
-  scrollbar-color: var(--xm-menu-left-scroll-color) var(--xm-color-scroll) #ffffff00;
-}
+// .left_movable_panel {
+//   scrollbar-color: var(--xm-menu-left-scroll-color) var(--xm-color-scroll);
+// }
 
 //scrollbar background styles
 :root {
-  scrollbar-color: var(--xm-color-scroll) #ffffff00;
+  scrollbar-color: var(--xm-scroll-thumb) var(--xm-scroll-track);
+}
+
+// Popups are portaled to `document.body` (see DomUtil.getPopupContainer), so they inherit
+// no scrollbar tokens - and in a long list the visible bar is rc-virtual's overlay thumb,
+// a div falling back to a hardcoded rgba(0,0,0,.5). antd sets its var on tables and trees
+// only, hence the nested `.ant-tree` too.
+.ant-select-dropdown,
+.ant-dropdown,
+.ant-picker-dropdown {
+  scrollbar-color: @th-color-popup @bkg-color;
+
+  &,
+  .ant-tree {
+    --rc-virtual-list-scrollbar-bg: @th-color-popup;
+  }
+}
+
+.left-tree {
+  scrollbar-color: var(--xm-menu-left-scroll-thumb) var(--xm-menu-left-scroll-track);
+
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--xm-menu-left-scroll-thumb);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--xm-menu-left-scroll-thumb-hover);
+  }
+
+  ::-webkit-scrollbar,
+  ::-webkit-scrollbar-corner {
+    background-color: var(--xm-menu-left-scroll-track);
+  }
 }
 
 ::-webkit-scrollbar {
@@ -90,19 +144,19 @@
   background-color: @bkg-color;
 }
 
-::-moz-scrollbar {
-  width: @width-bar;
-  height: @width-bar;
-  border-radius: @border-radius-bar;
-  background-color: @bkg-color;
-}
+// ::-moz-scrollbar {
+//   width: @width-bar;
+//   height: @width-bar;
+//   border-radius: @border-radius-bar;
+//   background-color: @bkg-color;
+// }
 
-scrollbar {
-  width: @width-bar;
-  height: @width-bar;
-  border-radius: @border-radius-bar;
-  background-color: @bkg-color;
-}
+// scrollbar {
+//   width: @width-bar;
+//   height: @width-bar;
+//   border-radius: @border-radius-bar;
+//   background-color: @bkg-color;
+// }
 
 //scrollbar thumb styles
 ::-webkit-scrollbar-thumb {
@@ -114,45 +168,39 @@ scrollbar {
   background-color: @th-color-hover;
 }
 
-::-moz-scrollbar-thumb {
-  background-color: @th-color;
-  border-radius: @border-radius-bar;
-}
+// ::-moz-scrollbar-thumb {
+//   background-color: @th-color;
+//   border-radius: @border-radius-bar;
+// }
 
-::-moz-scrollbar-thumb:hover {
-  background-color: @th-color;
-}
+// ::-moz-scrollbar-thumb:hover {
+//   background-color: @th-color;
+// }
 
-scrollbar-thumb {
-  background-color: @th-color;
-  border-radius: @border-radius-bar;
-}
+// scrollbar-thumb {
+//   background-color: @th-color;
+//   border-radius: @border-radius-bar;
+// }
 
-scrollbar-thumb:hover {
-  background-color: @th-color-hover;
-}
+// scrollbar-thumb:hover {
+//   background-color: @th-color-hover;
+// }
 
 //scrollbar corner styles
 ::-webkit-scrollbar-corner {
   background-color: @bkg-color;
 }
 
-::-moz-scrollbar-corner {
-  background-color: @bkg-color;
-}
+// ::-moz-scrollbar-corner {
+//   background-color: @bkg-color;
+// }
 
-scrollbar-corner {
-  background-color: @bkg-color;
-}
+// scrollbar-corner {
+//   background-color: @bkg-color;
+// }
 
 * {
   scrollbar-width: thin;
-}
-
-@supports (-moz-appearance:none) {
-  * {
-    scrollbar-width: auto;
-  }
 }
 
 body {

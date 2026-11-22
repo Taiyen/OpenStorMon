@@ -1,11 +1,11 @@
-import { Tab, Box, TextBox } from '@xormon/common/pageResponse.dto';
-import { METRIC_AGGREGATE } from '@xormon/common/constants/pageResponse.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
+import { METRIC_AGGREGATE } from '@const/pageResponse.constants';
+import { ClassKey } from '@const/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { Color } from '@const/color.constants';
 import { metricTypes } from '@xormon/service/metrics/Definitions';
 import { MorpheusTotalsBase, GraphTabDef, MORPHEUS_CLUSTER_CPU_HELP } from './MorpheusTotalsBase';
-import { ConfigurationTableWrapper } from '../../../ConfigurationTable';
+import { ConfigurationTableWrapper } from '@menu/menu/ConfigurationTable';
 import { PerformanceTable } from '../../../PerformanceTable';
 import {
   CLUSTER_CONFIG_PROPERTIES,

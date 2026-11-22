@@ -10,10 +10,10 @@
 import { Injectable } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { In, Repository, ILike, And, QueryRunner } from 'typeorm';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
 import { MappingService } from '../metrics-server/mapping.service';
 import { DatabaseHelper } from "../config/DatabaseHelper";
 import { DataSource } from "typeorm";

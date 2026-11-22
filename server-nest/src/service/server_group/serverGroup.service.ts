@@ -1,15 +1,17 @@
-import { Injectable } from "@nestjs/common";
+import { HttpStatus, Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { ServerGroupDTO } from "@xormon/common/serverGroup.dto";
+import { ServerGroupDTO } from "@dto/serverGroup.dto";
+import { XormonException } from "@xormon/exception/xormon.exception";
 import { getDataSource } from "@xormon/config/dataSource";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
-import { ServerGroup } from "@xormon/entity/serverGroup.entity";
-import { ServerGroupItems } from "@xormon/entity/serverGroupItems.entity";
-import { DeleteResult, In, IsNull, Not, Repository } from "typeorm";
+import { ObjectItem } from "@entity/objectItem.entity";
+import { ServerGroup } from "@entity/serverGroup.entity";
+import { ServerGroupItems } from "@entity/serverGroupItems.entity";
+import { DeleteResult, In, IsNull, Not, Raw, Repository } from "typeorm";
 import { getLinuxExcludedIds } from "../menu/menu/Linux";
-import { ItemRelation, RelationOrigin } from "@xormon/entity/itemRelation.entity";
-import { GroupFolder } from "@xormon/entity/groupFolder.entity";
+import { ItemRelation, RelationOrigin } from "@entity/itemRelation.entity";
+import { GroupFolder } from "@entity/groupFolder.entity";
 import { validate } from "uuid";
+import { ACLCheck } from "@xormon/service/acl/ACLCheck";
 
 
 @Injectable()
@@ -51,7 +53,7 @@ export class ServerGroupService {
                 server_group_items: {
                     isPrimary: true,
                     _item: {
-                        subsystem: In(['device', 'server', 'cluster', 'db', 'vcenter', 'host'])
+                        subsystem: In(['device', 'server', 'cluster', 'db', 'vcenter', 'host', 'container'])
                     }
                 }
             },
@@ -72,17 +74,39 @@ export class ServerGroupService {
         });
     }
 
+    private async assertUniqueLabel(label: string, hw_type: string, _class: string, group_folder_id: string, group_id: number, user_id: number, server_group_id?: string) {
+        const location = group_folder_id
+            ? { group_folder_id }
+            : group_id
+                ? { group_folder_id: IsNull(), group_id }
+                : { group_folder_id: IsNull(), group_id: IsNull(), user_id };
+        const duplicate = await this.serverGroupRepository.exists({
+            where: {
+                ...location,
+                ...(_class ? { class: _class } : { hw_type }),
+                label: Raw(alias => `LOWER(TRIM(${alias})) = LOWER(TRIM(:label))`, { label }),
+                server_group_id: server_group_id ? Not(server_group_id) : undefined,
+            }
+        });
+        if (duplicate) {
+            throw new XormonException('Group with this name already exists in this folder', HttpStatus.CONFLICT);
+        }
+    }
+
     async saveServerGroup(server_group: ServerGroupDTO) {
 
         let sGroup: ServerGroup = null;
         let items: ServerGroupItems[];
+
+        const folder = validate(server_group.group_folder_id) ? await this.folderGroupsRepository.findOne({ where: { group_folder_id: server_group.group_folder_id } }) : null;
+        const group_id = server_group?.group_id ? server_group.group_id : folder?.group_id ? folder.group_id : null;
+        await this.assertUniqueLabel(server_group.label, server_group.hw_type, server_group.class, folder?.group_folder_id, group_id, group_id ? null : server_group.user_id);
 
         const queryRunner = getDataSource().createQueryRunner();
         await queryRunner.connect();
         await queryRunner.startTransaction();
 
         try {
-            const folder = validate(server_group.group_folder_id) ? await this.folderGroupsRepository.findOne({ where: { group_folder_id: server_group.group_folder_id } }) : null;
             sGroup = await queryRunner.manager.getRepository<ServerGroup>(ServerGroup).save({
                 label: server_group.label,
                 description: server_group.description,
@@ -90,7 +114,7 @@ export class ServerGroupService {
                 hw_type: server_group.class ? undefined : server_group.hw_type,
                 class: server_group.class,
                 group_folder_id: folder ? folder.group_folder_id : null,
-                group_id: server_group?.group_id ? server_group.group_id : folder?.group_id ? folder.group_id : null,
+                group_id: group_id,
             });
 
             /*const children = await queryRunner.manager.getRepository<ItemRelation>(ItemRelation).findBy({
@@ -167,14 +191,17 @@ export class ServerGroupService {
         });
     }
 
-    async updateServerGroup(server_group_id: string, server_group: ServerGroupDTO, user_id: number): Promise<ServerGroup> {
+    async updateServerGroup(server_group_id: string, server_group: ServerGroupDTO, user_id: number, groupIds: number[]): Promise<ServerGroup> {
+        const folder = validate(server_group.group_folder_id) ? await this.folderGroupsRepository.findOne({ where: { group_folder_id: server_group.group_folder_id } }) : null;
+        const existing = await this.serverGroupRepository.findOneBy({ server_group_id });
+        const group_id = server_group?.group_id ? server_group.group_id : folder?.group_id ? folder.group_id : null;
+        await this.assertUniqueLabel(server_group.label || existing?.label, existing?.hw_type, existing?.class, folder?.group_folder_id, group_id, group_id ? null : user_id, server_group_id);
+
         const queryRunner = getDataSource().createQueryRunner();
         await queryRunner.connect();
         await queryRunner.startTransaction();
         let items: ServerGroupItems[] = [];
         try {
-            const folder = validate(server_group.group_folder_id) ? await this.folderGroupsRepository.findOne({ where: { group_folder_id: server_group.group_folder_id } }) : null;
-
             await this.serverGroupRepository.update({
                 server_group_id: server_group_id
             }, {
@@ -187,7 +214,12 @@ export class ServerGroupService {
 
             const existingItems = await this.serverGroupItemsRepository.findBy({ server_group_id: server_group_id });
 
-            const idsToDelete = existingItems.filter((sgItem => !server_group.items.includes(sgItem.item_id)));
+            const primaryIds = existingItems.filter(sgItem => sgItem.isPrimary).map(sgItem => sgItem.item_id);
+            const visibleIds = new Set((await ACLCheck.filter(groupIds, primaryIds.map(item_id => ({ item_id })))).filter(Boolean).map(item => item.item_id));
+            const hiddenIds = primaryIds.filter(item_id => !visibleIds.has(item_id));
+            const ids = [...new Set([...server_group.items, ...hiddenIds])];
+
+            const idsToDelete = existingItems.filter((sgItem => !ids.includes(sgItem.item_id)));
 
             await this.serverGroupItemsRepository.remove(
                 idsToDelete.map(sgIt => {
@@ -203,9 +235,7 @@ export class ServerGroupService {
                 parent: In(server_group.items.map(i => i))
             });*/
 
-            const ids = server_group.items;
-
-            items = server_group.items.map((item) => {
+            items = ids.map((item) => {
                 return {
                     server_group_id: server_group_id,
                     item_id: item,

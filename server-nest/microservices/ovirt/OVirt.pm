@@ -135,7 +135,12 @@ FROM
       number_of_sockets,
       memory_size_mb,
       operating_system,
-      vm_type
+      vm_type,
+      high_availability,
+      stateless,
+      template_name,
+      time_zone,
+      vm_pool_name
     FROM vm_configuration
     WHERE (vm_configuration.history_id
            IN ( SELECT max(a.history_id) AS max
@@ -160,6 +165,7 @@ our $vm_running_on_host_stmt = <<END;
 SELECT vm_samples_history.vm_id AS uuid,
   vm_samples_history.currently_running_on_host,
   vm_samples_history.vm_status,
+  vm_samples_history.vm_ip,
   CASE WHEN vm_samples_history.currently_running_on_host IS NOT NULL THEN 'on' ELSE 'off' END AS power_state,
   vm_status_enum.value AS status
 FROM vm_samples_history
@@ -193,8 +199,13 @@ SELECT vm_disk_configuration.vm_disk_id as uuid,
     ELSE 'disk '::text || vm_disk_configuration.vm_internal_drive_mapping::character varying::text
   END AS disk_name,
   vm_disk_configuration.storage_domain_id,
-  vm_disk_size_mb
+  vm_disk_size_mb,
+  vm_disk_configuration.is_shared,
+  fmt.value AS vm_disk_format
   FROM vm_disk_configuration
+  LEFT JOIN ( SELECT enum_key, value FROM enum_translator
+              WHERE enum_type = 'VM_DISK_FORMAT' AND language_code = 'en_US' ) AS fmt
+    ON vm_disk_configuration.vm_disk_format = fmt.enum_key
   WHERE ( vm_disk_configuration.history_id
           IN ( SELECT max(a.history_id) AS max
                FROM vm_disk_configuration a
@@ -234,7 +245,8 @@ SELECT perf.host_id,
   perf.memory_usage_percent,
   perf.ksm_shared_memory_mb,
   perf.swap_used_mb,
-  perf.host_status
+  perf.host_status,
+  perf.active_vms
 FROM host_samples_history AS perf
 WHERE history_datetime > to_timestamp($last_update)
   AND to_timestamp($act_db_time) > history_datetime
@@ -354,7 +366,11 @@ sub get_vm_nic_perf_stmt {
 SELECT nic.vm_interface_id,
   CAST(EXTRACT(EPOCH FROM nic.history_datetime) AS BIGINT) AS timestamp,
   nic.received_total_byte,
-  nic.transmitted_total_byte
+  nic.transmitted_total_byte,
+  nic.receive_rate_percent,
+  nic.transmit_rate_percent,
+  nic.received_dropped_total_packets,
+  nic.transmitted_dropped_total_packets
 FROM vm_interface_samples_history AS nic
 WHERE history_datetime > to_timestamp($last_update) - INTERVAL '1 MINUTES'
   AND to_timestamp($act_db_time) > history_datetime
@@ -372,7 +388,11 @@ sub get_host_nic_perf_stmt {
 SELECT host_interface_id,
   CAST(EXTRACT(EPOCH FROM history_datetime) AS BIGINT) AS timestamp,
   received_total_byte,
-  transmitted_total_byte
+  transmitted_total_byte,
+  receive_rate_percent,
+  transmit_rate_percent,
+  received_dropped_total_packets,
+  transmitted_dropped_total_packets
 FROM host_interface_samples_history
 WHERE history_datetime > to_timestamp($last_update) - INTERVAL '1 MINUTES'
   AND to_timestamp($act_db_time) > history_datetime

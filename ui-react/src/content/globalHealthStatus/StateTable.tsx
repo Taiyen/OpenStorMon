@@ -2,9 +2,9 @@ import { STATUS } from '@const/healthStatus.constants';
 import { HealthStatusSeverity, HealthStatusSeverityDTO, Status, StatusHostCfgBase } from '@dto/healthStatus.dto';
 import { WebsocketReloadData } from '@dto/websocketMessage.dto';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { GridScope } from 'src/component/grid/Grid';
-import { ColProps, IGridEntry } from "src/component/grid/gridTypes";
+import { Link } from 'react-router';
+import { XmTableScope } from 'src/component/table/XmTable';
+import { ColProps, XmTableEntry } from "src/component/table/tableTypes";
 import { GLOB } from 'src/util/Glob';
 import useGetApiData from "../../hook/useGetApiData";
 import StateInfo from './StateInfo';
@@ -16,13 +16,13 @@ interface Props {
 }
 
 const StateTable = ({ type, url, wsData }: Props) => {
-  const [state, , loading] = useGetApiData<HealthStatusSeverity[], HealthStatusSeverityDTO>(url, `Failed to get hs for state ${type}.`, [wsData], [], 'YES', false);
-  const [gs] = useState(() => new GridScope<StatusHostCfgBase>());
+  const [state, , loading] = useGetApiData<HealthStatusSeverity[], HealthStatusSeverityDTO>(url, `Failed to get hs for state ${type}.`, [wsData], [], true, false);
+  const [tscope] = useState(() => new XmTableScope<StatusHostCfgBase>());
   const devices = state[0]?.devices.sort((a, b) => GLOB.naturalSort(a.label, b.label)) || [];
   const filters: string[] = devices.map(d => d.types).flat().filter((v, i, arr) => arr.indexOf(v) === i);
   const handleCloseDrawer = () => GLOB.setAppState({ isHsOpen: false });
 
-  const columns: ColProps<IGridEntry & StatusHostCfgBase>[] = [
+  const columns: ColProps<XmTableEntry & StatusHostCfgBase>[] = [
     {
       title: "Name",
       key: "name",
@@ -65,7 +65,7 @@ const StateTable = ({ type, url, wsData }: Props) => {
   ];
 
   return <>
-    <gs.Grid
+    <tscope.XmTable
       key={`${type}-table`}
       renderProps={{ noClipboard: true }}
       loading={loading}
@@ -73,7 +73,7 @@ const StateTable = ({ type, url, wsData }: Props) => {
       rowKey={(device: StatusHostCfgBase) => device.item_id}
       dataSource={devices}
       pagination={false}
-      topOffset={130}
+      fillHeight
     />
     {type === STATUS.IGNORED && <p>Health Status of individual devices can be set to &quot;Ignored&quot;.<br />
       You can configure this property in the device configuration form.</p>}

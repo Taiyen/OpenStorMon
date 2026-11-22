@@ -1,7 +1,6 @@
 import { Item, Subsystem } from "@dto/architecture.dto"
-import { Tag } from "@dto/tag.dto"
 import { createContext, Dispatch, SetStateAction } from "react"
-import { TagValues } from "../interfaces/interface"
+import { PendingDynamicRule, TagRow, TagValueRule, TagValues } from "../interfaces/interface"
 
 export interface IModalStatus {
   name: 'Tag' | "Property" | 'Category'
@@ -14,7 +13,7 @@ export interface IModalStatus {
 }
 
 export interface ITagContext {
-  dataTags: Tag[]
+  dataTags: TagRow[]
   tableDscrpValuesForValidation: TagValues[]
   setTmpTableDscrpValuesForValidation: Dispatch<SetStateAction<TagValues[]>>
   isModalValueOpen: boolean
@@ -36,6 +35,14 @@ export interface ITagContext {
   isUserAdminGroup: boolean
   selectedItemKeys: string[]
   setSelectedItemKeys: Dispatch<SetStateAction<string[]>>
+  /** Clears items and rule state before another tag or tag value opens in the detail view */
+  resetTagDetail: () => void
+  dynamicRules: TagValueRule[]
+  setDynamicRules: Dispatch<SetStateAction<TagValueRule[]>>
+  pendingRules: PendingDynamicRule[]
+  setPendingRules: Dispatch<SetStateAction<PendingDynamicRule[]>>
+  removedRuleIds: string[]
+  setRemovedRuleIds: Dispatch<SetStateAction<string[]>>
 }
 
 export const TagContext = createContext<ITagContext>(null)

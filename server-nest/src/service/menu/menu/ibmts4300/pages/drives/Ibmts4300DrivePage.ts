@@ -1,13 +1,13 @@
 import { TapeLibraryDriveChartGanttPage } from '../../../tapelibrary/base/TapeLibraryDriveChartGanttPage';
 import { Request } from 'express';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { TabFactory, MPDefault } from '../../../TabFactory';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { ClassKey } from '@const/class.constants';
 import { Color } from '@const/color.constants';
-import { Tab, Box, TextBox } from '@xormon/common/pageResponse.dto';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
 import { Table } from '@xormon/service/menu/menu/Table';
 import { DriveGanttTable } from '@xormon/service/menu/menu/DriveGanttTable';
-import { BOX_TYPE, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
+import { BOX_TYPE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
 
 /**
  * IBM TS4300 Drive Page
@@ -136,7 +136,7 @@ export class Ibmts4300DrivePage extends TapeLibraryDriveChartGanttPage {
           color: color,
           default: MPDefault.LINE
         },
-        tabTitle, undefined, false
+        { label: tabTitle }
       );
 
       const tabs = tabFactory.getTabs();
@@ -226,7 +226,7 @@ export class Ibmts4300DrivePage extends TapeLibraryDriveChartGanttPage {
           color: Color.metric.secondary,
           default: MPDefault.LINE
         },
-        'Drive Utilization Percentage Over Time'
+        { label: 'Drive Utilization Percentage Over Time' }
       );
 
       const tabs = tabFactory.getTabs();
@@ -332,20 +332,20 @@ export class Ibmts4300DrivePage extends TapeLibraryDriveChartGanttPage {
 
       // TS4300 utilization mapping with colors matching Gantt chart
       const utilizationStates = [
-        { state: 'unloaded', percentage: 0, description: 'No activity and not mounted', color: '#95a5a6' },
-        { state: 'online', percentage: 5, description: 'Logged in and empty - minimal utilization', color: '#ecf0f1' },
-        { state: 'ready', percentage: 75, description: 'No activity but mounted - ready for work', color: '#27ae60' },
-        { state: 'loading', percentage: 90, description: 'Loading operations - high activity', color: '#f39c12' },
-        { state: 'unloading', percentage: 90, description: 'Unloading operations - high activity', color: '#9b59b6' },
-        { state: 'cleaning', percentage: 60, description: 'Cleaning activity - moderate utilization', color: '#e67e22' },
-        { state: 'locating', percentage: 85, description: 'Positioning operations - high activity', color: '#3498db' },
-        { state: 'rewinding', percentage: 85, description: 'Positioning operations - high activity', color: '#3498db' },
-        { state: 'reading', percentage: 100, description: 'Data transfer - maximum utilization', color: '#e74c3c' },
-        { state: 'writing', percentage: 100, description: 'Data transfer - maximum utilization', color: '#c0392b' },
-        { state: 'erasing', percentage: 95, description: 'Media management - very high activity', color: '#8e44ad' },
-        { state: 'formatting', percentage: 95, description: 'Media management - very high activity', color: '#8e44ad' },
-        { state: 'calibrating', percentage: 70, description: 'Maintenance operations - moderate-high', color: '#e67e22' },
-        { state: 'updating', percentage: 70, description: 'Maintenance operations - moderate-high', color: '#e67e22' }
+        { state: 'unloaded', percentage: 0, description: 'No activity and not mounted', color: Color.tape.status.unloaded },
+        { state: 'online', percentage: 5, description: 'Logged in and empty - minimal utilization', color: Color.tape.status.online },
+        { state: 'ready', percentage: 75, description: 'No activity but mounted - ready for work', color: Color.tape.status.ready },
+        { state: 'loading', percentage: 90, description: 'Loading operations - high activity', color: Color.tape.status.loading },
+        { state: 'unloading', percentage: 90, description: 'Unloading operations - high activity', color: Color.tape.status.unloading },
+        { state: 'cleaning', percentage: 60, description: 'Cleaning activity - moderate utilization', color: Color.tape.status.cleaning },
+        { state: 'locating', percentage: 85, description: 'Positioning operations - high activity', color: Color.tape.status.locating },
+        { state: 'rewinding', percentage: 85, description: 'Positioning operations - high activity', color: Color.tape.status.rewinding },
+        { state: 'reading', percentage: 100, description: 'Data transfer - maximum utilization', color: Color.tape.status.reading },
+        { state: 'writing', percentage: 100, description: 'Data transfer - maximum utilization', color: Color.tape.status.writing },
+        { state: 'erasing', percentage: 95, description: 'Media management - very high activity', color: Color.tape.status.erasing },
+        { state: 'formatting', percentage: 95, description: 'Media management - very high activity', color: Color.tape.status.formatting },
+        { state: 'calibrating', percentage: 70, description: 'Maintenance operations - moderate-high', color: Color.tape.status.calibrating },
+        { state: 'updating', percentage: 70, description: 'Maintenance operations - moderate-high', color: Color.tape.status.updating }
       ];
 
       utilizationStates.forEach(state => {

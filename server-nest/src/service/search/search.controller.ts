@@ -2,14 +2,14 @@ import { Controller, Get, HttpStatus, Param, Post, Query, UseInterceptors, UseGu
 import { UserMatchGuard } from '@xormon/guard/userMatch.guard';
 import { AdminModifyGuard } from '@xormon/guard/adminModify.guard';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { SearchItemResponseDTO } from '@xormon/common/searchResponse.dto';
+import { SearchItemResponseDTO } from '@dto/searchResponse.dto';
 import { Item as ItemClass } from '@xormon/service/configuration/Item';
 import { URL } from '@xormon/service/menu/menu/URL';
-import { AddRecentlySearchedDTO, RecentlySearchedResponseDTO } from '@xormon/common/recentlySearched.dto';
+import { AddRecentlySearchedDTO, RecentlySearchedResponseDTO } from '@dto/recentlySearched.dto';
 import { RecentlySearchedWrapper } from './RecentlySearchedWrapper';
 
 import { SearchInterceptor } from '@xormon/interceptor/search.interceptor';
-import { Item } from '@xormon/common/architecture.dto';
+import { Item } from '@dto/architecture.dto';
 import { ObjectItemToArchItem, addRootParent } from '../metrics/Definitions';
 import { TagWrapper } from '../tag/TagWrapper';
 import { WorksheetViewNormal } from 'exceljs';
@@ -66,7 +66,13 @@ export class SearchController {
       )
     )
 
+    const dynamicTags = await TagWrapper.resolveDynamicTagsForItems(searchResult.map(r => r.item_id));
+
     let items = searchResult.map((result) => {
+      const dynamicLabels = (dynamicTags[result.item_id] || [])
+        .map(t => t.category ? `${t.category}:${t.label}` : t.label);
+      const tags_labels = Array.from(new Set([...(result.tags_labels || []), ...dynamicLabels]));
+
       let res: Item = {
         item_id: result.item_id,
         label: result.label,
@@ -76,7 +82,7 @@ export class SearchController {
         root_parent: result.root_parent,
         url: URL.generate(result.hw_type, result.subsystem, result.item_id),
         root_parent_url: URL.generate(result.hw_type, result.root_parent? result.root_parent.subsystem : result.subsystem, result.root_parent ? result.root_parent.item_id : result.item_id),
-        tags_labels: result.tags_labels,
+        tags_labels: tags_labels,
         properties: result.properties,
         custom_links: result.custom_links,
       };

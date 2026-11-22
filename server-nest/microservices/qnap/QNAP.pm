@@ -56,11 +56,11 @@ sub collect_data {
   $cfg->{'ssh_connect'}    = "";
 
   if ( defined $cfg->{'sshPort'} && $cfg->{'sshPort'} ne "" ) {
-      $cfg->{'SSH'} = $cfg->{'SSH'} . " -p $cfg->{'sshPort'}";
+      $cfg->{'SSH'} = $cfg->{'SSH'} . " -p " . Xormon::shell_quote( $cfg->{'sshPort'} );
   }
 
   if ( defined $cfg->{'sshKeyFile'} && $cfg->{'sshKeyFile'} ne "" ) {
-    $cfg->{'SSH'} = $cfg->{'SSH'} . " -i $cfg->{'sshKeyFile'} ";
+    $cfg->{'SSH'} = $cfg->{'SSH'} . " -i " . Xormon::shell_quote( $cfg->{'sshKeyFile'} ) . " ";
   }
 
   if ( !Xormon::isdigit($cfg->{'password_enable'}) ) {
@@ -1068,7 +1068,12 @@ sub run_ssh {
     @output = Xormon::openssh_runcmd( $cfg->{'ssh_connect'}, "$cmd", 60, "ARRAY" );
   }
   else {
-    @output = `$cfg->{'SSH'} $cfg->{'sshUsername'}\@$cfg->{'sshHost'} '$cmd' 2>&1`;
+    # every value is quoted and "--" ends ssh options, so nothing from the device config reaches the local shell
+    my $dest       = Xormon::shell_quote("$cfg->{'sshUsername'}\@$cfg->{'sshHost'}");
+    my $remote_cmd = Xormon::shell_quote($cmd);
+    # the service sets $SIG{CHLD} = 'IGNORE', which makes $? always -1 after backticks
+    local $SIG{CHLD} = 'DEFAULT';
+    @output = `$cfg->{'SSH'} -- $dest $remote_cmd 2>&1`;
   }
   if ( $? != 0 ) {
     $logger->error( "ssh command failed: $cmd\n @output\n return code ($?) " . __FILE__ . ":" . __LINE__ );
@@ -1258,6 +1263,15 @@ sub connection_test {
 
   $cfg->{'password_enable'} = (!$cfg->{'isKeyFile'});
   $cfg->{'SSH'}       = "ssh";
+
+  if ( defined $cfg->{'sshPort'} && $cfg->{'sshPort'} ne "" ) {
+    $cfg->{'SSH'} = $cfg->{'SSH'} . " -p " . Xormon::shell_quote( $cfg->{'sshPort'} );
+  }
+
+  if ( defined $cfg->{'sshKeyFile'} && $cfg->{'sshKeyFile'} ne "" ) {
+    $cfg->{'SSH'} = $cfg->{'SSH'} . " -i " . Xormon::shell_quote( $cfg->{'sshKeyFile'} ) . " ";
+  }
+
   my $error = 1;
   my @rows;
   ###################

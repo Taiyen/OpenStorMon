@@ -1,9 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Backend, backendType } from '@xormon/entity/backend.entity';
+import { Backend, backendType } from '@entity/backend.entity';
 import { App } from '@xormon/service/configuration/App';
-import { PM2 } from '@xormon/service/configuration/PM2';
+import { PM } from '@xormon/service/configuration/PM';
 import { Repository } from 'typeorm';
 
 @Injectable()
@@ -18,14 +18,14 @@ export class BackendTask {
   @Cron(CronExpression.EVERY_5_MINUTES)
   async handleInterval() {
 
-    if (!PM2.isRunning()) {
+    if (!PM.isRunning()) {
       return;
     }
 
     // check pm2 process
-    if (!await PM2.shouldILive()) {
-      console.error("PM2 process is not synchronized, kill the process");
-      await PM2.commitSuicide();
+    if (!await PM.shouldILive()) {
+      console.error("process manager process is not synchronized, kill the process");
+      await PM.commitSuicide();
     }
 
     const nodeId = App.getId();

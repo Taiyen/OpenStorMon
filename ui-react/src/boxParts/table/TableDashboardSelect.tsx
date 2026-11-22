@@ -1,16 +1,28 @@
 import { BasicResponseDTO } from "@dto/basicResponse.dto";
-import { CreateDashboardItemDTO, CreateGrafanaTableDTO, CreateResponseDTO, DashboardGraph, FindItem, UpdateDashboardItemDTO } from "@dto/dashboard.dto";
+import { CreateDashboardItemDTO, CreateGrafanaTableDTO, CreateResponseDTO, DashboardGraph, DashboardItemType, FindItem, UpdateDashboardItemDTO } from "@dto/dashboard.dto";
 import { MenuDataNode } from "@parts/dashboard/select/DashboardContextMenu";
-import { postApi, putApi } from "src/util/apiCalls";
+import { deleteApi, postApi, putApi } from "src/util/apiCalls";
 import { API_URL } from "../../data/Api";
 import { Log } from '../../service/log.service';
 import AbstractDashboardSelect, { DashboardSelect, DashboardSelectProps } from "../dashboard/select/AbstractDashboardSelect";
 
 interface TableDashboardSelectProps extends DashboardSelectProps {
   id: string;
+  type: DashboardItemType;
+  /** User group the alert is shared with, if any. */
+  shareGroupId?: number;
 }
 
 export default class TableDashboardSelect extends AbstractDashboardSelect<TableDashboardSelectProps> {
+
+  protected get itemLabel() { return 'table'; }
+
+  /** An alert reaches a shared dashboard only for the group it is itself shared with. */
+  protected groupPlacementDenial(groupId: number): string {
+    return this.props.type !== 'alerting_table' || this.props.shareGroupId === groupId
+      ? undefined
+      : 'The alert is not shared with this group.';
+  }
 
   protected updateItem(ds: DashboardSelect, dash: MenuDataNode, group: MenuDataNode, dashboardItems: FindItem[], path: string) {
     const found = dashboardItems.find(fg => fg.dashboard_item_id === ds.id);
@@ -27,15 +39,15 @@ export default class TableDashboardSelect extends AbstractDashboardSelect<TableD
 
   protected addItem(ds: DashboardSelect, dash: MenuDataNode, group: MenuDataNode, dashboardItems: FindItem[], path: string) {
     dashboardItems.push({
-      dashboard_item_id: ds.id || String(ds.key),
+      dashboard_item_id: ds.id || String(ds.selectId),
       dashboard_group: { dashboard_group_id: group.itemId, label: group.titleText },
       dashboard: { dashboard_id: dash.itemId, label: dash.titleText },
       path
     });
   }
 
-  protected showItemInDashboardWarn(dash: MenuDataNode) {
-    if (this.state.dashboardItems.some(fg => fg.dashboard.dashboard_id === dash.itemId)) {
+  protected showItemInDashboardWarn(dash: MenuDataNode, ds: DashboardSelect) {
+    if (this.state.dashboardItems.some(fg => !this.isOwnItem(ds, fg) && fg.dashboard.dashboard_id === dash.itemId)) {
       Log.warn('Table is already present in this dashboard location.');
       return true;
     }
@@ -66,7 +78,7 @@ export default class TableDashboardSelect extends AbstractDashboardSelect<TableD
         url: c.dashUrl,
         id: this.props.id,
         tabId: c.tabId,
-        type: 'table'
+        type: this.props.type
       }).then(response => {
         ds.id = response.data.data.id;
         this.addItem(ds, dash, group, this.props.common.dashboardItems, ds.value);
@@ -74,6 +86,14 @@ export default class TableDashboardSelect extends AbstractDashboardSelect<TableD
   }
 
   protected updateInDashboard(ds: DashboardSelect, dash: MenuDataNode, group: MenuDataNode): Promise<unknown> {
+    if (this.props.type === 'alerting_table') {
+      // the server has no move for a single alert, it would keep the original one - drop it and add it to the target group
+      return deleteApi<BasicResponseDTO>(API_URL.DASHBOARD_ITEM + '/' + ds.id).then(() => {
+        this.removeItem(ds, this.props.common.dashboardItems);
+        return this.postToDashboard(ds, dash, group);
+      }, reason => Log.error('Failed to remove alert from group ' + group.titleText, reason));
+    }
+
     return putApi<BasicResponseDTO, UpdateDashboardItemDTO>(API_URL.DASHBOARD_ITEM + '/' + ds.id,
       { dashboard_group_id: group.itemId, x: DashboardGraph.DEFAULT_COORDINATE, y: DashboardGraph.DEFAULT_COORDINATE }).then(response => {
         this.updateItem(ds, dash, group, this.props.common.dashboardItems, ds.value);

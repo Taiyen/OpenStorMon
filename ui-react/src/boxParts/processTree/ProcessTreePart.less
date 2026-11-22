@@ -1,0 +1,97 @@
+.xm-process-tree {
+  // Shrink the panel to the table's width instead of stretching the whole page.
+  width: fit-content;
+  max-width: 100%;
+  border: 1px solid var(--xm-border-color);
+  border-radius: var(--ant-border-radius, 4px);
+  overflow: hidden;
+  background: var(--xm-bg-secondary);
+  text-align: left;
+
+  // snapshot picker
+  .xm-pt-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.4rem 0.75rem;
+    background: var(--xm-bg-color-light);
+    border-bottom: 1px solid var(--xm-border-color);
+  }
+
+  .xm-pt-toolbar-label {
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-size: 11px;
+    font-weight: var(--xm-font-weight-medium);
+    color: var(--ant-color-text-secondary);
+  }
+
+  .xm-pt-trigger {
+    margin-inline-end: 0;
+  }
+
+  .xm-pt-toolbar-info {
+    margin-left: auto;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ant-color-text-secondary);
+  }
+
+  // monospace command, mirrors a terminal / htop view
+  .xm-pt-cmd {
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-size: 12px;
+  }
+
+  // numeric heat colouring for %CPU / %MEM
+  .xm-pt-num {
+    font-variant-numeric: tabular-nums;
+  }
+  .xm-pt-hot {
+    color: var(--ant-color-error);
+    font-weight: var(--xm-font-weight-medium);
+  }
+  .xm-pt-warm {
+    color: var(--ant-color-warning);
+  }
+
+  .xm-pt-empty {
+    padding: 2.5rem 0.75rem;
+    text-align: center;
+    color: var(--ant-color-text-secondary);
+    font-size: 13px;
+  }
+
+  .xm-pt-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    padding: 0.4rem 0.75rem;
+    background: var(--xm-bg-color-light);
+    border-top: 1px solid var(--xm-border-color);
+    font-size: 11px;
+    color: var(--ant-color-text-secondary);
+  }
+
+  .xm-pt-legend-title {
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-weight: var(--xm-font-weight-medium);
+    opacity: 0.8;
+  }
+
+  // process count sits at the far right of the legend row
+  .xm-pt-count {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+  }
+
+  // the grid sits flush inside the panel — drop its outer border/radius
+  .xm-grid-wrapper {
+    .ant-table-wrapper,
+    .ant-table {
+      border-radius: 0;
+    }
+  }
+}

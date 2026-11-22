@@ -11,6 +11,8 @@ import {
 import {
   ConfigurationChangeFilterDTO,
   GetConfigurationChangeFilterRule,
+  ITEM_CREATED,
+  ITEM_DELETED,
   SaveConfigurationChangeFilterRule,
 } from '@dto/configurationChanges.dto';
 import {
@@ -32,12 +34,13 @@ import { useEffect, useState } from 'react';
 import { XmButton } from 'src/component/button/XmButton';
 import { XmInput } from 'src/component/input/XmInput';
 import XmPreviewRuleForm from 'src/component/previewRuleForm/XmPreviewRuleForm';
+import { XmHwTypeSelect } from 'src/component/select/XmHwTypeSelect';
 import { XmSelect } from 'src/component/select/XmSelect';
 import { CustomFormCompProps } from 'src/component/selectItems/comp/Items';
-import XmRule, { defaultRule, formatRuleDataForApi } from 'src/component/selectItems/XmRule';
+import XmRule, { defaultRule, formatRuleDataForApi, ruleHwType } from 'src/component/selectItems/XmRule';
 import { RuleGroup } from 'src/component/selectItems/XmRuleList';
 import XmTabsSticky from 'src/component/stickyTab/XmTabsSticky';
-import { isClassLPAR } from 'src/data/Class';
+import { isClassWithHwType, isLegacyLanSelection } from 'src/data/Class';
 import useGetApiData from 'src/hook/useGetApiData';
 import { Log } from 'src/service/log.service';
 import { postApi, putApi } from 'src/util/apiCalls';
@@ -71,13 +74,15 @@ const FilterForm = ({
   const [isLoadingFormData, setIsLoadingFormData] = useState(false);
   const [isRuleEdited, setIsRuleEdited] = useState(false);
   const [lastKeyTab, setLastKeyTab] = useState<string>(null);
-  const [isDisabledAddButton, setIsDisabledAddButton] = useState(false);
 
   const { readonly } = GLOB.userInfo;
 
   const setFormSaved = useCfgFilterStore(s => s.setFormSaved);
 
-  const handleFinish = async (values: FormFilterInstance) => {
+  // `onFinish` values are rebuilt from registered Form.Item paths only: filter_rule_id
+  // has no Form.Item, and lazily mounted rule tabs register nothing. Read the raw store.
+  const handleFinish = async () => {
+    const values: FormFilterInstance = form.getFieldsValue(true);
     const payload: SaveConfigurationChangeFilterRule = {
       ...values,
       rules: values.rules.map(formatRuleDataForApi),
@@ -121,7 +126,6 @@ const FilterForm = ({
 
   const handleAddRule = (add: (defaultValue?: StoreValue, insertIndex?: number) => void, currentRules: FormListFieldData[]) =>
     () => {
-      setIsDisabledAddButton(true);
       const newIndex = currentRules.length;
       add({ ...defaultRuleTab }, newIndex);
       setTimeout(() => {
@@ -129,9 +133,6 @@ const FilterForm = ({
         setActiveTab(`${lastKey}`);
         setActiveIndexTab(currentRules.length);
         setLastKeyTab(state => state === null ? String(currentRules[currentRules.length - 1].key + 1) : String(+state + 1));
-      }, 0);
-      setTimeout(() => {
-        setIsDisabledAddButton(false);
       }, 0);
     };
 
@@ -237,7 +238,7 @@ const FilterForm = ({
                   }}
                   tabBarExtraContent={{
                     left: (
-                      <XmButton className='xm-btn-add-rule' onClick={addHandler} disabled={isDisabledAddButton}>
+                      <XmButton className='xm-btn-add-rule' onClick={addHandler}>
                         Add Rule
                       </XmButton>
                     ),
@@ -440,60 +441,62 @@ const RuleFormItems = ({ name, classFormItem, form, activeIndexTab, isRuleEdited
       </Form.Item>
       <Form.Item
         noStyle
-        shouldUpdate={(prev: FormFilterInstance, current) =>
-          prev.rules[name]?.class !== current.rules[name]?.class
-        }
+        shouldUpdate={(prev: FormFilterInstance, current) => {
+          const p = prev.rules[name], c = current.rules[name];
+          return p?.class !== c?.class || p?.hw_type !== c?.hw_type || p?.subsystem !== c?.subsystem;
+        }}
       >
         {() => {
-          const cls = getFieldValue([...path, 'class'] as NamePath);
-          if (isClassLPAR(cls) || cls === undefined)
+          const rule: IRule = getFieldValue(path as NamePath);
+          const cls = rule?.class;
+          if (isClassWithHwType(cls) || cls === undefined) {
+            const legacy = isLegacyLanSelection(rule);
             return (
               <Form.Item
                 label='HW type'
                 name={[name, 'hw_type']}
-                required
-                rules={[{ required: true, message: 'Please select HW type!' }]}
+                rules={[{ required: !legacy, message: 'Please select HW type!' }]}
               >
                 <HwTypeSelect
                   cls={cls}
+                  legacyCls={legacy ? cls : undefined}
                   disabled={readonly || !cls}
                   onChange={handleChange({ hwType: false })}
                   apiParams={{ active: true, class: cls, type: 'tracker' }}
                 />
               </Form.Item>
             );
+          }
         }}
       </Form.Item>
       <Form.Item
         noStyle
         shouldUpdate={(prev: FormFilterInstance, current) => {
-          if (!isClassLPAR(prev.rules[name]?.class) && isClassLPAR(current.rules[name]?.class))
+          if (!isClassWithHwType(prev.rules[name]?.class) && isClassWithHwType(current.rules[name]?.class))
             return true;
 
-          if (isClassLPAR(current.rules[name]?.class))
+          if (isClassWithHwType(current.rules[name]?.class))
             return prev.rules[name]?.hw_type !== current.rules[name]?.hw_type;
 
           return prev.rules[name]?.class !== current.rules[name]?.class;
         }}
       >
-        {() => (
-          <Form.Item
-            label='Subsystem'
-            name={[name, 'subsystem']}
-            rules={[{ required: true, message: 'Please select Subsystem!' }]}
-          >
-            <SubsystemSelect
-              cls={getFieldValue([...path, 'class'] as NamePath)}
-              hwType={getFieldValue([...path, 'hw_type'] as NamePath)}
-              disabled={readonly
-                || (isClassLPAR(getFieldValue([...path, 'class'] as NamePath))
-                  ? !getFieldValue([...path, 'hw_type'] as NamePath)
-                  : !getFieldValue([...path, 'class'] as NamePath))
-              }
-              onChange={handleChange({ hwType: false, subsystem: false })}
-            />
-          </Form.Item>
-        )}
+        {() => {
+          const rule: IRule = getFieldValue(path as NamePath);
+          return (
+            <Form.Item
+              label='Subsystem'
+              name={[name, 'subsystem']}
+              rules={[{ required: true, message: 'Please select Subsystem!' }]}
+            >
+              <SubsystemSelect
+                rule={rule}
+                disabled={readonly || !canPickSubsystem(rule)}
+                onChange={handleChange({ hwType: false, subsystem: false })}
+              />
+            </Form.Item>
+          );
+        }}
       </Form.Item>
       <Form.Item
         noStyle
@@ -542,6 +545,13 @@ const RuleFormItems = ({ name, classFormItem, form, activeIndexTab, isRuleEdited
   );
 };
 
+function propsRequestKey(rule: IRule): string {
+  const { filter_rule_id: _, properties: __, ...payload } = formatRuleDataForApi(rule);
+  payload.hw_type = ruleHwType(rule?.class, payload.hw_type);
+
+  return JSON.stringify(payload);
+}
+
 function isPropertiesDisabled(rule: IRule): boolean {
   if (rule.items?.length || rule.tags?.length || rule.regex?.length) return false;
 
@@ -558,9 +568,10 @@ const defaultRuleTab: IRule = {
 };
 
 export type HwTypeSelectProps = CustomFormCompProps<string> &
-  SelectProps & {
+  SelectProps<string> & {
     cls: string;
     apiParams?: unknown;
+    legacyCls?: string;
   };
 
 export const HwTypeSelect = ({ cls, apiParams, ...rest }: HwTypeSelectProps) => {
@@ -572,13 +583,13 @@ export const HwTypeSelect = ({ cls, apiParams, ...rest }: HwTypeSelectProps) => 
     `Failed to get hw type list.`,
     [cls],
     undefined,
-    !!cls ? 'YES' : 'NO',
+    !!cls,
     true,
     apiParams
   );
 
   return (
-    <XmSelect
+    <XmHwTypeSelect
       {...rest}
       options={hwTypeOptions}
       loading={isLoadingHwTypeOptions}
@@ -590,24 +601,30 @@ export const HwTypeSelect = ({ cls, apiParams, ...rest }: HwTypeSelectProps) => 
   );
 };
 
-type SubsystemSelectProps = HwTypeSelectProps & {
-  hwType: string;
+/** Subsystems come per HW type, or class-wide for storage, SAN and legacy LAN rules. */
+const canPickSubsystem = (rule?: IRule) =>
+  !!rule?.class && (!isClassWithHwType(rule.class) || !!rule.hw_type || isLegacyLanSelection(rule));
+
+type SubsystemSelectProps = CustomFormCompProps<string> & SelectProps<string> & {
+  rule?: IRule;
 };
 
-const SubsystemSelect = ({ cls, hwType, apiParams, ...rest }: SubsystemSelectProps) => {
+const SubsystemSelect = ({ rule, ...rest }: SubsystemSelectProps) => {
+  const { class: cls, hw_type: hwType } = rule ?? {};
+  const byHwType = isClassWithHwType(cls) && !!hwType;
   const [subsystemOptions, , isLoadingSubsystemOptions] = useGetApiData<
     Subsystem[],
     SubsystemsResponseDTO
   >(
-    isClassLPAR(cls)
+    byHwType
       ? `/api/architecture/v1/hw_types/${hwType}/subsystems?type=tracker&active=true`
       : `/api/architecture/v1/subsystems?type=tracker&active=true`,
     `Failed to get subsystem list.`,
     [cls, hwType],
     undefined,
-    isClassLPAR(cls) ? (!!cls && !!hwType ? 'YES' : 'NO') : !!cls ? 'YES' : 'NO',
+    canPickSubsystem(rule),
     undefined,
-    isClassLPAR(cls) ? {} : { class: cls }
+    byHwType ? {} : { class: cls }
   );
 
   return (
@@ -622,6 +639,12 @@ const SubsystemSelect = ({ cls, hwType, apiParams, ...rest }: SubsystemSelectPro
     />
   );
 };
+
+/** Item creation and deletion are tracked as changes but aren't item properties, so the props API doesn't return them. */
+const ITEM_LIFECYCLE_PROPERTIES: Property[] = [
+  { property_name: ITEM_CREATED, label: ITEM_CREATED },
+  { property_name: ITEM_DELETED, label: ITEM_DELETED },
+];
 
 type PropertiesSelectProps = CustomFormCompProps<string> &
   SelectProps & {
@@ -643,30 +666,30 @@ const PropertiesSelect = ({ rule, path, isRuleEdited, ...rest }: PropertiesSelec
     form.setFieldValue([...path, 'properties'], currentProperties?.map((prop) => prop?.property_name));
   }, [options, propertiesValue, isRuleEdited]);
 
-  useEffect(() => {
+  const request = isPropertiesDisabled(rule) ? undefined : propsRequestKey(rule);
 
-    // if (rest.disabled) return
+  useEffect(() => {
+    if (!request) {
+      setOptions(prev => prev.length ? [] : prev);
+      return;
+    }
 
     const controller = new AbortController();
     setIsLoading(true);
-    const { filter_rule_id: _, ...payload } = formatRuleDataForApi(rule);
-    if (!isClassLPAR(rule?.class)) {
-      delete payload?.hw_type;
-    }
 
     postApi<PropsResponseDTO, ItemGroupConfigurationRequest>(
       '/api/configuration/v1/props?type=tracker',
-      payload,
+      JSON.parse(request) as ItemGroupConfigurationRequest,
       { signal: controller.signal }
     )
       .then(
-        ({ data: { data } }) => setOptions(data),
+        ({ data: { data } }) => setOptions([...ITEM_LIFECYCLE_PROPERTIES, ...data]),
         (reason) => Log.error('Failed to get properties!', reason)
       )
       .finally(() => setIsLoading(false));
 
     return () => controller.abort();
-  }, [rule, rest.disabled]);
+  }, [request]);
 
   return (
     <XmSelect

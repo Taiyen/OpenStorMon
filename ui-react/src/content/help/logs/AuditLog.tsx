@@ -1,11 +1,12 @@
 import { AuditEventCategory, AuditItem, AuditItemResponseDTO } from "@dto/auditResponse.dto";
 import { DateUtil } from "@dto/util/DateUtil";
+import { TabsProps } from "antd";
 import { RangePickerProps } from "antd/es/date-picker";
-import TabPane from "antd/es/tabs/TabPane";
 import { useEffect, useState } from "react";
 import XmTabsSticky from "src/component/stickyTab/XmTabsSticky";
 import useDebounce from "src/hook/useDebounce";
 import useGetApiData from "src/hook/useGetApiData";
+import { useHashTab } from "src/routing/tabHash";
 import AuditDatePicker from "./AuditLogDatePicker";
 import AuditTable, { TableData } from "./AuditLogTable";
 
@@ -17,8 +18,10 @@ const oneDayRange = (): { start: Date, end: Date; } => {
   return { start, end };
 };
 
+const TAB_KEYS = Object.values(AuditEventCategory);
+
 const AuditLog = () => {
-  const [tab, setTab] = useState<AuditEventCategory>(AuditEventCategory.SYSTEM);
+  const { activeKey: tab, onChange: setTab } = useHashTab(TAB_KEYS, AuditEventCategory.SYSTEM);
   const [tableData, setTableData] = useState<TableData[]>([]);
   const [apiParams, setApiParams] = useState<{ start: Date, end: Date; }>(oneDayRange());
   const debouncedApiParams = useDebounce(apiParams);
@@ -54,35 +57,29 @@ const AuditLog = () => {
     setApiParams({ start: values[0].toDate(), end: values[1].toDate() });
   };
 
+  const auditContent = (
+    <div className="audit-container">
+      <AuditTable data={tableData} allData={tableData} loading={loading} />
+      <AuditDatePicker
+        isTimeSet={isTimeSet}
+        startDate={apiParams.start}
+        endDate={apiParams.end}
+        onChange={handleRangeChange}
+      />
+    </div>
+  );
+
+  const items: TabsProps['items'] = [
+    { key: AuditEventCategory.SYSTEM, label: "System Configuration", children: auditContent },
+    { key: AuditEventCategory.USER, label: "User Settings", children: auditContent },
+  ];
+
   return (
     <XmTabsSticky
-      defaultActiveKey={AuditEventCategory.SYSTEM}
-      onChange={(key) => setTab(key as AuditEventCategory)}
+      onChange={setTab}
       activeKey={tab}
-    >
-      <TabPane tab="System Configuration" key={AuditEventCategory.SYSTEM} >
-        <div className="audit-container">
-          <AuditTable data={tableData} allData={tableData} loading={loading} />
-          <AuditDatePicker
-            isTimeSet={isTimeSet}
-            startDate={apiParams.start}
-            endDate={apiParams.end}
-            onChange={handleRangeChange}
-          />
-        </div>
-      </TabPane>
-      <TabPane tab="User Settings" key={AuditEventCategory.USER}>
-        <div className="audit-container">
-          <AuditTable data={tableData} allData={tableData} loading={loading} />
-          <AuditDatePicker
-            isTimeSet={isTimeSet}
-            startDate={apiParams.start}
-            endDate={apiParams.end}
-            onChange={handleRangeChange}
-          />
-        </div>
-      </TabPane>
-    </XmTabsSticky>
+      items={items}
+    />
   );
 };
 

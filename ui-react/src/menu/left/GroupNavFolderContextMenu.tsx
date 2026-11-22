@@ -23,6 +23,7 @@ export class GroupNavFolderContextMenu extends FolderContextMenuBase {
       renameUrl: id => `${API_URL.GROUPS_FOLDER}/${id}`,
       deleteUrl: id => `${API_URL.GROUPS_FOLDER}/${id}`,
       reload,
+      deleteContentLabel: 'groups',
       createBody,
     });
   }

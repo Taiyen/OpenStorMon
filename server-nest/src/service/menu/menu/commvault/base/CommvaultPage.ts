@@ -1,6 +1,6 @@
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { Newable } from '@xormon/common/menuResponse.dto';
-import { Box, Page, Tab, TableBox } from '@xormon/common/pageResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { Newable } from '@dto/menuResponse.dto';
+import { Box, Page, Tab, TableBox } from '@dto/pageResponse.dto';
 import { AbstractFolder, AbstractPage } from '../../AbstractMenu';
 import { Request } from 'express';
 import { CommvaultRepository } from '../repositories/CommvaultRepository';
@@ -186,7 +186,7 @@ export abstract class CommvaultPage extends AbstractPage {
         number: col.number === true,
         trim: col.trim !== false,
         unit: col.unit,
-        prefix: col.prefix, 
+        prefix: col.prefix,
         decimal: col.decimal
       });
     });

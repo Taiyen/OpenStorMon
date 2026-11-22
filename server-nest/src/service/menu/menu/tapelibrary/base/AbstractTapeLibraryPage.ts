@@ -1,5 +1,5 @@
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { Box, Page, Tab, SummaryBox, TextBox } from "@xormon/common/pageResponse.dto";
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { Box, Page, Tab, SummaryBox, TextBox } from "@dto/pageResponse.dto";
 import { Table } from '../../Table';
 import { TapeLibraryPage } from './TapeLibraryPage';
 import { TapeLibraryRepository } from '../repositories/TapeLibraryRepository';

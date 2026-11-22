@@ -3,9 +3,9 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { DataSource } from 'typeorm';
 import { TaskMonitor } from './TaskMonitor';
 import { createDataSource, getDataSource } from '@xormon/config/dataSource';
-import { CustomTask as CustomTaskEntity } from '@xormon/entity/customTask.entity';
-import { CUSTOM_TASK_INTERVAL } from "@xormon/common/constants/customTask.constants";
-import { MailGroup } from '@xormon/common/mailGroup.dto';
+import { CustomTask as CustomTaskEntity } from '@entity/customTask.entity';
+import { CUSTOM_TASK_INTERVAL } from "@const/customTask.constants";
+import { MailGroup } from '@dto/mailGroup.dto';
 
 /**
  * Currently commented out, unused, awaiting refactoring

@@ -87,6 +87,17 @@ sub execute {
   }
   chop $output;
   $test->addSection("SSH authorization", 1, "Mgmt server time: $output, cmd: $cmd");
+
+  my (undef, $tz_output) = VPLEX::check_ssh_connection();
+  ($VPLEX::timezone, $VPLEX::tzoffset) = VPLEX::find_timezone($tz_output);
+  #($VPLEX::timezone, $VPLEX::tzoffset) = ("UTC", "+0000"); # TEST: simulate wrong storage timezone
+  ($VPLEX::timezone, $VPLEX::tzoffset) = VPLEX::verify_timezone($VPLEX::timezone, $VPLEX::tzoffset);
+  my @tz_warnings = grep { /WARNING: Storage timezone/ } @VPLEX::rows_ssh_test;
+  if (@tz_warnings) {
+    $test->addSection("SSH timezone check", 0, join("\n", @tz_warnings), 1);
+    @VPLEX::rows_ssh_test = grep { !/WARNING: Storage timezone/ } @VPLEX::rows_ssh_test;
+  }
+
   my @date_parts = split( " ", $output );
   my ($mgmt_server_mon, $mgmt_server_day);
   for my $part (@date_parts[1..2]) {
@@ -151,9 +162,9 @@ sub execute {
     }
   }
   if (scalar @VPLEX::rows_api_test > 0){
-    $test->addSection("SSH data test",0, join ("\n", @VPLEX::rows_api_test));
+    $test->addSection("API data test",0, join ("\n", @VPLEX::rows_api_test));
   }
-  $test->addSection("SSH data test",1,"Perfomance ok");
+  $test->addSection("API data test",1,"Perfomance ok");
   ####
 
 

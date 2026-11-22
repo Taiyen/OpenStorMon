@@ -147,7 +147,7 @@ const ExportForm: FC<Props> = ({ isModalOpen, setIsModalOpen }) => {
               {!export_all &&
                 <Card
                   title="Export Selection"
-                  bodyStyle={{ paddingLeft: "1em" }}
+                  styles={{ body: { paddingLeft: "1em" } }}
                 >
                   <Form.Item
                     name="export_tree_keys"

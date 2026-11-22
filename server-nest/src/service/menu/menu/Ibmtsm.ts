@@ -1,10 +1,10 @@
-import { ClassKey } from '@xormon/common/constants/class.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { BOX_TYPE, GRAPH_INTERVAL, METRIC_AGGREGATE } from "@xormon/common/constants/pageResponse.constants";
-import { MenuFolder, MenuLink, Newable } from "@xormon/common/menuResponse.dto";
-import { Box, ChartType, GraphBaseInterval, Metric, MetricAggregate, MultiGraphBox, Page, Tab } from "@xormon/common/pageResponse.dto";
+import { ClassKey } from '@const/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { BOX_TYPE, GRAPH_INTERVAL, METRIC_AGGREGATE } from "@const/pageResponse.constants";
+import { MenuFolder, MenuLink, Newable } from "@dto/menuResponse.dto";
+import { Box, ChartType, GraphBaseInterval, Metric, MetricAggregate, MultiGraphBox, Page, Tab } from "@dto/pageResponse.dto";
 import { getDataSource } from "@xormon/config/dataSource";
-import { ItemProperty } from "@xormon/entity/itemProperty.entity";
+import { ItemProperty } from "@entity/itemProperty.entity";
 import { Color } from "@const/color.constants";
 import { MetricsWrapper } from "@xormon/service/metrics/MetricsWrapper";
 import { In, ObjectId } from "typeorm";
@@ -16,10 +16,11 @@ import { HealthStatus } from './HealthStatus';
 import { NotFoundException } from '@nestjs/common';
 import { createLazyContentURL } from './MenuDefinitions';
 import { filterChildren } from '../utils';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { Summary } from './Summary';
-import { CustomTable } from '@xormon/entity/customTable.entity';
+import { CustomTable } from '@entity/customTable.entity';
 import { HealthStatusTimeLineTabFactory } from "./HealthStatusTimelineBuilder";
+import { ACLCheck } from "@xormon/service/acl/ACLCheck";
 
 const HWTYPE = HwTypeKey.IBMTSM;
 
@@ -479,7 +480,7 @@ export class IbmtsmOverviewPage extends IbmtsmSingleItemPage {
         }
         Object.assign(body, ...JSON.parse(jsonBody.table_contents));
       }
-      let tableBody = getTableInfoFromJSON([body], tableDefinitions, confDefinitions);
+      let tableBody = await getTableInfoFromJSON([body], tableDefinitions, confDefinitions);
       header = tableBody.header;
       rows.push(...tableBody.rows);
     }
@@ -682,30 +683,19 @@ export class IbmtsmTotalhealthstatusPage extends IbmtsmSingleItemPage {
         subsystem: this.subsystem,
       }
     });
+    // ACL filter
+    devices = await ACLCheck.filterObjectItemsWithRequest(this.request, devices);
 
     let tableDefinitions = ["server_name", "element_name", "element", "element_string", "activity_date", "activity_name", "element_state"];
 
     let deviceIds = devices.map(item => item.item_id);
     let table = new Table();
     let jsonBodyArray = await itemsPropertiesRepository.find({ where: { item_id: In(deviceIds), table_name: In(['monstatus']) } });
-    let header;
-    let rows = [];
 
-
-    for (const item of devices) {
-      let id = item.item_id;
-      let body = { Device: item.label };
-      for (let jsonBody of jsonBodyArray) {
-        //if (jsonBody.item_id !== id) {
-        //  continue;
-        //}
-        Object.assign(body, ...JSON.parse(jsonBody.table_contents));
-      }
-      let tableBody = getTableInfoFromJSON([body], tableDefinitions, confDefinitions);
-      header = tableBody.header;
-      rows.push(...tableBody.rows);
-    }
-    table.fillTableAtOnce(header, rows);
+    // one table row per monstatus event of every device
+    let events = jsonBodyArray.flatMap(jsonBody => JSON.parse(jsonBody.table_contents));
+    let tableBody = await getTableInfoFromJSON(events, tableDefinitions, confDefinitions);
+    table.fillTableAtOnce(tableBody.header, tableBody.rows);
 
     const hs = new HealthStatus().setAcl(this.request);
     const gs = await hs.getGlobalStatus(ClassKey.BACKUP, 'ibmtsm');
@@ -745,7 +735,7 @@ export class IbmtsmHealthstatusPage extends IbmtsmSingleItemPage {
       let table = new Table();
       let jsonBody = await itemsPropertiesRepository.findOneBy({ item_id: this.itemId, table_name: tableName });
       if (jsonBody) {
-        let body = getTableInfoFromJSON(JSON.parse(jsonBody.table_contents), tableDefinitions[tableName], confDefinitions);
+        let body = await getTableInfoFromJSON(JSON.parse(jsonBody.table_contents), tableDefinitions[tableName], confDefinitions);
         table.fillTableAtOnce(body.header, body.rows);
         tableBoxes[tableName] = table.generateBox();
       }
@@ -1071,7 +1061,7 @@ export class IbmtsmDriveusagePage extends IbmtsmSingleItemPage {
     });
 
     const tabFactory = new TabFactory(ClassKey.BACKUP, HwTypeKey.IBMTSM, this.subsystem, items.map(item => item.item_id));
-    tabFactory.addTab("Usage", { metric: "usage_max", default: MPDefault.AREA_STACKED }, undefined, undefined, true);
+    tabFactory.addTab("Usage", { metric: "usage_max", default: MPDefault.AREA_STACKED }, { setAggregated: true });
 
 
     let tabs = [];
@@ -1088,7 +1078,7 @@ export class IbmtsmDriveusagePage extends IbmtsmSingleItemPage {
       let table = new Table();
       let jsonBody = await itemsPropertiesRepository.findOneBy({ item_id: this.itemId, table_name: tableName });
       if (jsonBody) {
-        let body = getTableInfoFromJSON(JSON.parse(jsonBody.table_contents), tableDefinitions[tableName], confDefinitions);
+        let body = await getTableInfoFromJSON(JSON.parse(jsonBody.table_contents), tableDefinitions[tableName], confDefinitions);
         table.fillTableAtOnce(body.header, body.rows);
         tableBoxes[tableName] = table.generateBox();
       }
@@ -1162,12 +1152,12 @@ export class IbmtsmPoolcapacityPage extends IbmtsmSingleItemPage {
     });
 
     const tabFactory = new TabFactory(ClassKey.BACKUP, HwTypeKey.IBMTSM, this.subsystem, items.map(item => item.item_id));
-    tabFactory.addTab("Utilized", { metric: "utilization_percent", default: MPDefault.LINE }, undefined, undefined, true);
-    tabFactory.addTab("Used", { metric: "capacity_used", color: Color.ibmTsm.pool.used, default: MPDefault.AREA_STACKED }, undefined, undefined, true);
-    tabFactory.addTab("Free", { metric: "capacity_free", color: Color.ibmTsm.pool.free, default: MPDefault.AREA_STACKED }, undefined, undefined, true);
+    tabFactory.addTab("Utilized", { metric: "utilization_percent", default: MPDefault.LINE }, { setAggregated: true });
+    tabFactory.addTab("Used", { metric: "capacity_used", color: Color.ibmTsm.pool.used, default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    tabFactory.addTab("Free", { metric: "capacity_free", color: Color.ibmTsm.pool.free, default: MPDefault.AREA_STACKED }, { setAggregated: true });
     tabFactory.addTab("Scratched", [
       { metric: "scratch_used", color: Color.ibmTsm.pool.scratched, default: MPDefault.AREA_STACKED }
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
 
     this.page = new Page("Capacity", tabFactory.getTabs());
     return this.page;
@@ -1194,13 +1184,13 @@ export class IbmtsmActivitycapacityPage extends IbmtsmSingleItemPage {
     });
 
     const tabFactory = new TabFactory(ClassKey.BACKUP, HwTypeKey.IBMTSM, this.subsystem, items.map(item => item.item_id));
-    tabFactory.addTab("Used", { metric: "capacity_used", color: Color.ibmTsm.activity.used, default: MPDefault.AREA_STACKED }, undefined, undefined, true);
-    tabFactory.addTab("Failed", { metric: "files_failed", default: MPDefault.AREA_STACKED }, undefined, undefined, true);
-    tabFactory.addTab("Affected", { metric: "files_affected", default: MPDefault.AREA_STACKED }, undefined, undefined, true);
-    tabFactory.addTab("Examined", { metric: "files_examined", default: MPDefault.AREA_STACKED }, undefined, undefined, true);
-    tabFactory.addTab("Protected", { metric: "capacity_protected", default: MPDefault.AREA_STACKED }, undefined, undefined, true);
-    tabFactory.addTab("Written", { metric: "capacity_written", default: MPDefault.AREA_STACKED }, undefined, undefined, true);
-    tabFactory.addTab("Compression", { metric: "compression_saving", default: MPDefault.AREA_STACKED }, undefined, undefined, true);
+    tabFactory.addTab("Used", { metric: "capacity_used", color: Color.ibmTsm.activity.used, default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    tabFactory.addTab("Failed", { metric: "files_failed", default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    tabFactory.addTab("Affected", { metric: "files_affected", default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    tabFactory.addTab("Examined", { metric: "files_examined", default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    tabFactory.addTab("Protected", { metric: "capacity_protected", default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    tabFactory.addTab("Written", { metric: "capacity_written", default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    tabFactory.addTab("Compression", { metric: "compression_saving", default: MPDefault.AREA_STACKED }, { setAggregated: true });
     this.page = new Page("Capacity", tabFactory.getTabs());
     return this.page;
   }
@@ -1225,9 +1215,9 @@ export class IbmtsmLibrarycapacityPage extends IbmtsmSingleItemPage {
     });
 
     const tabFactory = new TabFactory(ClassKey.BACKUP, HwTypeKey.IBMTSM, this.subsystem, items.map(item => item.item_id));
-    tabFactory.addTab("Scratch Ratio", { metric: "scratch_ratio", default: MPDefault.LINE }, undefined, undefined, true);
-    tabFactory.addTab("Scratched", { metric: "scratch", default: MPDefault.AREA_STACKED }, undefined, undefined, true);
-    tabFactory.addTab("Private", { metric: "private", default: MPDefault.AREA_STACKED }, undefined, undefined, true);
+    tabFactory.addTab("Scratch Ratio", { metric: "scratch_ratio", default: MPDefault.LINE }, { setAggregated: true });
+    tabFactory.addTab("Scratched", { metric: "scratch", default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    tabFactory.addTab("Private", { metric: "private", default: MPDefault.AREA_STACKED }, { setAggregated: true });
 
     this.page = new Page("Capacity", tabFactory.getTabs());
     return this.page;
@@ -1253,9 +1243,9 @@ export class IbmtsmVolumecapacityPage extends IbmtsmSingleItemPage {
     });
 
     const tabFactory = new TabFactory(ClassKey.BACKUP, HwTypeKey.IBMTSM, this.subsystem, items.map(item => item.item_id));
-    tabFactory.addTab("Utilized", { metric: "utilization_percent", default: MPDefault.LINE }, undefined, undefined, true);
-    tabFactory.addTab("Used", { metric: "capacity_used", color: Color.ibmTsm.volume.used, default: MPDefault.AREA_STACKED }, undefined, undefined, true);
-    tabFactory.addTab("Free", { metric: "capacity_free", color: Color.ibmTsm.volume.free, default: MPDefault.AREA_STACKED }, undefined, undefined, true);
+    tabFactory.addTab("Utilized", { metric: "utilization_percent", default: MPDefault.LINE }, { setAggregated: true });
+    tabFactory.addTab("Used", { metric: "capacity_used", color: Color.ibmTsm.volume.used, default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    tabFactory.addTab("Free", { metric: "capacity_free", color: Color.ibmTsm.volume.free, default: MPDefault.AREA_STACKED }, { setAggregated: true });
 
     this.page = new Page("Capacity", tabFactory.getTabs());
     return this.page;
@@ -1282,13 +1272,14 @@ export class IbmtsmNodecapacityPage extends IbmtsmSingleItemPage {
     });
 
     const tabFactory = new TabFactory(ClassKey.BACKUP, HwTypeKey.IBMTSM, this.subsystem, items.map(item => item.item_id));
-    tabFactory.addTab("Utilized", { metric: "utilization_percent", default: MPDefault.LINE }, undefined, undefined, true);
-    tabFactory.addTab("Backup", { metric: "backup_capacity_total", default: MPDefault.AREA_STACKED }, undefined, undefined, true);
-    tabFactory.addTab("Archive", { metric: "archive_capacity_total", default: MPDefault.AREA_STACKED }, undefined, undefined, true);
-    tabFactory.addTab("Used", { metric: "capacity_used", color: Color.ibmTsm.node.used, default: MPDefault.AREA_STACKED }, undefined, undefined, true);
-    tabFactory.addTab("Free", { metric: "capacity_free", color: Color.ibmTsm.node.free, default: MPDefault.AREA_STACKED }, undefined, undefined, true);
-    tabFactory.addTab("Files", { metric: "files_count", default: MPDefault.AREA_STACKED }, undefined, undefined, true);
-    tabFactory.addTab("Errored Schedules", { metric: "schedule_errored", default: MPDefault.AREA_STACKED }, undefined, undefined, true, undefined, undefined, true);
+    tabFactory.addTab("Utilized", { metric: "utilization_percent", default: MPDefault.LINE }, { setAggregated: true });
+    tabFactory.addTab("Backup", { metric: "backup_capacity_total", default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    tabFactory.addTab("Archive", { metric: "archive_capacity_total", default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    tabFactory.addTab("Used", { metric: "capacity_used", color: Color.ibmTsm.node.used, default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    tabFactory.addTab("Free", { metric: "capacity_free", color: Color.ibmTsm.node.free, default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    tabFactory.addTab("Files", { metric: "files_count", default: MPDefault.AREA_STACKED }, { setAggregated: true });
+    tabFactory.addTab("Errored Schedules", { metric: "schedule_errored", default: MPDefault.AREA_STACKED }, { setAggregated: true, skipNull: true });
+    tabFactory.addTab("Errored VMs", { metric: "vms_errored", default: MPDefault.AREA_STACKED }, { setAggregated: true, skipNull: true });
 
     this.page = new Page("Capacity", tabFactory.getTabs());
     return this.page;
@@ -1516,6 +1507,13 @@ function overviewBody(interval: 'day' | 'week' | 'month' | 'year', deviceIds: st
       new GraphBuilder(ClassKey.BACKUP, HwTypeKey.IBMTSM, "device")
         .addItems(deviceIds)
         .setAggregated()
+        .addMetric("vms_errored", 'area', true)
+        .setGraphLabel(`Errored VMs (Last ${interval})`)
+        .generateSingleGraph(interval),
+
+      new GraphBuilder(ClassKey.BACKUP, HwTypeKey.IBMTSM, "device")
+        .addItems(deviceIds)
+        .setAggregated()
         .setLabel('Device')
         .addMetric("scratch_ratio", 'line', false)
         .setGraphLabel(`Device - Scratch Ratio (Last ${interval})`)
@@ -1577,7 +1575,7 @@ async function getJSONTableBox(IPRepo, itemId, subsystem, tableDefinitions) {
       tableBoxes.push(...[]);
       continue;
     }
-    let body = getTableInfoFromJSON(JSON.parse(jsonBody.table_contents), tableDefinitions[tableName], confDefinitions);
+    let body = await getTableInfoFromJSON(JSON.parse(jsonBody.table_contents), tableDefinitions[tableName], confDefinitions);
     table.fillTableAtOnce(body?.header, body?.rows);
     tableBoxes.push(table.generateBox());
   }

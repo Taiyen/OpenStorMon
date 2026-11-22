@@ -1,10 +1,10 @@
 import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { JOB_STATUS } from '@xormon/common/constants/microserviceJob.constants';
-import { HostCfg } from '@xormon/entity/hostcfg.entity';
-import { MicroserviceJobStatus } from '@xormon/entity/microserviceJobsStatus.entity';
-import { PM2 } from '@xormon/service/configuration/PM2';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { JOB_STATUS } from '@const/microserviceJob.constants';
+import { HostCfg } from '@entity/hostcfg.entity';
+import { MicroserviceJobStatus } from '@entity/microserviceJobsStatus.entity';
+import { PM } from '@xormon/service/configuration/PM';
 import { LoggerFactory } from '@xormon/service/log/WinstonLogger';
 import { Microservice } from '@xormon/service/microservices/Microservice';
 import { In, IsNull, Not, Repository } from 'typeorm';
@@ -12,7 +12,7 @@ import * as winston from 'winston';
 import { exec } from 'child_process';
 
 const killProcessLine = (line: string) => {
-    if(line.includes("grep")) return;
+    if (line.includes("grep")) return;
     const pid = line.split(/\s+/)[1];
     if (pid) {
         try {
@@ -22,30 +22,30 @@ const killProcessLine = (line: string) => {
             console.error("[DaemonKiller] Failed while killing process " + pid);
         }
     }
-}
+};
 
 const killProcessBy = (pattern: string, all = false, hostcfgNames?: string[]) => {
     let command = `ps aux | grep ${pattern}`;
     exec(command, (err, stdout, stdin) => {
         if (err) throw err;
         const processes = stdout.trim().split("\n");
-        for(const proc of processes){
-            if(!all){
+        for (const proc of processes) {
+            if (!all) {
                 let killProcess = true;
-                for(const name of hostcfgNames){
-                    if(proc.includes(name)){
+                for (const name of hostcfgNames) {
+                    if (proc.includes(name)) {
                         killProcess = false;
                     }
                 }
-                if(killProcess){
+                if (killProcess) {
                     killProcessLine(proc);
                 }
-            }else{
+            } else {
                 killProcessLine(proc);
             }
         }
     });
-}
+};
 
 @Injectable()
 export class StuckJobTask implements OnApplicationShutdown {
@@ -75,13 +75,13 @@ export class StuckJobTask implements OnApplicationShutdown {
         for (const job of runningJobs) {
 
             if (job.start) {
-                const duration = Math.floor(Date.now()/1000) - job.start;
-                if(duration > this.MINUTES_5 && job.pid){
+                const duration = Math.floor(Date.now() / 1000) - job.start;
+                if (duration > this.MINUTES_5 && job.pid) {
                     try {
-                        process.kill(job.pid, 0)
+                        process.kill(job.pid, 0);
                     } catch (error) {
                         job.status = JOB_STATUS.error;
-                        job.end = Math.floor(Date.now()/1000);
+                        job.end = Math.floor(Date.now() / 1000);
                     }
                 }
 
@@ -94,14 +94,14 @@ export class StuckJobTask implements OnApplicationShutdown {
         await this.microserviceJobStatusRepository.save(runningJobs);
     }
 
-    async killStuckDaemonProcesses(){
+    async killStuckDaemonProcesses() {
 
         const hostcfgs = await this.hostcfgRepository.find({
             where: {
                 disabled: false,
                 hw_type: In([HwTypeKey.SWIZ, HwTypeKey.SANNAV])
             }
-        })
+        });
 
         const swizLabels = hostcfgs.filter(cfg => cfg.hw_type === "swiz").map(cfg => cfg.hostcfg_id);
         const sannavLabels = hostcfgs.filter(cfg => cfg.hw_type === "sannav").map(cfg => cfg.hostcfg_id);
@@ -111,12 +111,12 @@ export class StuckJobTask implements OnApplicationShutdown {
         let swizActive = false;
         let sannavActive = false;
 
-        let list: any = await PM2.listServices();
-        for(const service of list){
-            if(activeLookup[0] === service.name){
-                swizActive = service.pm2_env.status === 'online' ? true : false;
-            }else if (activeLookup[1] === "sannav"){
-                sannavActive = service.pm2_env.status === 'online' ? true : false;;
+        let list = await PM.listServices();
+        for (const service of list) {
+            if (activeLookup[0] === service.name) {
+                swizActive = service.state === 'running' ? true : false;
+            } else if (activeLookup[1] === "sannav") {
+                sannavActive = service.state === 'running' ? true : false;;
             }
         }
         try {

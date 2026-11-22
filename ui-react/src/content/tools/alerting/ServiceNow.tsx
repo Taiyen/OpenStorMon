@@ -15,7 +15,7 @@ export const ServiceNow = () => {
   const keys = SettingKey.SERVICENOW;
   const [isRequired, setIsRequired] = useState(false);
   const [useProxy, setUseProxy] = useState(false);
-  const controller = useRef<AbortController>();
+  const controller = useRef<AbortController>(undefined);
 
   useEffect(() => {
     getSettings(keys.PREFIX).then(response => {
@@ -61,18 +61,16 @@ export const ServiceNow = () => {
   };
 
   return (
-    <div style={{ position: 'relative', width: '100%', maxWidth: '50em' }}>
-      <div style={{ position: 'absolute', top: -30, right: -8, zIndex: 1 }}>
-        <XmHelp href='https://xormon.com/alerting-integrations.php#servicenow' />
-      </div>
+    <Card className='xm-alerting-form-card' title="Service Now"
+      extra={<XmHelp href='https://xormon.com/alerting-integrations.php#servicenow' />}>
       <Form<SettingsItem> className='xm-form xm-form-no-message xm-form-space'
         {...BasicFormProps}
-        style={{ minHeight: '20em', marginTop: 30 }}
+        labelCol={{ span: 5 }} wrapperCol={{ span: 19 }}
         form={form} onFinish={saveCfg}
         onValuesChange={handleChange}
       >
         {rootDomain ?
-          <Tooltip mouseLeaveDelay={.5} overlayInnerStyle={{ width: 'max-content' }} title={
+          <Tooltip mouseLeaveDelay={.5} styles={{ container: { width: 'max-content' } }} title={
             <a href={`https://${rootDomain}/api/global/em/jsonv2`} target="_blank">{rootDomain}</a>}>
             <Form.Item name={keys.get('INSTANCE')} label="Instancename" rules={[{ required: isRequired }]}>
               <Input style={{ width: '100%' }} />
@@ -90,13 +88,13 @@ export const ServiceNow = () => {
           {/* <Input.Password style={{ width: '100%' }} placeholder='Keep current by not modifying' /> */}
         </Form.Item>
         {rootDomain && customDomain ?
-          <Tooltip mouseLeaveDelay={.5} overlayInnerStyle={{ width: 'max-content' }} title={
+          <Tooltip mouseLeaveDelay={.5} styles={{ container: { width: 'max-content' } }} title={
             <a href={`https://${customDomain}`} target="_blank">{customDomain}</a>}>
             <Form.Item name={keys.get('CUSTOM')} label="Custom URL">
               <Input style={{ width: '100%' }} />
             </Form.Item>
           </Tooltip> :
-          <Tooltip mouseLeaveDelay={.5} overlayInnerStyle={{ width: 'max-content' }} title="This custom URL overwrites default URL. https://<instancename>.service-now.com/<customUrl>">
+          <Tooltip mouseLeaveDelay={.5} styles={{ container: { width: 'max-content' } }} title="This custom URL overwrites default URL. https://<instancename>.service-now.com/<customUrl>">
             <Form.Item name={keys.get('CUSTOM')} label="Custom URL">
               <Input style={{ width: '100%' }} />
             </Form.Item>
@@ -111,7 +109,7 @@ export const ServiceNow = () => {
         <Form.Item name={keys.get('MESSAGE')} label="Message" >
           <Input style={{ width: '100%' }} />
         </Form.Item>
-        <Tooltip mouseLeaveDelay={.5} overlayInnerStyle={{ width: 'max-content' }} title="Send information when the status changes back to OK.">
+        <Tooltip mouseLeaveDelay={.5} styles={{ container: { width: 'max-content' } }} title="Send information when the status changes back to OK.">
           <Form.Item
             label='Send OK status'
             name={keys.get('SEND_OK')}
@@ -141,16 +139,18 @@ export const ServiceNow = () => {
             <Form.Item name={keys.get('PROXY_PASS')} label="Proxy Password" >
               <Input.Password style={{ width: '100%' }} autoComplete='new-password' />
             </Form.Item>
-            <Tooltip mouseLeaveDelay={.5} overlayInnerStyle={{ width: 'max-content' }} title="If enabled, HTTPS will be used to connect to the proxy server.">
+            <Tooltip mouseLeaveDelay={.5} styles={{ container: { width: 'max-content' } }} title="If enabled, HTTPS will be used to connect to the proxy server.">
               <Form.Item name={keys.get('PROXY_SSL')} label="Proxy SSL" valuePropName='checked' >
                 <Switch />
               </Form.Item>
             </Tooltip>
           </Card>
         }
-        <Button type="primary" htmlType="submit" style={{ float: 'right', marginTop: '0.5em' }}>Save</Button>
-        <Button type="primary" onClick={testCfg} style={{ float: 'right', margin: '.5em .5em 0 0' }}>Test</Button>
+        <div className="xm-alerting-form-footer">
+          <Button type="primary" onClick={testCfg}>Test</Button>
+          <Button type="primary" htmlType="submit">Save</Button>
+        </div>
       </Form>
-    </div>
+    </Card>
   );
 };

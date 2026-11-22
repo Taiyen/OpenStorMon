@@ -1,33 +1,34 @@
 import { getDataSource } from '@xormon/config/dataSource';
-import { ItemRelation, RelationOrigin } from '@xormon/entity/itemRelation.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ItemRelation, RelationOrigin } from '@entity/itemRelation.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { Admin, And, Any, Brackets, FindOptionsWhere, ILike, In, IsNull, Not, Raw } from 'typeorm';
 import { getLinuxExcludedIds, getLinuxMapping } from '../menu/menu/Linux';
 import { MetricsWrapper } from '../metrics/MetricsWrapper';
-import { IMetric } from '@xormon/common/architecture.dto';
-import { HostcfgRelation } from '@xormon/entity/hostcfgRelation.entity';
-import { StorageGroupDevice } from '@xormon/entity/storageGroupDevice.entity';
-import { Top } from '@xormon/entity/top.entity';
-import { Heatmap } from '@xormon/entity/heatmap.entity';
+import { IMetric } from '@dto/architecture.dto';
+import { HostcfgRelation } from '@entity/hostcfgRelation.entity';
+import { StorageGroupDevice } from '@entity/storageGroupDevice.entity';
+import { Top } from '@entity/top.entity';
+import { Heatmap } from '@entity/heatmap.entity';
 import { LoggerFactory } from '../log/WinstonLogger';
-import { ClassKey } from '@xormon/common/constants/class.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { HealthStatus, Status, StatusType } from '@xormon/entity/healthStatus.entity';
-import { DeleteLater } from '@xormon/entity/deleteLater.entity';
-import { AgentMapping } from '@xormon/entity/agentMapping.entity';
+import { ClassKey } from '@const/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { HealthStatus, Status, StatusType } from '@entity/healthStatus.entity';
+import { DeleteLater } from '@entity/deleteLater.entity';
+import { AgentMapping } from '@entity/agentMapping.entity';
 import { ItemGroupWrapper } from '../custom_group/ItemGroupWrapper';
 import { IConfiguration } from '../metrics/Classes';
-import { TagValue } from '@xormon/entity/tagValue.entity';
+import { TagValue } from '@entity/tagValue.entity';
 import { rootSubsystems } from '../metrics/Definitions';
-import { HwType } from '@xormon/entity/hwType.entity';
-import { TagValueItem } from '@xormon/entity/tagValueItem.entity';
-import { ItemIp } from "@xormon/entity/itemIp.entity";
-import { ItemInterface } from "@xormon/entity/itemInterface.entity";
-import { StorageMapping } from "@xormon/entity/storageMapping.entity";
+import { HwType } from '@entity/hwType.entity';
+import { TagValueItem } from '@entity/tagValueItem.entity';
+import { TagWrapper } from '../tag/TagWrapper';
+import { ItemIp } from "@entity/itemIp.entity";
+import { ItemInterface } from "@entity/itemInterface.entity";
+import { StorageMapping } from "@entity/storageMapping.entity";
 import { Serversp } from "@xormon/service/metrics/class/ServerSP";
 import { searchExcludedSubsystems } from '../menu/menu/veeambr/config/menu.config';
-import { CustomLink } from '@xormon/entity/customLink.entity';
+import { CustomLink } from '@entity/customLink.entity';
 
 interface ISubsystemExclude {
   [className: string]: {
@@ -129,6 +130,7 @@ export class Item {
     const itemPropertiesRepository = getDataSource().getRepository(ItemProperty);
     const tagRepository = getDataSource().getRepository(TagValue);
     const healthStatusRepository = getDataSource().getRepository(HealthStatus);
+    const hostcfgRelationRepository = getDataSource().getRepository(HostcfgRelation);
     const itemIpRepository = getDataSource().getRepository(ItemIp);
     const itemInterfacesRepository = getDataSource().getRepository(ItemInterface);
     const storageMappingRepository = getDataSource().getRepository(StorageMapping);
@@ -199,19 +201,22 @@ export class Item {
         }
       })
 
+      const simpleTagsItemsIds = simpleTags.length > 0
+        ? await TagWrapper.resolveItemIdsForTagValues(simpleTagsItems.map(t => t.tag_value_id))
+        : [];
+      const categoryTagsItemsIds = categoryTags.length > 0
+        ? await TagWrapper.resolveItemIdsForTagValues(categoryTagsItems.map(t => t.tag_value_id))
+        : [];
+
       if (simpleTags.length > 0 && categoryTags.length === 0) {
-        const simpleTagsItemsIds = Array.from(new Set(simpleTagsItems.flatMap(tag => tag.tag_items.map(item => item.item_id))));
         itemIds = [...itemIds, ...Array.from(new Set(simpleTagsItemsIds))];
       }
 
       if (categoryTags.length > 0 && simpleTags.length === 0) {
-        const categoryTagsItemsIds = categoryTagsItems.flatMap(tag => tag.tag_items.map(item => item.item_id));
         itemIds = [...itemIds, ...Array.from(new Set(categoryTagsItemsIds))];
       }
 
       if (categoryTags.length > 0 && simpleTags.length > 0) {
-        const simpleTagsItemsIds = Array.from(new Set(simpleTagsItems.flatMap(tag => tag.tag_items.map(item => item.item_id))));
-        const categoryTagsItemsIds = categoryTagsItems.flatMap(tag => tag.tag_items.map(item => item.item_id));
         const intersectionCategorySimpleTagsIds = simpleTagsItemsIds.filter(x => categoryTagsItemsIds.includes(x));
         itemIds = [...itemIds, ...Array.from(new Set(intersectionCategorySimpleTagsIds))];
       }
@@ -311,6 +316,7 @@ export class Item {
 
     if (queryValuesObject['mac']) {
       word = queryValuesObject['mac']?.trim();
+      const normalizedMac = word ? word.replace(/[:\-.\s]/g, '') : word;
 
       let qb = itemInterfacesRepository
         .createQueryBuilder("iface")
@@ -325,7 +331,12 @@ export class Item {
       }
 
       if (word) {
-        qb = qb.andWhere("iface.mac::text ILIKE :pattern", { pattern: `%${word}%` });
+        const normalizedMac = word.replace(/:/g, '');
+
+        qb = qb.andWhere(
+          "REPLACE(iface.mac::text, ':', '') ILIKE :pattern",
+          { pattern: `%${normalizedMac}%` },
+        );
       }
 
       const ids = await qb.getMany();
@@ -352,7 +363,7 @@ export class Item {
         whereCondition.status = 'ok';
       } else if (word === 'unknown') {
         whereCondition.status = In(['ok', 'unknown']);
-      } else {
+      } else if (word !== Status.IGNORED) {
         whereCondition.status = word;
       }
 
@@ -360,9 +371,15 @@ export class Item {
         whereCondition.item_id = In(itemIds)
       }
 
-      const healthStatusItems = await healthStatusRepository.find({
+      const ignoredItemIds = new Set((await hostcfgRelationRepository.find({
+        where: { _hostcfg: { ignore_health_status: true } },
+        select: { item_id: true }
+      })).map(relation => relation.item_id));
+      const searchIgnored = word === Status.IGNORED;
+
+      const healthStatusItems = (await healthStatusRepository.find({
         where: whereCondition
-      })
+      })).filter(item => ignoredItemIds.has(item.item_id) === searchIgnored);
 
       let filteredHSItemIds: string[] = [];
 
@@ -545,7 +562,7 @@ export class Item {
 
     const properties = await itemPropertiesRepository.findBy({
       item_id: Any(Array.from(items.map(i => i.item_id).concat(agents.map(a => a.agent_id)))),
-      property_name: In(['ip_address', 'mac_address', 'wwn', 'lun_id'])
+      property_name: In(['ip_address', 'mac_address', 'wwn', 'lun_id', 'power_state'])
     });
 
     const storageMappingsByItemId = storageMappings.reduce((acc, mapping) => {
@@ -701,10 +718,10 @@ export class Item {
     return filteredItems;
   }
 
-  static async getMetrics(itemIds: string[], exclude: 'alerting' | 'customGroup' | 'exporter' | 'reporter' = undefined): Promise<IMetric[]> {
+  static async getMetrics(itemIds: string[], exclude: 'alerting' | 'customGroup' | 'exporter' | 'reporter' = undefined, withDeleted: boolean = undefined): Promise<IMetric[]> {
     let metrics: IMetric[] = [];
 
-    const items = await getDataSource().getRepository(ObjectItem).findBy({ item_id: In(itemIds) });
+    const items = await getDataSource().getRepository(ObjectItem).find({ where: { item_id: In(itemIds) }, withDeleted: withDeleted });
 
     let hwTypes: string[] = [];
     let subsystem: string;
@@ -898,7 +915,7 @@ export const exclude: ISubsystemExclude = {
     subsystems: ['vm_folder'],
     hwTypes: {
       [HwTypeKey.LINUX]: ['disk_total', 'fs', 'job', 'lan', 'lan_error', 'san', 'san_error', 'san_resp', 'sea'],
-      [HwTypeKey.NUTANIX]: ['disk', 'host_vm', 'storage_container_vm', 'vdisk'],
+      [HwTypeKey.NUTANIX]: ['disk', 'host_nic', 'host_vm', 'storage_container_vm', 'vdisk', 'vm_nic'],
       [HwTypeKey.MORPHEUS]: ['clouds', 'instances', 'storage', 'clusters', 'hosts', 'volume', 'datastores', 'network', 'vms', 'resourcePool', 'filesystem'],
       [HwTypeKey.PROXMOX]: ['node_vm'],
       [HwTypeKey.ORACLEVM]: ['server_disk', 'vm_disk'],
@@ -963,6 +980,7 @@ export const exclude: ISubsystemExclude = {
         'powersupplies', 'powersupply', 'fcport', 'ethernetport', 'fcports', 'sasport', 'sasports', 'iostations', 'slots', 'events', 'event', 'accessor', 'frame', 'iostation', 'powersupply'],
       [HwTypeKey.QUANTUMSCALAR]: ['cartridges', 'library', 'drives', 'robotic_accessors', 'ethernetports', 'blades', 'towers', 'magazines', 'partitions', 'ie_stations', 'fcports', 'sasports', 'tower',
         'magazine', 'iestation', 'ie_station', 'blade', 'scsiports', 'ports', 'robot', 'data_cartridges', 'data_cartridges',  'diagnostic_cartridges', 'events', 'fcport', 'logicallibraries', 'unassigned_cartridges', 'event', 'media', 'port', 'cleaning_cartridges'],
+      [HwTypeKey.CYBERNETICSVTL]: ['logicallibraries', 'drives', 'pools', 'data_cartridges', 'raids', 'storage_disks', 'physical_libraries', 'physical_tape_drives', 'physical_tapes'],
     }
   },
   [ClassKey.SERVERSP]: {
@@ -971,6 +989,7 @@ export const exclude: ISubsystemExclude = {
       [HwTypeKey.DIDRAC]: Serversp.excludedSubsystemsForSearch,
       [HwTypeKey.LXCLARITY]: Serversp.excludedSubsystemsForSearch,
       [HwTypeKey.HPEONEVIEW]: Serversp.excludedSubsystemsForSearch,
+      [HwTypeKey.DELLOME]: Serversp.excludedSubsystemsForSearch,
     }
   },
   [ClassKey.LAN]: {

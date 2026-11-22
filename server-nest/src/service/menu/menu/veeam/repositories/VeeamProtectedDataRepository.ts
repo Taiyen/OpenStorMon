@@ -1,7 +1,7 @@
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { VeeamRepository } from './VeeamRepository';
 import { Repository } from 'typeorm';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
 import { getDataSource } from '@xormon/config/dataSource';
 import { DataType } from '../constants/enums';
 

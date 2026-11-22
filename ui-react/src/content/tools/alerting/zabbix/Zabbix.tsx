@@ -12,8 +12,10 @@ import { getZabbixIntegrations } from '../alertingService';
 import ZabbixFormModal from './ZabbixFormModal';
 import ZabbixTable from './ZabbixTable';
 
+export type ZabbixFormBody = ZabbixIntegration & { isUserGroup?: boolean; };
+
 interface IZabbixContext {
-  form: FormInstance<ZabbixIntegration>;
+  form: FormInstance<ZabbixFormBody>;
   isModalOpen: boolean;
   setIsModalOpen: Dispatch<SetStateAction<boolean>>;
   getZabbixIntegrationsApi: () => Promise<void>;
@@ -31,7 +33,7 @@ export const ZabbixContext = createContext<IZabbixContext>(null);
 const Zabbix: FC = () => {
   const [alertingCtx, setGlobCtx] = useContext(AlertingGlobalContext);
 
-  const [form] = Form.useForm<ZabbixIntegration>();
+  const [form] = Form.useForm<ZabbixFormBody>();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [dataIntegrations, setDataIntegrations] = useState<ZabbixIntegration[]>([]);
   const [isLoadingData, setIsLoadingData] = useState(false);

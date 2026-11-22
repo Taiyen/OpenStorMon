@@ -1,8 +1,8 @@
 import { TapeLibraryPage } from './TapeLibraryPage';
-import { Tab, Box, TextBox, FourGraphBox, Metric } from '@xormon/common/pageResponse.dto';
+import { Tab, Box, TextBox, FourGraphBox, Metric } from '@dto/pageResponse.dto';
 import { Request } from 'express';
 import { DriveGanttTable, DriveGanttGroup } from '@xormon/service/menu/menu/DriveGanttTable';
-import { BOX_TYPE, TEXT_STYLE_CLASS, CHART_TYPE } from '@xormon/common/constants/pageResponse.constants';
+import { BOX_TYPE, TEXT_STYLE_CLASS, CHART_TYPE } from '@const/pageResponse.constants';
 import { TapeLibraryRepository } from '../repositories/TapeLibraryRepository';
 import { User } from '@xormon/service/users/User';
 import { URL } from '@xormon/service/menu/menu/URL';
@@ -160,7 +160,7 @@ export abstract class TapeLibraryChartGanttPage extends TapeLibraryPage {
   /**
    * Create drive Gantt diagram for operational status
    */
-  private async createDriveGanttDiagram(): Promise<any> {
+  protected async createDriveGanttDiagram(): Promise<any> {
     try {
       const driveIds = await this.getDriveIds();
 

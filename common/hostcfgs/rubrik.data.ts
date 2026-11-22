@@ -1,5 +1,11 @@
-import { Unrequired } from "@resolve/hostcfg.metadata";
+import { Required, Unrequired } from "@resolve/hostcfg.metadata";
 import { IHostcfgDataDescription, TokenRestDeviceDescription, TokenRestDeviceProps, TokenRestDevicePropsOld } from "./deviceProps";
+
+export enum AuthMethod {
+    TOKEN = 'token',
+    PASSWORD = 'password',
+    SERVICE_ACCOUNT = 'serviceAccount'
+}
 
 export class RubrikProps extends TokenRestDeviceProps {
     @Unrequired
@@ -8,6 +14,12 @@ export class RubrikProps extends TokenRestDeviceProps {
     apiHost2: string = undefined;
     @Unrequired
     apiHost3: string = undefined;
+    @Required
+    authMethod = AuthMethod.PASSWORD;
+    @Unrequired
+    clientId: string;
+    @Unrequired
+    clientSecret: string;
 }
 
 export class RubrikPropsOld extends TokenRestDevicePropsOld {
@@ -29,5 +41,19 @@ export const RubrikDataDescription: IHostcfgDataDescription = {
         required: false,
         type: "string",
     },
+    authMethod: {
+        required: true,
+        type: "string",
+        default: AuthMethod.PASSWORD,
+        possibleValues: Object.values(AuthMethod)
+    },
+    clientId: {
+        required: false,
+        type: "string",
+    },
+    clientSecret: {
+        required: false,
+        type: "string",
+    },
     ...TokenRestDeviceDescription
-}
+};

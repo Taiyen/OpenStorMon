@@ -1,13 +1,13 @@
 import { TapeLibraryDriveChartGanttPage } from '../../../tapelibrary/base/TapeLibraryDriveChartGanttPage';
 import { Request } from 'express';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { TabFactory, MPDefault } from '../../../TabFactory';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { ClassKey } from '@const/class.constants';
 import { Color } from '@const/color.constants';
-import { Tab, Box, TextBox } from '@xormon/common/pageResponse.dto';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
 import { Table } from '@xormon/service/menu/menu/Table';
 import { DriveGanttTable } from '@xormon/service/menu/menu/DriveGanttTable';
-import { BOX_TYPE, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
+import { BOX_TYPE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
 
 /**
  * IBM TS4500 Drive Page
@@ -185,7 +185,7 @@ export class Ibmts4500DrivePage extends TapeLibraryDriveChartGanttPage {
           color: Color.metric.secondary,
           default: MPDefault.LINE
         },
-        'Drive Utilization Percentage Over Time'
+        { label: 'Drive Utilization Percentage Over Time' }
       );
 
       const tabs = tabFactory.getTabs();
@@ -310,7 +310,7 @@ export class Ibmts4500DrivePage extends TapeLibraryDriveChartGanttPage {
           color: color,
           default: MPDefault.LINE
         },
-        tabTitle, undefined, false
+        { label: tabTitle }
       );
 
       const tabs = tabFactory.getTabs();
@@ -364,7 +364,7 @@ export class Ibmts4500DrivePage extends TapeLibraryDriveChartGanttPage {
           default: MPDefault.LINE
         },
         60, // Use 1h data
-        tabTitle, undefined, false
+        { label: tabTitle }
       );
 
       const tabs = tabFactory.getTabs();
@@ -398,12 +398,12 @@ export class Ibmts4500DrivePage extends TapeLibraryDriveChartGanttPage {
 
       // TS4500 utilization mapping with colors matching Gantt chart
       const utilizationStates = [
-        { state: 'null', percentage: 0, description: 'Drive is not online', color: '#95a5a6' },
-        { state: 'empty', percentage: 0, description: 'No cartridge present', color: '#ecf0f1' },
-        { state: 'loading', percentage: 90, description: 'Cartridge loading and optimizing - high activity', color: '#f39c12' },
-        { state: 'ready', percentage: 70, description: 'Cartridge loaded and ready - medium utilization', color: '#27ae60' },
-        { state: 'unloading', percentage: 80, description: 'Cartridge unloading - high activity', color: '#9b59b6' },
-        { state: 'unloaded', percentage: 10, description: 'Cartridge ejected but still present - minimal', color: '#3498db' }
+        { state: 'null', percentage: 0, description: 'Drive is not online', color: Color.tape.status.null },
+        { state: 'empty', percentage: 0, description: 'No cartridge present', color: Color.tape.status.empty },
+        { state: 'loading', percentage: 90, description: 'Cartridge loading and optimizing - high activity', color: Color.tape.status.loading },
+        { state: 'ready', percentage: 70, description: 'Cartridge loaded and ready - medium utilization', color: Color.tape.status.ready },
+        { state: 'unloading', percentage: 80, description: 'Cartridge unloading - high activity', color: Color.tape.status.unloading },
+        { state: 'unloaded', percentage: 10, description: 'Cartridge ejected but still present - minimal', color: Color.tape.status.ejected }
       ];
 
       utilizationStates.forEach(state => {

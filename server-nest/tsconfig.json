@@ -29,11 +29,26 @@
       "@hostcfgs/*": [
         "common/hostcfgs/*"
       ],
-      "@dto/*": [ // It must be placed after all other common aliases.
+      "@dto/*": [ // Must be placed after all other common aliases.
         "common/*"
       ],
       "@resolve/*": [
         "resolve/*"
+      ],
+      "@menu/*": [
+        "service/menu/*"
+      ],
+      "@metrics/*": [
+        "service/metrics/*"
+      ],
+      "@entity/*": [
+        "entity/*"
+      ],
+      "@config/*": [
+        "config/*"
+      ],
+      "@common/*": [
+        "common/*"
       ]
     },
     "esModuleInterop": true

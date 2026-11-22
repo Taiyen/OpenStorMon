@@ -1,8 +1,8 @@
 import { getDataSource } from "@xormon/config/dataSource";
-import { ItemProperty } from "@xormon/entity/itemProperty.entity";
+import { ItemProperty } from "@entity/itemProperty.entity";
 import { In } from "typeorm";
-import { GraphTablePropertyItem } from "@xormon/common/pageResponse.dto";
-import { ItemInterface } from "@xormon/entity/itemInterface.entity";
+import { GraphTablePropertyItem } from "@dto/pageResponse.dto";
+import { ItemInterface } from "@entity/itemInterface.entity";
 
 interface ItemProperties {
     [itemId: string]: {

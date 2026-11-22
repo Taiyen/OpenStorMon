@@ -38,7 +38,7 @@ func zfsArcstatInit() string {
 // ZFSMapping represents the pool→vdev→disk hierarchy parsed from `zpool status`.
 type ZFSMapping struct {
 	// Table mirrors the Perl %zfs_table: { poolName: { vdevs: { vdevName: [disk1, disk2, ...] } } }
-	Table map[string]map[string][]string
+	Table        map[string]map[string][]string
 	FaultedDisks map[string]bool
 }
 

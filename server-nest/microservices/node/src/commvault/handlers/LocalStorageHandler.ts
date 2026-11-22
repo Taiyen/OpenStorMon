@@ -75,6 +75,7 @@ export class LocalStorageHandler extends BaseEntityHandler<LocalStorageEntity> {
 
       const itemId = this.buildItemId(storage, hostcfgId);
       const detail = detailsMap.get(storage.id);
+      const capacity = this.resolveCapacity(apiData, storage.id, detail);
 
       result[itemId] = {
         // Basic identification
@@ -90,11 +91,11 @@ export class LocalStorageHandler extends BaseEntityHandler<LocalStorageEntity> {
         manufacturer: storage.manufacturer,
         model: storage.model,
 
-        // Capacity (from detail endpoint)
-        capacity: detail?.general?.capacity,
-        free_space: detail?.general?.freeSpace,
-        size_on_disk: detail?.general?.sizeOnDisk,
-        dedupe_savings_percent: detail?.general?.dedupeSavingsPercent,
+        // Capacity: local detail, or the matching disk storage list (same id)
+        capacity: capacity?.capacity,
+        free_space: capacity?.freeSpace,
+        size_on_disk: capacity?.sizeOnDisk,
+        dedupe_savings_percent: capacity?.dedupeSavingsPercent,
 
         // Company & CommCell
         company_id: storage.company?.id,
@@ -148,8 +149,9 @@ export class LocalStorageHandler extends BaseEntityHandler<LocalStorageEntity> {
    * Converts capacity from MB to BYTES
    *
    * NOTE: LocalStorage list endpoint doesn't have capacity data.
-   * MUST use detail endpoint for capacity metrics.
-   * Items without detail data are skipped.
+   * Prefer the local detail endpoint. When that response has no `general`
+   * block (seen on customer CommCells), reuse the matching Disk Storage
+   * list entry — Commvault returns the same storage id on both APIs.
    */
   generatePerformance(
     apiData: any,
@@ -160,36 +162,31 @@ export class LocalStorageHandler extends BaseEntityHandler<LocalStorageEntity> {
     const storages = apiData?.localStorages?.localStorage || [];
     const details = apiData?.localStorageDetails || [];
 
-    // Create details map for quick lookup
     const detailsMap = new Map<number, any>();
     for (const detail of details) {
-      if (detail?.id) {
-        detailsMap.set(detail.id, detail);
+      if (detail?.id != null) {
+        detailsMap.set(Number(detail.id), detail);
       }
     }
 
     for (const storage of storages) {
       if (!storage.id) continue;
 
-      const detail = detailsMap.get(storage.id);
+      const detail = detailsMap.get(Number(storage.id));
+      const capacity = this.resolveCapacity(apiData, storage.id, detail);
 
-      // LocalStorage REQUIRES detail data for capacity metrics
-      if (!detail?.general) {
-        console.warn(`[LocalStorage] Skipping ${storage.id}: detail data required for metrics`);
+      if (!capacity) {
+        console.warn(`[LocalStorage] Skipping ${storage.id}: no capacity in local detail or disk storage`);
         continue;
       }
 
       const itemId = this.buildItemId(storage, hostcfgId);
-
-      // Convert MB to BYTES
       const MB_TO_BYTES = 1024 * 1024;
 
-      const capacityBytes = (detail.general.capacity || 0) * MB_TO_BYTES;
-      const freeSpaceBytes = (detail.general.freeSpace || 0) * MB_TO_BYTES;
+      const capacityBytes = capacity.capacity * MB_TO_BYTES;
+      const freeSpaceBytes = capacity.freeSpace * MB_TO_BYTES;
       const usedBytes = capacityBytes - freeSpaceBytes;
-      const sizeOnDiskBytes = (detail.general.sizeOnDisk || 0) * MB_TO_BYTES;
-
-      const dedupeSavings = detail.general.dedupeSavingsPercent || 0;
+      const sizeOnDiskBytes = capacity.sizeOnDisk * MB_TO_BYTES;
 
       result[itemId] = {
         [timestamp.toString()]: {
@@ -198,12 +195,59 @@ export class LocalStorageHandler extends BaseEntityHandler<LocalStorageEntity> {
           capacity_used: usedBytes,
           capacity_used_percent: capacityBytes > 0 ? (usedBytes / capacityBytes) * 100 : 0,
           size_on_disk: sizeOnDiskBytes,
-          dedupe_savings_percent: dedupeSavings
+          dedupe_savings_percent: capacity.dedupeSavingsPercent
         }
       };
     }
 
     return result;
+  }
+
+  /**
+   * Capacity in MB. Local detail wins; otherwise the disk storage with the same id.
+   */
+  private resolveCapacity(
+    apiData: any,
+    storageId: number | string,
+    localDetail: any
+  ): { capacity: number; freeSpace: number; sizeOnDisk: number; dedupeSavingsPercent: number } | null {
+    const general = localDetail?.general;
+    if (general && (general.capacity != null || general.freeSpace != null || general.sizeOnDisk != null)) {
+      return {
+        capacity: general.capacity || 0,
+        freeSpace: general.freeSpace || 0,
+        sizeOnDisk: general.sizeOnDisk || 0,
+        dedupeSavingsPercent: general.dedupeSavingsPercent || 0
+      };
+    }
+
+    const disk = (apiData?.diskStorages?.diskStorage || []).find(
+      (item: any) => item?.id != null && Number(item.id) === Number(storageId)
+    );
+    const diskDetail = (apiData?.diskStorageDetails || []).find(
+      (item: any) => item?.id != null && Number(item.id) === Number(storageId)
+    );
+
+    if (disk && (disk.capacity != null || disk.freeSpace != null || disk.sizeOnDisk != null)) {
+      return {
+        capacity: disk.capacity || 0,
+        freeSpace: disk.freeSpace || 0,
+        sizeOnDisk: disk.sizeOnDisk || diskDetail?.general?.sizeOnDisk || 0,
+        dedupeSavingsPercent: diskDetail?.general?.dedupeSavingsPercent || 0
+      };
+    }
+
+    const diskGeneral = diskDetail?.general;
+    if (diskGeneral && (diskGeneral.capacity != null || diskGeneral.freeSpace != null || diskGeneral.sizeOnDisk != null)) {
+      return {
+        capacity: diskGeneral.capacity || 0,
+        freeSpace: diskGeneral.freeSpace || 0,
+        sizeOnDisk: diskGeneral.sizeOnDisk || 0,
+        dedupeSavingsPercent: diskGeneral.dedupeSavingsPercent || 0
+      };
+    }
+
+    return null;
   }
 }
 

@@ -16,9 +16,7 @@ export const DeletedItemsModal: FC<DeletedItemsModalState> = ({ deleted, onConfi
 
   return <XmModal width={400} title="Show deleted items" destroyOnHidden
     onOk={() => onConfirm(deletedItems)}
-    onCancel={(e) => {
-      onCancel();
-    }} {...props}>
+    onCancel={() => onCancel()} {...props}>
     <Radio.Group onChange={e => setDeletedItems(e.target.value)} value={deletedItems}>
       <Space orientation="vertical">
         <Radio value={DELETED_ITEMS.hide}>Hide deleted</Radio>

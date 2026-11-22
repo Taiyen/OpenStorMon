@@ -9,6 +9,9 @@ import {
 } from '@ant-design/icons';
 import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { IHwTypeBase } from '@dto/architecture.dto';
+import { ArrayResponseDTO } from '@dto/basicResponse.dto';
+import { ItemCustomLink } from "@dto/customLinks.dto";
+import { hasSoftLimitOnly, isOverLimit } from "@dto/util/LicenseUtil";
 import { Export } from '@dto/pageResponse.dto';
 import { BaseDeviceProps } from '@hostcfgs/deviceProps';
 import { ValidateErrorEntity } from '@rc-component/form/es/interface';
@@ -18,21 +21,26 @@ import { NamePath, StoreValue } from 'antd/es/form/interface';
 import { debounce } from 'lodash-es';
 import { Component, ReactNode, createRef } from 'react';
 import { useAppGlobStore } from 'src/appGlobalStore';
-import { ColProps, GridProps } from "src/component/grid/gridTypes";
 import { XmHelp } from 'src/component/help/XmHelp';
 import { XmModal } from "src/component/modal/XmModal";
+import { TableTooltip } from 'src/component/table/XmTable';
+import { ColProps, XmTableProps } from "src/component/table/tableTypes";
 import XmTableUtil from 'src/component/tableUtil/XmTableUtil';
+import { API_URL } from 'src/data/Api';
 import { Const } from 'src/data/Const';
 import { Label } from 'src/data/Label';
-import { DataService } from 'src/service/data.service';
-import { TextUtil } from 'src/util/TextUtil';
-import { nameof } from 'ts-simple-nameof';
-import { TableTooltip } from 'src/component/grid/Grid';
 import { BasicFormProps, FormValidateMessages, HostCfgCardProps } from 'src/data/props';
+import { DataService } from 'src/service/data.service';
 import { Log } from 'src/service/log.service';
+import { postApi } from 'src/util/apiCalls';
 import { Deferred } from 'src/util/Deferred';
 import { GLOB } from 'src/util/Glob';
+import { TextUtil } from 'src/util/TextUtil';
+import { nameof } from 'ts-simple-nameof';
 import { ImportConnectionTest } from '../../../configuration/exportImport/importRRD/components/importConnectionTest';
+import CustomLink from "../../../tools/cmdb/customLinks/CustomLink";
+import { sortCustomLinks } from "../../../tools/cmdb/customLinks/sortCustomLinks";
+import CustomLinksFormList from "../../../tools/cmdb/customLinks/CustomLinksFormList";
 import AdvancedSettingsCFG from '../AdvancedSettingsCFG';
 import {
   createHostCfg,
@@ -47,9 +55,6 @@ import { ConnectionTestModal } from '../ConnectionTest';
 import '../HostCfg.less';
 import TableConfiguration from '../TableConfiguration';
 import { AbstractDevice } from '../stor/AbstractDevice';
-import CustomLinksFormList from "../../../tools/cmdb/customLinks/CustomLinksFormList";
-import CustomLink from "../../../tools/cmdb/customLinks/CustomLink";
-import { ItemCustomLink } from "@dto/customLinks.dto";
 
 export interface PlatformState<P extends BaseDeviceProps, S> {
   data: HostCfgItem<P>[];
@@ -92,7 +97,6 @@ export abstract class AbstractPlatform<P extends BaseDeviceProps, S = Record<str
     {
       title: 'Hostname',
       key: 'host',
-      width: '20%',
       render: (value, record) => {
         const hosts = this.parseHosts(record.data);
         return hosts.join(', ');
@@ -101,14 +105,12 @@ export abstract class AbstractPlatform<P extends BaseDeviceProps, S = Record<str
     {
       title: 'Proxy',
       key: 'proxy',
-      width: '4em',
       render: (value, record) =>
         (record.target === true ? record.data.sourceAddress : "")
     },
     {
       title: 'Test',
       key: 'test',
-      width: '4em',
       render: (value, record) => (
         <Button
           type='text'
@@ -123,7 +125,6 @@ export abstract class AbstractPlatform<P extends BaseDeviceProps, S = Record<str
     !GLOB.isProdEnv() && {
       title: 'Fetch',
       key: 'fetch',
-      width: '4em',
       render: (value, record) => (
         <Button
           type='text'
@@ -138,22 +139,20 @@ export abstract class AbstractPlatform<P extends BaseDeviceProps, S = Record<str
     {
       title: 'Mgmt',
       key: 'management',
-      width: '4em',
       render: (value, record) =>
-        record.data.managementUrl ? (
+        record.data.managementUrl && GLOB.isSafeUrl(record.data.managementUrl) ? (
           <Button
             type='text'
             className='hover-info text-center w-100'
             icon={<ExportOutlined />}
             title='Management'
-            onClick={() => window.open(record.data.managementUrl, '_blank')}
+            onClick={() => window.open(record.data.managementUrl, '_blank', 'noopener,noreferrer')}
           />
         ) : null,
     },
     {
       title: 'Edit',
       key: 'edit',
-      width: '3em',
       render: (value, record) => (
         <Button
           type='text'
@@ -168,24 +167,23 @@ export abstract class AbstractPlatform<P extends BaseDeviceProps, S = Record<str
     {
       title: 'Clone',
       key: 'clone',
-      width: '4em',
-      render: (value, record) => (
-        <Button
+      render: (value, record) => {
+        const limited = this.isLicenseLimitReached(record.data.licType, true);
+        return <Button
           type='text'
           className='hover-info text-center w-100'
           icon={<CopyOutlined />}
-          title='Clone configuration'
+          title={limited ? Label.LICENSE_LIMIT : 'Clone configuration'}
           onClick={() =>
             this.showModalForm({ ...record, hostcfg_id: null, source: record.hostcfg_id }, 'Clone')
           }
-          disabled={record.target}
-        />
-      ),
+          disabled={record.target || limited}
+        />;
+      },
     },
     {
       title: 'Delete',
       key: 'delete',
-      width: '4em',
       render: (value, record) =>
         <Popconfirm
           okText='Delete'
@@ -228,7 +226,7 @@ export abstract class AbstractPlatform<P extends BaseDeviceProps, S = Record<str
       key: 'links',
       title: 'Links',
       render: (_, record) => (
-        <span style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5em', alignItems: 'flex-start' }}>
+        <span className='xm-custom-links-cell'>
           {(record.custom_links as Omit<ItemCustomLink, 'item'>[] | undefined)?.map(link => <CustomLink key={link.id} {...link} />)}
         </span>
       ),
@@ -366,6 +364,7 @@ export abstract class AbstractPlatform<P extends BaseDeviceProps, S = Record<str
         const data = response.data.data.map((cfg) => ({
           ...cfg,
           key: cfg.hostcfg_id,
+          custom_links: sortCustomLinks(cfg.custom_links ?? []),
         })) as HostCfgItem<P>[];
         this.setState({ data }, () => this.setState({ canAddDevice: this.canAddDevice(), proxyColumn: this.hasProxyColumn(), export: { ...this.state.export, body: { ...this.state.export.body, values: this.mapValues(data) } } }));
       });
@@ -393,13 +392,19 @@ export abstract class AbstractPlatform<P extends BaseDeviceProps, S = Record<str
     return [];
   }
 
-  protected canAddDevice() {
+  /**
+   * True when the licence has no room for one more device of this hw type and licence sub-type.
+   * @param includeSoft also count an exceeded soft limit; the add button reports it by a dialog instead
+   */
+  protected isLicenseLimitReached(subType?: string, includeSoft = false) {
     const hwType = GLOB.menuService.hwTypes.find(ht => ht.hw_type === this.hwType);
-    const clsLimit = useAppGlobStore.getState().info.backend.limits[hwType.class];
-    if (!clsLimit) return true;
-    const limit: number = clsLimit.limit || clsLimit.hwTypes[hwType.hw_type]?.limit;
-    if (limit == null || limit < 0) return true;
-    return limit > this.state.data.filter(hci => !hci.disabled && !hci.limited).length;
+    const limits = useAppGlobStore.getState().info.backend.limits;
+    if (!includeSoft && hasSoftLimitOnly(limits, hwType.class, hwType.hw_type)) return false;
+    return isOverLimit(limits, this.state.data, hwType.class, hwType.hw_type, subType);
+  }
+
+  protected canAddDevice() {
+    return !this.isLicenseLimitReached();
   }
 
   protected getSubTypeLimit(type?: string) {
@@ -510,6 +515,42 @@ export abstract class AbstractPlatform<P extends BaseDeviceProps, S = Record<str
     return !!this.state.cfgInEdit?.hostcfg_id;
   }
 
+  /**
+   * Validates the form without the given fields, e.g. a required selection
+   * that can only be filled after loading options from the device.
+   * @param skip fields left out of the validation
+   */
+  private validateFieldsExcept(...skip: NamePath[]) {
+    const skipped = skip.map(name => [name].flat().join('.'));
+    const names = this.formRef.current.getFieldsError().map(field => field.name)
+      .filter(name => !skipped.includes(name.join('.')));
+    return this.formRef.current.validateFields(names);
+  }
+
+  /**
+   * Validates the connection fields and asks the device for a list to pick from (regions, projects, …).
+   * @param task microservice task that returns the list
+   * @param selection the selection field, left out of the validation because it's filled from the result
+   * @returns the list, or undefined when the form is invalid or the request failed (both already logged)
+   */
+  protected async loadOptions(task: string, selection: NamePath): Promise<string[] | undefined> {
+    try {
+      await this.validateFieldsExcept(selection);
+    } catch (error) {
+      Log.error('Form invalid', error);
+      return;
+    }
+    const cfg = this.formRef.current.getFieldsValue(true) as HostCfgItem<P>;
+    const query = cfg.hostcfg_id ? `?hostcfg_id=${cfg.hostcfg_id}` : '';
+    try {
+      const options = (await postApi<ArrayResponseDTO, P>(`${API_URL.MICROSERVICES}/${this.hwType}/${task}${query}`, cfg.data)).data.data;
+      if (!options?.length) Log.warn(`No ${task} returned, please check your configuration!`);
+      return options;
+    } catch (error) {
+      Log.error(`Failed to get ${task}!`, error);
+    }
+  }
+
   protected getPort(label: string, name: NamePath, props?: FormItemProps) {
     return AbstractDevice.getPort(label, name, props);
   }
@@ -578,7 +619,7 @@ export abstract class AbstractPlatform<P extends BaseDeviceProps, S = Record<str
     });
   };
 
-  protected onChange: GridProps<HostCfgItem<P>>['onChange'] = (_p, filters, _s, extra) => {
+  protected onChange: XmTableProps<HostCfgItem<P>>['onChange'] = (_p, filters, _s, extra) => {
     if (filters) {
       for (const key in filters) {
         if (filters[key]?.length !== null) {
@@ -593,62 +634,63 @@ export abstract class AbstractPlatform<P extends BaseDeviceProps, S = Record<str
   render(): ReactNode {
     return (
       <div className='xm-host-cfg xm-host-cfg-lpar'>
-        <div className='xm-host-cfg-buttons'>
-          <Button
-            disabled={!GLOB.isFreeOrExpiredTrial() && !this.state.canAddDevice}
-            title={this.state.canAddDevice ? null : this.cannotAddReason}
-            onClick={(_) => {
-              if (GLOB.isFreeOrExpiredTrial() && !this.state.canAddDevice) {
-                AbstractDevice.freeLicenseLimitDialog();
-                return;
-              }
-
-              const hwType = GLOB.menuService.hwTypes.find(ht => ht.hw_type === this.hwType);
-              const clsLimit = useAppGlobStore.getState().info.backend.limits[hwType.class];
-              if (clsLimit) {
-                let softLimit = clsLimit.softLimit;
-                if (!softLimit?.exceeded) {
-                  softLimit = clsLimit.hwTypes[hwType.hw_type]?.softLimit;
-                }
-                if (softLimit?.exceeded) {
-                  AbstractDevice.softLimitDialog(softLimit);
+        <div className='xm-table-with-toolbar'>
+          <div className='xm-host-cfg-buttons'>
+            <Button
+              disabled={!GLOB.isFreeOrExpiredTrial() && !this.state.canAddDevice}
+              title={this.state.canAddDevice ? null : this.cannotAddReason}
+              onClick={(_) => {
+                if (GLOB.isFreeOrExpiredTrial() && !this.state.canAddDevice) {
+                  AbstractDevice.freeLicenseLimitDialog();
                   return;
                 }
-              }
 
-              this.setState({ dialog: this.getNewDialogState() });
-              const cfg = new HostCfgItem<P>();
-              cfg.data = this.getNewData();
-              this.showModalForm(cfg, 'New');
-            }}
-          >
-            Add new device
-          </Button>
-          <Button
-            style={{ marginLeft: '0.5em' }}
-            disabled={this.state.data.length === 0}
-            onClick={() => this.setState({ isConnTestOpen: true })}
-          >
-            Connection test all
-          </Button>
-          <XmTableUtil
-            useReset={true}
-            useExport={true}
-            exportableTypes={{ PDF: false }}
-            export={this.state.export}
-            setTableKey={(key: string) => { this.resetFilters(key); }}
-            size={"medium"}
-            activeReset={this.state.useReset}
+                const hwType = GLOB.menuService.hwTypes.find(ht => ht.hw_type === this.hwType);
+                const clsLimit = useAppGlobStore.getState().info.backend.limits[hwType.class];
+                if (clsLimit) {
+                  let softLimit = clsLimit.softLimit;
+                  if (!softLimit?.exceeded) {
+                    softLimit = clsLimit.hwTypes[hwType.hw_type]?.softLimit;
+                  }
+                  if (softLimit?.exceeded) {
+                    AbstractDevice.softLimitDialog(softLimit);
+                    return;
+                  }
+                }
+
+                this.setState({ dialog: this.getNewDialogState() });
+                const cfg = new HostCfgItem<P>();
+                cfg.data = this.getNewData();
+                this.showModalForm(cfg, 'New');
+              }}
+            >
+              Add new device
+            </Button>
+            <Button
+              style={{ marginLeft: '0.5em' }}
+              disabled={this.state.data.length === 0}
+              onClick={() => this.setState({ isConnTestOpen: true })}
+            >
+              Connection test all
+            </Button>
+            <XmTableUtil
+              useReset={true}
+              useExport={true}
+              exportableTypes={{ PDF: false }}
+              export={this.state.export}
+              setTableKey={(key: string) => { this.resetFilters(key); }}
+              size={"medium"}
+              activeReset={this.state.useReset}
+            />
+          </div>
+          <TableConfiguration<P>
+            columns={(this.state.proxyColumn ? this.columns : this.columns.filter(value => value.key !== "proxy"))}
+            dataSource={this.getFilteredData()}
+            subTypeLimit={this.getSubTypeLimit()}
+            onChange={(p, f, s, e) => { this.onChange(p, f, s, e); }}
+            _key={this.state.key}
           />
         </div>
-        <TableConfiguration<P>
-          columns={(this.state.proxyColumn ? this.columns : this.columns.filter(value => value.key !== "proxy"))}
-          dataSource={this.getFilteredData()}
-          subTypeLimit={this.getSubTypeLimit()}
-          onChange={(p, f, s, e) => { this.onChange(p, f, s, e); }}
-          topOffset={130}
-          _key={this.state.key}
-        />
         <XmModal
           className='xm-hostcfg-modal'
           mask={XmModal.MASK_NOT_CLOSABLE}

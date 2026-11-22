@@ -2,10 +2,11 @@ import { Injectable, OnApplicationShutdown } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { InjectRepository } from "@nestjs/typeorm";
 import { getDataSource } from "@xormon/config/dataSource";
-import { Aggregation } from "@xormon/entity/aggregation.entity";
+import { Aggregation } from "@entity/aggregation.entity";
 import { LoggerFactory } from "@xormon/service/log/WinstonLogger";
 import { LessThan, Repository } from "typeorm";
 import * as winston from 'winston';
+import { AggregateTask } from "@dto/aggregateTask.dto";
 
 @Injectable()
 export class AggregationTask implements OnApplicationShutdown {
@@ -33,17 +34,17 @@ export class AggregationTask implements OnApplicationShutdown {
     for (const aggregation of aggregations) {
         try {
             this.winstonLogger.log("info", `[${aggregation.table}] start`);
-          
+
             const entity = getDataSource().entityMetadatas.find(ent => ent.tableName === aggregation.table + "_1m");
             if (entity) {
-              const startTime = Date.now() - new Date(aggregation.time).getTime() > 12 * 60 * 60 * 1000 - offset // 1m compression limit 
+              const startTime = Date.now() - new Date(aggregation.time).getTime() > 12 * 60 * 60 * 1000 - offset // 1m compression limit
                 ? new Date(Date.now() - 12 * 60 * 60 * 1000 + offset).toISOString()
                 : new Date(aggregation.time).toISOString();
               await this.aggregationRepository.query(`CALL refresh_continuous_aggregate('${aggregation.table}_1m', '${startTime}', '${now}');`);
               this.winstonLogger.log("info", `[${aggregation.table}] [1m] aggregated ${startTime} - ${now}`);
             }
-            
-            let startTime = Date.now() - new Date(aggregation.time).getTime() > 36 * 60 * 60 * 1000 - offset // 5m compression limit 
+
+          let startTime = Date.now() - new Date(aggregation.time).getTime() > 36 * 60 * 60 * 1000 - offset // 5m compression limit
               ? new Date(Date.now() - 36 * 60 * 60 * 1000 + offset).toISOString()
               : new Date(aggregation.time).toISOString();
             await this.aggregationRepository.query(`CALL refresh_continuous_aggregate('${aggregation.table}_5m', '${startTime}', '${now}');`);
@@ -74,6 +75,48 @@ export class AggregationTask implements OnApplicationShutdown {
         } catch(e) {
             this.winstonLogger.log("error", `Error: ${e}`);
         }
+    }
+  }
+
+  async handleCustomAggregation(payload: AggregateTask | AggregateTask[]) {
+    const tasks = Array.isArray(payload) ? payload : [payload];
+    console.log("Received custom aggregation tasks:", tasks);
+    for (const task of tasks) {
+      await this.refreshContinuousAggregate(task);
+    }
+  }
+
+  private async refreshContinuousAggregate(task: AggregateTask) {
+    console.log(`[${task.hwType}] [${task.subsystem}] [${task.views.join(', ')}] start`);
+    const reportDate = new Date(task.reportTime);
+
+    // Calculate time range for refresh (start of hour to end of hour)
+    const startTime = new Date(reportDate);
+    startTime.setMinutes(0, 0, 0);
+    const endTime = new Date(startTime);
+    endTime.setHours(endTime.getHours() + 1);
+
+    // Format timestamps for PostgreSQL: YYYY-MM-DD HH:MM:SS (without T and Z)
+    const startTimeStr = startTime.toISOString().replace('T', ' ').substring(0, 19);
+    const endTimeStr = endTime.toISOString().replace('T', ' ').substring(0, 19);
+
+    const sqlCommands: { [key: string]: string; } = {};
+
+    for (const view of task.views) {
+      const viewName = `metrics.metrics_${task.hwType}_${task.subsystem}_${view}`;
+      sqlCommands[viewName] = `CALL refresh_continuous_aggregate('${viewName}', '${startTimeStr}', '${endTimeStr}');`;
+    }
+    const promiseSqls: { [view: string]: Promise<void>; } = {};
+    for (const [viewName, sql] of Object.entries(sqlCommands)) {
+      promiseSqls[viewName] = this.aggregationRepository.query(sql);
+    }
+    for (const [viewName, promise] of Object.entries(promiseSqls)) {
+      try {
+        await promise;
+        console.log(`[${task.hwType}] [${task.subsystem}] [${viewName}] aggregated ${startTimeStr} - ${endTimeStr}`);
+      } catch (e) {
+        console.error(`Error aggregating [${task.hwType}] [${task.subsystem}] [${viewName}]: ${e}`);
+      }
     }
   }
 

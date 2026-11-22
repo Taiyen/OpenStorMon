@@ -1,4 +1,4 @@
-import { InitialZoom, StartEnd, StateTimelineBox, StateTimelineData, StateTimelineItem, StateTimelineMetadata, StateTimelineStateConfig, TableContentRequest } from "@xormon/common/pageResponse.dto";
+import { InitialZoom, StartEnd, StateTimelineBox, StateTimelineData, StateTimelineItem, StateTimelineMetadata, StateTimelineStateConfig, TableContentRequest } from "@dto/pageResponse.dto";
 import { TableBase } from "./TableBase";
 
 // Default fetch window for StateTimeline data — matches the frontend's

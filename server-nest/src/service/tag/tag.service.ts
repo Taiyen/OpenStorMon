@@ -1,19 +1,23 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Tag } from '@xormon/entity/tag.entity';
-import { TagValue } from '@xormon/entity/tagValue.entity';
-import { TagValueItem } from '@xormon/entity/tagValueItem.entity';
+import { Tag } from '@entity/tag.entity';
+import { TagValue } from '@entity/tagValue.entity';
+import { TagValueItem } from '@entity/tagValueItem.entity';
+import { TagValueRule } from '@entity/tagValueRule.entity';
+import { ItemGroup as ItemGroupData } from '@dto/customGroup.dto';
+import { ItemGroupWrapper } from '@xormon/service/custom_group/ItemGroupWrapper';
 import { XormonException } from '@xormon/exception/xormon.exception';
 import { Repository, ILike, createQueryBuilder, In } from 'typeorm';
 import { TagWrapper } from './TagWrapper';
-import { TagCategoriesResponseDTO, TagResponseDTO } from '@xormon/common/tag.dto';
-import { Not } from "typeorm"
-import { ItemsResponseDTO } from '@xormon/common/architecture.dto';
+import { TagCategoriesResponseDTO, TagResponseDTO } from '@dto/tag.dto';
+import { Any, Not } from "typeorm";
+import { Item, ItemsResponseDTO } from '@dto/architecture.dto';
 import { getDataSource } from "@xormon/config/dataSource";
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { request } from "http";
-import { AuditEvent, auditEventId } from '@xormon/entity/auditEvent.entity';
+import { AuditEvent, auditEventId } from '@entity/auditEvent.entity';
 import { Audit } from '@xormon/service/configuration/Audit';
+import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 
 @Injectable()
 export class TagService {
@@ -21,8 +25,158 @@ export class TagService {
     @InjectRepository(Tag) private tagRepository: Repository<Tag>,
     @InjectRepository(TagValue) private tagValueRepository: Repository<TagValue>,
     @InjectRepository(TagValueItem) private tagValueItemRepository: Repository<TagValueItem>,
+    @InjectRepository(TagValueRule) private tagValueRuleRepository: Repository<TagValueRule>,
 
   ) { }
+
+
+  private assertNoTagReferences(rule: ItemGroupData) {
+    const referencesTag =
+      (rule?.tags && rule.tags.length > 0) ||
+      (rule?.parents?.tags && rule.parents.tags.length > 0) ||
+      (rule?.exclude?.tags && rule.exclude.tags.length > 0);
+    if (referencesTag) {
+      throw new XormonException('Tag rules cannot reference other tags.', HttpStatus.BAD_REQUEST);
+    }
+  }
+
+  async listTagValueRules(tag_value_id: string) {
+    const rules = await this.tagValueRuleRepository.find({ where: { tag_value_id } });
+    return await this.enrichRules(rules);
+  }
+
+  async listTagValueRulesByTagId(tag_id: string) {
+    const tagValue = await this.tagValueRepository.findOne({ where: { tag_id, value: 'self' } });
+    if (!tagValue) {
+      return [];
+    }
+    return await this.listTagValueRules(tagValue.tag_value_id);
+  }
+
+  private async enrichRules(rules: TagValueRule[]) {
+    return await Promise.all(rules.map(async rule => {
+      const group = await ItemGroupWrapper.getItemGroup(rule.item_group_id);
+      return {
+        tag_value_rule_id: rule.tag_value_rule_id,
+        tag_value_id: rule.tag_value_id,
+        class: rule.class,
+        hw_type: rule.hw_type,
+        subsystem: rule.subsystem,
+        // single source of truth, same shape as the POST /v1/value/rule body
+        // (regex, item_ids, exclude.{regex,item_ids}, parents incl. intersection)
+        rule: group ? ItemGroupWrapper.transformItemGroupEntity(group) : null,
+      };
+    }));
+  }
+
+  private assertRuleNotEmpty(rule: ItemGroupData) {
+    const hasRegex = (rule?.regex ?? []).some(r => (r ?? '').trim().length > 0);
+    const hasItems = (rule?.item_ids ?? []).length > 0;
+    if (!hasRegex && !hasItems) {
+      throw new XormonException('Tag rule must contain a regex or at least one item.', HttpStatus.BAD_REQUEST);
+    }
+  }
+
+  private ruleSignature(rule: ItemGroupData, className: string, hw_type: string, subsystem: string): string {
+    const norm = (values?: string[]) => [...(values ?? [])].map(v => (v ?? '').trim()).filter(Boolean).sort();
+
+    const parentsSignature = (() => {
+      const parents = rule?.parents;
+      if (!parents) {
+        return null;
+      }
+      const item_ids = norm(parents.item_ids);
+      const regex = (parents.regex ?? []).map(r => `${r.subsystem}|${r.regex}`).sort();
+      if (item_ids.length === 0 && regex.length === 0) {
+        return null;
+      }
+      return { intersection: parents.intersection === true, item_ids, regex };
+    })();
+
+    return JSON.stringify({
+      class: className ?? null,
+      hw_type: hw_type ?? null,
+      subsystem: subsystem ?? null,
+      regex: norm(rule?.regex),
+      item_ids: norm(rule?.item_ids),
+      exclude_regex: norm(rule?.exclude?.regex),
+      exclude_item_ids: norm(rule?.exclude?.item_ids),
+      parents: parentsSignature,
+    });
+  }
+
+  private async assertRuleNotDuplicate(tag_value_id: string, signature: string) {
+    const existingRules = await this.tagValueRuleRepository.find({ where: { tag_value_id } });
+    for (const existing of existingRules) {
+      const group = await ItemGroupWrapper.getItemGroup(existing.item_group_id);
+      if (!group) {
+        continue;
+      }
+      const existingSignature = this.ruleSignature(
+        ItemGroupWrapper.transformItemGroupEntity(group),
+        existing.class,
+        existing.hw_type,
+        existing.subsystem
+      );
+      if (existingSignature === signature) {
+        throw new XormonException('An identical rule already exists for this tag.', HttpStatus.CONFLICT);
+      }
+    }
+  }
+
+  async saveTagValueRule(tag_value_id: string, rule: ItemGroupData, className: string, hw_type: string, subsystem: string): Promise<TagValueRule> {
+    this.assertNoTagReferences(rule);
+    this.assertRuleNotEmpty(rule);
+
+    const tagValue = await this.tagValueRepository.findOne({ where: { tag_value_id } });
+    if (!tagValue) {
+      throw new XormonException(`tag_value ${tag_value_id} does not exist`, HttpStatus.BAD_REQUEST);
+    }
+
+    await this.assertRuleNotDuplicate(tag_value_id, this.ruleSignature(rule, className, hw_type, subsystem));
+
+    const item_group_id = await ItemGroupWrapper.saveItemGroup(rule);
+    const entity = this.tagValueRuleRepository.create({
+      tag_value_id,
+      item_group_id,
+      class: className,
+      hw_type: hw_type ?? null,
+      subsystem: subsystem ?? null,
+    });
+    return await this.tagValueRuleRepository.save(entity);
+  }
+
+  async saveTagValueRuleByTagId(tag_id: string, rule: ItemGroupData, className: string, hw_type: string, subsystem: string): Promise<TagValueRule> {
+    const tagValue = await this.tagValueRepository.findOne({ where: { tag_id, value: 'self' } });
+    if (!tagValue) {
+      throw new XormonException('This tag cannot hold rules (missing value self)', HttpStatus.BAD_REQUEST);
+    }
+    return await this.saveTagValueRule(tagValue.tag_value_id, rule, className, hw_type, subsystem);
+  }
+
+  async deleteTagValueRule(tag_value_rule_id: string): Promise<TagValueRule> {
+    const rule = await this.tagValueRuleRepository.findOne({ where: { tag_value_rule_id } });
+    if (!rule) {
+      throw new XormonException(`Rule ${tag_value_rule_id} does not exist`, HttpStatus.BAD_REQUEST);
+    }
+    await ItemGroupWrapper.deleteItemGroup(rule.item_group_id);
+    return rule;
+  }
+
+  private async deleteRuleItemGroupsForTagValues(tag_value_ids: string[]): Promise<void> {
+    if (!tag_value_ids || tag_value_ids.length === 0) {
+      return;
+    }
+    const rules = await this.tagValueRuleRepository.find({ where: { tag_value_id: In(tag_value_ids) } });
+    for (const rule of rules) {
+      await ItemGroupWrapper.deleteItemGroup(rule.item_group_id);
+    }
+  }
+
+  private async deleteRuleItemGroupsForTag(tag_id: string): Promise<void> {
+    const tagValues = await this.tagValueRepository.find({ where: { tag_id } });
+    await this.deleteRuleItemGroupsForTagValues(tagValues.map(tv => tv.tag_value_id));
+  }
 
   async listAllTags(): Promise<Tag[]> {
     return await this.tagRepository.find({
@@ -88,25 +242,47 @@ export class TagService {
     })
   }
 
-  async getItemsForTagValueId(tag_value_id: string) {
-    const tagValueItems = await this.tagValueItemRepository.find({ where: { tag_value_id: tag_value_id } });
-    const item_ids = tagValueItems.map(tagValueItem => tagValueItem.item_id);
-    if (item_ids.length === 0) {
-      return [];
+  async getItemIdsForTagValueId(tag_value_id: string | string[]) {
+    if (!Array.isArray(tag_value_id)) {
+      tag_value_id = [ tag_value_id ];
     }
-
-    return await TagWrapper.getFullItemsForItemIds(item_ids);
+    const tagValueItems = await this.tagValueItemRepository.find({ where: { tag_value_id: Any(tag_value_id) } });
+    const item_ids = [...new Set(tagValueItems.map(tagValueItem => tagValueItem.item_id))];
+    return item_ids;
   }
 
-  async getFilteredItemsForTagValueId(tag_value_id: string, hw_type: string, subsystem: string, class_name: string) {
-    const tagValueItems = await this.tagValueItemRepository.find({ where: { tag_value_id: tag_value_id } });
-    const item_ids = tagValueItems.map(tagValueItem => tagValueItem.item_id);
+  private splitItemsBySource(items: Item[], manual: Set<string>, dynamic: Set<string>): Item[] {
+    const itemsById = new Map(items.map(item => [item.item_id, item]));
+    const withSource = (ids: string[], is_dynamic: boolean): Item[] => ids
+      .map(id => itemsById.get(id))
+      .filter((item): item is Item => item !== undefined)
+      .map(item => ({ ...item, is_dynamic }));
+    // an item both pinned and matched by a rule is listed once, as static
+    const dynamicOnly = Array.from(dynamic).filter(id => !manual.has(id));
+    return [...withSource(Array.from(manual), false), ...withSource(dynamicOnly, true)];
+  }
+
+  async getItemsForTagValueId(tag_value_id: string): Promise<Item[]> {
+    const { manual, dynamic } = await TagWrapper.resolveItemIdSetsForTagValue(tag_value_id);
+    const item_ids = Array.from(new Set([...manual, ...dynamic]));
+    if (item_ids.length === 0) {
+      return [];
+    }
+
+    const items = await TagWrapper.getFullItemsForItemIds(item_ids);
+    return this.splitItemsBySource(items, manual, dynamic);
+  }
+
+  async getFilteredItemsForTagValueId(tag_value_id: string, hw_type: string, subsystem: string, class_name: string): Promise<Item[]> {
+    const { manual, dynamic } = await TagWrapper.resolveItemIdSetsForTagValue(tag_value_id);
+    const item_ids = Array.from(new Set([...manual, ...dynamic]));
 
     if (item_ids.length === 0) {
       return [];
     }
 
-    return await TagWrapper.getFilteredItemsForItemIds(item_ids, hw_type, subsystem, class_name);
+    const items = await TagWrapper.getFilteredItemsForItemIds(item_ids, hw_type, subsystem, class_name);
+    return this.splitItemsBySource(items, manual, dynamic);
   }
 
   async getItemsForTagId(tag_id: string) {
@@ -116,6 +292,18 @@ export class TagService {
       return [];
     }
     return await this.getItemsForTagValueId(tagValue.tag_value_id);
+  }
+
+  async getItemIdsForTagId(tag_id: string) {
+    const tagValues = await this.tagValueRepository.find({
+      where: {
+        tag_id: tag_id,
+      }
+    });
+    if (!tagValues) {
+      return [];
+    }
+    return await this.getItemIdsForTagValueId(tagValues.map(tv => tv.tag_value_id));
   }
 
   async listTagValueItemsByValueId(tag_value_id: string) {
@@ -168,9 +356,12 @@ export class TagService {
   }
 
   async saveTagValueItems(item_ids: string[], tag_value_id: string) {
-    // delete already present items for a given tag value id, add new items
+    // manual items stay even when a rule also matches them, so deleting the rule keeps them tagged
+    const manualItemIds = Array.from(new Set(item_ids ?? []));
+
+    // delete already present items for given tag value id, add new items
     await this.tagValueItemRepository.delete({ tag_value_id: tag_value_id });
-    const tags = await this.tagValueItemRepository.save(item_ids.map(item_id => {
+    const tags = await this.tagValueItemRepository.save(manualItemIds.map(item_id => {
       return { item_id: item_id, tag_value_id: tag_value_id };
     }));
 
@@ -219,6 +410,7 @@ export class TagService {
     if (!tagToDelete) {
       throw new XormonException(`Tag with name ${label} does not exist`, HttpStatus.BAD_REQUEST)
     }
+    await this.deleteRuleItemGroupsForTag(tagToDelete.tag_id);
     await this.tagRepository.delete({ label: label });
     return tagToDelete;
   }
@@ -227,6 +419,7 @@ export class TagService {
     if (!tagToDelete) {
       throw new XormonException(`Tag with id ${tag_id} does not exist`, HttpStatus.BAD_REQUEST)
     }
+    await this.deleteRuleItemGroupsForTag(tag_id);
     await this.tagRepository.delete({ tag_id: tag_id });
     return tagToDelete;
   }
@@ -240,6 +433,7 @@ export class TagService {
     if (!tagValueToDelete) {
       throw new XormonException(`TagValue with value ${value} does not exist`, HttpStatus.BAD_REQUEST)
     }
+    await this.deleteRuleItemGroupsForTagValues([tagValueToDelete.tag_value_id]);
     await this.tagValueRepository.delete({ value: value, tag_id: tag.tag_id });
     return tagValueToDelete;
   }
@@ -249,6 +443,7 @@ export class TagService {
     if (!tagValueToDelete) {
       throw new XormonException(`TagValue with value ${value} does not exist`, HttpStatus.BAD_REQUEST)
     }
+    await this.deleteRuleItemGroupsForTagValues([tagValueToDelete.tag_value_id]);
     await this.tagValueRepository.delete({ value: value, tag_id: tag_id });
     return tagValueToDelete;
   }
@@ -267,6 +462,7 @@ export class TagService {
     if (!tagValuesToDelete) {
       throw new XormonException(`TagValues with tag_id ${tag_id} do not exist`, HttpStatus.BAD_REQUEST)
     }
+    await this.deleteRuleItemGroupsForTagValues(tagValuesToDelete.map(tv => tv.tag_value_id));
     await this.tagValueRepository.delete({ tag_id: tag_id });
     return tagValuesToDelete;
   }
@@ -280,6 +476,7 @@ export class TagService {
     if (!tagValuesToDelete) {
       throw new XormonException(`TagValues with tag_id ${tag.tag_id} do not exist`, HttpStatus.BAD_REQUEST)
     }
+    await this.deleteRuleItemGroupsForTagValues(tagValuesToDelete.map(tv => tv.tag_value_id));
     await this.tagValueRepository.delete({ tag_id: tag.tag_id });
     return tagValuesToDelete;
   }
@@ -292,19 +489,6 @@ export class TagService {
     await this.tagValueItemRepository.delete({ item_id: item_id });
     return tagValueItemsToDelete;
   }
-
-  /* async getAllTags() {
-    return await this.tagValueRepository.createQueryBuilder('tv')
-        .innerJoinAndSelect('tv.tagLabel', 'tags')
-        .select([
-            'tv.tag_value_id AS tag_id',
-            'CASE WHEN tv.value = :value THEN tags.label ELSE tv.value END AS label',
-            'tv.createdAt AS created_at',
-            'tv.updatedAt AS updated_at'
-        ])
-        .setParameter('value', 'self')
-        .getRawMany();
-  } */
 
   async getAllTags() {
     const tagValues = await this.tagValueRepository.find({
@@ -339,121 +523,70 @@ export class TagService {
     })
   }
 
- /*  async getTagsItemsByTagId(tag_value_id) {
-
-    const test = await this.tagValueRepository.find({
-      where: {
-
-      },
-      relations: {
-        tagLabel: true,
-        tag_items: true
-      }
-    })
-    console.log(JSON.stringify(test))
-
-
-    const foundTag = await this.tagRepository.findOne({
-      where: {
-        tag_id: tag_value_id,
-        include_self: true
-      }
-    })
-    if (foundTag) {
-      const tag_id = await this.tagValueRepository.findOne({
-        where: {
-          tag_id: foundTag.tag_id
-        }
-      })
-      const tagsItems = await this.tagValueItemRepository.find({
-        where: {
-          tag_value_id: tag_id.tag_value_id
-        },
-        relations: {
-          _item: true
-        }
-      })
-      return {
-        tag_id: tag_value_id,
-        label: foundTag.label,
-        items: tagsItems.map(item => {
-          return {
-            item_id: item._item.item_id,
-            label: item._item.label,
-            hw_type: item._item.hw_type,
-            subsystem: item._item.subsystem,
-            created_at: item._item.createdAt,
-            updated_at: item._item.updatedAt
-          }
-        })
-      }
-    }
-
-    const tag = await this.tagValueRepository.findOne({
-      where: {
-        tag_value_id: tag_value_id
-      }
-    })
-    if (tag) {
-      const items = await this.tagValueItemRepository.find({
-        where: {
-          tag_value_id: tag_value_id
-        },
-        relations: {
-          _item: true
-        }
-      })
-      return {
-        tag_id: items[0].tag_value_id,
-        label: tag.value,
-        items: items.map(item => {
-          return {
-            item_id: item._item.item_id,
-            label: item._item.label,
-            hw_type: item._item.hw_type,
-            subsystem: item._item.subsystem,
-            created_at: item._item.createdAt,
-            updated_at: item._item.updatedAt
-          }
-        })
-      }
-    } else {
-      return [];
-    }
-  } */
-
   async getTagsItemsByTagId(tag_value_id) {
-    const tagItems = await this.tagValueRepository.findOne({
+    const tagValue = await this.tagValueRepository.findOne({
       where: {
         tag_value_id: tag_value_id
       },
       relations: {
-        tagLabel: true,
-        tag_items: {
-          _item: true
-        }
+        tagLabel: true
       }
     })
 
-    if (tagItems) {
-      return {
-        tag_id: tagItems.tag_value_id,
-        label: tagItems.value === 'self' ? tagItems.tagLabel.label : tagItems.value,
-        category: tagItems.tagLabel.include_self ? null : tagItems.tagLabel.label,
-        items: tagItems.tag_items.map(tagItem => {
-          return {
-            item_id: tagItem._item.item_id,
-            label: tagItem._item.label,
-            hw_type: tagItem._item.hw_type,
-            subsystem: tagItem._item.subsystem,
-            created_at: tagItem._item.createdAt,
-            updated_at: tagItem._item.updatedAt
-          }
-        })
-      }
-    } else {
+    if (!tagValue) {
       throw new XormonException(`tag_id ${tag_value_id} does not exist`, HttpStatus.NOT_FOUND)
     }
+
+    const item_ids = await TagWrapper.resolveItemIdsForTagValue(tag_value_id);
+    const items = item_ids.length > 0
+      ? await getDataSource().getRepository(ObjectItem).find({ where: { item_id: In(item_ids) } })
+      : [];
+
+    return {
+      tag_id: tagValue.tag_value_id,
+      label: tagValue.value === 'self' ? tagValue.tagLabel.label : tagValue.value,
+      category: tagValue.tagLabel.include_self ? null : tagValue.tagLabel.label,
+      items: items.map(item => {
+        return {
+          item_id: item.item_id,
+          label: item.label,
+          hw_type: item.hw_type,
+          subsystem: item.subsystem,
+          created_at: item.createdAt,
+          updated_at: item.updatedAt
+        }
+      })
+    }
+  }
+
+  async getTagsForItem(item_id: string) {
+    const items = await TagWrapper.getFullItemsForItemIds([item_id]);
+    if (!items.length) {
+      throw new XormonException(`item_id ${item_id} does not exist`, HttpStatus.NOT_FOUND);
+    }
+    const item = items[0];
+    const rows = await this.listTagValueItemsByItem(item_id);
+    const tagInfo = await TagWrapper.getTagInfo();
+    const tags = [];
+    for (const row of rows) {
+      const info = tagInfo[row.tag_value_id];
+      if (!info) {
+        continue;
+      }
+      tags.push({
+        tag_id: row.tag_value_id,
+        label: info.label,
+        category: info.category || null,
+      });
+    }
+    tags.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));
+    return {
+      item_id: item.item_id,
+      label: item.label,
+      hw_type: item.hw_type,
+      subsystem: item.subsystem,
+      tags,
+    };
   }
 
 
@@ -492,27 +625,6 @@ export class TagService {
     }
   }
 
-  /* async deleteTag(tag_id) {
-    const tagValue = await this.tagValueRepository.findOne({
-      where: {
-        tag_value_id: tag_id,
-      }
-    })
-
-    if (!tagValue) {
-      throw new XormonException(`tag with id ${tag_id} does not exists`, HttpStatus.NOT_FOUND);
-    }
-
-    if (tagValue.value === 'self') {
-      return await this.tagRepository.delete({
-        tag_id: tagValue.tag_id
-      })
-    }
-    return await this.tagValueRepository.delete({
-      tag_value_id:  tag_id
-    })
-  } */
-
   async deleteTag(tagValueId, userId, request) {
     const tagValue = await this.tagValueRepository.findOne({
       relations: {
@@ -531,6 +643,8 @@ export class TagService {
       Audit.log(request, auditEventId.TAG_UNDER_CATEGORY_DELETE, `${tagValue.value}: ${tagValue.tagLabel.label}`, userId.user_id);
     }
 
+    await this.deleteRuleItemGroupsForTagValues([tagValueId]);
+
     return await this.tagValueRepository.delete({
       tag_value_id: tagValueId
     })
@@ -542,6 +656,7 @@ export class TagService {
         tag_id: category_id
       }
     })
+    await this.deleteRuleItemGroupsForTag(category_id);
     const deleted = await this.tagRepository.delete({
         tag_id: category_id
     })
@@ -550,30 +665,6 @@ export class TagService {
     }
     return deleted;
   }
-
-  /* async createItems(body, tag_id, user_id) {
-    const itemIdsWithoutDuplicates : string[] = Array.from(new Set(body.item_ids));
-    const items = await TagWrapper.getFullItemsForItemIds(itemIdsWithoutDuplicates);
-    // without category
-    let tagValueId = await this.findTagValueById(tag_id, 'self');
-    if (tagValueId) {
-      await this.saveTagValueItems(itemIdsWithoutDuplicates, tagValueId.tag_value_id);
-      const result = await this.listTagValueItemsByValueId(tagValueId.tag_value_id);
-      return result;
-    }
-    // with category
-    tagValueId = await this.tagValueRepository.findOne({
-      where: {
-        tag_value_id: tag_id
-      }
-    })
-    if (tagValueId) {
-      await this.saveTagValueItems(itemIdsWithoutDuplicates, tag_id);
-      const result = await this.listTagValueItemsByValueId(tag_id);
-      return result;
-    }
-  } */
-
 
   async createItems(body, tagId, user, request) {
     const itemIdsWithoutDuplicates : string[] = Array.from(new Set(body.item_ids));
@@ -622,5 +713,19 @@ export class TagService {
     } catch (error) {
       throw new XormonException(`Could not delete items from tag with id ${tagId}`, HttpStatus.BAD_REQUEST);
     }
+  }
+
+  async canDelete(user, tag) {
+    const itemIds = (tag.tag_value_id !== undefined)
+        ? await this.getItemIdsForTagValueId(tag.tag_value_id)
+        : await this.getItemIdsForTagId(tag.tag_id);
+    // console.dir({
+    //   can: "Delete",
+    //   tag,
+    //   itemIds,
+    // },{
+    //   depth: null,
+    // });
+    return ((await ACLCheck.partition(user.groups.map(group => group.group_id), itemIds)).managed.length === itemIds.length);
   }
 }

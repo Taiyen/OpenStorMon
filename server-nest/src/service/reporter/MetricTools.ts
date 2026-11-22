@@ -1,7 +1,7 @@
-import { UNIT_PREFIX } from "@xormon/common/constants/pageResponse.constants";
-import { SHORTCUT, UNIT } from "@xormon/common/constants/subsystemMetricsResponse.constants";
-import { UnitPrefix } from "@xormon/common/pageResponse.dto";
-import { Unit } from "@xormon/common/subsystemMetricsResponse.dto";
+import { UNIT_PREFIX } from "@const/pageResponse.constants";
+import { SHORTCUT, UNIT } from "@const/subsystemMetricsResponse.constants";
+import { UnitPrefix } from "@dto/pageResponse.dto";
+import { Unit } from "@dto/subsystemMetricsResponse.dto";
 import { IConfiguration, IMetric } from "@xormon/service/metrics/Classes";
 
 export const UNIT_PREFIX_BASE = {

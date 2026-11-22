@@ -1,10 +1,11 @@
-import { Help, StateTimelineStateConfig } from "@xormon/common/pageResponse.dto";
+import { Help, StateTimelineStateConfig } from "@dto/pageResponse.dto";
 import { getDataSource } from "@xormon/config/dataSource";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
 import { In } from "typeorm";
 import { GanttTableBase } from "./GanttTableBase";
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { URL } from "./URL";
+import { Color } from '@const/color.constants';
 
 function getTimelineStateName(stateNumber: number): string {
   const stateMap: Record<number, string> = {
@@ -18,12 +19,12 @@ function getTimelineStateName(stateNumber: number): string {
 
 function getTimelineStateColor(stateNumber: number): string {
   const colorMap: Record<number, string> = {
-    0: '#ecf0f1',
-    1: '#27ae60',
-    2: '#f39c12',
-    3: '#e74c3c'
+    0: Color.job.status.notActive,
+    1: Color.job.status.running,
+    2: Color.job.status.pending,
+    3: Color.job.status.suspended
   };
-  return colorMap[stateNumber] || '#ecf0f1';
+  return colorMap[stateNumber] || Color.job.status.notActive;
 }
 
 export interface JobGanttGroup {
@@ -102,9 +103,9 @@ export class JobGanttTable extends GanttTableBase<number> {
   protected getStateConfig(): StateTimelineStateConfig<number> {
     const states = [0, 1, 2, 3] as const;
     const legendData = this.generateLegend();
-    
+
     const info: Record<number, { color: string; label: string; text: string; tooltip?: string }> = {};
-    
+
     legendData.forEach((item, index) => {
       info[index] = {
         color: item.color,

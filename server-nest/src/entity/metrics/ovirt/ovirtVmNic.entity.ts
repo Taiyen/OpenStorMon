@@ -6,6 +6,10 @@ export const OvirtVmNic = createSchema({
   columns: {
     network_received: {},
     network_transmitted: {},
+    network_received_percent: {},
+    network_transmitted_percent: {},
+    network_received_dropped: {},
+    network_transmitted_dropped: {},
   },
-  tmpColumns: { avg: [1, 7] },
+  tmpColumns: { avg: [5, 7] },
 });

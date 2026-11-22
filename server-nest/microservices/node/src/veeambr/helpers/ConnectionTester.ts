@@ -22,6 +22,8 @@ export interface ConnectionTestResult {
   authMessage: string;
   authHeaders?: AuthHeaders;
   accessToken?: string;
+  /** Authenticated client; the caller is responsible for logout() */
+  httpClient?: VeeamBRHttpClient;
   connectionStatus: 'ok' | 'error';
   connectionMessage: string;
 }
@@ -35,12 +37,14 @@ export class ConnectionTester {
    * @param serviceClient - ServiceClient instance for TCP test
    * @param taskInfo - Task information containing connection details
    * @param logger - Logger instance for logging
+   * @param httpClient - Client to authenticate; a new one is created when omitted
    * @returns Promise with connection test results
    */
   static async performConnectionTests(
     serviceClient: ServiceClient,
     taskInfo: TaskInfo,
-    logger: ServiceLogger
+    logger: ServiceLogger,
+    httpClient?: VeeamBRHttpClient
   ): Promise<ConnectionTestResult> {
     const hostname = taskInfo.data.host;
     const port = taskInfo.data.apiPort || VeeamBREndpoints.DEFAULT_PORT;
@@ -71,22 +75,23 @@ export class ConnectionTester {
     logger.debug('Performing OAuth 2.0 authentication test...', 1);
 
     try {
-      const httpClient = new VeeamBRHttpClient({
+      const client = httpClient ?? new VeeamBRHttpClient({
         hostname,
         port,
         username: taskInfo.data.apiUsername,
         password: taskInfo.data.apiPassword
       }, logger);
 
-      const tokenResponse = await httpClient.authenticate();
+      const tokenResponse = await client.authenticate();
 
       return {
         tcpSuccess: true,
         tcpMessage,
         authSuccess: true,
         authMessage: `OAuth 2.0 authentication successful (token expires in ${tokenResponse.expires_in}s)`,
-        authHeaders: httpClient.authHeaders,
-        accessToken: httpClient.token,
+        authHeaders: client.authHeaders,
+        accessToken: client.token,
+        httpClient: client,
         connectionStatus: 'ok',
         connectionMessage: 'Successfully connected to Veeam B&R API'
       };

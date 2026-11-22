@@ -1,44 +1,49 @@
-import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE, TEXT_STYLE_CLASS, GRAPH_INTERVAL, TABLE_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
-import { MenuFolder, MenuItem, MenuLink, Newable } from '@xormon/common/menuResponse.dto';
-import { ChartType, FourGraphBox, MultiGraphBox, Metric, Page, Tab, MetricAggregate, TextBox, MenuFormPageItem, SingleGraphBox, TopologyRequestBox, HtmlTextBox, LogRequestBox, GraphBaseInterval, TopologyRequestItem, HealthCheckBox } from '@xormon/common/pageResponse.dto';
+import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE, TEXT_STYLE_CLASS, GRAPH_INTERVAL, TABLE_STYLE_CLASS } from '@const/pageResponse.constants';
+import { MenuFolder, MenuItem, MenuLink, Newable } from '@dto/menuResponse.dto';
+import { ChartType, FourGraphBox, MultiGraphBox, Metric, Page, Tab, MetricAggregate, TextBox, MenuFormPageItem, SingleGraphBox, TopologyRequestBox, HtmlTextBox, LogRequestBox, GraphBaseInterval, GraphInterval, TopologyRequestItem, HealthCheckBox, PerformanceBox, GraphTableProperty, GraphTablePropertyItem, ProcessSnapshotBox } from '@dto/pageResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { AgentMapping } from '@xormon/entity/agentMapping.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { AgentMapping } from '@entity/agentMapping.entity';
 import { Color } from '@const/color.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants'; import { MetricsWrapper as MetricClass, MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
-import { Table } from './Table';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
+import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
+import { ITableColumn, Table } from './Table';
 import { URL } from './URL';
-import { Prediction } from '@xormon/service/metrics/Prediction';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { ItemPropertiesWrapper, ItemSingleProperty } from '@xormon/service/configuration/ItemPropertiesWrapper';
+import { GraphBuilder } from './GraphBuilder';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
+import { ItemPropertiesWrapper } from '@xormon/service/configuration/ItemPropertiesWrapper';
 import { Heatmap } from './Heatmap';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import { Request } from 'express';
 import { Any, FindManyOptions, ILike, In, IsNull, MoreThan, Not } from 'typeorm';
-import { IMetric, Item } from '@xormon/common/architecture.dto';
+import { IMetric, Item } from '@dto/architecture.dto';
 import { ISubsystem } from '@xormon/service/architecture/Architecture';
-import { ApplicationTasksPage, DatabaseTotalPage } from './Xormon';
+import { ApplicationTasksPage } from './Xormon';
 import { LsDiskLineT } from './Power';
 import { getGroupFoldersMenu, UniversalGroupAbstractFolder, UniversalGroupAbstractPage } from './AbstractMenu';
-import { ServerGroup } from '@xormon/entity/serverGroup.entity';
-import { ServerGroupItems } from '@xormon/entity/serverGroupItems.entity';
+import { ServerGroup } from '@entity/serverGroup.entity';
+import { ServerGroupItems } from '@entity/serverGroupItems.entity';
 import { User } from '@xormon/service/users/User';
 import { Top } from './Top';
-import { Mapping, MappingType } from './Mapping';
+import { Mapping } from './Mapping';
 import { Summary } from './Summary';
 import { Topology } from './Topology';
 import { License } from '@xormon/config/License';
 import { LogWrapper } from './LogWrapper';
-import { StorageMapping } from '@xormon/entity/storageMapping.entity';
+import { StorageMapping } from '@entity/storageMapping.entity';
 import { CustomTop } from './CustomTop';
-import { LogAix } from '@xormon/entity/logAix.entity';
+import { LogAix } from '@entity/logAix.entity';
 import { Advisor } from '@xormon/service/menu/menu/Advisor';
-import { ItemInterface } from '@xormon/entity/itemInterface.entity';
-import { Status } from "@xormon/common/healthStatus.dto";
-import { MPDefault, TabFactory } from "./TabFactory";
-import { ItemRelation } from "../../../entity/itemRelation.entity";
+import { Status } from "@dto/healthStatus.dto";
+import { STATUS } from "@const/healthStatus.constants";
+import { HealthStatus as HealthStatusEntity, StatusType } from "@entity/healthStatus.entity";
+import { HealthStatus } from "./HealthStatus";
+import { MPDefault, MetricWithDefault, TabFactory, TabOptions } from "./TabFactory";
+import { ItemRelation } from "@entity/itemRelation.entity";
+import type { HasPerformanceIngredients } from '../MenuHandler';
+import { ProcessSnapshot } from "@entity/processSnapshot.entity";
 
 export const mergeAgentTabs = (tabs: Tab[], agentTabs: Tab[]): Tab[] => {
   // remove os agent summary
@@ -48,6 +53,10 @@ export const mergeAgentTabs = (tabs: Tab[], agentTabs: Tab[]): Tab[] => {
   for (const tab of agentTabs) {
     const sourceTab = tabs.find(t => t.title === tab.title);
     if (sourceTab) {
+      if (sourceTab.title === 'Volumes') {
+        // skip volumes tab, source tab already has
+        continue;
+      }
       if (sourceTab.title === 'Topology') {
         // merge topologies
         const agentTopologyBox = tab.content?.filter(c => c.type === BOX_TYPE.TopologyRequestBox).map(c => c as TopologyRequestBox)[0];
@@ -328,21 +337,23 @@ export class LinuxRootFolder extends LinuxFolder {
     const mapped_server_ids = mappings.map((mapping) => mapping.agent_id);
     servers = servers.filter(item => !item.item_id.startsWith("nohmc_") && !mapped_server_ids.includes(item.item_id));
     if (servers.length >= 1) {
-      menuItems.push(new MenuLink('Totals', this.hwType + '/totals', 'totals'));
       menuItems.push(new MenuLink('Heatmap', this.hwType + '/heatmap', 'heatmap'));
+      menuItems.push(new MenuLink('Totals', this.hwType + '/totals', 'totals'));
       menuItems.push(new MenuLink('Advisor', this.hwType + '/advisor', 'advisor'));
       menuItems.push(new MenuLink('TOP', this.hwType + '/top', 'top'));
       menuItems.push(new MenuLink('Filesystem', this.hwType + '/filesystem', 'filesystem'));
       menuItems.push(new MenuLink('Error Log', this.hwType + '/logs', 'logs'));
+      menuItems.push(new MenuLink('Topology', this.hwType + '/topology', 'topology'));
+      menuItems.push(new MenuLink('Health Status', this.hwType + '/health-status', 'health-status'));
 
       //menuItems.push(new MenuLink('Multipath', this.hwType + '/multipath', 'multipath'));
       //menuItems.push(new MenuLink('Collection status', this.hwType + '/status', 'status'));
     }
 
+    const { groupItems, filterIds } = await getGroupFoldersMenu(this.request, 'linux/group', 'group', LinuxGroupFolder, undefined, this.hwType);
+    menuItems.push(...groupItems);
 
-    menuItems.push(...await getGroupFoldersMenu(this.request, 'linux/group', 'group', LinuxGroupFolder, undefined, this.hwType));
-
-
+    servers = servers.filter(d => !filterIds.has(d.item_id));
     servers.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));
 
     for (let server of servers) {
@@ -374,6 +385,7 @@ export class LinuxPage extends UniversalGroupAbstractPage {
   rootFolder: Newable<UniversalGroupAbstractFolder> = LinuxRootFolder;
   agentMappingRepository = getDataSource().getRepository(AgentMapping);
   storageMappingRepository = getDataSource().getRepository(StorageMapping);
+  processSnapshotRepository = getDataSource().getRepository(ProcessSnapshot);
 }
 
 export abstract class LinuxSingleItemPage extends LinuxPage {
@@ -382,7 +394,11 @@ export abstract class LinuxSingleItemPage extends LinuxPage {
 }
 
 export class LinuxStatusPage extends LinuxPage {
-  async getPage(changeOrders = false) {
+  /**
+   * @param changeOrders status columns first (Health Status pages)
+   * @param onlyUnmappedLinux only Linux agents (Linux_...) not mapped to another item (VM/LPAR)
+   */
+  async getPage(changeOrders = false, onlyUnmappedLinux = false) {
     let tabs: Tab[] = [];
 
     const threeHoursAgo = new Date(new Date().getTime() - 3 * 60 * 60 * 1000);
@@ -390,6 +406,7 @@ export class LinuxStatusPage extends LinuxPage {
     let table = changeOrders ?
       new Table()
         .addHeader({ value: 'Data', styleClass: TABLE_STYLE_CLASS.healthStatus })
+        .addHeader({ value: 'Health', styleClass: TABLE_STYLE_CLASS.healthStatus })
         .addHeader({ value: 'Last perf data', number: true, unit: UNIT.timestamp })
         .addHeader({ value: 'Server' })
         .addHeader({ value: 'Agent type' })
@@ -401,6 +418,7 @@ export class LinuxStatusPage extends LinuxPage {
         .addHeader({ value: 'Agent type' })
         .addHeader({ value: 'Agent version' })
         .addHeader({ value: 'Data', styleClass: TABLE_STYLE_CLASS.healthStatus })
+        .addHeader({ value: 'Health', styleClass: TABLE_STYLE_CLASS.healthStatus })
         .addHeader({ value: 'Last perf data', number: true, unit: UNIT.timestamp })
         .addHeader({ value: 'IP Address' });
 
@@ -408,6 +426,7 @@ export class LinuxStatusPage extends LinuxPage {
     let gpuTable = changeOrders ?
       new Table()
         .addHeader({ value: 'Data', styleClass: TABLE_STYLE_CLASS.healthStatus })
+        .addHeader({ value: 'Health', styleClass: TABLE_STYLE_CLASS.healthStatus })
         .addHeader({ value: 'Last perf data', number: true, unit: UNIT.timestamp })
         .addHeader({ value: 'Server' })
         .addHeader({ value: 'Agent type' })
@@ -419,6 +438,7 @@ export class LinuxStatusPage extends LinuxPage {
         .addHeader({ value: 'Agent type' })
         .addHeader({ value: 'Agent version' })
         .addHeader({ value: 'Data', styleClass: TABLE_STYLE_CLASS.healthStatus })
+        .addHeader({ value: 'Health', styleClass: TABLE_STYLE_CLASS.healthStatus })
         .addHeader({ value: 'Last perf data', number: true, unit: UNIT.timestamp })
         .addHeader({ value: 'IP Address' });
 
@@ -446,6 +466,7 @@ export class LinuxStatusPage extends LinuxPage {
         subsystem: In(['server', 'cdom', 'osagent', 'osagent_zone']),
       }, relations: {
         properties: true,
+        health_status: true,
         server_group_items: {
           _server_group: true
         }
@@ -454,87 +475,43 @@ export class LinuxStatusPage extends LinuxPage {
 
     const gpuAgents = await getLinuxGpuAgents();
 
-    const mappedIds = await getLinuxMappedIds(true);
-    const linuxMapping = await getLinuxMapping();
-    const user = await User.getUserByRequest(this.request);
-    if (this.request) {
-      const filteredServers = await ACLCheck.filterObjectItemsWithRequest(this.request, servers);
-      const mappedServers = new Set<String>((await ACLCheck.filterObjectItemsWithRequest(this.request, await this.objectItemsRepository.findBy({
-        item_id: Any(linuxMapping.map(s => s.item_id))
-      }))).map(i => i.item_id));
-      const filteredMappings = linuxMapping.filter(m => mappedServers.has(m.item_id));
-      const idsLeft = new Set<string>([...filteredServers.map(s => s.item_id), ...filteredMappings.map(s => s.agent_id)]);
-      servers = servers.filter(s => idsLeft.has(s.item_id));
+    const selfMonitoringAgent = await getSelfMonitoringAgent();
+    if (selfMonitoringAgent) {
+      servers = servers.filter(s => s.item_id !== selfMonitoringAgent.item_id);
     }
+    if (onlyUnmappedLinux) {
+      servers = servers.filter(s => s.hw_type === 'linux' && s.item_id.toLowerCase().startsWith('linux_'));
+      const mappedIds = new Set((await this.agentMappingRepository.findBy({ agent_id: In(servers.map(s => s.item_id)) })).map(m => m.agent_id));
+      servers = servers.filter(s => !mappedIds.has(s.item_id));
+    }
+    servers = await this.filterAgentServers(servers);
 
     servers.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));
     let ids = servers.map(item => item.item_id);
-    let lastTimestamps = await (new MetricsWrapper([], ids)).getLastTimestampFromTable();
-    let idsToDoublecheck: string[] = ids.filter(id => Object.keys(lastTimestamps).indexOf(id) === -1);
-    if (idsToDoublecheck.length > 0) {
-      lastTimestamps = { ...lastTimestamps, ...await (new MetricsWrapper([], idsToDoublecheck)).getLastTimestampFromTable('1d') };
-    }
+    const lastTimestamps = await (new MetricsWrapper([], ids)).getLastTimestamps();
+
+    const getAgentUrl = await this.getAgentUrlResolver();
 
     for (const server of servers) {
-      let url = "";
-      if (server.server_group_items && server.server_group_items[0]) {
-        url = new URL().generateFromObject(server, undefined, undefined, user);
-      } else {
-        url = URL.generate(server.hw_type, server.subsystem, server.item_id);
-      }
-      let prefix = server.item_id.split('_');
-      let agentType = "";
-
-      if (prefix.length > 0 && prefix[0].toLowerCase() === 'linux') {
-        agentType = "Linux";
-      } else if (prefix.length > 0 && prefix[0].toLowerCase() === 'power') {
-        agentType = "IBM Power";
-      } else if (prefix.length > 0 && prefix[0].toLowerCase() === 'nohmc') {
-        url = URL.generate("power", 'agentstandalone', server.item_id);
-        agentType = "IBM Power";
-      } else if (prefix.length > 0 && prefix[0].toLowerCase() === 'skytap') {
-        agentType = "Skytap";
-      } else if (server.item_id.toLowerCase().startsWith("cloud_power_")) {
-        agentType = "IBM Cloud";
-      } else if (server.hw_type === 'windows') {
-        agentType = "Windows / Hyper-V";
-      } else if (server.hw_type === 'as400') {
-        agentType = "IBM i";
-      } else if (server.hw_type === 'solaris') {
-        if (server.subsystem === 'osagent') {
-          agentType = "Solaris (LDOM)";
-        } else if (server.subsystem === 'osagent_zone') {
-          agentType = "Solaris (Zone)";
-        } else {
-          agentType = "Solaris (CDOM)";
-        }
-      }
-
-      if (mappedIds.includes(server.item_id)) {
-        const mapping = linuxMapping.find(item => item.agent_id === server.item_id);
-        if (mapping) {
-          const objectItem = await this.objectItemsRepository.findOne({ where: { item_id: mapping.item_id } });
-          if (objectItem) {
-            const newURL = URL.generate(objectItem.hw_type, objectItem.subsystem, objectItem.item_id);
-            url = newURL;
-          }
-        }
-      }
+      const url = await getAgentUrl(server);
+      const agentType = LinuxStatusPage.getAgentType(server);
       const versionProp = server.properties.find(property => property.property_name === 'version');
       if (server.hw_type === 'solaris' && !versionProp) {
         continue;
       }
       const ipAddressProp = server.properties.find(property => property.property_name === 'ip_address');
       let status = !lastTimestamps[server.item_id] || threeHoursAgo > lastTimestamps[server.item_id] ? "error" : 'ok';
+      const health = LinuxStatusPage.getAgentHealth(server);
 
       if (changeOrders) {
         const row = [
           { order: 0, value: status, bgStatus: status as Status, tooltip: status === 'ok' ? 'Ok' : 'No data received in last 3 hours' },
-          { order: 1, value: lastTimestamps[server.item_id] ? new Date(lastTimestamps[server.item_id]).getTime() / 1000 : null },
-          { order: 2, value: server.label, url: url },
-          { order: 3, value: agentType },
-          { order: 4, value: versionProp ? versionProp.property_value : ' ' },
-          { order: 5, value: ipAddressProp ? ipAddressProp.property_value : ' ' }
+          { order: 1, value: health.status, bgStatus: health.status, tooltip: health.tooltip },
+          { order: 2, value: lastTimestamps[server.item_id] ? new Date(lastTimestamps[server.item_id]).getTime() / 1000 : null },
+          { order: 3, value: server.label, url: url },
+          { order: 4, value: agentType },
+          { order: 5, value: versionProp ? versionProp.property_value : ' ' },
+          { order: 6, value: ipAddressProp ? ipAddressProp.property_value : ' ' }
         ];
         table.addRow(row);
         if (gpuAgents.has(server.item_id)) {
@@ -546,8 +523,9 @@ export class LinuxStatusPage extends LinuxPage {
           { order: 1, value: agentType },
           { order: 2, value: versionProp ? versionProp.property_value : ' ' },
           { order: 3, value: status, bgStatus: status as Status, tooltip: status === 'ok' ? 'Ok' : 'No data received in last 3 hours' },
-          { order: 4, value: lastTimestamps[server.item_id] ? new Date(lastTimestamps[server.item_id]).getTime() / 1000 : null },
-          { order: 5, value: ipAddressProp ? ipAddressProp.property_value : ' ' }
+          { order: 4, value: health.status, bgStatus: health.status, tooltip: health.tooltip },
+          { order: 5, value: lastTimestamps[server.item_id] ? new Date(lastTimestamps[server.item_id]).getTime() / 1000 : null },
+          { order: 6, value: ipAddressProp ? ipAddressProp.property_value : ' ' }
         ];
         table.addRow(row);
         if (gpuAgents.has(server.item_id)) {
@@ -582,7 +560,13 @@ export class LinuxStatusPage extends LinuxPage {
     }
 
     if (changeOrders) {
-      table.sortByValues(0, ['error', 'ok'], true);
+      // worst Data status first, then worst Health status, then by server (rows are already sorted by label)
+      const score = HealthStatus.getScoreForSorting();
+      for (const statusTable of [table, gpuTable]) {
+        statusTable.getRows().sort((a, b) =>
+          (score[b[0].value[0] as string] ?? 0) - (score[a[0].value[0] as string] ?? 0)
+          || (score[b[1].value[0] as string] ?? 0) - (score[a[1].value[0] as string] ?? 0));
+      }
       ibmiTable.sortByValues(0, ['error', 'ok'], true);
     }
 
@@ -610,6 +594,120 @@ export class LinuxStatusPage extends LinuxPage {
     this.page = new Page("Data collection status", tabs);
     return this.page;
   }
+
+  async filterAgentServers(servers: ObjectItem[]): Promise<ObjectItem[]> {
+    if (!this.request) {
+      return servers;
+    }
+    const linuxMapping = await getLinuxMapping();
+    const filteredServers = await ACLCheck.filterObjectItemsWithRequest(this.request, servers);
+    const mappedServers = new Set<String>((await ACLCheck.filterObjectItemsWithRequest(this.request, await this.objectItemsRepository.findBy({
+      item_id: Any(linuxMapping.map(s => s.item_id))
+    }))).map(i => i.item_id));
+    const filteredMappings = linuxMapping.filter(m => mappedServers.has(m.item_id));
+    const idsLeft = new Set<string>([...filteredServers.map(s => s.item_id), ...filteredMappings.map(s => s.agent_id)]);
+    return servers.filter(s => idsLeft.has(s.item_id));
+  }
+
+  async getAgentUrlResolver(): Promise<(server: ObjectItem) => Promise<string>> {
+    const mappedIds = await getLinuxMappedIds(true);
+    const linuxMapping = await getLinuxMapping();
+    const user = await User.getUserByRequest(this.request);
+
+    // Solaris has no 'osagent' page: agent "Solaris_<id>_osagent" belongs either to LDOM/CDOM "Solaris_<id>" or is a standalone server
+    const solarisDomainSubsystems: Record<string, string> = {};
+    (await this.objectItemsRepository.find({
+      select: { item_id: true, subsystem: true },
+      where: { hw_type: 'solaris', subsystem: In(['ldom', 'cdom']) }
+    })).forEach(item => solarisDomainSubsystems[item.item_id] = item.subsystem);
+
+    return async (server: ObjectItem) => {
+      let url = "";
+      if (server.hw_type === 'solaris' && server.subsystem === 'osagent') {
+        const domainId = server.item_id.replace(/_osagent$/, '');
+        url = solarisDomainSubsystems[domainId]
+          ? URL.generate(server.hw_type, solarisDomainSubsystems[domainId], domainId)
+          : URL.generate(server.hw_type, 'standalone', server.item_id);
+      } else if (server.server_group_items && server.server_group_items[0]) {
+        url = new URL().generateFromObject(server, undefined, undefined, user);
+      } else {
+        url = URL.generate(server.hw_type, server.subsystem, server.item_id);
+      }
+      if (server.item_id.split('_')[0].toLowerCase() === 'nohmc') {
+        url = URL.generate("power", 'agentstandalone', server.item_id);
+      }
+
+      if (mappedIds.includes(server.item_id)) {
+        const mapping = linuxMapping.find(item => item.agent_id === server.item_id);
+        if (mapping) {
+          const objectItem = await this.objectItemsRepository.findOne({ where: { item_id: mapping.item_id } });
+          if (objectItem) {
+            // Solaris zone_cdom has no own page, menu (ZonecdomFolder) links it to the zone page
+            const pageType = objectItem.hw_type === 'solaris' && objectItem.subsystem === 'zone_cdom' ? 'zone' : objectItem.subsystem;
+            url = URL.generate(objectItem.hw_type, pageType, objectItem.item_id);
+          }
+        }
+      }
+      return url;
+    };
+  }
+
+  static getAgentHealth(server: ObjectItem): { status: Status, tooltip: string } {
+    return LinuxStatusPage.getAgentHealthFromRow(server.health_status?.find(s => s.type === StatusType.HEALTH));
+  }
+
+  static getAgentHealthFromRow(hs?: HealthStatusEntity): { status: Status, tooltip: string } {
+    if (!hs) {
+      return { status: STATUS.UNSUPPORTED, tooltip: 'Old agent, no health status available' };
+    }
+    const status = hs.status as Status;
+    if (status !== STATUS.CRITICAL && (!hs.updatedAt || new Date().getTime() - new Date(hs.updatedAt).getTime() > HealthStatus.LAST_DATA_UPDATE_LIMIT)) {
+      return { status: STATUS.UNKNOWN, tooltip: 'No current health status' };
+    }
+    return { status, tooltip: hs.data || (status === STATUS.OK ? 'Ok' : '') };
+  }
+
+  static getAgentType(server: ObjectItem): string {
+    const prefix = server.item_id.split('_')[0].toLowerCase();
+    if (prefix === 'linux') {
+      return "Linux";
+    } else if (prefix === 'power' || prefix === 'nohmc') {
+      return "IBM Power";
+    } else if (prefix === 'skytap') {
+      return "KCU (Skytap)";
+    } else if (server.item_id.toLowerCase().startsWith("cloud_power_")) {
+      return "IBM Cloud";
+    } else if (server.hw_type === 'windows') {
+      return "Windows / Hyper-V";
+    } else if (server.hw_type === 'as400') {
+      return "IBM i";
+    } else if (server.hw_type === 'solaris') {
+      if (server.subsystem === 'osagent') {
+        return "Solaris (LDOM)";
+      } else if (server.subsystem === 'osagent_zone') {
+        return "Solaris (Zone)";
+      }
+      return "Solaris (CDOM)";
+    }
+    return "";
+  }
+}
+
+export class LinuxHealthstatusPage extends LinuxPage {
+  title: string = 'Health Status';
+
+  async getPage() {
+    const statusPage = await new LinuxStatusPage(null, this.request).getPage(true, true);
+    this.page = new Page(this.title, [{
+      title: 'Health Status',
+      content: statusPage.tabs[0].content,
+      help: {
+        text: 'How it works?',
+        url: 'https://xormon.com/healthstatus.php'
+      }
+    }]);
+    return this.page;
+  }
 }
 
 export class LinuxTotalsPage extends LinuxPage {
@@ -630,73 +728,36 @@ export class LinuxTotalsPage extends LinuxPage {
 
     const ids = servers.map(i => i.item_id);
 
-    let tabs: Tab[] = [];
     let title = "Totals";
 
-    tabs.push({
-      title: 'CPU',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new LinuxMetrics.Metric('server', 'cpu_util')
-              .getAggrGraph(CHART_TYPE.line, false, 0, METRIC_AGGREGATE.items)
-          ],
-          uuids: ids,
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.LINUX, 'server', ids);
+    const options = { setAggregated: true };
 
-    tabs.push({
-      title: 'Memory Used %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new LinuxMetrics.Metric('server', 'mem_util')
-              .getAggrGraph(CHART_TYPE.line, false, 0, METRIC_AGGREGATE.items)
-          ],
-          uuids: ids,
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('CPU', { metric: 'cpu_util', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, options);
+    tabFactory.addTab('Memory Used %', { metric: 'mem_util', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, options);
+    tabFactory.addTab('Memory Used', { metric: 'mem_used', type: CHART_TYPE.area, stacked: true, order: 0 }, options);
+    tabFactory.addTab('Memory Free', { metric: 'mem_free', type: CHART_TYPE.area, stacked: true, order: 0 }, options);
 
-    tabs.push({
-      title: 'Memory Used',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new LinuxMetrics.Metric('server', 'mem_used')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: ids,
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
+    this.page = new Page(title, tabFactory.getTabs());
+    return this.page;
+  }
 
-    tabs.push({
-      title: 'Memory Free',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new LinuxMetrics.Metric('server', 'mem_free')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: ids,
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
+}
+
+export class LinuxTopologyPage extends LinuxPage {
+  title: string = 'Topology';
+
+  async getPage() {
+    let title = 'Topology';
+    let tabs: Tab[] = [];
+
+    const topologyTab = await Topology.getTopologyRequestTab(this.hwType, 'server');
+
+    tabs.push(topologyTab);
 
     this.page = new Page(title, tabs);
     return this.page;
   }
-
 }
 
 /*export class LinuxMultipathPage extends LinuxPage {
@@ -1039,165 +1100,41 @@ export class LinuxFilesystemPage extends LinuxPage {
         };
       });
 
-      tabs.push({
-        title: 'Total',
-        content: [
+      const fsTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.LINUX, 'fs', linuxItemIdsGraph);
+      const fsOptions = {
+        setAggregated: true,
+        label: 'Mounted On',
+        minInterval: 60,
+        properties: [
           {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('fs', 'fs_total')
-                .getAggrGraph(CHART_TYPE.area, true, 0)
-            ],
-            uuids: linuxItemIdsGraph,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'Mounted On',
-            minInterval: 60,
-            properties: [
-              {
-                label: "Filesystem",
-                search: true,
-                values: filesystem_label
-              },
-              {
-                label: "System",
-                values: Object.fromEntries(
-                  lparLabels.map((item, index) => {
-                    return [
-                      linuxItemIdsGraph[index],
-                      {
-                        value: item.label,
-                        url: item.itemId !== "Unknown" ? URL.generate('linux', "server", item.itemId) : undefined
-                      }
-                    ];
-                  })
-                ),
-                showInGraph: true
-              }
-            ]
-          } as unknown as FourGraphBox,
-        ],
-      });
+            label: "Filesystem",
+            search: true,
+            values: filesystem_label
+          },
+          {
+            label: "System",
+            values: Object.fromEntries(
+              lparLabels.map((item, index) => {
+                return [
+                  linuxItemIdsGraph[index],
+                  {
+                    value: item.label,
+                    url: item.itemId !== "Unknown" ? URL.generate('linux', "server", item.itemId) : undefined
+                  }
+                ];
+              })
+            ),
+            showInGraph: true
+          }
+        ]
+      };
 
-      tabs.push({
-        title: 'Used',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('fs', 'fs_used')
-                .getAggrGraph(CHART_TYPE.area, true, 0)
-            ],
-            uuids: linuxItemIdsGraph,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'Mounted On',
-            minInterval: 60,
-            properties: [
-              {
-                label: "Filesystem",
-                search: true,
-                values: filesystem_label
-              },
-              {
-                label: "System",
-                values: Object.fromEntries(
-                  lparLabels.map((item, index) => {
-                    return [
-                      linuxItemIdsGraph[index],
-                      {
-                        value: item.label,
-                        url: item.itemId !== "Unknown" ? URL.generate('linux', "server", item.itemId) : undefined
-                      }
-                    ];
-                  })
-                ),
-                showInGraph: true
-              }
-            ]
-          } as unknown as FourGraphBox,
-        ],
-      });
+      fsTabFactory.addTab('Total', { metric: 'fs_total', type: CHART_TYPE.area, stacked: true, order: 0 }, fsOptions);
+      fsTabFactory.addTab('Used', { metric: 'fs_used', type: CHART_TYPE.area, stacked: true, order: 0 }, fsOptions);
+      fsTabFactory.addTab('Available', { metric: 'fs_available', type: CHART_TYPE.area, stacked: true, order: 0 }, fsOptions);
+      fsTabFactory.addTab('Usage %', { metric: 'fs_usage', type: CHART_TYPE.line, stacked: false, order: 1 }, fsOptions);
 
-      tabs.push({
-        title: 'Available',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('fs', 'fs_available')
-                .getAggrGraph(CHART_TYPE.area, true, 0)
-            ],
-            uuids: linuxItemIdsGraph,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'Mounted On',
-            minInterval: 60,
-            properties: [
-              {
-                label: "Filesystem",
-                search: true,
-                values: filesystem_label
-              },
-              {
-                label: "System",
-                values: Object.fromEntries(
-                  lparLabels.map((item, index) => {
-                    return [
-                      linuxItemIdsGraph[index],
-                      {
-                        value: item.label,
-                        url: item.itemId !== "Unknown" ? URL.generate('linux', "server", item.itemId) : undefined
-                      }
-                    ];
-                  })
-                ),
-                showInGraph: true
-              }
-            ]
-          } as unknown as FourGraphBox,
-        ],
-      });
-
-      tabs.push({
-        title: 'Usage %',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('fs', 'fs_usage')
-                .getAggrGraph(CHART_TYPE.line, false, 1),
-            ],
-            uuids: linuxItemIdsGraph,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'Mounted On',
-            minInterval: 60,
-            properties: [
-              {
-                label: "Filesystem",
-                search: true,
-                values: filesystem_label
-              },
-              {
-                label: "System",
-                values: Object.fromEntries(
-                  lparLabels.map((item, index) => {
-                    return [
-                      linuxItemIdsGraph[index],
-                      {
-                        value: item.label,
-                        url: item.itemId !== "Unknown" ? URL.generate('linux', "server", item.itemId) : undefined
-                      }
-                    ];
-                  })
-                ),
-                showInGraph: true
-              }
-            ]
-          } as unknown as FourGraphBox,
-        ],
-      });
+      tabs.push(...fsTabFactory.getTabs());
     }
 
     this.page = new Page(title, tabs);
@@ -1205,7 +1142,7 @@ export class LinuxFilesystemPage extends LinuxPage {
   }
 }
 
-export class LinuxServerPage extends LinuxSingleItemPage {
+export class LinuxServerPage extends LinuxSingleItemPage implements HasPerformanceIngredients {
   subsystem: string = 'server';
   serverGroupItemsRepository = getDataSource().getRepository(ServerGroupItems);
   constructor(
@@ -1215,6 +1152,51 @@ export class LinuxServerPage extends LinuxSingleItemPage {
   ) {
     super(itemId, request);
   };
+
+  async buildBoxIngredients(): Promise<{ itemIds: string[]; properties: GraphTableProperty[]; filterProperties: string[]; builder: GraphBuilder; }> {
+    const jobs = await this.objectItemsRepository.find({
+      where: {
+        hw_type: this.hwType,
+        subsystem: 'job',
+        parents: {
+          parent: this.itemId
+        }
+      },
+      relations: {
+        parents: true
+      }
+    });
+
+    const jobIds = jobs.map(job => job.item_id);
+    const jobPropertyValues = await ItemPropertiesWrapper.getProperties(jobIds, ['command', 'user']);
+    const jobCommands: Record<string, GraphTablePropertyItem> = {};
+    const jobUsers: Record<string, GraphTablePropertyItem> = {};
+    for (const jobId of jobIds) {
+      jobCommands[jobId] = { value: jobPropertyValues[jobId]?.command };
+      jobUsers[jobId] = { value: jobPropertyValues[jobId]?.user };
+    }
+    const jobStartProperty = await GraphBuilder.addCreatedAtAsProperty('Start', jobIds);
+
+    const usernameProperty: GraphTableProperty = { label: 'Username', values: jobUsers };
+    const processProperty: GraphTableProperty = { label: 'Process', values: jobCommands };
+    const filterProperties = ['Username'];
+    const properties = [usernameProperty, processProperty, jobStartProperty];
+
+    const builder = new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.LINUX, 'job')
+      .addMetric('time_difference', CHART_TYPE.area, true, 1, Color.metric.cpu.used, METRIC_AGGREGATE.items)
+      .addMetric('rss', CHART_TYPE.area, true, 1, Color.metric.memory.used, METRIC_AGGREGATE.items)
+      .addItems(jobIds)
+      .setAggregated()
+      .addProperty(usernameProperty)
+      .addProperty(processProperty)
+      .addProperty(jobStartProperty)
+      .setFilterProperties(filterProperties)
+      .setTimeRanges([GRAPH_INTERVAL.day, GRAPH_INTERVAL.week, GRAPH_INTERVAL.month])
+      .setNameColumnLabel('PID')
+      .addUrl();
+
+    return { itemIds: jobIds, properties, filterProperties, builder };
+  }
 
   async getPage() {
     let item = await this.objectItemsRepository.findOneBy({
@@ -1242,139 +1224,43 @@ export class LinuxServerPage extends LinuxSingleItemPage {
       }
     }
 
-    const cpuTab: Tab = {
-      title: 'CPU',
-      subTabs: [],
-      content: []
-    };
-    const memoryTab: Tab = {
-      title: 'Memory',
-      subTabs: [],
-      content: []
-    };
-    const diskTab: Tab = {
-      title: 'Disk',
-      subTabs: [],
-      content: []
-    };
-    const sanTab: Tab = {
-      title: 'SAN',
-      subTabs: [],
-      content: []
-    };
-    const lanTab: Tab = {
-      title: 'LAN',
-      subTabs: [],
-      content: []
-    };
-    const gpuTab: Tab = {
-      title: 'GPU',
-      subTabs: [],
-      content: []
-    };
-    const dockerTab: Tab = {
-      title: 'Docker',
-      subTabs: [],
-      content: []
-    };
+    const cpuTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.LINUX, 'server', [this.itemId]);
+    const memoryTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.LINUX, 'server', [this.itemId]);
 
     if (this.itemId.startsWith('skytap_') || this.itemId.startsWith('cloud_power_')) {
-      cpuTab.subTabs.push({
-        title: 'CPU Core',
-        tabId: 'os-cpu-cores',
+      cpuTabFactory.addSubtab('CPU', 'os-cpu-cores', 'CPU Core', [
+        { metric: 'phys_processors', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.linux.processors },
+        { metric: 'cpu_physical', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.linux.cpu.physical },
+        { metric: 'cpu_core', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.linux.cpu.core },
+      ], {
         help: {
           url: "https://xormon.com/IBM-Power-CPU-monitoring.php",
           text: "How it works?"
         },
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('server', 'phys_processors')
-                .getGraph(CHART_TYPE.line, false, 1, Color.linux.processors),
-              new LinuxMetrics.Metric('server', 'cpu_physical')
-                .getGraph(CHART_TYPE.line, false, 1, Color.linux.cpu.physical),
-              new LinuxMetrics.Metric('server', 'cpu_core')
-                .getGraph(CHART_TYPE.line, false, 1, Color.linux.cpu.core),
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-            skipNull: true,
-          } as FourGraphBox,
-        ],
+        skipNull: true,
       });
     }
 
     if (this.itemId.startsWith('Linux_')) {
-      cpuTab.subTabs.push({
-        title: 'CPU OS',
-        tabId: 'os-cpu',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxOldMetrics.CpuIdleMetric().init(),
-              new LinuxOldMetrics.CpuUsrMetric().init(),
-              new LinuxOldMetrics.CpuSysMetric().init(),
-              new LinuxOldMetrics.CpuWaitMetric().init(),
-              new LinuxOldMetrics.CpuStolenMetric().init(),
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
-      cpuTab.subTabs.push({
-        title: 'CPU OS %',
-        tabId: 'os-cpu-percent',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxOldMetrics.CpuUtilPercentMetric().init(),
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
+      cpuTabFactory.addSubtab('CPU', 'os-cpu', 'CPU OS', [
+        { metric: 'cpu_idle', type: CHART_TYPE.area, stacked: true, order: 4, color: Color.linux.metric.cpu.idle },
+        { metric: 'cpu_usr', type: CHART_TYPE.area, stacked: true, order: 3, color: Color.linux.metric.cpu.usr },
+        { metric: 'cpu_sys', type: CHART_TYPE.area, stacked: true, order: 2, color: Color.linux.metric.cpu.sys },
+        { metric: 'cpu_wait', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.linux.metric.cpu.wait },
+        { metric: 'cpu_stolen', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.linux.metric.cpu.stolen },
+      ]);
+      cpuTabFactory.addSubtab('CPU', 'os-cpu-percent', 'CPU OS %', {
+        metric: 'cpu_util', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.linux.metric.cpu.util
       });
     }
     else if (this.itemId.startsWith('Solaris_')) { // Solaris agent on zone
-      cpuTab.subTabs.push({
-        title: 'CPU OS',
-        tabId: 'os-cpu',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new SolarisOldMetrics.CpuSystemMetric().init(),
-              new SolarisOldMetrics.CpuUserMetric().init(),
-              new SolarisOldMetrics.CpuWaitMetric().init(),
-              new SolarisOldMetrics.CpuIdleMetric().init(),
-
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
-
-      cpuTab.subTabs.push({
-        title: 'CPU Queue',
-        tabId: 'os-cpu-queue',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new SolarisOldMetrics.LogicalCpuMetric().init(),
-              new SolarisOldMetrics.LoadCpuMetric().init(),
-              new SolarisOldMetrics.BlockedCpuMetric().init(),
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      // CPU OS / CPU Queue are intentionally NOT built here anymore - Zone's
+      // own page (Solaris.ts ZonePage) already builds them natively from
+      // osagent_zone metrics (plus a CPU Queue % tab this legacy path never
+      // had). Building them here too just duplicated them, since
+      // AgentMappingInterceptor unconditionally merges this page into
+      // ZonePage's response and mergeAgentTabs() appends ' OS' to any
+      // colliding title instead of skipping it (see 'CPU OS OS' bug).
 
       // Solaris zone does not always have Memory OS data
       const lastValuesMemOs = await (new MetricsWrapper(['mem_free', 'mem_used', 'mem_in_use_client'], [this.itemId])).getLastHourValueFromTable();
@@ -1382,56 +1268,28 @@ export class LinuxServerPage extends LinuxSingleItemPage {
       const allValuesNull = Object.values(lastValuesMemOs[this.itemId] || {}).every(value => value === null);
 
       if (lastValuesMemOs && Object.keys(lastValuesMemOs).length >= 1 && !allValuesNull) {
-        memoryTab.subTabs.push({
-          title: 'Memory OS',
-          tabId: 'os-memory',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new SolarisOldMetrics.MemoryFreeMetric().init(),
-                new SolarisOldMetrics.MemoryFSCacheMetric().init(),
-                new SolarisOldMetrics.MemoryUsedMetric().init(),
-              ],
-              uuids: [this.itemId],
-              aggregated: false,
-            } as FourGraphBox,
-          ],
-        });
+        // built via a separate factory since this is Solaris osagent_zone
+        // metrics, not linux/server - kept as one subtab under the same
+        // Memory group via addContentSubtab.
+        const solarisMemoryFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent_zone', [this.itemId]);
+        const solarisMemoryBox = solarisMemoryFactory.buildBox([
+          { metric: 'mem_free', type: CHART_TYPE.line, stacked: true, order: 1, color: Color.linux.metric.memory.free },
+          { metric: 'mem_in_use_client', type: CHART_TYPE.line, stacked: true, order: 1, color: Color.linux.metric.memory.client },
+          { metric: 'mem_used', type: CHART_TYPE.line, stacked: true, order: 1, color: Color.linux.metric.memory.used },
+        ], BOX_TYPE.FourGraphBox);
+        memoryTabFactory.addContentSubtab('Memory', 'os-memory', 'Memory OS', [solarisMemoryBox]);
       }
 
     }
     else {
-      cpuTab.subTabs.push({
-        title: 'CPU OS',
-        tabId: 'os-cpu',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxOldMetrics.CpuSysMetric().init(),
-              new LinuxOldMetrics.CpuUsrMetric().init(),
-              new LinuxOldMetrics.CpuWaitMetric().init(),
-              new LinuxOldMetrics.CpuIdleMetric().init(),
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
-      cpuTab.subTabs.push({
-        title: 'CPU OS %',
-        tabId: 'os-cpu-percent',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxOldMetrics.CpuUtilPercentMetric().init(),
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
+      cpuTabFactory.addSubtab('CPU', 'os-cpu', 'CPU OS', [
+        { metric: 'cpu_sys', type: CHART_TYPE.area, stacked: true, order: 2, color: Color.linux.metric.cpu.sys },
+        { metric: 'cpu_usr', type: CHART_TYPE.area, stacked: true, order: 3, color: Color.linux.metric.cpu.usr },
+        { metric: 'cpu_wait', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.linux.metric.cpu.wait },
+        { metric: 'cpu_idle', type: CHART_TYPE.area, stacked: true, order: 4, color: Color.linux.metric.cpu.idle },
+      ]);
+      cpuTabFactory.addSubtab('CPU', 'os-cpu-percent', 'CPU OS %', {
+        metric: 'cpu_util', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.linux.metric.cpu.util
       });
     }
 
@@ -1439,444 +1297,160 @@ export class LinuxServerPage extends LinuxSingleItemPage {
       const metricsWrapper = await (new MetricsWrapper(['logical_processors'], [this.itemId])).getLastDailyValuesFromTable();
       const maxCpuCore = metricsWrapper[this.itemId]?.['logical_processors'];
 
-      cpuTab.subTabs.push({
-        title: 'CPU Core',
-        tabId: 'os-cpu-cores',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('server', 'logical_processors')
-                .getGraph(CHART_TYPE.line, false, 1, Color.linux.processors),
-              new LinuxMetrics.Metric('server', 'cpu_core')
-                .getGraph(CHART_TYPE.line, false, 1, Color.linux.cpu.core),
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-            skipNull: true
-          } as FourGraphBox,
-          await Prediction.generatePredictionBox({
-            item_id: this.itemId,
-            metric: new LinuxMetrics.Metric('server', 'cpu_core').getGraph(CHART_TYPE.line, false, 0, Color.palette.redDark),
-            other_metrics: [],
-            frequency: '6h',
-            command: 'predict_cpu',
-            interval: 'year',
-            max: maxCpuCore,
-          }),
-          await Prediction.generatePredictionBox({
-            item_id: this.itemId,
-            metric: new LinuxMetrics.Metric('server', 'cpu_core').getGraph(CHART_TYPE.line, false, 0, Color.palette.redDark),
-            other_metrics: [],
-            frequency: '5m',
-            command: 'predict_cpu',
-            interval: 'month',
-            max: maxCpuCore,
-          }),
-        ],
-      });
+      await cpuTabFactory.addSubtabWithPredictions('CPU', 'os-cpu-cores', 'CPU Core', [
+        { metric: 'logical_processors', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.linux.processors },
+        { metric: 'cpu_core', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.linux.cpu.core },
+      ], [
+        { metric: 'cpu_core', color: Color.palette.redDark, order: 0, command: 'predict_cpu', frequency: '20m', interval: 'month', max: maxCpuCore },
+        { metric: 'cpu_core', color: Color.palette.redDark, order: 0, command: 'predict_cpu', frequency: '6h', interval: 'year', max: maxCpuCore },
+      ], { skipNull: true });
     }
 
     if (this.itemId.startsWith('Linux_')) {
-      cpuTab.subTabs.push({
-        title: 'CPU Queue',
-        tabId: 'os-cpu-queue',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('server', 'logical_processors')
-                .getGraph(CHART_TYPE.line, false, 1, Color.linux.processors),
-              new LinuxMetrics.Metric('server', 'load_avrg')
-                .getGraph(CHART_TYPE.line, false, 1, Color.metric.primary),
-              new LinuxMetrics.Metric('server', 'blocked_processes')
-                .getGraph(CHART_TYPE.line, false, 1, Color.metric.secondary),
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
-      cpuTab.subTabs.push({
-        title: 'CPU Queue %',
-        tabId: 'os-cpu-queue-perc',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('server', 'load_avrg_perc')
-                .getGraph(CHART_TYPE.line, false, 1, Color.metric.primary),
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
+      cpuTabFactory.addSubtab('CPU', 'os-cpu-queue', 'CPU Queue', [
+        { metric: 'logical_processors', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.linux.processors },
+        { metric: 'load_avrg', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.primary },
+        { metric: 'blocked_processes', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.secondary },
+      ]);
+      cpuTabFactory.addSubtab('CPU', 'os-cpu-queue-perc', 'CPU Queue %', {
+        metric: 'load_avrg_perc', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.primary
       });
     }
 
     if (this.itemId.startsWith('power_') || this.itemId.startsWith('cloud_power') || this.itemId.startsWith('skytap_')) {
-      cpuTab.subTabs.push({
-        title: 'CPU Queue',
-        tabId: 'os-cpu-queue',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('server', 'logical_processors')
-                .getGraph(CHART_TYPE.line, false, 1, Color.linux.processors),
-              new LinuxMetrics.Metric('server', 'load_avrg')
-                .getGraph(CHART_TYPE.line, false, 1, Color.linux.cpu.load),
-              new LinuxMetrics.Metric('server', 'blocked_processes')
-                .getGraph(CHART_TYPE.line, false, 1, Color.linux.cpu.blocked.processes),
-              new LinuxMetrics.Metric('server', 'blocked_raw')
-                .getGraph(CHART_TYPE.line, false, 1, Color.linux.cpu.blocked.raw),
-              new LinuxMetrics.Metric('server', 'blocked_direct')
-                .getGraph(CHART_TYPE.line, false, 1, Color.linux.cpu.blocked.direct),
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
-      cpuTab.subTabs.push({
-        title: 'CPU Queue %',
-        tabId: 'os-cpu-queue-perc',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('server', 'load_avrg_perc')
-                .getGraph(CHART_TYPE.line, false, 1, Color.metric.primary),
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
+      cpuTabFactory.addSubtab('CPU', 'os-cpu-queue', 'CPU Queue', [
+        { metric: 'logical_processors', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.linux.processors },
+        { metric: 'load_avrg', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.linux.cpu.load },
+        { metric: 'blocked_processes', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.linux.cpu.blocked.processes },
+        { metric: 'blocked_raw', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.linux.cpu.blocked.raw },
+        { metric: 'blocked_direct', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.linux.cpu.blocked.direct },
+      ]);
+      cpuTabFactory.addSubtab('CPU', 'os-cpu-queue-perc', 'CPU Queue %', {
+        metric: 'load_avrg_perc', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.primary
       });
     }
-
-    tabs.push(cpuTab);
+    // Same factory as the other CPU subtabs, otherwise a second top-level 'CPU' tab is created
+    cpuTabFactory.addContentSubtab('CPU', 'os-performance', 'Performance', [{
+      type: BOX_TYPE.PerformanceBox,
+      metrics: [
+        new LinuxMetrics.Metric('server', 'load_avrg_perc')
+          .getGraph(CHART_TYPE.line, false, 1, Color.metric.primary),
+      ],
+      uuids: [this.itemId],
+      aggregated: false,
+    } as PerformanceBox]);
+    tabs.push(...cpuTabFactory.getTabs());
 
     // Standalone linux
     if (this.itemId.startsWith('Linux_')) {
-      memoryTab.subTabs.push({
-        title: 'Memory OS',
-        tabId: 'os-memory',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxOldMetrics.MemoryTotalMetric().init(),
-              new LinuxOldMetrics.MemoryFreeMetric().init(),
-              new LinuxOldMetrics.MemoryUsedMetric().init(),
-              new LinuxOldMetrics.MemoryFSCacheMetric().init(),
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      memoryTabFactory.addSubtab('Memory', 'os-memory', 'Memory OS', [
+        { metric: 'mem_total', type: CHART_TYPE.line, stacked: false, order: 8, color: Color.linux.metric.memory.total },
+        { metric: 'mem_free', type: CHART_TYPE.line, stacked: true, order: 5, color: Color.linux.metric.memory.free },
+        { metric: 'mem_used', type: CHART_TYPE.line, stacked: true, order: 2, color: Color.linux.metric.memory.used },
+        { metric: 'mem_fs_cache', type: CHART_TYPE.line, stacked: true, order: 4, color: Color.linux.metric.memory.cache },
+      ]);
     }
     if (this.itemId.startsWith('Linux_')) {
-      memoryTab.subTabs.push({
-        title: 'Memory %',
-        tabId: 'os-memory',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxOldMetrics.MemoryUtilPercentMetric().init(),
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
+      memoryTabFactory.addSubtab('Memory', 'os-memory', 'Memory %', {
+        metric: 'mem_util', type: CHART_TYPE.line, stacked: false, order: 4, color: Color.linux.metric.memory.util
       });
     }
     // Linux on power
     if (this.itemId.startsWith('power_') || this.itemId.startsWith('cloud_power') || this.itemId.startsWith('nohmc_')) {
-      memoryTab.subTabs.push({
-        title: 'Memory',
-        tabId: 'os-memory',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxOldMetrics.MemoryTotalMetric().init(),
-              new LinuxOldMetrics.Memory2Metric().init(),
-              new LinuxOldMetrics.MemoryFreeMetric().init(),
-              new LinuxOldMetrics.MemoryUsedMetric().init(),
-              new LinuxOldMetrics.MemoryFSCacheMetric().init(),
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
+      // "Pinned" (mem2) is only reported by AIX agents - collector sets has_pinned=1/0
+      const hasPinned = await this.itemPropertiesRepository.findOne({
+        where: {
+          item_id: this.itemId,
+          property_name: 'has_pinned',
+          property_value: '1',
+        },
       });
+
+      memoryTabFactory.addSubtab('Memory', 'os-memory', 'Memory', [
+        { metric: 'mem_total', type: CHART_TYPE.line, stacked: false, order: 8, color: Color.linux.metric.memory.total },
+        ...(hasPinned ? [{ metric: 'mem2', type: CHART_TYPE.line, stacked: false, order: 7, color: Color.linux.metric.memory.mem2 }] : []),
+        { metric: 'mem_free', type: CHART_TYPE.line, stacked: true, order: 5, color: Color.linux.metric.memory.free },
+        { metric: 'mem_used', type: CHART_TYPE.line, stacked: true, order: 2, color: Color.linux.metric.memory.used },
+        { metric: 'mem_fs_cache', type: CHART_TYPE.line, stacked: true, order: 4, color: Color.linux.metric.memory.cache },
+      ]);
     }
 
     if (this.itemId.startsWith('power_') || this.itemId.startsWith('cloud_power') || this.itemId.startsWith('nohmc_')) {
-      memoryTab.subTabs.push({
-        title: 'Memory %',
-        tabId: 'os-memory',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxOldMetrics.MemoryUtilPercentMetric().init(),
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
+      memoryTabFactory.addSubtab('Memory', 'os-memory', 'Memory %', {
+        metric: 'mem_util', type: CHART_TYPE.line, stacked: false, order: 4, color: Color.linux.metric.memory.util
       });
     }
 
-    memoryTab.subTabs.push({
-      title: 'Paging In/Out',
-      tabId: 'os-paging1',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new LinuxMetrics.Metric('server', 'pgs2')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.secondary),
-            new LinuxMetrics.Metric('server', 'pgs1')
-              .getGraph(CHART_TYPE.line, false, -1, Color.metric.primary),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    // Solaris zone's own page (Solaris.ts ZonePage) already builds 'Paging
+    // In/Out' / 'Paging %' natively from the same pgs1/pgs2/pgs4 metrics, so
+    // skip this generic duplicate for Solaris_ agents - same 'CPU OS OS'-style
+    // collision otherwise (mergeAgentTabs appends ' OS' instead of skipping).
+    if (!this.itemId.startsWith('Solaris_')) {
+      memoryTabFactory.addSubtab('Memory', 'os-paging1', 'Paging In/Out', [
+        { metric: 'pgs2', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.secondary },
+        { metric: 'pgs1', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.primary },
+      ]);
 
-    /*    const pgs = await ItemPropertiesWrapper.getProperty(this.itemId, 'pgs');
-              properties: [
-                {
-                 label: "from",
-                 values: pgs,
-               },
-              ]
-    */
-    memoryTab.subTabs.push({
-      title: 'Paging %',
-      tabId: 'os-paging2',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new LinuxMetrics.Metric('server', 'pgs4')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-            //new LinuxOldMetrics.Paging4Metric().init(),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    /*             new LinuxOldMetrics.Paging3Metric().init(), */
+      /*    const pgs = await ItemPropertiesWrapper.getProperty(this.itemId, 'pgs');
+                properties: [
+                  {
+                   label: "from",
+                   values: pgs,
+                 },
+                ]
+      */
+      memoryTabFactory.addSubtab('Memory', 'os-paging2', 'Paging %', {
+        metric: 'pgs4', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary
+        //new LinuxOldMetrics.Paging4Metric().init(),
+      });
+      /*             new LinuxOldMetrics.Paging3Metric().init(), */
+    }
 
     const pgsDevices = await getLinuxMappedChildren([this.itemId], 'pgs_device');
     if (pgsDevices && pgsDevices.length > 0) {
-      memoryTab.subTabs.push({
-        title: 'Paging Device %',
-        tabId: 'os-paging-device',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('pgs_device', 'paging_usage_percent')
-                .getAggrGraph(CHART_TYPE.line, false, 0, METRIC_AGGREGATE.items),
-            ],
-            uuids: pgsDevices.map(d => d.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      memoryTabFactory.setSubsystem('pgs_device');
+      memoryTabFactory.setItems(pgsDevices.map(d => d.item_id));
+      memoryTabFactory.addSubtab('Memory', 'os-paging-device', 'Paging Device %', {
+        metric: 'paging_usage_percent', default: MPDefault.LINE_AGGR
+      }, { setAggregated: true });
+      memoryTabFactory.setSubsystem('server');
+      memoryTabFactory.setItems([this.itemId]);
     }
 
-    tabs.push(memoryTab);
+    tabs.push(...memoryTabFactory.getTabs());
 
-    let jobs = await this.objectItemsRepository.find({
-      where: {
-        hw_type: this.hwType,
-        subsystem: 'job',
-        parents: {
-          parent: this.itemId
-        }
-      },
-      relations: {
-        parents: true
-      }
-    });
+    const selfMonitoringItem = await getSelfMonitoringAgent();
+    const isSelfMonitoring = selfMonitoringItem && selfMonitoringItem.item_id === this.itemId;
 
-    const jobCommands = await ItemPropertiesWrapper.getProperty(jobs.map(job => job.item_id), 'command');
-    const jobUsers = await ItemPropertiesWrapper.getProperty(jobs.map(job => job.item_id), 'user');
+    const { itemIds: jobIds, builder: jobBuilder } = await this.buildBoxIngredients();
 
-    if (jobs.length >= 1) {
+    if (jobIds.length >= 1) {
+      const jobBox = await jobBuilder.generatePerformanceBox();
+
       tabs.push({
         title: 'Job',
-        content: [],
-        subTabs: [
-          {
-            title: this.itemId.startsWith('skytap_') ? "CPU %" : "CPU",
-            tabId: 'os-job-cpu',
-            content: [
-              {
-                type: BOX_TYPE.TextBox,
-                styleClass: TEXT_STYLE_CLASS.h2,
-                text: "JOB CPU"
-              } as TextBox,
-              {
-                type: BOX_TYPE.MultiGraphBox,
-                graphs: [
-                  {
-                    metrics: [
-                      new LinuxMetrics.Metric('job', 'time_difference')
-                        .getAggrGraph(CHART_TYPE.area, true, 1)
-                    ],
-                    uuids: jobs.map(job => job.item_id),
-                    aggregated: true,
-                    interval: GRAPH_INTERVAL.day,
-                    label: 'PID',
-                    properties: [
-                      {
-                        label: "User",
-                        values: jobUsers
-                      },
-                      {
-                        label: "Command",
-                        values: jobCommands
-                      }
-                    ]
-                  },
-                  {
-                    metrics: [
-                      new LinuxMetrics.Metric('job', 'time_difference')
-                        .getAggrGraph(CHART_TYPE.area, true, 1)
-                    ],
-                    uuids: jobs.map(job => job.item_id),
-                    aggregated: true,
-                    interval: GRAPH_INTERVAL.week,
-                    label: 'PID',
-                    properties: [
-                      {
-                        label: "User",
-                        values: jobUsers
-                      },
-                      {
-                        label: "Command",
-                        values: jobCommands
-                      }
-                    ]
-                  }
-                ],
-              } as MultiGraphBox<GraphBaseInterval>,
-              {
-                type: BOX_TYPE.SingleGraphBox,
-                metrics: [
-                  new LinuxMetrics.Metric('job', 'time_difference')
-                    .getAggrGraph(CHART_TYPE.area, true, 1)
-                ],
-                uuids: jobs.map(job => job.item_id),
-                aggregated: true,
-                interval: GRAPH_INTERVAL.month,
-                label: 'PID',
-                properties: [
-                  {
-                    label: "User",
-                    values: jobUsers
-                  },
-                  {
-                    label: "Command",
-                    values: jobCommands
-                  }
-                ]
-              } as SingleGraphBox
-            ],
-          },
-          {
-            title: "Memory",
-            tabId: 'os-job-memory',
-            content: [
-              {
-                type: BOX_TYPE.TextBox,
-                styleClass: TEXT_STYLE_CLASS.h2,
-                text: "Job Memory"
-              } as TextBox,
-              {
-                type: BOX_TYPE.MultiGraphBox,
-                graphs: [
-                  {
-                    metrics: [
-                      new LinuxMetrics.Metric('job', 'rss')
-                        .getAggrGraph(CHART_TYPE.area, true, 1)
-                    ],
-                    uuids: jobs.map(job => job.item_id),
-                    aggregated: true,
-                    interval: GRAPH_INTERVAL.day,
-                    label: 'PID',
-                    properties: [
-                      {
-                        label: "User",
-                        values: jobUsers
-                      },
-                      {
-                        label: "Command",
-                        values: jobCommands
-                      }
-                    ]
-                  },
-                  {
-                    metrics: [
-                      new LinuxMetrics.Metric('job', 'rss')
-                        .getAggrGraph(CHART_TYPE.area, true, 1)
-                    ],
-                    uuids: jobs.map(job => job.item_id),
-                    aggregated: true,
-                    interval: GRAPH_INTERVAL.week,
-                    label: 'PID',
-                    properties: [
-                      {
-                        label: "User",
-                        values: jobUsers
-                      },
-                      {
-                        label: "Command",
-                        values: jobCommands
-                      }
-                    ]
-                  },
-                ],
-              } as MultiGraphBox<GraphBaseInterval>,
-              {
-                type: BOX_TYPE.SingleGraphBox,
-                metrics: [
-                  new LinuxMetrics.Metric('job', 'rss')
-                    .getAggrGraph(CHART_TYPE.area, true, 1)
-                ],
-                uuids: jobs.map(job => job.item_id),
-                aggregated: true,
-                interval: GRAPH_INTERVAL.month,
-                label: 'PID',
-                properties: [
-                  {
-                    label: "User",
-                    values: jobUsers
-                  },
-                  {
-                    label: "Command",
-                    values: jobCommands
-                  }
-                ]
-              } as SingleGraphBox
-            ]
-          }
-        ],
+        content: [jobBox],
         help: {
           text: 'How it works?',
           url: 'https://xormon.com/job-top.php'
         }
+      });
+    }
+
+    const latestSnapshot = await this.processSnapshotRepository.findOne({
+      where: { item_id: this.itemId },
+      order: { timestamp: 'DESC' },
+    });
+
+    if (latestSnapshot) {
+      const processSnapshotBox: ProcessSnapshotBox = {
+        type: BOX_TYPE.ProcessSnapshotBox,
+        item_id: this.itemId,
+        latestTimestamp: latestSnapshot.timestamp.getTime(),
+      };
+      tabs.push({
+        title: 'PS Snap',
+        content: [processSnapshotBox],
       });
     }
 
@@ -1900,73 +1474,45 @@ export class LinuxServerPage extends LinuxSingleItemPage {
       const itemIds = nfs_iostat_items.map(n => n.item_id);
       const nfsLabels = await ItemPropertiesWrapper.getProperty(itemIds, 'label');
 
-      subTabsNfs.push({
-        title: 'Data',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('nfs_iostat', 'read_data').getAggrGraph(CHART_TYPE.line, true, -1),
-              new LinuxMetrics.Metric('nfs_iostat', 'write_data').getAggrGraph(CHART_TYPE.line, true, 1)
-            ],
-            uuids: itemIds,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'Mount',
-          } as unknown as FourGraphBox,
-        ],
-      });
+      // NFS subtabs are all forced to the 'day' interval (GRAPH_INTERVAL.day)
+      // rather than TabFactory's default - built via buildBox + a manual
+      // `interval` override on the resulting box, since addSubtab has no
+      // option for that non-standard FourGraphBox.interval field.
+      const nfsTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.LINUX, 'nfs_iostat', itemIds);
+      const nfsOptions = { setAggregated: true, label: 'Mount' };
+      const buildNfsBox = (mp: MetricWithDefault[]) => {
+        const box = nfsTabFactory.buildBox(mp, BOX_TYPE.FourGraphBox, undefined, nfsOptions);
+        (box as unknown as { interval: string; }).interval = GRAPH_INTERVAL.day;
+        return box;
+      };
 
-      subTabsNfs.push({
-        title: 'IO',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('nfs_iostat', 'read_iops').getAggrGraph(CHART_TYPE.line, true, -1),
-              new LinuxMetrics.Metric('nfs_iostat', 'write_iops').getAggrGraph(CHART_TYPE.line, true, 1)
-            ],
-            uuids: itemIds,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'Mount',
-          } as unknown as FourGraphBox,
-        ],
-      });
+      nfsTabFactory.addContentSubtab('NFS', undefined, 'Data', [
+        buildNfsBox([
+          { metric: 'read_data', type: CHART_TYPE.line, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+          { metric: 'write_data', type: CHART_TYPE.line, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+        ]),
+      ]);
 
-      subTabsNfs.push({
-        title: 'Latency',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('nfs_iostat', 'read_exec_ms').getAggrGraph(CHART_TYPE.line, false, -1),
-              new LinuxMetrics.Metric('nfs_iostat', 'write_exec_ms').getAggrGraph(CHART_TYPE.line, false, 1)
-            ],
-            uuids: itemIds,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'Mount',
-          } as unknown as FourGraphBox,
-        ],
-      });
+      nfsTabFactory.addContentSubtab('NFS', undefined, 'IO', [
+        buildNfsBox([
+          { metric: 'read_iops', type: CHART_TYPE.line, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+          { metric: 'write_iops', type: CHART_TYPE.line, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+        ]),
+      ]);
 
-      subTabsNfs.push({
-        title: 'Retrans',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('nfs_iostat', 'read_retrans').getAggrGraph(CHART_TYPE.line, false, -1),
-              new LinuxMetrics.Metric('nfs_iostat', 'write_retrans').getAggrGraph(CHART_TYPE.line, false, 1)
-            ],
-            uuids: itemIds,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'Mount',
-          } as unknown as FourGraphBox,
-        ],
-      });
+      nfsTabFactory.addContentSubtab('NFS', undefined, 'Latency', [
+        buildNfsBox([
+          { metric: 'read_exec_ms', type: CHART_TYPE.line, stacked: false, order: -1, aggregate: METRIC_AGGREGATE.items },
+          { metric: 'write_exec_ms', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+        ]),
+      ]);
+
+      nfsTabFactory.addContentSubtab('NFS', undefined, 'Retrans', [
+        buildNfsBox([
+          { metric: 'read_retrans', type: CHART_TYPE.line, stacked: false, order: -1, aggregate: METRIC_AGGREGATE.items },
+          { metric: 'write_retrans', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+        ]),
+      ]);
 
       if (await this.itemPropertiesRepository.findOne({
         where: {
@@ -1975,22 +1521,12 @@ export class LinuxServerPage extends LinuxSingleItemPage {
           property_value: "1"
         }
       })) {
-        subTabsNfs.push({
-          title: 'Queue Wait',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new LinuxMetrics.Metric('nfs_iostat', 'read_queue_ms').getAggrGraph(CHART_TYPE.line, false, -1),
-                new LinuxMetrics.Metric('nfs_iostat', 'write_queue_ms').getAggrGraph(CHART_TYPE.line, false, 1)
-              ],
-              uuids: itemIds,
-              interval: GRAPH_INTERVAL.day,
-              aggregated: true,
-              label: 'Mount',
-            } as unknown as FourGraphBox,
-          ],
-        });
+        nfsTabFactory.addContentSubtab('NFS', undefined, 'Queue Wait', [
+          buildNfsBox([
+            { metric: 'read_queue_ms', type: CHART_TYPE.line, stacked: false, order: -1, aggregate: METRIC_AGGREGATE.items },
+            { metric: 'write_queue_ms', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+          ]),
+        ]);
       }
 
       if (await this.itemPropertiesRepository.findOne({
@@ -2000,93 +1536,41 @@ export class LinuxServerPage extends LinuxSingleItemPage {
           property_value: "1"
         }
       })) {
-        subTabsNfs.push({
-          title: 'Errors',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new LinuxMetrics.Metric('nfs_iostat', 'read_errors').getAggrGraph(CHART_TYPE.line, false, -1),
-                new LinuxMetrics.Metric('nfs_iostat', 'write_errors').getAggrGraph(CHART_TYPE.line, false, 1)
-              ],
-              uuids: itemIds,
-              interval: GRAPH_INTERVAL.day,
-              aggregated: true,
-              label: 'Mount',
-            } as unknown as FourGraphBox,
-          ],
-        });
+        nfsTabFactory.addContentSubtab('NFS', undefined, 'Errors', [
+          buildNfsBox([
+            { metric: 'read_errors', type: CHART_TYPE.line, stacked: false, order: -1, aggregate: METRIC_AGGREGATE.items },
+            { metric: 'write_errors', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+          ]),
+        ]);
       }
-      tabs.push({
-        title: 'NFS',
-        content: [],
-        subTabs: subTabsNfs
-      });
+      tabs.push(...nfsTabFactory.getTabs());
     }
 
     // check data - IO,DATA,LATENCY does not always have a data
+    const diskTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.LINUX, 'server', [this.itemId]);
     const itemProperties_disk = await this.itemPropertiesRepository.findOne({ where: { item_id: this.itemId, property_name: 'disk-total' } });
     if (itemProperties_disk) {
-      diskTab.subTabs.push({
-        title: 'IO',
-        tabId: 'os-disk-io',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('server', 'read_iops')
-                .getGraph(CHART_TYPE.line, false, 1, Color.metric.iops.read), //
-              new LinuxMetrics.Metric('server', 'write_iops')
-                .getGraph(CHART_TYPE.line, false, -1, Color.metric.iops.write)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      diskTabFactory.addSubtab('Disk', 'os-disk-io', 'IO', [
+        { metric: 'read_iops', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.iops.read },
+        { metric: 'write_iops', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.iops.write },
+      ]);
     }
     if (itemProperties_disk) {
-      diskTab.subTabs.push({
-        title: 'Data',
-        tabId: 'os-disk-data',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('server', 'read_data')
-                .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.throughput.read),
-              new LinuxMetrics.Metric('server', 'write_data')
-                .getGraph(CHART_TYPE.line, false, -1, Color.metric.data.throughput.write)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      diskTabFactory.addSubtab('Disk', 'os-disk-data', 'Data', [
+        { metric: 'read_data', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.data.throughput.read },
+        { metric: 'write_data', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.data.throughput.write },
+      ]);
     }
     if (itemProperties_disk) {
-      diskTab.subTabs.push({
-        title: 'Latency',
-        tabId: 'os-disk-latency',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('server', 'read_latency')
-                .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.latency.read),
-              new LinuxMetrics.Metric('server', 'write_latency')
-                .getGraph(CHART_TYPE.line, false, -1, Color.metric.data.latency.write)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      diskTabFactory.addSubtab('Disk', 'os-disk-latency', 'Latency', [
+        { metric: 'read_latency', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.metric.data.latency.read },
+        { metric: 'write_latency', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.metric.data.latency.write },
+      ]);
     }
 
     const itemProperties_diskTable = await this.itemPropertiesRepository.findOne({ where: { item_id: this.itemId, property_name: 'disk_table' } });
     if (itemProperties_diskTable?.property_value) {
-      let diskTableParsed: { [key: string]: { path_disk: string; disk_space: number } } | null = null;
+      let diskTableParsed: { [key: string]: { path_disk: string; disk_space: number; }; } | null = null;
       try {
         diskTableParsed = JSON.parse(itemProperties_diskTable.property_value);
       } catch {
@@ -2105,16 +1589,12 @@ export class LinuxServerPage extends LinuxSingleItemPage {
             { order: 1, value: sizeGiB },
           ]);
         }
-        diskTab.subTabs.push({
-          title: 'Capacity',
-          tabId: 'os-disk-capacity',
-          content: [capacityTable.generateBox()],
-        });
+        diskTabFactory.addContentSubtab('Disk', 'os-disk-capacity', 'Capacity', [capacityTable.generateBox()]);
       }
     }
 
-    if (diskTab.subTabs.length >= 1) {
-      tabs.push(diskTab);
+    if (diskTabFactory.getTabs().length >= 1) {
+      tabs.push(...diskTabFactory.getTabs());
     }
 
     let lans = await this.objectItemsRepository.find({
@@ -2142,62 +1622,24 @@ export class LinuxServerPage extends LinuxSingleItemPage {
         parents: true
       }
     });
+    const sanTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.LINUX, 'san', sans.map(san => san.item_id));
     if (sans.length >= 1) {
-      sanTab.subTabs.push({
-        title: 'SAN',
-        tabId: 'os-san',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('san', 'recv_bytes')
-                .getAggrGraph(CHART_TYPE.area, true, -1),
-              new LinuxMetrics.Metric('san', 'trans_bytes')
-                .getAggrGraph(CHART_TYPE.area, true, 1)
-            ],
-            uuids: sans.map(san => san.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      sanTabFactory.addSubtab('SAN', 'os-san', 'SAN', [
+        { metric: 'recv_bytes', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+        { metric: 'trans_bytes', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+      ], { setAggregated: true });
 
-      sanTab.subTabs.push({
-        title: 'SAN Frames',
-        tabId: 'os-san-frames',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('san', 'iops_in')
-                .getAggrGraph(CHART_TYPE.area, true, -1),
-              new LinuxMetrics.Metric('san', 'iops_out')
-                .getAggrGraph(CHART_TYPE.area, true, 1)
-            ],
-            uuids: sans.map(san => san.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      sanTabFactory.addSubtab('SAN', 'os-san-frames', 'SAN Frames', [
+        { metric: 'iops_in', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+        { metric: 'iops_out', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+      ], { setAggregated: true });
     }
 
     if (sans.length >= 1) {
-      sanTab.subTabs.push({
-        title: 'SAN Latency',
-        tabId: 'os-san-latency',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('san', 'resp_t_r')
-                .getAggrGraph(CHART_TYPE.line, false, -1),
-              new LinuxMetrics.Metric('san', 'resp_t_w')
-                .getAggrGraph(CHART_TYPE.line, false, 1)
-            ],
-            uuids: sans.map(san => san.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      sanTabFactory.addSubtab('SAN', 'os-san-latency', 'SAN Latency', [
+        { metric: 'resp_t_r', type: CHART_TYPE.line, stacked: false, order: -1, aggregate: METRIC_AGGREGATE.items },
+        { metric: 'resp_t_w', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+      ], { setAggregated: true });
     }
 
     if (sans.length >= 1) {
@@ -2206,21 +1648,12 @@ export class LinuxServerPage extends LinuxSingleItemPage {
         for (const key in lastValuesSan) {
           const sanError = lastValuesSan[key]?.san_error;
           if (sanError !== null && sanError >= 0) {
-            sanTab.subTabs.push({
-              title: 'SAN Error',
-              tabId: 'os-san-error',
-              content: [
-                {
-                  type: BOX_TYPE.FourGraphBox,
-                  metrics: [
-                    new LinuxMetrics.Metric('san', 'san_error')
-                      .getAggrGraph(CHART_TYPE.area, true, -1)
-                  ],
-                  uuids: sans.filter(san => san.label.startsWith("fcs")).map(san => san.item_id),
-                  aggregated: true,
-                } as FourGraphBox,
-              ],
-            });
+            const fcsSanIds = sans.filter(san => san.label.startsWith("fcs")).map(san => san.item_id);
+            sanTabFactory.setItems(fcsSanIds);
+            sanTabFactory.addSubtab('SAN', 'os-san-error', 'SAN Error', {
+              metric: 'san_error', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items
+            }, { setAggregated: true });
+            sanTabFactory.setItems(sans.map(san => san.item_id));
             break;
           }
         }
@@ -2233,82 +1666,43 @@ export class LinuxServerPage extends LinuxSingleItemPage {
         for (const key in lastValuesSan) {
           const sanPower = lastValuesSan[key]?.rx_power;
           if (sanPower !== null) { // san_power value is negative
-            sanTab.subTabs.push({
-              title: 'SAN Power',
-              tabId: 'os-san-power',
-              content: [
-                {
-                  type: BOX_TYPE.FourGraphBox,
-                  metrics: [
-                    new LinuxMetrics.Metric('san', 'rx_power')
-                      .getAggrGraph(CHART_TYPE.line, false, 1),
-                    new LinuxMetrics.Metric('san', 'tx_power')
-                      .getAggrGraph(CHART_TYPE.line, false, 1)
-                  ],
-                  uuids: sans.filter(san => san.label.startsWith("fcs")).map(san => san.item_id),
-                  aggregated: true,
-                } as FourGraphBox,
-              ],
-            });
+            const fcsSanIds = sans.filter(san => san.label.startsWith("fcs")).map(san => san.item_id);
+            sanTabFactory.setItems(fcsSanIds);
+            sanTabFactory.addSubtab('SAN', 'os-san-power', 'SAN Power', [
+              { metric: 'rx_power', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+              { metric: 'tx_power', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+            ], { setAggregated: true });
+            sanTabFactory.setItems(sans.map(san => san.item_id));
             break;
           }
         }
       }
     }
 
-    if (sanTab.subTabs.length >= 1) {
-      tabs.push(sanTab);
+    if (sanTabFactory.getTabs().length >= 1) {
+      tabs.push(...sanTabFactory.getTabs());
     }
 
+    const lanTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.LINUX, 'lan', lans.map(lan => lan.item_id));
     if (lans.length >= 1) {
 
       let itemProperties = await ItemPropertiesWrapper.getInterfaceAsProperties(lans.map(lan => lan.item_id));
+      const lanOptions = { setAggregated: true, properties: [{ label: "IP", values: itemProperties['ips'] }] };
 
-      lanTab.subTabs.push({
-        title: 'LAN',
-        tabId: 'os-lan',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('lan', 'recv_bytes')
-                .getAggrGraph(CHART_TYPE.area, true, -1),
-              new LinuxMetrics.Metric('lan', 'trans_bytes')
-                .getAggrGraph(CHART_TYPE.area, true, 1)
-            ],
-            uuids: lans.map(lan => lan.item_id),
-            aggregated: true,
-            properties: [
-              {
-                label: "IP",
-                values: itemProperties['ips']
-              }
-            ]
-          } as FourGraphBox,
-          {
-            type: BOX_TYPE.TextBox,
-            styleClass: TEXT_STYLE_CLASS.h2,
-            text: "Packets"
-          } as TextBox,
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('lan', 'recv_packets')
-                .getAggrGraph(CHART_TYPE.area, true, -1),
-              new LinuxMetrics.Metric('lan', 'trans_packets')
-                .getAggrGraph(CHART_TYPE.area, true, 1)
-            ],
-            uuids: lans.map(lan => lan.item_id),
-            aggregated: true,
-            properties: [
-              {
-                label: "IP",
-                values: itemProperties['ips']
-              }
-            ]
-          } as FourGraphBox,
-        ],
-      });
+      const lanTrafficBox = lanTabFactory.buildBox([
+        { metric: 'recv_bytes', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+        { metric: 'trans_bytes', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+      ], BOX_TYPE.FourGraphBox, undefined, lanOptions);
+      const lanPacketsBox = lanTabFactory.buildBox([
+        { metric: 'recv_packets', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+        { metric: 'trans_packets', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+      ], BOX_TYPE.FourGraphBox, undefined, lanOptions);
+
+      lanTabFactory.addContentSubtab('LAN', 'os-lan', 'LAN', [
+        lanTrafficBox,
+        { type: BOX_TYPE.TextBox, styleClass: TEXT_STYLE_CLASS.h2, text: "Packets" } as TextBox,
+        lanPacketsBox,
+      ]);
     }
 
     if (lans.length >= 1) {
@@ -2317,29 +1711,17 @@ export class LinuxServerPage extends LinuxSingleItemPage {
         for (const key in lastValuesLan) {
           const lanError = lastValuesLan[key]?.lan_error;
           if (lanError !== null && lanError >= 0) {
-            lanTab.subTabs.push({
-              title: 'LAN Error',
-              tabId: 'os-lan-error',
-              content: [
-                {
-                  type: BOX_TYPE.FourGraphBox,
-                  metrics: [
-                    new LinuxMetrics.Metric('lan', 'lan_error')
-                      .getAggrGraph(CHART_TYPE.area, true, -1)
-                  ],
-                  uuids: lans.map(lan => lan.item_id),
-                  aggregated: true,
-                } as FourGraphBox,
-              ],
-            });
+            lanTabFactory.addSubtab('LAN', 'os-lan-error', 'LAN Error', {
+              metric: 'lan_error', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items
+            }, { setAggregated: true });
             break;
           }
         }
       }
     }
 
-    if (lanTab.subTabs.length >= 1) {
-      tabs.push(lanTab);
+    if (lanTabFactory.getTabs().length >= 1) {
+      tabs.push(...lanTabFactory.getTabs());
     }
 
     const gpus = await this.objectItemsRepository.find({
@@ -2358,57 +1740,57 @@ export class LinuxServerPage extends LinuxSingleItemPage {
       const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.GPU, "gpu", gpus.map(gpu => gpu.item_id));
       tabFactory.addSubtab("GPU", "os-gpu", "GPU [%]",
         [{ metric: "gpu_util", default: MPDefault.LINE, aggregate: METRIC_AGGREGATE.items }]
-        , undefined, undefined, true
+        , { setAggregated: true }
       );
       tabFactory.addSubtab("GPU", "os-gpu-memory_util", "Memory [%]",
         [{ metric: "memory_util_gpu", default: MPDefault.LINE, aggregate: METRIC_AGGREGATE.items }]
-        , undefined, undefined, true
+        , { setAggregated: true }
       );
       tabFactory.addSubtab("GPU", "os-gpu-memory_activity", "Memory Activity [%]",
         [{ metric: "memory_activity", default: MPDefault.LINE, aggregate: METRIC_AGGREGATE.items }]
-        , undefined, undefined, true
+        , { setAggregated: true }
       );
       tabFactory.addSubtab("GPU", "os-gpu-memory", "Memory Total", [
         { metric: "memory_total", order: 0, color: Color.metric.memory.total, default: MPDefault.AREA_STACKED, aggregate: METRIC_AGGREGATE.items },
-      ], undefined, undefined, true);
+      ], { setAggregated: true });
       tabFactory.addSubtab("GPU", "os-gpu-memory", "Memory Used", [
         { metric: "memory_used", order: 1, color: Color.metric.memory.used, default: MPDefault.AREA_STACKED, aggregate: METRIC_AGGREGATE.items },
-      ], undefined, undefined, true);
+      ], { setAggregated: true });
       tabFactory.addSubtab("GPU", "os-gpu-memory", "Memory Reserved", [
         { metric: "memory_reserved", order: 2, color: Color.metric.memory.reserved, default: MPDefault.AREA_STACKED, aggregate: METRIC_AGGREGATE.items },
-      ], undefined, undefined, true);
+      ], { setAggregated: true });
       tabFactory.addSubtab("GPU", "os-gpu-memory", "Memory Free", [
         { metric: "memory_free", order: 3, color: Color.metric.memory.free, default: MPDefault.AREA_STACKED, aggregate: METRIC_AGGREGATE.items }
-      ], undefined, undefined, true);
+      ], { setAggregated: true });
       tabFactory.addSubtab("GPU", "os-gpu-temp", "Temperature", [
         { metric: "temperature", default: MPDefault.LINE, aggregate: METRIC_AGGREGATE.items }
-      ], undefined, undefined, true);
+      ], { setAggregated: true });
       tabFactory.addSubtab("GPU", "os-gpu-encoder", "Encoder", [
         { metric: "encoder_utilization", default: MPDefault.LINE, aggregate: METRIC_AGGREGATE.items }
-      ], undefined, undefined, true);
+      ], { setAggregated: true });
       tabFactory.addSubtab("GPU", "os-gpu-decoder", "Decoder", [
         { metric: "decoder_utilization", default: MPDefault.LINE, aggregate: METRIC_AGGREGATE.items }
-      ], undefined, undefined, true);
+      ], { setAggregated: true });
       tabFactory.addSubtab("GPU", "os-gpu-power", "Power", [
         { metric: "power_usage", order: 0, color: Color.palette.red, default: MPDefault.AREA_STACKED, aggregate: METRIC_AGGREGATE.items }
-      ], undefined, undefined, true);
+      ], { setAggregated: true });
       tabFactory.addSubtab("GPU", "os-gpu-graphics-clock", "Graphics Clock", [
         { metric: "graphics_clock", default: MPDefault.LINE, aggregate: METRIC_AGGREGATE.items }
-      ], undefined, undefined, true);
+      ], { setAggregated: true });
       tabFactory.addSubtab("GPU", "os-gpu-sm-clock", "SM Clock", [
         { metric: "sm_clock", default: MPDefault.LINE, aggregate: METRIC_AGGREGATE.items }
-      ], undefined, undefined, true);
+      ], { setAggregated: true });
       tabFactory.addSubtab("GPU", "os-gpu-memory-clock", "Memory Clock", [
         { metric: "memory_clock", default: MPDefault.LINE, aggregate: METRIC_AGGREGATE.items }
-      ], undefined, undefined, true);
+      ], { setAggregated: true });
       tabFactory.addSubtab("GPU", "os-gpu-pcie-rx", "PCIe RX", [
         { metric: "pcie_rx", default: MPDefault.LINE, aggregate: METRIC_AGGREGATE.items }
-      ], undefined, undefined, true);
+      ], { setAggregated: true });
       tabFactory.addSubtab("GPU", "os-gpu-pcie-tx", "PCIe TX", [
         { metric: "pcie_tx", default: MPDefault.LINE, aggregate: METRIC_AGGREGATE.items }
-      ], undefined, undefined, true);
+      ], { setAggregated: true });
 
-      tabs.push(...tabFactory.getSubtabs());
+      tabs.push(...tabFactory.getTabs());
 
     }
 
@@ -2429,41 +1811,41 @@ export class LinuxServerPage extends LinuxSingleItemPage {
       const tabFactory = new TabFactory(ClassKey.CONTAINER, HwTypeKey.DOCKER, "container", docker_containers.map(container => container.item_id));
       tabFactory.addSubtab("Docker", "docker-cpu-util", "CPU [%]",
         [{ metric: "cpu_usage", default: MPDefault.LINE, aggregate: METRIC_AGGREGATE.items }]
-        , undefined, undefined, true
+        , { setAggregated: true }
       );
       tabFactory.addSubtab("Docker", "docker-memory-used", "Memory Used", [
         { metric: "memory_used", order: 1, color: Color.metric.memory.used, default: MPDefault.AREA_STACKED, aggregate: METRIC_AGGREGATE.items },
-      ], undefined, undefined, true);
+      ], { setAggregated: true });
       tabFactory.addSubtab("Docker", "docker-memory-free", "Memory Free", [
         { metric: "memory_free", order: 2, color: Color.metric.memory.free, default: MPDefault.AREA_STACKED, aggregate: METRIC_AGGREGATE.items }
-      ], undefined, undefined, true);
+      ], { setAggregated: true });
       tabFactory.addSubtab("Docker", "docker-memory-available", "Memory Available", [
         { metric: "memory_available", order: 0, color: Color.metric.memory.available, default: MPDefault.AREA_STACKED, aggregate: METRIC_AGGREGATE.items },
-      ], undefined, undefined, true);
+      ], { setAggregated: true });
       tabFactory.addSubtab("Docker", "docker-read-io", "Read", [
         { metric: "read_bytes", order: 0, color: Color.metric.data.throughput.read, default: MPDefault.AREA_STACKED, aggregate: METRIC_AGGREGATE.items },
-      ], undefined, undefined, true);
+      ], { setAggregated: true });
       tabFactory.addSubtab("Docker", "docker-write-io", "Write", [
         { metric: "write_bytes", order: 0, color: Color.metric.data.throughput.write, default: MPDefault.AREA_STACKED, aggregate: METRIC_AGGREGATE.items },
-      ], undefined, undefined, true);
+      ], { setAggregated: true });
       tabFactory.addSubtab("Docker", "docker-read-io", "Read IO", [
         { metric: "read_io", order: 0, color: Color.metric.iops.read, default: MPDefault.AREA_STACKED, aggregate: METRIC_AGGREGATE.items },
-      ], undefined, undefined, true);
+      ], { setAggregated: true });
       tabFactory.addSubtab("Docker", "docker-write-io", "Write IO", [
         { metric: "write_io", order: 0, color: Color.metric.iops.write, default: MPDefault.AREA_STACKED, aggregate: METRIC_AGGREGATE.items },
-      ], undefined, undefined, true);
+      ], { setAggregated: true });
       tabFactory.addSubtab("Docker", "docker-lan-in", "LAN In", [
         { metric: "rx_bytes", order: 0, color: Color.metric.network.throughput.read, default: MPDefault.AREA_STACKED, aggregate: METRIC_AGGREGATE.items },
-      ], undefined, undefined, true);
+      ], { setAggregated: true });
       tabFactory.addSubtab("Docker", "docker-lan-out", "LAN Out", [
         { metric: "tx_bytes", order: 0, color: Color.metric.network.throughput.write, default: MPDefault.AREA_STACKED, aggregate: METRIC_AGGREGATE.items },
-      ], undefined, undefined, true);
+      ], { setAggregated: true });
       tabFactory.addSubtab("Docker", "docker-size", "Size", [
         { metric: "size_root_fs", order: 0, color: Color.metric.primary, default: MPDefault.AREA_STACKED, aggregate: METRIC_AGGREGATE.items },
-      ], undefined, undefined, true);
+      ], { setAggregated: true });
       tabFactory.addSubtab("Docker", "docker-size-rw", "Size RW", [
         { metric: "size_rw", order: 0, color: Color.metric.primary, default: MPDefault.AREA_STACKED, aggregate: METRIC_AGGREGATE.items },
-      ], undefined, undefined, true);
+      ], { setAggregated: true });
 
 
       let volumeItems = await this.objectItemsRepository.find({
@@ -2483,10 +1865,10 @@ export class LinuxServerPage extends LinuxSingleItemPage {
         const volumeTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.DOCKER, "volume", volumeItems.map(volume => volume.item_id));
         volumeTabFactory.addSubtab("Docker", "docker-volume-size", "Volumes", [
           { metric: "size", order: 0, color: Color.metric.primary, default: MPDefault.AREA_STACKED, aggregate: METRIC_AGGREGATE.items },
-        ], undefined, undefined, true);
+        ], { setAggregated: true });
       }
 
-      tabs.push(...tabFactory.getSubtabs());
+      tabs.push(...tabFactory.getTabs());
 
     }
 
@@ -2504,60 +1886,31 @@ export class LinuxServerPage extends LinuxSingleItemPage {
     });
 
     if (seas.length >= 1) {
-      tabs.push({
-        title: 'SEA',
-        tabId: 'os-sea',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('sea', 'trans_bytes')
-                .getAggrGraph(CHART_TYPE.area, true, -1),
-              new LinuxMetrics.Metric('sea', 'recv_bytes')
-                .getAggrGraph(CHART_TYPE.area, true, 1)
-            ],
-            uuids: seas.map(sea => sea.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-          {
-            type: BOX_TYPE.TextBox,
-            styleClass: TEXT_STYLE_CLASS.h2,
-            text: "Packets"
-          } as TextBox,
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('sea', 'trans_packets')
-                .getAggrGraph(CHART_TYPE.area, true, -1),
-              new LinuxMetrics.Metric('sea', 'recv_packets')
-                .getAggrGraph(CHART_TYPE.area, true, 1)
-            ],
-            uuids: seas.map(lan => lan.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      const seaTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.LINUX, 'sea', seas.map(sea => sea.item_id));
+      const seaTrafficBox = seaTabFactory.buildBox([
+        { metric: 'trans_bytes', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+        { metric: 'recv_bytes', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+      ], BOX_TYPE.FourGraphBox, undefined, { setAggregated: true });
+      const seaPacketsBox = seaTabFactory.buildBox([
+        { metric: 'trans_packets', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+        { metric: 'recv_packets', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+      ], BOX_TYPE.FourGraphBox, undefined, { setAggregated: true });
+      seaTabFactory.addContentTab('SEA', [
+        seaTrafficBox,
+        { type: BOX_TYPE.TextBox, styleClass: TEXT_STYLE_CLASS.h2, text: "Packets" } as TextBox,
+        seaPacketsBox,
+      ], { tabId: 'os-sea' });
+      tabs.push(...seaTabFactory.getTabs());
     }
 
     const itemProperties_ame = await this.itemPropertiesRepository.findOne({ where: { item_id: this.itemId, property_name: 'ame_ratio' } });
     if ((this.itemId.startsWith('power_') || this.itemId.startsWith('cloud_power')) && itemProperties_ame) {
-      tabs.push({
-        title: 'AME',
-        tabId: 'os-ame',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('server', 'ame_compres')
-                .getAggrGraph(CHART_TYPE.line, false, 1),
-              new LinuxMetrics.Metric('server', 'ame_deficit')
-                .getAggrGraph(CHART_TYPE.line, false, 1)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      const ameTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.LINUX, 'server', [this.itemId]);
+      ameTabFactory.addTab('AME', [
+        { metric: 'ame_compres', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+        { metric: 'ame_deficit', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+      ], { tabId: 'os-ame' });
+      tabs.push(...ameTabFactory.getTabs());
     }
 
     let wlms = await this.objectItemsRepository.find({
@@ -2573,58 +1926,19 @@ export class LinuxServerPage extends LinuxSingleItemPage {
       }
     });
     if (wlms.length >= 1) {
-      const wlmSubTabs: Tab[] = [];
-      wlmSubTabs.push({
-        title: 'CPU',
-        tabId: 'os-wlm-cpu',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('wlm', 'wlm_cpu')
-                .getAggrGraph(CHART_TYPE.area, true, 1)
-            ],
-            uuids: wlms.filter(wlm => wlm.label.indexOf("TOTAL") === -1).map(wlm => wlm.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
-      wlmSubTabs.push({
-        title: 'MEM',
-        tabId: 'os-wlm-mem',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('wlm', 'wlm_mem')
-                .getAggrGraph(CHART_TYPE.area, true, 1)
-            ],
-            uuids: wlms.filter(wlm => wlm.label.indexOf("TOTAL") === -1).map(wlm => wlm.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
-      wlmSubTabs.push({
-        title: 'DKIO',
-        tabId: 'os-wlm-dkio',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('wlm', 'wlm_dkio')
-                .getAggrGraph(CHART_TYPE.area, true, 1)
-            ],
-            uuids: wlms.filter(wlm => wlm.label.indexOf("TOTAL") === -1).map(wlm => wlm.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      const wlmItemIds = wlms.filter(wlm => wlm.label.indexOf("TOTAL") === -1).map(wlm => wlm.item_id);
+      const wlmTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.LINUX, 'wlm', wlmItemIds);
+      wlmTabFactory.addSubtab('WLM', 'os-wlm-cpu', 'CPU', {
+        metric: 'wlm_cpu', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items
+      }, { setAggregated: true });
+      wlmTabFactory.addSubtab('WLM', 'os-wlm-mem', 'MEM', {
+        metric: 'wlm_mem', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items
+      }, { setAggregated: true });
+      wlmTabFactory.addSubtab('WLM', 'os-wlm-dkio', 'DKIO', {
+        metric: 'wlm_dkio', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items
+      }, { setAggregated: true });
 
-      tabs.push({
-        title: 'WLM',
-        content: [],
-        subTabs: wlmSubTabs,
-      });
+      tabs.push(...wlmTabFactory.getTabs());
     }
 
     // ====== ZFS =======
@@ -2638,7 +1952,17 @@ export class LinuxServerPage extends LinuxSingleItemPage {
       });
 
       if (hasZfs) {
-        const subTabsZfs: Tab[] = [];
+        const zfsTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.LINUX, 'zfs_pool', []);
+        // NOTE: ZFS graphs are all forced to the 'day' interval (GRAPH_INTERVAL.day),
+        // same non-standard FourGraphBox.interval override as NFS above - built via
+        // buildBox + a manual interval assignment.
+        const buildZfsBox = (subsystem: string, itemIds: string[], mp: MetricWithDefault[] | MetricWithDefault, options: TabOptions = {}) => {
+          zfsTabFactory.setSubsystem(subsystem);
+          zfsTabFactory.setItems(itemIds);
+          const box = zfsTabFactory.buildBox(mp, BOX_TYPE.FourGraphBox, undefined, options);
+          (box as unknown as { interval: string; }).interval = GRAPH_INTERVAL.day;
+          return box;
+        };
         const zfsConf = await this.itemPropertiesRepository.findOne({
           where: {
             item_id: this.itemId,
@@ -2805,250 +2129,83 @@ export class LinuxServerPage extends LinuxSingleItemPage {
             }
           }
 
-          subTabsZfs.unshift({
-            title: 'CFG',
-            tabId: 'os-zfs-config',
-            content: [
-              poolMirrorDiskTable.generateBox(),
-              diskTable.generateBox()
-            ],
-          });
+          zfsTabFactory.addContentSubtab('ZFS', 'os-zfs-config', 'CFG', [
+            poolMirrorDiskTable.generateBox(),
+            diskTable.generateBox()
+          ]);
         }
 
         // GRAPHS
-        subTabsZfs.push({
-          title: 'Pool IO',
-          tabId: 'os-zfs-pool-io',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('zfs_pool', 'read_iops').getAggrGraph(CHART_TYPE.line, true, -1),
-              new LinuxMetrics.Metric('zfs_pool', 'write_iops').getAggrGraph(CHART_TYPE.line, true, 1)
-            ],
-            uuids: poolIds,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'Pool',
-          } as unknown as FourGraphBox],
-        });
+        zfsTabFactory.addContentSubtab('ZFS', 'os-zfs-pool-io', 'Pool IO', [buildZfsBox('zfs_pool', poolIds, [
+          { metric: 'read_iops', type: CHART_TYPE.line, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+          { metric: 'write_iops', type: CHART_TYPE.line, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+        ], { setAggregated: true, label: 'Pool' })]);
 
-        subTabsZfs.push({
-          title: 'Pool Data',
-          tabId: 'os-zfs-pool-data',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('zfs_pool', 'read_data').getAggrGraph(CHART_TYPE.line, true, -1),
-              new LinuxMetrics.Metric('zfs_pool', 'write_data').getAggrGraph(CHART_TYPE.line, true, 1)
-            ],
-            uuids: poolIds,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'Pool',
-          } as unknown as FourGraphBox],
-        });
+        zfsTabFactory.addContentSubtab('ZFS', 'os-zfs-pool-data', 'Pool Data', [buildZfsBox('zfs_pool', poolIds, [
+          { metric: 'read_data', type: CHART_TYPE.line, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+          { metric: 'write_data', type: CHART_TYPE.line, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+        ], { setAggregated: true, label: 'Pool' })]);
 
-        subTabsZfs.push({
-          title: 'VDEV IO',
-          tabId: 'os-zfs-volume-io',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('zfs_volume', 'read_iops').getAggrGraph(CHART_TYPE.line, true, -1),
-              new LinuxMetrics.Metric('zfs_volume', 'write_iops').getAggrGraph(CHART_TYPE.line, true, 1)
-            ],
-            uuids: volumeIds,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'VDEV',
-            parent: { label: 'Pool', subsystem: 'zfs_pool' },
-          } as unknown as FourGraphBox],
-        });
+        const zfsVolumeParent = { label: 'Pool', subsystem: 'zfs_pool' };
 
-        subTabsZfs.push({
-          title: 'VDEV Data',
-          tabId: 'os-zfs-volume-data',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('zfs_volume', 'read_data').getAggrGraph(CHART_TYPE.line, true, -1),
-              new LinuxMetrics.Metric('zfs_volume', 'write_data').getAggrGraph(CHART_TYPE.line, true, 1)
-            ],
-            uuids: volumeIds,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'VDEV',
-            parent: { label: 'Pool', subsystem: 'zfs_pool' },
-          } as unknown as FourGraphBox],
-        });
+        zfsTabFactory.addContentSubtab('ZFS', 'os-zfs-volume-io', 'VDEV IO', [buildZfsBox('zfs_volume', volumeIds, [
+          { metric: 'read_iops', type: CHART_TYPE.line, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+          { metric: 'write_iops', type: CHART_TYPE.line, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+        ], { setAggregated: true, label: 'VDEV', parent: zfsVolumeParent })]);
 
-        subTabsZfs.push({
-          title: 'Disk IO',
-          tabId: 'os-zfs-disk-io',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('zfs_disk', 'read_iops').getAggrGraph(CHART_TYPE.line, true, -1),
-              new LinuxMetrics.Metric('zfs_disk', 'write_iops').getAggrGraph(CHART_TYPE.line, true, 1)
-            ],
-            uuids: diskIds,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'Disk',
-            parent: { label: 'Pool', subsystem: 'zfs_pool' },
-          } as unknown as FourGraphBox],
-        });
+        zfsTabFactory.addContentSubtab('ZFS', 'os-zfs-volume-data', 'VDEV Data', [buildZfsBox('zfs_volume', volumeIds, [
+          { metric: 'read_data', type: CHART_TYPE.line, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+          { metric: 'write_data', type: CHART_TYPE.line, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+        ], { setAggregated: true, label: 'VDEV', parent: zfsVolumeParent })]);
 
-        subTabsZfs.push({
-          title: 'Disk Data',
-          tabId: 'os-zfs-disk-data',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('zfs_disk', 'read_data').getAggrGraph(CHART_TYPE.line, true, -1),
-              new LinuxMetrics.Metric('zfs_disk', 'write_data').getAggrGraph(CHART_TYPE.line, true, 1)
-            ],
-            uuids: diskIds,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'Disk',
-            parent: { label: 'Pool', subsystem: 'zfs_pool' },
-          } as unknown as FourGraphBox],
-        });
+        zfsTabFactory.addContentSubtab('ZFS', 'os-zfs-disk-io', 'Disk IO', [buildZfsBox('zfs_disk', diskIds, [
+          { metric: 'read_iops', type: CHART_TYPE.line, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+          { metric: 'write_iops', type: CHART_TYPE.line, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+        ], { setAggregated: true, label: 'Disk', parent: zfsVolumeParent })]);
 
-        subTabsZfs.push({
-          title: 'Pool Size',
-          tabId: 'os-zfs-pool-size',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('zfs_pool', 'memory_size').getAggrGraph(CHART_TYPE.line, true, 1)
-            ],
-            uuids: poolIds,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'Pool',
-          } as unknown as FourGraphBox],
-        });
+        zfsTabFactory.addContentSubtab('ZFS', 'os-zfs-disk-data', 'Disk Data', [buildZfsBox('zfs_disk', diskIds, [
+          { metric: 'read_data', type: CHART_TYPE.line, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+          { metric: 'write_data', type: CHART_TYPE.line, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+        ], { setAggregated: true, label: 'Disk', parent: zfsVolumeParent })]);
 
-        subTabsZfs.push({
-          title: 'Pool Alloc',
-          tabId: 'os-zfs-pool-alloc',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('zfs_pool', 'memory_allocated').getAggrGraph(CHART_TYPE.line, true, 1)
-            ],
-            uuids: poolIds,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'Pool',
-          } as unknown as FourGraphBox],
-        });
+        zfsTabFactory.addContentSubtab('ZFS', 'os-zfs-pool-size', 'Pool Size', [buildZfsBox('zfs_pool', poolIds, {
+          metric: 'memory_size', type: CHART_TYPE.line, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items
+        }, { setAggregated: true, label: 'Pool' })]);
 
-        subTabsZfs.push({
-          title: 'Pool Free',
-          tabId: 'os-zfs-pool-free',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('zfs_pool', 'memory_free').getAggrGraph(CHART_TYPE.line, true, 1)
-            ],
-            uuids: poolIds,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'Pool',
-          } as unknown as FourGraphBox],
-        });
+        zfsTabFactory.addContentSubtab('ZFS', 'os-zfs-pool-alloc', 'Pool Alloc', [buildZfsBox('zfs_pool', poolIds, {
+          metric: 'memory_allocated', type: CHART_TYPE.line, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items
+        }, { setAggregated: true, label: 'Pool' })]);
 
-        subTabsZfs.push({
-          title: 'Pool Used %',
-          tabId: 'os-zfs-pool-percent',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('zfs_pool', 'capacity_used_percent').getAggrGraph(CHART_TYPE.line, false, 1)
-            ],
-            uuids: poolIds,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'Pool',
-          } as unknown as FourGraphBox],
-        });
+        zfsTabFactory.addContentSubtab('ZFS', 'os-zfs-pool-free', 'Pool Free', [buildZfsBox('zfs_pool', poolIds, {
+          metric: 'memory_free', type: CHART_TYPE.line, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items
+        }, { setAggregated: true, label: 'Pool' })]);
 
-        subTabsZfs.push({
-          title: 'Pool Fragmentation %',
-          tabId: 'os-zfs-pool-frag-percent',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('zfs_pool', 'fragmentation_percent').getAggrGraph(CHART_TYPE.line, false, 1)
-            ],
-            uuids: poolIds,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'Pool',
-          } as unknown as FourGraphBox],
-        });
+        zfsTabFactory.addContentSubtab('ZFS', 'os-zfs-pool-percent', 'Pool Used %', [buildZfsBox('zfs_pool', poolIds, {
+          metric: 'capacity_used_percent', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items
+        }, { setAggregated: true, label: 'Pool' })]);
 
-        subTabsZfs.push({
-          title: 'VDEV Mem Alloc',
-          tabId: 'os-zfs-volume-mem-alloc',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('zfs_volume', 'memory_allocated').getAggrGraph(CHART_TYPE.line, true, 1)
-            ],
-            uuids: volumeIds,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'VDEV',
-            parent: { label: 'Pool', subsystem: 'zfs_pool' },
-          } as unknown as FourGraphBox],
-        });
+        zfsTabFactory.addContentSubtab('ZFS', 'os-zfs-pool-frag-percent', 'Pool Fragmentation %', [buildZfsBox('zfs_pool', poolIds, {
+          metric: 'fragmentation_percent', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items
+        }, { setAggregated: true, label: 'Pool' })]);
 
-        subTabsZfs.push({
-          title: 'VDEV Mem Free',
-          tabId: 'os-zfs-volume-mem-free',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('zfs_volume', 'memory_free').getAggrGraph(CHART_TYPE.line, true, 1)
-            ],
-            uuids: volumeIds,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'VDEV',
-            parent: { label: 'Pool', subsystem: 'zfs_pool' },
-          } as unknown as FourGraphBox],
-        });
+        zfsTabFactory.addContentSubtab('ZFS', 'os-zfs-volume-mem-alloc', 'VDEV Mem Alloc', [buildZfsBox('zfs_volume', volumeIds, {
+          metric: 'memory_allocated', type: CHART_TYPE.line, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items
+        }, { setAggregated: true, label: 'VDEV', parent: zfsVolumeParent })]);
 
-        subTabsZfs.push({
-          title: 'Cache %',
-          tabId: 'os-zfs-cache',
-          content: [{
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('server', 'hit_percent').getAggrGraph(CHART_TYPE.line, false, 1),
-              new LinuxMetrics.Metric('server', 'ioh_percent').getAggrGraph(CHART_TYPE.line, false, 1),
-              new LinuxMetrics.Metric('server', 'miss_percent').getAggrGraph(CHART_TYPE.line, false, 1),
-              new LinuxMetrics.Metric('server', 'l2hit_percent').getAggrGraph(CHART_TYPE.line, false, 1),
-              new LinuxMetrics.Metric('server', 'l2miss_percent').getAggrGraph(CHART_TYPE.line, false, 1),
-              new LinuxMetrics.Metric('server', 'l2miss_pref').getAggrGraph(CHART_TYPE.line, false, 1),
-            ],
-            uuids: [this.itemId],
-            interval: GRAPH_INTERVAL.day,
-            aggregated: false,
-            label: 'Cache',
-          } as FourGraphBox],
-        });
+        zfsTabFactory.addContentSubtab('ZFS', 'os-zfs-volume-mem-free', 'VDEV Mem Free', [buildZfsBox('zfs_volume', volumeIds, {
+          metric: 'memory_free', type: CHART_TYPE.line, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items
+        }, { setAggregated: true, label: 'VDEV', parent: zfsVolumeParent })]);
 
-        // ZFS tab
-        tabs.push({
-          title: 'ZFS',
-          content: [],
-          subTabs: subTabsZfs,
-        });
+        zfsTabFactory.addContentSubtab('ZFS', 'os-zfs-cache', 'Cache %', [buildZfsBox('server', [this.itemId], [
+          { metric: 'hit_percent', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+          { metric: 'ioh_percent', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+          { metric: 'miss_percent', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+          { metric: 'l2hit_percent', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+          { metric: 'l2miss_percent', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+          { metric: 'l2miss_pref', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+        ], { label: 'Cache' })]);
+
+        tabs.push(...zfsTabFactory.getTabs());
       }
     }
 
@@ -3061,67 +2218,20 @@ export class LinuxServerPage extends LinuxSingleItemPage {
         },
       });
       if (hasPsi) {
-        const subTabsPsi: Tab[] = [];
-        subTabsPsi.push({
-          title: 'CPU',
-          tabId: 'psi-cpu',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new LinuxMetrics.Metric('server', 'psi_cpu_full')
-                  .getAggrGraph(CHART_TYPE.line, false, 1),
-                new LinuxMetrics.Metric('server', 'psi_cpu_some')
-                  .getAggrGraph(CHART_TYPE.line, false, 1),
-              ],
-              uuids: [this.itemId],
-              aggregated: false,
-            } as FourGraphBox,
-          ],
-          help: psiHelp,
-        });
-        subTabsPsi.push({
-          title: 'Memory',
-          tabId: 'psi-mem',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new LinuxMetrics.Metric('server', 'psi_memory_full')
-                  .getAggrGraph(CHART_TYPE.line, false, 1),
-                new LinuxMetrics.Metric('server', 'psi_memory_some')
-                  .getAggrGraph(CHART_TYPE.line, false, 1),
-              ],
-              uuids: [this.itemId],
-              aggregated: false,
-            } as FourGraphBox,
-          ],
-          help: psiHelp,
-        });
-        subTabsPsi.push({
-          title: 'IO',
-          tabId: 'psi-io',
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new LinuxMetrics.Metric('server', 'psi_io_full')
-                  .getAggrGraph(CHART_TYPE.line, false, 1),
-                new LinuxMetrics.Metric('server', 'psi_io_some')
-                  .getAggrGraph(CHART_TYPE.line, false, 1),
-              ],
-              uuids: [this.itemId],
-              aggregated: false,
-            } as FourGraphBox,
-          ],
-          help: psiHelp,
-        });
-        // PSI tab
-        tabs.push({
-          title: 'Pressure',
-          content: [],
-          subTabs: subTabsPsi,
-        });
+        const psiTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.LINUX, 'server', [this.itemId]);
+        psiTabFactory.addSubtab('Pressure', 'psi-cpu', 'CPU', [
+          { metric: 'psi_cpu_full', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+          { metric: 'psi_cpu_some', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+        ], { help: psiHelp });
+        psiTabFactory.addSubtab('Pressure', 'psi-mem', 'Memory', [
+          { metric: 'psi_memory_full', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+          { metric: 'psi_memory_some', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+        ], { help: psiHelp });
+        psiTabFactory.addSubtab('Pressure', 'psi-io', 'IO', [
+          { metric: 'psi_io_full', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+          { metric: 'psi_io_some', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+        ], { help: psiHelp });
+        tabs.push(...psiTabFactory.getTabs());
       }
     }
 
@@ -3174,9 +2284,8 @@ export class LinuxServerPage extends LinuxSingleItemPage {
       });
     }
 
-    const itemPropertiesVolumes = await this.itemPropertiesRepository.findOne({
-      where: { item_id: this.itemId, property_name: 'volgroup_list' }
-    });
+    const properties = await this.itemPropertiesRepository.find({ where: { item_id: this.itemId } });
+    const itemPropertiesVolumes = properties.find(p => p.property_name === 'volgroup_list');
 
     let volumeTable = new Table()
       .addHeader({ value: 'Volume group' })
@@ -3197,7 +2306,7 @@ export class LinuxServerPage extends LinuxSingleItemPage {
     if (itemPropertiesVolumes) {
       let volumeData: {
         [volume_group: string]: {
-          logical_volumes?: { [lv: string]: { filesystem?: string; disks?: string[] } };
+          logical_volumes?: { [lv: string]: { filesystem?: string; disks?: string[]; }; };
           disks?: Record<string, string> | string[];
           filesystems?: string[];
           lun_id?: string[];
@@ -3335,10 +2444,7 @@ export class LinuxServerPage extends LinuxSingleItemPage {
         ]
       };
 
-      if (this.itemPropertiesRepository.findOneBy({
-        property_name: 'volgroup_list',
-        item_id: this.itemId
-      })) {
+      if (properties.find(p => p.property_name === 'volgroup_list')) {
         topologies.push({
           label: "LVM / Filesystem",
           type: "linux-volume",
@@ -3349,14 +2455,12 @@ export class LinuxServerPage extends LinuxSingleItemPage {
       subTabs.push(lvmTab);
     }
 
-    const itemPropertiesLinuxVolumes = await this.itemPropertiesRepository.findOne({
-      where: { item_id: this.itemId, property_name: 'linux_volgroup_list' }
-    });
+    const itemPropertiesLinuxVolumes = properties.find(p => p.property_name === 'linux_volgroup_list');
 
     if (itemPropertiesLinuxVolumes) {
       let volumeData: {
         [volume_group: string]: {
-          logical_volumes?: { [lv: string]: { filesystem?: string; disks?: string[] } };
+          logical_volumes?: { [lv: string]: { filesystem?: string; disks?: string[]; }; };
           disks?: Record<string, string>;
         };
       } = JSON.parse(itemPropertiesLinuxVolumes.property_value);
@@ -3471,6 +2575,18 @@ export class LinuxServerPage extends LinuxSingleItemPage {
           item_id: this.itemId ? this.itemId : undefined
         });
       }
+      if (properties.find(p => p.property_name === 'disk_wwn_topo')) {
+        topologies.push({
+          label: "Disk - Volume",
+          type: "linux-disk-volume",
+          item_id: this.itemId ? this.itemId : undefined
+        });
+        topologies.push({
+          label: "Multipath",
+          type: "linux-disk-volume-multipath",
+          item_id: this.itemId ? this.itemId : undefined
+        });
+      }
     }
     if (fs_usage.length >= 1) {
 
@@ -3479,104 +2595,40 @@ export class LinuxServerPage extends LinuxSingleItemPage {
       const filesystem_label = await ItemPropertiesWrapper.getProperty(itemIds, 'filesystem');
 
 
+      // Same 'day'-interval override hack as NFS/ZFS above.
+      const fsGraphTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.LINUX, 'fs', fs_usage.map(fs_usage_p => fs_usage_p.item_id));
+      const fsGraphOptions = {
+        setAggregated: true, label: 'Mounted on', minInterval: 60,
+        properties: [{ label: "Filesystem", values: filesystem_label }]
+      };
+      const buildFsGraphBox = (mp: MetricWithDefault[] | MetricWithDefault) => {
+        const box = fsGraphTabFactory.buildBox(mp, BOX_TYPE.FourGraphBox, undefined, fsGraphOptions);
+        (box as unknown as { interval: string; }).interval = GRAPH_INTERVAL.day;
+        return box;
+      };
+
       subTabs.push({
         title: 'Total',
         tabId: 'os-fs-total',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('fs', 'fs_total')
-                .getAggrGraph(CHART_TYPE.area, true, 0)
-            ],
-            uuids: fs_usage.map(fs_usage_p => fs_usage_p.item_id),
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'Mounted on',
-            minInterval: 60,
-            properties: [
-              {
-                label: "Filesystem",
-                values: filesystem_label
-              }
-            ]
-          } as unknown as FourGraphBox,
-        ],
+        content: [buildFsGraphBox({ metric: 'fs_total', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items })],
       });
 
       subTabs.push({
         title: 'Used',
         tabId: 'os-fs-used',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('fs', 'fs_used')
-                .getAggrGraph(CHART_TYPE.area, true, 0)
-            ],
-            uuids: fs_usage.map(fs_usage_p => fs_usage_p.item_id),
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'Mounted on',
-            minInterval: 60,
-            properties: [
-              {
-                label: "Filesystem",
-                values: filesystem_label
-              }
-            ]
-          } as unknown as FourGraphBox,
-        ],
+        content: [buildFsGraphBox({ metric: 'fs_used', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items })],
       });
 
       subTabs.push({
         title: 'Available',
         tabId: 'os-fs-available',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('fs', 'fs_available')
-                .getAggrGraph(CHART_TYPE.area, true, 0)
-            ],
-            uuids: fs_usage.map(fs_usage_p => fs_usage_p.item_id),
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'Mounted on',
-            minInterval: 60,
-            properties: [
-              {
-                label: "Filesystem",
-                values: filesystem_label
-              }
-            ]
-          } as unknown as FourGraphBox,
-        ],
+        content: [buildFsGraphBox({ metric: 'fs_available', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items })],
       });
 
       subTabs.push({
         title: 'Usage %',
         tabId: 'os-fs-usage',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('fs', 'fs_usage')
-                .getAggrGraph(CHART_TYPE.line, false, 1),
-            ],
-            uuids: itemIds,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'Mounted on',
-            minInterval: 60,
-            properties: [
-              {
-                label: "Filesystem",
-                values: filesystem_label
-              }
-            ]
-          } as unknown as FourGraphBox,
-        ],
+        content: [buildFsGraphBox({ metric: 'fs_usage', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items })],
       });
     }
 
@@ -3648,6 +2700,7 @@ export class LinuxServerPage extends LinuxSingleItemPage {
       //   });
       // }
     } else if (this.itemId.startsWith('Linux_')) {
+      const availaibleProps = properties.find(p => p.property_name === 'syslog');
       tabs.push({
         title: 'Logs',
         content: [{
@@ -3658,7 +2711,8 @@ export class LinuxServerPage extends LinuxSingleItemPage {
             parent: false,
             severity: true
           },
-          source: "linux"
+          source: "linux",
+          available: availaibleProps ? availaibleProps.property_value === 'false' ? false : true : true //needs to be true if no property is found, because the default is true
         } as LogRequestBox],
       });
     }
@@ -3682,16 +2736,36 @@ export class LinuxServerPage extends LinuxSingleItemPage {
         .addHeader({ value: 'Alias', trim: false })
         .addHeader({ value: 'Attributes', trim: false })
         .addHeader({ value: 'Paths', trim: false, linuxMpath: true });
-      let MultipathLines: { [item_id: string]: { wwid: string; alias: string; attributes: string; paths: string; }; } = JSON.parse(itemPropertiesMultiLin.property_value);
+      let MultipathLines: { [item_id: string]: { wwid: string; alias: string; attributes: string; paths: string; status?: string; }; } = JSON.parse(itemPropertiesMultiLin.property_value);
+      // older agents don't send the status - show the column only when at least one disk has it
+      const hasStatus = Object.values(MultipathLines).some((line) => !!line.status);
+      if (hasStatus) {
+        LinuxMultiTable.addHeader({ value: 'Status' });
+      }
       for (const itemId in MultipathLines) {
         const line = MultipathLines[itemId];
         let formattedPaths = line.paths.replace(/\//g, '\n').trimEnd();
-        LinuxMultiTable.addRow([
+        const row: ITableColumn[] = [
           { order: 0, value: line.wwid },
           { order: 1, value: line.alias },
           { order: 2, value: line.attributes },
           { order: 3, value: formattedPaths },
-        ]);
+        ];
+        if (hasStatus) {
+          const status = (line.status ?? '').trim();
+          let statusColor: string | undefined;
+          if (status.includes('OK')) {
+            statusColor = Color.linux.status.ok;
+          }
+          else if (status.includes('Critical')) {
+            statusColor = Color.linux.status.critical;
+          }
+          else if (status.includes('Warning')) {
+            statusColor = Color.linux.status.warning;
+          }
+          row.push({ order: 4, value: status, bgColor: statusColor });
+        }
+        LinuxMultiTable.addRow(row);
       }
       tabs.push({
         title: 'Multipath',
@@ -3785,16 +2859,13 @@ export class LinuxServerPage extends LinuxSingleItemPage {
     }
 
     // Mapping table
-    let mapping = new Mapping(this.itemId, MappingType.storage);
-    if (await mapping.isExists()) {
-      tabs.push(
-        await mapping.genTab()
-      );
+    let mapping = await Mapping.getMappingTab(this.itemId);
+    if (mapping) {
+      tabs.push(mapping);
     }
 
     // other self monitoring tabs
-    const selfMonitoringItem = await getSelfMonitoringAgent();
-    if (selfMonitoringItem && selfMonitoringItem.item_id === this.itemId) {
+    if (isSelfMonitoring) {
       const tasksPage = await (new ApplicationTasksPage()).getPage();
       tabs = tabs.concat(tasksPage.tabs);
 
@@ -3930,299 +3001,49 @@ export class LinuxMetrics {
   };
 }
 
-export class LinuxOldMetrics {
-  static Metric = class extends Metric {
-    subsystem: string = 'server';
-
-    init() {
-      const metric = MetricClass.getMetric(ClassKey.VIRTUALIZATION, HwTypeKey.LINUX, this.subsystem, this.metric);
-      if (metric) {
-        Object.assign(this, metric);
-      }
-      return this;
-    }
-  };
-
-  static CpuSysMetric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'cpu_sys';
-    order: number = 2;
-    color: string = Color.linux.metric.cpu.sys;
-  };
-
-  static CpuUsrMetric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'cpu_usr';
-    order: number = 3;
-    color: string = Color.linux.metric.cpu.usr;
-  };
-
-  static CpuWaitMetric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'cpu_wait';
-    order: number = 1;
-    color: string = Color.linux.metric.cpu.wait;
-  };
-
-  static CpuStolenMetric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'cpu_stolen';
-    order: number = 0;
-    color: string = Color.linux.metric.cpu.stolen;
-  };
-
-  static CpuIdleMetric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'cpu_idle';
-    order: number = 4;
-    color: string = Color.linux.metric.cpu.idle;
-  };
-
-  static CpuUtilPercentMetric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'cpu_util';
-    order: number = 2;
-    color: string = Color.linux.metric.cpu.util;
-  };
+// Plain metric params for the 'server' subsystem, fed through GraphBuilder.addMetric()
+// (which merges in the registry definition and resolves the color) rather than
+// hand-written Metric subclasses.
+export const LinuxOldMetrics: Record<string, Partial<Metric> & { metric: string; }> = {
+  cpuSys: { type: CHART_TYPE.area, stacked: true, metric: 'cpu_sys', order: 2, color: Color.linux.metric.cpu.sys },
+  cpuUsr: { type: CHART_TYPE.area, stacked: true, metric: 'cpu_usr', order: 3, color: Color.linux.metric.cpu.usr },
+  cpuWait: { type: CHART_TYPE.area, stacked: true, metric: 'cpu_wait', order: 1, color: Color.linux.metric.cpu.wait },
+  cpuStolen: { type: CHART_TYPE.area, stacked: true, metric: 'cpu_stolen', order: 0, color: Color.linux.metric.cpu.stolen },
+  cpuIdle: { type: CHART_TYPE.area, stacked: true, metric: 'cpu_idle', order: 4, color: Color.linux.metric.cpu.idle },
+  cpuUtilPercent: { type: CHART_TYPE.line, stacked: false, metric: 'cpu_util', order: 2, color: Color.linux.metric.cpu.util },
 
   // LAN
-  static SendBytesMetric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = true;
-    metric: string = 'send_bytes';
-    order: number = 3;
-    color: string = Color.metric.network.throughput.write;
-  };
-
-  static ReceivedBytesMetric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = true;
-    metric: string = 'received_bytes';
-    order: number = 3;
-    color: string = Color.metric.network.throughput.read;
-  };
+  sendBytes: { type: CHART_TYPE.line, stacked: true, metric: 'send_bytes', order: 3, color: Color.metric.network.throughput.write },
+  receivedBytes: { type: CHART_TYPE.line, stacked: true, metric: 'received_bytes', order: 3, color: Color.metric.network.throughput.read },
 
   // MEM
-  static MemoryTotalMetric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'mem_total';
-    order: number = 8;
-    color: string = Color.linux.metric.memory.total;
-  };
-  static Memory2Metric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'mem2';
-    order: number = 7;
-    color: string = Color.linux.metric.memory.mem2;
-  };
-  static MemoryFreeMetric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = true;
-    metric: string = 'mem_free';
-    order: number = 5;
-    color: string = Color.linux.metric.memory.free;
-  };
-  static Memory4Metric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = true;
-    metric: string = 'mem4';
-    order: number = 3;
-    color: string = Color.linux.metric.memory.mem4;
-  };
-  static MemoryUsedMetric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = true;
-    metric: string = 'mem_used';
-    order: number = 2;
-    color: string = Color.linux.metric.memory.used;
-  };
-  static MemoryFSCacheMetric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = true;
-    metric: string = 'mem_fs_cache';
-    order: number = 4;
-    color: string = Color.linux.metric.memory.cache;
-  };
-  static MemoryUtilPercentMetric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'mem_util';
-    order: number = 4;
-    color: string = Color.linux.metric.memory.util;
-  };
-  static MemoryWTSizeMetric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = true;
-    metric: string = 'wtsize';
-    order: number = 6;
-    color: string = Color.linux.metric.memory.wtsize;
-  };
+  memoryTotal: { type: CHART_TYPE.line, stacked: false, metric: 'mem_total', order: 8, color: Color.linux.metric.memory.total },
+  memory2: { type: CHART_TYPE.line, stacked: false, metric: 'mem2', order: 7, color: Color.linux.metric.memory.mem2 },
+  memoryFree: { type: CHART_TYPE.line, stacked: true, metric: 'mem_free', order: 5, color: Color.linux.metric.memory.free },
+  memory4: { type: CHART_TYPE.line, stacked: true, metric: 'mem4', order: 3, color: Color.linux.metric.memory.mem4 },
+  memoryUsed: { type: CHART_TYPE.line, stacked: true, metric: 'mem_used', order: 2, color: Color.linux.metric.memory.used },
+  memoryFSCache: { type: CHART_TYPE.line, stacked: true, metric: 'mem_fs_cache', order: 4, color: Color.linux.metric.memory.cache },
+  memoryUtilPercent: { type: CHART_TYPE.line, stacked: false, metric: 'mem_util', order: 4, color: Color.linux.metric.memory.util },
+  memoryWTSize: { type: CHART_TYPE.line, stacked: true, metric: 'wtsize', order: 6, color: Color.linux.metric.memory.wtsize },
 
-  //PGS
-  static Paging1Metric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = true;
-    metric: string = 'pgs1';
-    order: number = 5;
-    color: string = Color.linux.metric.pages.pgs1;
-  };
-  static Paging2Metric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = true;
-    metric: string = 'pgs2';
-    order: number = 5;
-    color: string = Color.linux.metric.pages.pgs2;
-  };
-  static Paging3Metric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = true;
-    metric: string = 'pgs3';
-    order: number = 5;
-    color: string = Color.linux.metric.pages.pgs3;
-  };
-  static Paging4Metric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = true;
-    metric: string = 'pgs4';
-    order: number = 5;
-    color: string = Color.linux.metric.pages.pgs4;
-  };
+  // PGS
+  paging1: { type: CHART_TYPE.line, stacked: true, metric: 'pgs1', order: 5, color: Color.linux.metric.pages.pgs1 },
+  paging2: { type: CHART_TYPE.line, stacked: true, metric: 'pgs2', order: 5, color: Color.linux.metric.pages.pgs2 },
+  paging3: { type: CHART_TYPE.line, stacked: true, metric: 'pgs3', order: 5, color: Color.linux.metric.pages.pgs3 },
+  paging4: { type: CHART_TYPE.line, stacked: true, metric: 'pgs4', order: 5, color: Color.linux.metric.pages.pgs4 },
+};
 
-}
-
-export class SolarisOldMetrics {
-  static Metric = class extends Metric {
-    subsystem: string = 'osagent_zone';
-
-    init() {
-      const metric = MetricClass.getMetric(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, this.subsystem, this.metric);
-      if (metric) {
-        Object.assign(this, metric);
-      }
-      return this;
-    }
-  };
-
-  // CPU OS
-  static CpuSystemMetric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'cpu_system';
-    order: number = 2;
-    color: string = Color.linux.metric.cpu.sys;
-  };
-
-  static CpuUserMetric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'cpu_user';
-    order: number = 3;
-    color: string = Color.linux.metric.cpu.usr;
-  };
-
-  static CpuWaitMetric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'cpu_wait';
-    order: number = 1;
-    color: string = Color.linux.metric.cpu.wait;
-  };
-
-  static CpuIdleMetric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.area;
-    stacked: boolean = true;
-    metric: string = 'cpu_idle';
-    order: number = 4;
-    color: string = Color.linux.metric.cpu.idle;
-  };
-
-  // CPU Queue
-  static LogicalCpuMetric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'virtual_p';
-    order: number = 1;
-    color: string = Color.linux.metric.cpu.virtual;
-  };
-
-  static LoadCpuMetric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'load';
-    order: number = 1;
-    color: string = Color.linux.metric.cpu.load;
-  };
-
-  static BlockedCpuMetric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = false;
-    metric: string = 'blocked_p';
-    order: number = 1;
-    color: string = Color.linux.metric.cpu.blocked;
-  };
-
-  // MEM OS
-  static MemoryFreeMetric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = true;
-    metric: string = 'mem_free';
-    order: number = 1;
-    color: string = Color.linux.metric.memory.free;
-  };
-
-  static MemoryUsedMetric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = true;
-    metric: string = 'mem_used';
-    order: number = 1;
-    color: string = Color.linux.metric.memory.used;
-  };
-  static MemoryFSCacheMetric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = true;
-    metric: string = 'mem_in_use_client';
-    order: number = 1;
-    color: string = Color.linux.metric.memory.client;
-  };
-
-  //PGS
-  static Paging1Metric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = true;
-    metric: string = 'pgs1';
-    order: number = 5;
-    color: string = Color.linux.metric.pages.pgs1;
-  };
-  static Paging2Metric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = true;
-    metric: string = 'pgs2';
-    order: number = 5;
-    color: string = Color.linux.metric.pages.pgs2;
-  };
-  static Paging3Metric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = true;
-    metric: string = 'pgs3';
-    order: number = 5;
-    color: string = Color.linux.metric.pages.pgs3;
-  };
-  static Paging4Metric = class extends this.Metric {
-    type: ChartType = CHART_TYPE.line;
-    stacked: boolean = true;
-    metric: string = 'pgs4';
-    order: number = 5;
-    color: string = Color.linux.metric.pages.pgs4;
-  };
-
+/**
+ * Builds a merged (registry definition + declared params) metrics array for the
+ * Linux 'server' subsystem, keyed into LinuxOldMetrics.
+ */
+export function buildLinuxMetrics(...keys: (keyof typeof LinuxOldMetrics)[]): Metric[] {
+  const gb = new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.LINUX, 'server');
+  for (const key of keys) {
+    const m = LinuxOldMetrics[key];
+    gb.addMetric(m.metric, m.type, m.stacked, m.order, m.color);
+  }
+  return gb.getMetrics() as Metric[];
 }
 
 //Linux server groups
@@ -4278,6 +3099,7 @@ export class LinuxGroupFolder extends LinuxgroupsSubsystemFolder {
       }
     });
     if (sGroup) {
+      sGroup.server_group_items = sGroup.server_group_items?.filter(sgi => !sgi.item_id.startsWith('nohmc_'));
       if (sGroup.server_group_items && sGroup.server_group_items.length) {
         menuItems.push(
           new MenuLink(
@@ -4311,7 +3133,6 @@ export class LinuxServergrouptotalsPage extends LinuxgroupsPage {
 
   async getPage() {
 
-    let tabs: Tab[] = [];
     let title = "Totals";
 
     let servers = (await this.serverGroupRepository.findOne({
@@ -4331,74 +3152,22 @@ export class LinuxServergrouptotalsPage extends LinuxgroupsPage {
 
     const ids = (await ACLCheck.filterObjectItemsWithRequest(this.request, servers)).map(it => it.item_id);
 
-    tabs.push({
-      title: 'CPU',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new LinuxMetrics.Metric('server', 'cpu_util')
-              .getAggrGraph(CHART_TYPE.line, false, 0, METRIC_AGGREGATE.items)
-          ],
-          uuids: ids,
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.LINUX, 'server', ids);
+    const options = { setAggregated: true };
 
-    tabs.push({
-      title: 'Memory Used %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new LinuxMetrics.Metric('server', 'mem_util')
-              .getAggrGraph(CHART_TYPE.line, false, 0, METRIC_AGGREGATE.items)
-          ],
-          uuids: ids,
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('CPU', { metric: 'cpu_util', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, options);
+    tabFactory.addTab('Memory Used %', { metric: 'mem_util', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, options);
+    tabFactory.addTab('Memory Used', { metric: 'mem_used', type: CHART_TYPE.area, stacked: true, order: 0 }, options);
+    tabFactory.addTab('Memory Free', { metric: 'mem_free', type: CHART_TYPE.area, stacked: true, order: 0 }, options);
 
-    tabs.push({
-      title: 'Memory Used',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new LinuxMetrics.Metric('server', 'mem_used')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: ids,
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'Memory Free',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new LinuxMetrics.Metric('server', 'mem_free')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: ids,
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 
 }
 
 
-export class LinuxServergroupPage extends LinuxgroupsPage {
+export class LinuxServergroupPage extends LinuxgroupsPage implements HasPerformanceIngredients {
   subsystem: string = 'server';
 
   constructor(
@@ -4409,75 +3178,8 @@ export class LinuxServergroupPage extends LinuxgroupsPage {
     super(itemId, request);
   };
 
-  async getPage() {
-    let item = await this.objectItemsRepository.findOneBy({
-      hw_type: "linux",
-      subsystem: this.subsystem,
-      item_id: this.itemId,
-    });
-    let title = 'VM ' + (item !== null ? item.label : this.itemId);
-
-    let tabs: Tab[] = [];
-    if (this.itemId.startsWith('Linux_')) {
-      tabs.push({
-        title: 'CPU OS',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxOldMetrics.CpuIdleMetric().init(),
-              new LinuxOldMetrics.CpuUsrMetric().init(),
-              new LinuxOldMetrics.CpuSysMetric().init(),
-              new LinuxOldMetrics.CpuWaitMetric().init(),
-              new LinuxOldMetrics.CpuStolenMetric().init(),
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
-    }
-    else {
-      tabs.push({
-        title: 'CPU OS',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxOldMetrics.CpuSysMetric().init(),
-              new LinuxOldMetrics.CpuUsrMetric().init(),
-              new LinuxOldMetrics.CpuWaitMetric().init(),
-              new LinuxOldMetrics.CpuIdleMetric().init(),
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
-    }
-
-    if (this.itemId.startsWith('Linux_')) {
-      tabs.push({
-        title: 'CPU Queue',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('server', 'logical_processors')
-                .getGraph(CHART_TYPE.line, false, 1, Color.linux.processors),
-              new LinuxMetrics.Metric('server', 'load_avrg')
-                .getGraph(CHART_TYPE.line, false, 1, Color.linux.cpu.load),
-              new LinuxMetrics.Metric('server', 'blocked_processes')
-                .getGraph(CHART_TYPE.line, false, 1, Color.linux.cpu.blocked.processes),
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
-    }
-
-    let jobs = await this.objectItemsRepository.find({
+  async buildBoxIngredients(): Promise<{ itemIds: string[]; properties: GraphTableProperty[]; filterProperties: string[]; builder: GraphBuilder; }> {
+    const jobs = await this.objectItemsRepository.find({
       where: {
         hw_type: "linux",
         subsystem: 'job',
@@ -4490,155 +3192,103 @@ export class LinuxServergroupPage extends LinuxgroupsPage {
       }
     });
 
-    const jobCommands = await ItemPropertiesWrapper.getProperty(jobs.map(job => job.item_id), 'command');
-    const jobUsers = await ItemPropertiesWrapper.getProperty(jobs.map(job => job.item_id), 'user');
+    const jobIds = jobs.map(job => job.item_id);
+    const jobPropertyValues = await ItemPropertiesWrapper.getProperties(jobIds, ['command', 'user']);
+    const jobCommands: Record<string, GraphTablePropertyItem> = {};
+    const jobUsers: Record<string, GraphTablePropertyItem> = {};
+    for (const jobId of jobIds) {
+      jobCommands[jobId] = { value: jobPropertyValues[jobId]?.command };
+      jobUsers[jobId] = { value: jobPropertyValues[jobId]?.user };
+    }
+    const jobStartProperty = await GraphBuilder.addCreatedAtAsProperty('Start', jobIds);
 
-    if (jobs.length >= 1) {
+    const usernameProperty: GraphTableProperty = { label: 'Username', values: jobUsers };
+    const processProperty: GraphTableProperty = { label: 'Process', values: jobCommands };
+    const filterProperties = ['Username'];
+    const properties = [usernameProperty, processProperty, jobStartProperty];
+
+    const builder = new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.LINUX, 'job')
+      .addMetric('time_difference')
+      .addMetric('rss')
+      .addItems(jobIds)
+      .setAggregated()
+      .addProperty(usernameProperty)
+      .addProperty(processProperty)
+      .addProperty(jobStartProperty)
+      .setFilterProperties(filterProperties)
+      .setTimeRanges([GRAPH_INTERVAL.day, GRAPH_INTERVAL.week, GRAPH_INTERVAL.month])
+      .setNameColumnLabel('PID')
+      .addUrl();
+
+    return { itemIds: jobIds, properties, filterProperties, builder };
+  }
+
+  async getPage() {
+    let item = await this.objectItemsRepository.findOneBy({
+      hw_type: "linux",
+      subsystem: this.subsystem,
+      item_id: this.itemId,
+    });
+    let title = 'VM ' + (item !== null ? item.label : this.itemId);
+
+    let tabs: Tab[] = [];
+    const sgTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.LINUX, 'server', [this.itemId]);
+    if (this.itemId.startsWith('Linux_')) {
+      sgTabFactory.addTab('CPU OS', [
+        { metric: 'cpu_idle', type: CHART_TYPE.area, stacked: true, order: 4, color: Color.linux.metric.cpu.idle },
+        { metric: 'cpu_usr', type: CHART_TYPE.area, stacked: true, order: 3, color: Color.linux.metric.cpu.usr },
+        { metric: 'cpu_sys', type: CHART_TYPE.area, stacked: true, order: 2, color: Color.linux.metric.cpu.sys },
+        { metric: 'cpu_wait', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.linux.metric.cpu.wait },
+        { metric: 'cpu_stolen', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.linux.metric.cpu.stolen },
+      ]);
+    }
+    else {
+      sgTabFactory.addTab('CPU OS', [
+        { metric: 'cpu_sys', type: CHART_TYPE.area, stacked: true, order: 2, color: Color.linux.metric.cpu.sys },
+        { metric: 'cpu_usr', type: CHART_TYPE.area, stacked: true, order: 3, color: Color.linux.metric.cpu.usr },
+        { metric: 'cpu_wait', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.linux.metric.cpu.wait },
+        { metric: 'cpu_idle', type: CHART_TYPE.area, stacked: true, order: 4, color: Color.linux.metric.cpu.idle },
+      ]);
+    }
+
+    if (this.itemId.startsWith('Linux_')) {
+      sgTabFactory.addTab('CPU Queue', [
+        { metric: 'logical_processors', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.linux.processors },
+        { metric: 'load_avrg', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.linux.cpu.load },
+        { metric: 'blocked_processes', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.linux.cpu.blocked.processes },
+      ]);
+    }
+    tabs.push(...sgTabFactory.getTabs());
+    sgTabFactory.clearFactory();
+
+    const { itemIds: jobIds, builder: jobBuilder } = await this.buildBoxIngredients();
+
+    if (jobIds.length >= 1) {
+      const jobBox = await jobBuilder.generatePerformanceBox();
+
       tabs.push({
         title: 'Job',
-        content: [
-          {
-            type: BOX_TYPE.TextBox,
-            styleClass: TEXT_STYLE_CLASS.h2,
-            text: "JOB CPU"
-          } as TextBox,
-          {
-            type: BOX_TYPE.MultiGraphBox,
-            graphs: [
-              {
-                metrics: [
-                  new LinuxMetrics.Metric('job', 'time_difference')
-                    .getAggrGraph(CHART_TYPE.area, true, 1)
-                ],
-                uuids: jobs.map(job => job.item_id),
-                aggregated: true,
-                interval: GRAPH_INTERVAL.day,
-                label: 'PID',
-                properties: [
-                  {
-                    label: "User",
-                    values: jobUsers
-                  },
-                  {
-                    label: "Command",
-                    values: jobCommands
-                  }
-                ]
-              },
-              {
-                metrics: [
-                  new LinuxMetrics.Metric('job', 'time_difference')
-                    .getAggrGraph(CHART_TYPE.area, true, 1)
-                ],
-                uuids: jobs.map(job => job.item_id),
-                aggregated: true,
-                interval: GRAPH_INTERVAL.week,
-                label: 'PID',
-                properties: [
-                  {
-                    label: "User",
-                    values: jobUsers
-                  },
-                  {
-                    label: "Command",
-                    values: jobCommands
-                  }
-                ]
-              },
-            ],
-          } as MultiGraphBox<GraphBaseInterval>,
-          {
-            type: BOX_TYPE.TextBox,
-            styleClass: TEXT_STYLE_CLASS.h2,
-            text: "Job Memory"
-          } as TextBox,
-          {
-            type: BOX_TYPE.MultiGraphBox,
-            graphs: [
-              {
-                metrics: [
-                  new LinuxMetrics.Metric('job', 'rss')
-                    .getAggrGraph(CHART_TYPE.area, true, 1)
-                ],
-                uuids: jobs.map(job => job.item_id),
-                aggregated: true,
-                interval: GRAPH_INTERVAL.day,
-                label: 'PID',
-                properties: [
-                  {
-                    label: "User",
-                    values: jobUsers
-                  },
-                  {
-                    label: "Command",
-                    values: jobCommands
-                  }
-                ]
-              },
-              {
-                metrics: [
-                  new LinuxMetrics.Metric('job', 'rss')
-                    .getAggrGraph(CHART_TYPE.area, true, 1)
-                ],
-                uuids: jobs.map(job => job.item_id),
-                aggregated: true,
-                interval: GRAPH_INTERVAL.week,
-                label: 'PID',
-                properties: [
-                  {
-                    label: "User",
-                    values: jobUsers
-                  },
-                  {
-                    label: "Command",
-                    values: jobCommands
-                  }
-                ]
-              },
-            ],
-          } as MultiGraphBox<GraphBaseInterval>,
-        ],
+        content: [jobBox],
         help: {
           text: 'How it works?',
           url: 'https://xormon.com/job-top.php'
         }
       });
     }
+  
 
     if (this.itemId.startsWith('Linux_')) {
-      tabs.push({
-        title: 'Memory',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxOldMetrics.MemoryFreeMetric().init(),
-              new LinuxOldMetrics.MemoryUsedMetric().init(),
-              new LinuxOldMetrics.MemoryFSCacheMetric().init(),
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      sgTabFactory.addTab('Memory', [
+        { metric: 'mem_free', type: CHART_TYPE.line, stacked: true, order: 5, color: Color.linux.metric.memory.free },
+        { metric: 'mem_used', type: CHART_TYPE.line, stacked: true, order: 2, color: Color.linux.metric.memory.used },
+        { metric: 'mem_fs_cache', type: CHART_TYPE.line, stacked: true, order: 4, color: Color.linux.metric.memory.cache },
+      ]);
     }
 
-    tabs.push({
-      title: 'Paging In/Out',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new LinuxMetrics.Metric('server', 'pgs2')
-              .getGraph(CHART_TYPE.line, false, 1, Color.linux.metric.pages.pgs2),
-            new LinuxMetrics.Metric('server', 'pgs1')
-              .getGraph(CHART_TYPE.line, false, -1, Color.linux.metric.pages.pgs1),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    sgTabFactory.addTab('Paging In/Out', [
+      { metric: 'pgs2', type: CHART_TYPE.line, stacked: false, order: 1, color: Color.linux.metric.pages.pgs2 },
+      { metric: 'pgs1', type: CHART_TYPE.line, stacked: false, order: -1, color: Color.linux.metric.pages.pgs1 },
+    ]);
 
     /*    const pgs = await ItemPropertiesWrapper.getProperty(this.itemId, 'pgs');
               properties: [
@@ -4648,22 +3298,13 @@ export class LinuxServergroupPage extends LinuxgroupsPage {
                },
               ]
     */
-    tabs.push({
-      title: 'Paging %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new LinuxMetrics.Metric('server', 'pgs4')
-              .getGraph(CHART_TYPE.line, false, 0, Color.linux.metric.pages.pgs4),
-            //new LinuxOldMetrics.Paging4Metric().init(),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
+    sgTabFactory.addTab('Paging %', {
+      metric: 'pgs4', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.linux.metric.pages.pgs4
+      //new LinuxOldMetrics.Paging4Metric().init(),
     });
     /*             new LinuxOldMetrics.Paging3Metric().init(), */
+    tabs.push(...sgTabFactory.getTabs());
+    sgTabFactory.clearFactory();
 
     let lans = await this.objectItemsRepository.find({
       where: {
@@ -4678,38 +3319,21 @@ export class LinuxServergroupPage extends LinuxgroupsPage {
       }
     });
     if (lans.length >= 1) {
-      tabs.push({
-        title: 'LAN',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('lan', 'recv_bytes')
-                .getAggrGraph(CHART_TYPE.area, true, -1),
-              new LinuxMetrics.Metric('lan', 'trans_bytes')
-                .getAggrGraph(CHART_TYPE.area, true, 1)
-            ],
-            uuids: lans.map(lan => lan.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-          {
-            type: BOX_TYPE.TextBox,
-            styleClass: TEXT_STYLE_CLASS.h2,
-            text: "Packets"
-          } as TextBox,
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('lan', 'recv_packets')
-                .getAggrGraph(CHART_TYPE.area, true, -1),
-              new LinuxMetrics.Metric('lan', 'trans_packets')
-                .getAggrGraph(CHART_TYPE.area, true, 1)
-            ],
-            uuids: lans.map(lan => lan.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      const sgLanTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.LINUX, 'lan', lans.map(lan => lan.item_id));
+      const sgLanTrafficBox = sgLanTabFactory.buildBox([
+        { metric: 'recv_bytes', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+        { metric: 'trans_bytes', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+      ], BOX_TYPE.FourGraphBox, undefined, { setAggregated: true });
+      const sgLanPacketsBox = sgLanTabFactory.buildBox([
+        { metric: 'recv_packets', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+        { metric: 'trans_packets', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+      ], BOX_TYPE.FourGraphBox, undefined, { setAggregated: true });
+      sgLanTabFactory.addContentTab('LAN', [
+        sgLanTrafficBox,
+        { type: BOX_TYPE.TextBox, styleClass: TEXT_STYLE_CLASS.h2, text: "Packets" } as TextBox,
+        sgLanPacketsBox,
+      ]);
+      tabs.push(...sgLanTabFactory.getTabs());
     }
 
     let sans = await this.objectItemsRepository.find({
@@ -4725,58 +3349,24 @@ export class LinuxServergroupPage extends LinuxgroupsPage {
       }
     });
     if (sans.length >= 1) {
-      tabs.push({
-        title: 'SAN',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('san', 'recv_bytes')
-                .getAggrGraph(CHART_TYPE.area, true, -1),
-              new LinuxMetrics.Metric('san', 'trans_bytes')
-                .getAggrGraph(CHART_TYPE.area, true, 1)
-            ],
-            uuids: sans.map(san => san.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      const sgSanTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.LINUX, 'san', sans.map(san => san.item_id));
+      sgSanTabFactory.addTab('SAN', [
+        { metric: 'recv_bytes', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+        { metric: 'trans_bytes', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+      ], { setAggregated: true });
 
-      tabs.push({
-        title: 'SAN IO',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('san', 'iops_in')
-                .getAggrGraph(CHART_TYPE.area, true, -1),
-              new LinuxMetrics.Metric('san', 'iops_out')
-                .getAggrGraph(CHART_TYPE.area, true, 1)
-            ],
-            uuids: sans.map(san => san.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
-    }
+      sgSanTabFactory.addTab('SAN IO', [
+        { metric: 'iops_in', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+        { metric: 'iops_out', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+      ], { setAggregated: true });
+      tabs.push(...sgSanTabFactory.getTabs());
+      sgSanTabFactory.clearFactory();
 
-    if (sans.length >= 1) {
-      tabs.push({
-        title: 'SAN Latency',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('san', 'resp_t_r')
-                .getAggrGraph(CHART_TYPE.line, false, -1),
-              new LinuxMetrics.Metric('san', 'resp_t_w')
-                .getAggrGraph(CHART_TYPE.line, false, 1)
-            ],
-            uuids: sans.map(san => san.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      sgSanTabFactory.addTab('SAN Latency', [
+        { metric: 'resp_t_r', type: CHART_TYPE.line, stacked: false, order: -1, aggregate: METRIC_AGGREGATE.items },
+        { metric: 'resp_t_w', type: CHART_TYPE.line, stacked: false, order: 1, aggregate: METRIC_AGGREGATE.items },
+      ], { setAggregated: true });
+      tabs.push(...sgSanTabFactory.getTabs());
     }
 
     let seas = await this.objectItemsRepository.find({
@@ -4792,38 +3382,21 @@ export class LinuxServergroupPage extends LinuxgroupsPage {
       }
     });
     if (seas.length >= 1) {
-      tabs.push({
-        title: 'SEA',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('sea', 'trans_bytes')
-                .getAggrGraph(CHART_TYPE.area, true, -1),
-              new LinuxMetrics.Metric('sea', 'recv_bytes')
-                .getAggrGraph(CHART_TYPE.area, true, 1)
-            ],
-            uuids: seas.map(sea => sea.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-          {
-            type: BOX_TYPE.TextBox,
-            styleClass: TEXT_STYLE_CLASS.h2,
-            text: "Packets"
-          } as TextBox,
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new LinuxMetrics.Metric('sea', 'trans_packets')
-                .getAggrGraph(CHART_TYPE.area, true, -1),
-              new LinuxMetrics.Metric('sea', 'recv_packets')
-                .getAggrGraph(CHART_TYPE.area, true, 1)
-            ],
-            uuids: seas.map(lan => lan.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      const sgSeaTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.LINUX, 'sea', seas.map(sea => sea.item_id));
+      const sgSeaTrafficBox = sgSeaTabFactory.buildBox([
+        { metric: 'trans_bytes', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+        { metric: 'recv_bytes', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+      ], BOX_TYPE.FourGraphBox, undefined, { setAggregated: true });
+      const sgSeaPacketsBox = sgSeaTabFactory.buildBox([
+        { metric: 'trans_packets', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+        { metric: 'recv_packets', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+      ], BOX_TYPE.FourGraphBox, undefined, { setAggregated: true });
+      sgSeaTabFactory.addContentTab('SEA', [
+        sgSeaTrafficBox,
+        { type: BOX_TYPE.TextBox, styleClass: TEXT_STYLE_CLASS.h2, text: "Packets" } as TextBox,
+        sgSeaPacketsBox,
+      ]);
+      tabs.push(...sgSeaTabFactory.getTabs());
     }
 
     const itemProperties = await this.itemPropertiesRepository.findOne({ where: { item_id: this.itemId, property_name: 'FS' } });

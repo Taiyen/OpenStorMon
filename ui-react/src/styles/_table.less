@@ -1,3 +1,21 @@
+// ───────────────────────────────────────────────────────────────────────────
+// Table WIDTH / DISPLAY classes (CSS-level — distinct from widthOptions.mode,
+// which is the JS engine that sizes COLUMNS, not the table box):
+//   (no class)  → .ant-table-wrapper { width: min-content } — table hugs its
+//                 content width (centered by an ancestor .text-center).
+//   .xm-table-with-toolbar → inline-block wrapper; groups XmTableUtil + the table
+//                 at the table's content width so the toolbar aligns to its edge.
+//                 Turns into a full-width block around a .xm-table-stretch table.
+//   .xm-table-stretch      → table fills 100% of its container (XmTable `stretch` prop).
+//   .xm-table-fit          → inline-table, auto width, min-width unset (niche fit).
+//   .xm-table-fitwidth     → forces the antd scroll viewports to the engine total
+//                 (--xm-fit-width) so a fitting fixed-layout table's last column can't
+//                 clip on the right. Added by XmTable only when total <= parentWidth.
+// (Box tables use no dedicated class — they are min-content and centred by the
+//  ancestor .text-center that BoxPage wraps every box in; box feature styles are
+//  scoped to .xm-col / .xm-inline / .pivot-table in boxParts/table/table.less.)
+// Each is defined ONCE below (search the class name) — this block is just the map.
+// ───────────────────────────────────────────────────────────────────────────
 body {
   .ant-table {
     max-height: 100%;
@@ -17,11 +35,16 @@ body {
       }
     }
 
-    .ant-table-body table {
+    // `.ant-table-body` is the scroll.y DOM, `.ant-table-content` the one without it. Both are
+    // needed everywhere below, or a table with no `scroll.y` keeps antd's `cellPaddingBlockSM`
+    // and its rows come out 2px taller than everyone else's.
+    .ant-table-body table,
+    .ant-table-content table {
       height: 1px;
     }
 
     .ant-table-body table,
+    .ant-table-content table,
     .ant-table-container {
 
       >.ant-table-tbody,
@@ -32,24 +55,48 @@ body {
 
           // stop empty filter result to expand table
           &.ant-table-placeholder>td {
-            padding: 0 4px; // probably depends on some less variable
+            padding: 0 var(--ant-table-cell-padding-inline-sm, 6px);
           }
 
           >.ant-table-cell {
-            padding: 0 0.5em;
+            // Horizontal padding is deliberately NOT set here — it belongs to the Table
+            // `cellPaddingInlineSM` token (ThemeProvider), so a th, a virtual td, a
+            // no-scroll td and this one all get the same value, and CELL_PADDING_PX in
+            // measureColumns.ts can mirror it for the width engine.
+            //
+            // This selector reaches ONLY the body of a plain scroll.y table. The
+            // `padding: 0 0.5em` that used to be here had the right value but on that one
+            // variant alone, which made it wider than every other cell and forced the
+            // engine to reserve the larger of the two for every column. Only the block axis
+            // of that shorthand is kept, so row heights don't change.
+            padding-block: 0;
             text-wrap: nowrap;
             // overflow: hidden;
 
-            // chrome supports since v105, FF from v121
+            // :has() only on the subject with a simple argument, other forms make Chrome
+            // restyle the whole page on every DOM change (see CLAUDE.md)
             &:has(.ant-form-item, .xm-bg-color-cell, .port-hs-state) {
               padding: 0;
-              height: 100%;
+            }
 
-              >div,
-              .xm-bg-color-cell,
-              .port-hs-state {
-                height: 100%;
-              }
+            // td only: on the virtual (flex) cell a height disables stretch, the cell then
+            // stays at the top of a taller row
+            &:is(td):has(.ant-form-item, .xm-bg-color-cell, .port-hs-state) {
+              height: 100%;
+            }
+
+            >div.ant-form-item,
+            >div:has(.ant-form-item, .xm-bg-color-cell, .port-hs-state),
+            .xm-cell-fill,
+            .xm-bg-color-cell,
+            .port-hs-state {
+              height: 100%;
+            }
+
+            // not on every bg cell: flex would left-align the heatmap's bare number
+            .xm-cell-fill>.xm-bg-color-cell {
+              display: flex;
+              align-items: center;
             }
 
             &.xm-col-no-pad {
@@ -105,6 +152,13 @@ body {
     overflow: hidden;
     text-overflow: '';
     text-wrap: nowrap;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  // The modal "…" button must keep its size next to the shrinking text.
+  .xm-cell-modal-btn {
+    flex: 0 0 auto;
   }
 
   // Fixes Alerting Enabled column alignment
@@ -116,10 +170,19 @@ body {
 .ant-table-row-level-0,
 .ant-table-row {
   .ant-table-cell {
-    &:has(.xm-item-option-detail) {
-      .xm-item-option-detail {
-        margin-right: 0;
-      }
+    .xm-item-option-detail {
+      margin-right: 0;
+    }
+
+    // Keep the unit right-aligned but on ONE line. The dropdown style floats the
+    // unit right; in a narrow fixed-width (virtual) cell that float drops below
+    // the label. Lay the label + unit out with space-between instead (float is
+    // ignored on a flex item), so the unit stays at the right edge without
+    // wrapping under. Mirrors the select-option treatment in _select.less.
+    div:has(> .xm-item-option-detail) {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
     }
 
     // Alerts - History - Targets (prevents overflow)
@@ -150,13 +213,41 @@ body {
   }
 }
 
+// Reset the min-width the browser/rc-table puts on the inner <table> so OUR column
+// widths (width engine + <col> widths) stay authoritative.
 table {
   min-width: 0 !important;
 }
 
-// Prevents tables to fill entire space
+// Prevents tables from filling the whole container — antd tables shrink to content
+// width by default here. Global (all antd tables). Works with .xm-table{max-width:100%}
+// (XmTable.less) and the .xm-table-stretch / .xm-table-fit opt-ins that override it.
+// It also prevents default table behavior in some cases, so tableLayout="fixed" must be used
+// if set widths are not obeyed.
 .ant-table-wrapper {
   width: min-content;
+}
+
+// Bordered-virtual right-clip. antd sizes the scroll viewport (container /
+// sticky header / virtual body holder) a few px (colCount+1) NARROWER than the sum of
+// the engine's fixed <col> widths, so the last column clips on the right with no
+// horizontal scroll. Force those internal VIEWPORTS to the engine total (published by
+// XmTable as --xm-fit-width) so viewport == columns. XmTable only adds the class when
+// the table fits (total <= parentWidth), so a wide/scrolling table is never forced
+// wider than its container. Distinct from the unrelated pre-existing .xm-table-fit.
+.xm-table-fitwidth {
+
+  // The outer wrapper is pinned only for caller-measured tables (.xm-table-fitwidth-pin): a
+  // self-measuring fill/none table observes that element, and a pin would hide every shrink.
+  &.xm-table-fitwidth-pin,
+  .ant-table-wrapper,
+  .ant-table,
+  .ant-table-container,
+  .ant-table-header,
+  .ant-table-body,
+  .ant-table-tbody-virtual-holder {
+    min-width: var(--xm-fit-width);
+  }
 }
 
 // Forces header to align with body, but never wider than the viewport: min(max-content, 100%)
@@ -177,6 +268,24 @@ body .xm-table-header-group .ant-table-wrapper {
   .ant-table-wrapper {
     margin-bottom: 1px; // Fixes horizontal scroll spacing, 0 causes vertical scrollbar
   }
+}
+
+// The header table carries one <col> more than the body: antd's scrollbar cell, sized to
+// the measured vertical scrollbar. That cell is EMPTY yet inherits the cell padding
+// (cellPaddingInlineSM, 6px per side) and, when bordered, a border-inline-end — so it
+// cannot render narrower than ~12.7px. Under `table-layout: auto` a <col> width is only a
+// hint: the used width is max(hint, min-content). Once the scrollbar is thinner than that
+// floor, the cell takes the difference from the flexible columns and the header ends up
+// narrower than the body, column for column.
+//
+// Firefox is where it shows: its scrollbar is ~6px, well under the floor. Chrome's ~15px
+// clears it, so max() picks the hint and nothing is stolen. Plain-only too: `fixed`
+// honours the <col> outright, which is why the virtual path never desynced.
+// !important rather than a specificity race with antd's own
+// `.ant-table-wrapper .ant-table.ant-table-small .ant-table-cell` — the cell is empty, so
+// there is nothing this could take room from.
+body .ant-table-wrapper .ant-table .ant-table-header .ant-table-cell-scrollbar {
+  padding-inline: 0 !important;
 }
 
 // Fixes visible unnecesarry vertical scrollbar in tables
@@ -214,15 +323,20 @@ body .xm-table-header-group .ant-table-wrapper {
 .ant-table-cell {
   &:has(.xm-hs) {
     text-align: center;
+    justify-content: center;
+  }
 
-    div {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-    }
+  div:has(.xm-hs) {
+    display: flex;
+    justify-content: center;
+    align-items: center;
   }
 
   .xm-icon-wrap {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
     line-height: 1.15em;
   }
 
@@ -230,6 +344,17 @@ body .xm-table-header-group .ant-table-wrapper {
     vertical-align: middle;
     font-size: 1.15em;
     overflow: visible;
+  }
+}
+
+.xm-hs-filter-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  vertical-align: top;
+
+  .xm-hs {
+    display: block;
   }
 }
 
@@ -245,11 +370,14 @@ body .xm-table-header-group .ant-table-wrapper {
   text-wrap: nowrap;
 }
 
-.xm-table-flex-col {
+.xm-table-with-toolbar {
   display: inline-block;
   max-width: 100%;
-  margin: 0 auto;
-  // padding-right: 7px;
+
+  &:has(.xm-table-stretch) {
+    display: block;
+    width: 100%;
+  }
 }
 
 .xm-cell-wrapper {
@@ -261,42 +389,45 @@ body .xm-table-header-group .ant-table-wrapper {
 
 .xm-cell-modal-btn {
   align-self: center;
-  padding: 0;
-  // height: 18px !important;
+  margin-left: auto;
+  padding: 0 0 0 0.125em;
+  height: 1.5em;
 }
 
-.xm-graph {
-  .xm-grid {
-    width: 100%;
-
-    table {
-      width: 100%;
-      min-width: unset !important;
-    }
-  }
-}
-
+// Content of the "show full value" modal opened from an overflowing cell. MUST be
+// global (unscoped) — the modal portals to document.body, OUTSIDE .xm-table, so a
+// scoped rule wouldn't reach it. Single home; do not re-add under a box wrapper.
 .xm-cell-modal {
   white-space: pre;
   overflow: auto;
   max-width: 80vw;
   max-height: 70vh;
   padding: 1em;
-
-  &-btn {
-    margin-left: auto;
-    padding: 0 0 0 0.125em;
-    height: 1.5em;
-  }
 }
 
-.xm-table-fill {
+// Set via the XmTable `stretch` prop (not a raw className). Stretches the table to
+// 100% of its container; distinct from the width engine's widthOptions.mode:'fill'.
+.xm-table-stretch {
   width: 100%;
 }
 
-body .xm-grid.xm-table-fill {
+body .xm-table.xm-table-stretch {
   table {
     width: 100%;
     min-width: unset !important;
   }
+}
+
+// Stretch, PLAIN path — needed because rc-table writes an INLINE `width: <scroll.x>px` on
+// the <table> whenever scroll.x is numeric (XmTable's engineFixedScrollX), which beats the
+// non-!important rule above. Virtual needs nothing: rc's own useWidthColumns scales the
+// columns up to the measured width, and forcing 100% there would desync its <table> header
+// from its div rows. Both gates matter:
+//   .xm-table-fitwidth  XmTable adds it only while the engine total FITS — a wider table
+//                       must scroll, and a fixed layout would compress it instead.
+//   :not(:has(…virtual)) plain only, per above.
+// Same trade-off as engineFixedScrollX in XmTable: a capped column is drawn wider than
+// computed, so it stops clipping while its "…→ modal" button still shows.
+body .xm-table-fitwidth .xm-table.xm-table-stretch:not(:has(.ant-table-tbody-virtual)) table {
+  width: 100% !important;
 }

@@ -1,16 +1,14 @@
 import { FortigateDevicesummaryPage } from './FortigateDevicesummaryPage';
 import { FortigateHealthstatusPage } from './FortigateHealthstatusPage';
-import { FortigateDataPage } from './FortigateDataPage';
-import { FortigatePacketPage } from './FortigatePacketPage';
+import { FortigateDevicetotalsPage } from './FortigateDevicetotalsPage';
 
 export const Fortigate = {
   DevicesummaryPage: FortigateDevicesummaryPage,
   HealthstatusPage: FortigateHealthstatusPage,
-  DataPage: FortigateDataPage,
-  PacketPage: FortigatePacketPage,
+  DevicetotalsPage: FortigateDevicetotalsPage,
 };
 
-export { FortigateDevicesummaryPage, FortigateHealthstatusPage, FortigateDataPage, FortigatePacketPage };
+export { FortigateDevicesummaryPage, FortigateHealthstatusPage, FortigateDevicetotalsPage };
 export { FortigateSummaryStatusTable } from './FortigateSummaryStatusTable';
 export { FortigateSummaryWanTable } from './FortigateSummaryWanTable';
 export { FortigateSummaryFabricSection } from './FortigateSummaryFabricSection';

@@ -123,6 +123,12 @@ export class FortigateCollector {
     if (cmdbSwitches.size > 0) {
       managedSwitches = this.mergeManagedSwitchIdentity(managedSwitches, cmdbSwitches);
     }
+    // Backfill per-port description (Cisco-style port alias) from the same
+    // CMDB payload; /status has no `description` field on any firmware.
+    const cmdbPortDescriptions = this.normalizeCmdbManagedSwitchPortDescriptions(p1.cmdbManagedSwitch);
+    if (cmdbPortDescriptions.size > 0) {
+      managedSwitches = this.mergeManagedSwitchPortDescriptions(managedSwitches, cmdbPortDescriptions);
+    }
     const managedAps = this.normalizeManagedAps(p1.managedAps);
 
     const capabilities: FortigateCapabilities = {
@@ -876,9 +882,10 @@ export class FortigateCollector {
   // switch-controller/managed-switch/port-stats (7.4+ counter source)
   // ===========================================================================
   // Payload shapes (post-unwrap), all handled:
-  //   - array:      [{ serial|switch-id|name, ports: { portName: {...} } }]  (7.4)
-  //   - map:        { "<serial|switch-id>": { ports: {...} }, ... }          (7.6)
-  //   - single row: { serial, ports: {...} }
+  //   - array:        [{ serial|switch-id|name, ports: { portName: {...} } }]  (7.4)
+  //   - map:          { "<serial|switch-id>": { ports: {...} }, ... }          (7.6)
+  //   - single row:   { serial, ports: {...} }
+  //   - vdom=* array: [{ "<serial>": { ports }, vdom }, ...] (per-VDOM maps)
   // Returns an alias index (serial / switch_id / switch-id / name / map-key)
   // -> ports block so the merge can match a /status switch by whichever
   // identifier the firmware exposes.
@@ -896,26 +903,27 @@ export class FortigateCollector {
     return out;
   }
 
-  /** Normalize a /port-stats payload into rows: an array passes through; an
-   *  object that directly carries a `ports` block is a single row; otherwise
-   *  it is treated as a serial/switch-id keyed map and its object-valued
-   *  entries become rows with the map key injected as `__key` (string meta
-   *  keys merged by `unwrapEnvelope` are skipped). */
+  /** Normalize a /port-stats payload into rows. Each container is either a switch
+   *  row (carries a `ports` block directly) or a serial/switch-id keyed map whose
+   *  object-valued entries become rows with the map key injected as `__key`
+   *  (string meta keys merged by `unwrapEnvelope`, e.g. `vdom`, are skipped). A
+   *  `vdom=*` response is a top-level array of such maps, so we expand every
+   *  container the same way regardless of array vs single object. */
   private toPortStatsRows(payload: unknown): Array<Record<string, unknown>> {
-    if (Array.isArray(payload)) {
-      return payload.filter(
-        (v): v is Record<string, unknown> =>
-          !!v && typeof v === 'object' && !Array.isArray(v),
-      );
-    }
-    const obj = this.objectBlock(payload);
-    if (!obj) return [];
-    if (this.objectBlock(obj.ports)) return [obj];
+    const containers = Array.isArray(payload) ? payload : [payload];
     const rows: Array<Record<string, unknown>> = [];
-    for (const [key, value] of Object.entries(obj)) {
-      const inner = this.objectBlock(value);
-      if (!inner) continue;
-      rows.push(inner.__key === undefined ? { ...inner, __key: key } : inner);
+    for (const container of containers) {
+      const obj = this.objectBlock(container);
+      if (!obj) continue;
+      if (this.objectBlock(obj.ports)) {
+        rows.push(obj);
+        continue;
+      }
+      for (const [key, value] of Object.entries(obj)) {
+        const inner = this.objectBlock(value);
+        if (!inner) continue;
+        rows.push(inner.__key === undefined ? { ...inner, __key: key } : inner);
+      }
     }
     return rows;
   }
@@ -1049,33 +1057,102 @@ export class FortigateCollector {
     });
   }
 
+  // cmdb/switch-controller/managed-switch — per-port description (CMDB
+  // `ports[].description`, e.g. Cisco-style port alias). The /status monitor
+  // endpoint used by normalizeManagedSwitches() does not carry this field.
+  // Keyed by serial -> port name -> description (name matched the same way
+  // as the monitor-side `interface_name`: FortiOS CMDB field is `port-name`,
+  // with `q_origin_key` as a fallback on some builds).
+  private normalizeCmdbManagedSwitchPortDescriptions(
+    payload: unknown,
+  ): Map<string, Map<string, string>> {
+    const out = new Map<string, Map<string, string>>();
+    for (const row of this.toArray<Record<string, unknown>>(payload)) {
+      const serial = this.pickStr(row, 'sn', 'serial');
+      if (!serial || !Array.isArray(row.ports)) continue;
+      const portMap = new Map<string, string>();
+      for (const p of row.ports as unknown[]) {
+        if (!p || typeof p !== 'object') continue;
+        const pr = p as Record<string, unknown>;
+        const name = this.pickStr(pr, 'port-name', 'port_name', 'q_origin_key');
+        const description = this.pickStr(pr, 'description');
+        if (!name || !description) continue;
+        portMap.set(name, description);
+      }
+      if (portMap.size > 0) out.set(serial, portMap);
+    }
+    return out;
+  }
+
+  /** Backfill CMDB port descriptions without overwriting existing values. */
+  private mergeManagedSwitchPortDescriptions(
+    switches: FortigateManagedSwitch[],
+    descByPortBySerial: Map<string, Map<string, string>>,
+  ): FortigateManagedSwitch[] {
+    return switches.map(sw => {
+      const descByPort = sw.serial ? descByPortBySerial.get(sw.serial) : undefined;
+      if (!descByPort || !sw.ports?.length) return sw;
+      return {
+        ...sw,
+        ports: sw.ports.map(port => {
+          const description = port.interface_name ? descByPort.get(port.interface_name) : undefined;
+          return description ? { ...port, description: port.description ?? description } : port;
+        }),
+      };
+    });
+  }
+
   // ===========================================================================
   // switch-controller/managed-switch/health
   // ===========================================================================
   // Map keyed by serial (older FW) or switch-id (7.4+); value has `summary`.
   // Matched back via lookupSwitchHealth(); key kept as health_alias. Meta keys
   // injected by unwrapEnvelope (serial/version/...) lack `summary` -> skipped.
+  //
+  // Payload shapes handled (all post-unwrap):
+  //   - single map:      { "<serial>": { summary: {...} }, ... }        (bare call)
+  //   - array of maps:   [ { "<serial>": { summary }, vdom }, ... ]     (vdom=*)
+  //
+  // The health entry value carries NO serial, so the map key (serial on old FW,
+  // switch-id/alias on 7.4+) is the only join handle. Across VDOMs that alias is
+  // NOT guaranteed unique (two VDOMs may each label a switch "Switch01"), so a
+  // vdom=* fetch would collide alias keys and mis-assign CPU/mem. We therefore
+  // index each entry under a VDOM-scoped key (`<vdom>\0<alias>`) in addition to
+  // the plain alias (first-wins) so lookupSwitchHealth can disambiguate by VDOM.
   private normalizeManagedSwitchHealth(
     payload: unknown,
   ): Map<string, Partial<FortigateManagedSwitch>> {
     const out = new Map<string, Partial<FortigateManagedSwitch>>();
-    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return out;
-    for (const [key, entry] of Object.entries(payload as Record<string, unknown>)) {
-      if (!key || !entry || typeof entry !== 'object') continue;
-      const summary = (entry as Record<string, unknown>).summary;
-      if (!summary || typeof summary !== 'object') continue;
-      const s = summary as Record<string, unknown>;
-      out.set(key, {
-        health_alias: key,
-        cpu_usage: this.num((s.cpu as Record<string, unknown>)?.value),
-        mem_usage: this.num((s.memory as Record<string, unknown>)?.value),
-        temperature: this.num((s.temperature as Record<string, unknown>)?.value),
-        uptime: this.num((s.uptime as Record<string, unknown>)?.value),
-        fan_status: this.parseFanStatus(s.fan),
-        overall_health: this.str(s.overall),
-      });
+    const blocks = Array.isArray(payload) ? payload : [payload];
+    for (const block of blocks) {
+      if (!block || typeof block !== 'object' || Array.isArray(block)) continue;
+      const b = block as Record<string, unknown>;
+      const vdom = this.str(b.vdom);
+      for (const [key, entry] of Object.entries(b)) {
+        if (!key || !entry || typeof entry !== 'object') continue;
+        const summary = (entry as Record<string, unknown>).summary;
+        if (!summary || typeof summary !== 'object') continue;
+        const s = summary as Record<string, unknown>;
+        const parsed: Partial<FortigateManagedSwitch> = {
+          health_alias: key,
+          cpu_usage: this.num((s.cpu as Record<string, unknown>)?.value),
+          mem_usage: this.num((s.memory as Record<string, unknown>)?.value),
+          temperature: this.num((s.temperature as Record<string, unknown>)?.value),
+          uptime: this.num((s.uptime as Record<string, unknown>)?.value),
+          fan_status: this.parseFanStatus(s.fan),
+          overall_health: this.str(s.overall),
+        };
+        if (vdom) out.set(this.switchHealthKey(vdom, key), parsed);
+        if (!out.has(key)) out.set(key, parsed);
+      }
     }
     return out;
+  }
+
+  /** VDOM-scoped health map key. NUL separator can never occur in a VDOM name or
+   *  switch alias, so it cannot clash with a plain alias key. */
+  private switchHealthKey(vdom: string, alias: string): string {
+    return `${vdom}\u0000${alias}`;
   }
 
   /** Fan: legacy `fan.value`, 7.4+ `fan1`/`fan2`/... — worst-of (first non-OK). */
@@ -1094,16 +1171,24 @@ export class FortigateCollector {
     return sawFan ? 'OK' : undefined;
   }
 
-  /** Match a switch to its health entry by serial, switch-id, then name. */
+  /** Match a switch to its health entry by serial, switch-id, then name.
+   *  VDOM-scoped keys are tried first so that two VDOMs sharing an alias (e.g.
+   *  both labelling a switch "Switch01") never cross-assign under vdom=*; the
+   *  plain-alias keys remain as a fallback for bare / single-VDOM responses. */
   private lookupSwitchHealth(
     sw: FortigateManagedSwitch,
     healthByKey: Map<string, Partial<FortigateManagedSwitch>>,
   ): Partial<FortigateManagedSwitch> | undefined {
-    for (const k of [sw.serial, sw.switch_id, sw.name]) {
-      if (k) {
-        const h = healthByKey.get(k);
+    const ids = [sw.serial, sw.switch_id, sw.name].filter((k): k is string => !!k);
+    if (sw.vdom) {
+      for (const k of ids) {
+        const h = healthByKey.get(this.switchHealthKey(sw.vdom, k));
         if (h) return h;
       }
+    }
+    for (const k of ids) {
+      const h = healthByKey.get(k);
+      if (h) return h;
     }
     return undefined;
   }

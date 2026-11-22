@@ -1,71 +1,77 @@
-import { ConfPorterDTO } from "@xormon/common/confporter.dto";
+import { ConfPorterDTO } from "@dto/confporter.dto";
 import { getDataSource } from "@xormon/config/dataSource";
-import { ACL } from "@xormon/entity/acl.entity";
-import { CustomGroup } from "@xormon/entity/customGroup.entity";
-import { CustomGroupFolder } from "@xormon/entity/customGroupFolder.entity";
-import { HwEventDeviceGroup } from "@xormon/entity/deviceGroupHwAlerting.entity";
-import { HostCfg } from "@xormon/entity/hostcfg.entity"
-import { HostcfgRelation } from "@xormon/entity/hostcfgRelation.entity";
-import { ItemGroup } from "@xormon/entity/itemGroup.entity";
-import { ItemGroupItem } from "@xormon/entity/itemGroupItem.entity";
-import { ItemRelation } from "@xormon/entity/itemRelation.entity";
-import { Ldap } from "@xormon/entity/ldap.entity";
-import { LdapGroup } from "@xormon/entity/ldapGroup.entity";
-import { MailGroup } from "@xormon/entity/mailGroup.entity";
-import { MicroserviceVariables } from "@xormon/entity/microserviceVariables.entity";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
-import { ServerGroup } from "@xormon/entity/serverGroup.entity";
-import { Setting } from "@xormon/entity/setting.entity";
-import { StorageGroup } from "@xormon/entity/storageGroup.entity";
-import { StorageGroupDevice } from "@xormon/entity/storageGroupDevice.entity";
-import { Version } from "@xormon/entity/version.entity";
+import { ACL } from "@entity/acl.entity";
+import { CustomGroup } from "@entity/customGroup.entity";
+import { CustomGroupFolder } from "@entity/customGroupFolder.entity";
+import { HwEventDeviceGroup } from "@entity/deviceGroupHwAlerting.entity";
+import { HostCfg } from "@entity/hostcfg.entity";
+import { HostcfgRelation } from "@entity/hostcfgRelation.entity";
+import { ItemGroup } from "@entity/itemGroup.entity";
+import { ItemGroupItem } from "@entity/itemGroupItem.entity";
+import { ItemRelation } from "@entity/itemRelation.entity";
+import { Ldap } from "@entity/ldap.entity";
+import { LdapGroup } from "@entity/ldapGroup.entity";
+import { MailGroup } from "@entity/mailGroup.entity";
+import { MicroserviceVariables } from "@entity/microserviceVariables.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
+import { ServerGroup } from "@entity/serverGroup.entity";
+import { Setting } from "@entity/setting.entity";
+import { StorageGroup } from "@entity/storageGroup.entity";
+import { StorageGroupDevice } from "@entity/storageGroupDevice.entity";
+import { Version } from "@entity/version.entity";
 import * as fs from "fs";
 import { App } from "../configuration/App";
-import { User } from "@xormon/entity/user.entity";
-import { Export } from "@xormon/entity/export.entity";
-import { Report } from "@xormon/entity/report.entity";
-import { Group } from "@xormon/entity/group.entity";
-import { ReportItem } from "@xormon/entity/reportItem.entity";
-import { UserGroups } from "@xormon/entity/userGroups.entity";
+import { User } from "@entity/user.entity";
+import { Export } from "@entity/export.entity";
+import { Report } from "@entity/report.entity";
+import { Group } from "@entity/group.entity";
+import { ReportItem } from "@entity/reportItem.entity";
+import { UserGroups } from "@entity/userGroups.entity";
 import { JsonToCsvToJsonConverter } from "./jsonToCsvToJsonConvertor";
 import { spawnSync } from "child_process";
 import * as tar from 'tar';
 import * as readline from 'readline';
-import { GroupLdapGroup } from "@xormon/entity/groupLdapGroup.entity";
-import { ServerGroupItems } from "@xormon/entity/serverGroupItems.entity";
-import { HeatmapTier } from "@xormon/entity/heatmapTier.entity";
-import { HeatmapTierItem } from "@xormon/entity/heatmapTierItem.entity";
-import { Alerting } from "@xormon/entity/alerting.entity";
-import { AlertingGroup } from "@xormon/entity/alertingGroup.entity";
-import { AdminGroup } from "@xormon/entity/adminGroup.entity";
+import { GroupLdapGroup } from "@entity/groupLdapGroup.entity";
+import { ServerGroupItems } from "@entity/serverGroupItems.entity";
+import { HeatmapTier } from "@entity/heatmapTier.entity";
+import { HeatmapTierItem } from "@entity/heatmapTierItem.entity";
+import { Alerting } from "@entity/alerting.entity";
+import { AlertingGroup } from "@entity/alertingGroup.entity";
+import { AdminGroup } from "@entity/adminGroup.entity";
 import { FindOptionsWhere, FindOptionsWhereProperty, In, IsNull, Not, Repository } from "typeorm";
-import { ReportMailGroup } from "@xormon/entity/reportMailgroup.entity";
+import { ReportMailGroup } from "@entity/reportMailgroup.entity";
 import { XormonException } from "@xormon/exception/xormon.exception";
 import { HttpStatus } from "@nestjs/common";
 import { ColumnMetadata } from "typeorm/metadata/ColumnMetadata";
-import { StorageGroupRegex } from "@xormon/entity/storageGroupRegex.entity";
-import { Dashboard } from "@xormon/entity/dashboard.entity";
-import { DashboardFolder } from "@xormon/entity/dashboardFolder.entity";
-import { DashboardGroup } from "@xormon/entity/dashboardGroup.entity";
-import { DashboardItem } from "@xormon/entity/dashboardItem.entity";
+import { StorageGroupRegex } from "@entity/storageGroupRegex.entity";
+import { Dashboard } from "@entity/dashboard.entity";
+import { DashboardFolder } from "@entity/dashboardFolder.entity";
+import { DashboardGroup } from "@entity/dashboardGroup.entity";
+import { DashboardItem } from "@entity/dashboardItem.entity";
 import { Microservice } from "../microservices/Microservice";
 import { MetricsTableService } from "../metrics/metricsTable.service";
-import { AlertingMailGroup } from "@xormon/entity/alertingMailGroup.entity";
+import { AlertingMailGroup } from "@entity/alertingMailGroup.entity";
 import { TableGenerator } from "../metrics/TableGenerator";
-import { Tag } from "@xormon/entity/tag.entity";
-import { TagValue } from "@xormon/entity/tagValue.entity";
-import { TagValueItem } from "@xormon/entity/tagValueItem.entity";
-import { ItemGroupRegexParent } from "@xormon/entity/itemGroupRegexParent.entity";
-import { ItemGroupParent } from "@xormon/entity/itemGroupParent.entity";
-import { ItemGroupTag } from "@xormon/entity/itemGroupTag.entity";
-import { ItemGroupParentTag } from "@xormon/entity/itemGroupParentTag.entity";
-import { GroupFolder } from "@xormon/entity/groupFolder.entity";
-import { GrafanaItem } from "@xormon/entity/grafanaItem.entity";
+import { Tag } from "@entity/tag.entity";
+import { TagValue } from "@entity/tagValue.entity";
+import { TagValueItem } from "@entity/tagValueItem.entity";
+import { ItemGroupRegexParent } from "@entity/itemGroupRegexParent.entity";
+import { ItemGroupParent } from "@entity/itemGroupParent.entity";
+import { ItemGroupTag } from "@entity/itemGroupTag.entity";
+import { ItemGroupParentTag } from "@entity/itemGroupParentTag.entity";
+import { GroupFolder } from "@entity/groupFolder.entity";
+import { GrafanaItem } from "@entity/grafanaItem.entity";
 import { UserApiKey } from "../../entity/userApiKey.entity";
 
 /*export type ConfTypes = HostCfg | Setting | ObjectItem | ItemRelation | ItemProperty | ObjectItem | MicroserviceVariables | ServerGroup | StorageGroup | ItemRelation | ItemProperty;
 type ExtractTypeNames<T> = T extends { constructor: Function & { name: infer N } } ? N : never;
 type ConfTypeNames = ExtractTypeNames<ConfTypes>;*/
+
+/** Minimal progress-reporting contract for import() — satisfied by a socket.io Socket
+ *  or by cli-confporter.ts's plain stand-in for running the import from the CLI. */
+export interface ConfPorterProgressReporter {
+  emit(event: 'message', data: unknown): void;
+}
 
 export interface ConfigNode {
   entity: any;
@@ -76,6 +82,9 @@ export interface ConfigNode {
   sequence?: string;
   sequenceIdKey?: string;
   findWhereOptions?: FindOptionsWhere<any>;
+  keepOnImport?: boolean; //table is not cleared before import
+  upsertConflictPaths?: string[]; //columns used as conflict target, rows are upserted instead of inserted
+  skipRowOnImport?: (row: any) => boolean; //rows matching this are never imported
 }
 
 export type DependencyMap = {
@@ -105,7 +114,10 @@ export const entityTableMap: EntityTableMap = {
     tablename: "settings",
     priority: 100,
     includeTables: ["microservice_variables"],
-    findWhereOptions: { key: Not(In(['ALERTING_XORMON_URL'])) } as FindOptionsWhere<Setting>
+    findWhereOptions: { key: Not(In(['ALERTING_XORMON_URL'])) } as FindOptionsWhere<Setting>,
+    keepOnImport: true,
+    upsertConflictPaths: ["key"],
+    skipRowOnImport: (row: Setting) => row.key === "GLOB_LKEY"
   },
   ldaps: {
     entity: Ldap,
@@ -605,9 +617,21 @@ export class ConfPorter {
 
 
   private async importObjects(table: string, linesBuffer: string[], repo: Repository<any>, colsMapType: EntityTableTypeMap) {
-    console.log("Saving " + linesBuffer.length + " objects to " + table);
-    await repo.insert((JsonToCsvToJsonConverter.convertCsvToJson(linesBuffer.join('\n').trimEnd(), ";", colsMapType)));
-    console.log("Saved " + linesBuffer.length + " objects to " + table);
+    const config = entityTableMap[table];
+    let objects = JsonToCsvToJsonConverter.convertCsvToJson(linesBuffer.join('\n').trimEnd(), ";", colsMapType);
+    if (config.skipRowOnImport) {
+      objects = objects.filter(obj => !config.skipRowOnImport(obj));
+    }
+    if (!objects.length) {
+      return;
+    }
+    console.log("Saving " + objects.length + " objects to " + table);
+    if (config.upsertConflictPaths) {
+      await repo.upsert(objects, { conflictPaths: config.upsertConflictPaths });
+    } else {
+      await repo.insert(objects);
+    }
+    console.log("Saved " + objects.length + " objects to " + table);
   }
 
   public saveFile(file: any) {
@@ -615,7 +639,7 @@ export class ConfPorter {
     fs.writeFileSync(filePath, file.buffer);
   }
 
-  public async import(password: string, client: any, metricsTableService: MetricsTableService) {
+  public async import(password: string, client: ConfPorterProgressReporter, metricsTableService: MetricsTableService) {
 
     if (!fs.existsSync(this.TMP_PATH)) {
       fs.mkdirSync(this.TMP_PATH);
@@ -625,27 +649,28 @@ export class ConfPorter {
     if (fs.existsSync(filePath)) {
       fs.rmSync(filePath);
     }
-    try {
-      spawnSync(`gpg --passphrase-fd 0 --batch --ignore-mdc-error -d -o ${filePath} ${filePath + ".gpg"}`, {
-        input: this.sanitize(password),
-        encoding: 'utf-8',
-        shell: true
-      });
+    const result = spawnSync(`gpg --passphrase-fd 0 --batch --ignore-mdc-error -d -o ${filePath} ${filePath + ".gpg"}`, {
+      input: this.sanitize(password),
+      encoding: 'utf-8',
+      shell: true
+    });
 
-    } catch (error) {
-      if (error.stack.includes("Bad session key")) {
-        client.send(JSON.stringify({
+    if (result.error || result.status !== 0) {
+      const stderr = result.stderr || result.error?.message || "";
+      if (stderr.includes("Bad session key")) {
+        client.emit('message', {
           label: "Bad session key",
           success: false,
           text: "Bad session key"
-        }));
+        });
+      } else {
+        console.error("Error decrypting file: " + `gpg --passphrase "PASSWORD_HIDDEN" --batch --ignore-mdc-error -d -o ${filePath} ${filePath + ".gpg"}`);
+        client.emit('message', {
+          label: "Error decrypting file",
+          success: false,
+          text: "Error decrypting file"
+        });
       }
-      console.error("Error decrypting file: " + `gpg --passphrase "PASSWORD_HIDDEN" --batch --ignore-mdc-error -d -o ${filePath} ${filePath + ".gpg"}`);
-      client.send(JSON.stringify({
-        label: "Error decrypting file",
-        success: false,
-        text: "Error decrypting file"
-      }));
       fs.rmSync(filePath + ".gpg");
       return;
     }
@@ -666,11 +691,11 @@ export class ConfPorter {
 
         if (version !== currentVersion) {
           fs.rmSync(this.TMP_PATH + "/confporter", { recursive: true });
-          client.send(JSON.stringify({
+          client.emit('message', {
             label: "Version",
             success: false,
             text: "Imported version is not the same as current version. Imported version: " + version + ", Current version: " + currentVersion + ", please update the servers to the same version before importing"
-          }));
+          });
         }
         fs.rmSync(this.TMP_PATH + "/confporter/package.json");
       }
@@ -678,14 +703,18 @@ export class ConfPorter {
 
       const sortedFiles = files.sort((a, b) => entityTableMap[a].priority - entityTableMap[b].priority).reverse();
 
-      client.send(JSON.stringify({
+      client.emit('message', {
         label: "Length",
         success: true,
         text: sortedFiles.length
-      }));
+      });
 
       try {
         for (const file of sortedFiles) {
+          if (entityTableMap[file].keepOnImport) {
+            console.log("Keeping table " + file + ", rows will be upserted");
+            continue;
+          }
           console.log("Clearing table " + file);
           const entity = entityTableMap[file].entity;
           const repo = getDataSource().getRepository(entity);
@@ -695,11 +724,11 @@ export class ConfPorter {
       } catch (error) {
         console.error("Error cleaning configuration: ");
         console.error(error);
-        client.send(JSON.stringify({
+        client.emit('message', {
           label: "Table Clean",
           success: false,
           text: "Error cleaning configuration"
-        }));
+        });
       }
       for (const file of sortedFiles) {
         const stream = fs.createReadStream(this.TMP_PATH + "/confporter/" + file + ".csv");
@@ -754,11 +783,11 @@ export class ConfPorter {
             linesBuffer = [];
           }
         }
-        client.send(JSON.stringify({
+        client.emit('message', {
           label: entityTableMap[file].entityName,
           success: !failed,
           text: `Importing configuration for ${entityTableMap[file].entityName} ${failed ? "failed" : "succeeded"}`,
-        }));
+        });
         readlineMachine.close();
         if (fs.existsSync(this.TMP_PATH + "/confporter/" + file)) {
           fs.rmSync(this.TMP_PATH + "/confporter/" + file);
@@ -777,9 +806,7 @@ export class ConfPorter {
     if (fs.existsSync(this.TMP_PATH + "/confporter")) {
       fs.rmSync(this.TMP_PATH + "/confporter", { recursive: true });
     }
-    //delete lkey
-    const lkeyRepo = getDataSource().getRepository(Setting);
-    await lkeyRepo.update({ key: "GLOB_LKEY" }, { value: null });
+    //GLOB_LKEY is never imported (see entityTableMap.settings.skipRowOnImport), the local one is kept as is
     try {
       const hostcfgRepo = getDataSource().getRepository(HostCfg);
       const hostcfgs = await hostcfgRepo.find({ where: { disabled: false } });
@@ -846,6 +873,10 @@ export class ConfPorter {
 
       const sortedFiles = files.sort((a, b) => entityTableMap[a].priority - entityTableMap[b].priority).reverse();
       for (const file of sortedFiles) {
+        if (entityTableMap[file].keepOnImport) {
+          console.log("Keeping table " + file + ", rows will be upserted");
+          continue;
+        }
         console.log("Clearing table " + file);
         const entity = entityTableMap[file].entity;
         const repo = getDataSource().getRepository(entity);

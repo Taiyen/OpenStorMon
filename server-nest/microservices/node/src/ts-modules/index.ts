@@ -12,7 +12,7 @@ export { ApiError, isApiError, ApiErrorUtils } from './ApiError';
 export { ServiceLogger } from './ServiceLogger';
 
 // Service Client
-export { ServiceClient } from './ServiceClient';
+export { ServiceClient, FileType, DataAvailability } from './ServiceClient';
 
 // Utility Functions
 export { UtilityFunctions } from './UtilityFunctions';

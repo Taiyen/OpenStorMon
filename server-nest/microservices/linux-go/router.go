@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -16,6 +17,9 @@ import (
 )
 
 var grpcPreface = []byte("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
+
+const handshakeSniffTimeout = 5 * time.Second
+const backendDialTimeout = 5 * time.Second
 
 // Routing config
 
@@ -37,6 +41,19 @@ func waitForConfig() *RoutingConfig {
 	for {
 		if cfg := currentConfig.Load(); cfg != nil {
 			return cfg.(*RoutingConfig)
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+}
+
+func waitForConfigTimeout(d time.Duration) *RoutingConfig {
+	deadline := time.Now().Add(d)
+	for {
+		if cfg := currentConfig.Load(); cfg != nil {
+			return cfg.(*RoutingConfig)
+		}
+		if time.Now().After(deadline) {
+			return nil
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
@@ -107,8 +124,8 @@ func (lm *ListenerManager) acceptLoop(ln net.Listener) {
 // Main
 
 var (
-	defaultAddr  = flag.String("listen", ":8162", "Default data listen address")
-	controlAddr  = flag.String("control", ":8166", "Control plane listen address")
+	defaultAddr = flag.String("listen", ":8162", "Default data listen address")
+	controlAddr = flag.String("control", ":8166", "Control plane listen address")
 )
 
 func main() {
@@ -142,6 +159,13 @@ func startControlPlane(addr string, lm *ListenerManager) {
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
+			// The listener being closed is terminal — stop.
+			if errors.Is(err, net.ErrClosed) {
+				fmt.Println("Control plane listener closed, stopping:", err)
+				return
+			}
+			fmt.Println("Control plane accept error, backing off:", err)
+			time.Sleep(50 * time.Millisecond)
 			continue
 		}
 		go handleConfig(conn, lm)
@@ -179,7 +203,14 @@ func handleConfig(conn net.Conn, lm *ListenerManager) {
 // Data plane
 
 func handleConnection(raw net.Conn) {
-	cfg := waitForConfig()
+	cfg := waitForConfigTimeout(10 * time.Second)
+	if cfg == nil {
+		fmt.Printf("Dropping connection from %s: no config after timeout\n", raw.RemoteAddr())
+		raw.Close()
+		return
+	}
+
+	raw.SetReadDeadline(time.Now().Add(handshakeSniffTimeout))
 
 	br := bufio.NewReader(raw)
 	b, err := br.Peek(1)
@@ -356,7 +387,9 @@ func handlePlain(conn *peekConn, cfg *RoutingConfig) {
 // Transparent TCP proxy
 
 func proxy(client net.Conn, target string) {
-	backend, err := net.Dial("tcp", target)
+	client.SetReadDeadline(time.Time{})
+
+	backend, err := net.DialTimeout("tcp", target, backendDialTimeout)
 	if err != nil {
 		fmt.Println("✗ dial backend failed:", target, err)
 		client.Close()

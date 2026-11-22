@@ -1,9 +1,10 @@
 import { TapeLibraryCartridgesPage } from './TapeLibraryCartridgesPage';
 import { Request } from 'express';
-import { Tab, Box, TextBox } from '@xormon/common/pageResponse.dto';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
 import { Table } from '@xormon/service/menu/menu/Table';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { BOX_TYPE, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
+import { BOX_TYPE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
+import { Color } from '@const/color.constants';
 
 /**
  * Cleaning Cartridges Configuration Page
@@ -412,13 +413,13 @@ export abstract class TapeLibraryCleaningCartridgesPage extends TapeLibraryCartr
     }
 
     if (cleansRemaining === 0) {
-      return '#f8d7da'; // Light red - depleted
+      return Color.tape.cleaningCartridge.remaining.depleted; // Light red - depleted
     } else if (cleansRemaining <= 5) {
-      return '#f5c6cb'; // Dark red - critical
+      return Color.tape.cleaningCartridge.remaining.critical; // Dark red - critical
     } else if (cleansRemaining <= 15) {
-      return '#fff3cd'; // Light yellow - low
+      return Color.tape.cleaningCartridge.remaining.low; // Light yellow - low
     } else {
-      return '#d4edda'; // Light green - good
+      return Color.tape.cleaningCartridge.remaining.good; // Light green - good
     }
   }
 
@@ -427,9 +428,9 @@ export abstract class TapeLibraryCleaningCartridgesPage extends TapeLibraryCartr
    */
   private getUsageLevelColor(usageLevel: string): string | undefined {
     const levelColors = {
-      'low': '#d4edda',     // Light green
-      'medium': '#fff3cd',  // Light yellow
-      'high': '#f8d7da'     // Light red
+      'low': Color.tape.cleaningCartridge.usage.low,     // Light green
+      'medium': Color.tape.cleaningCartridge.usage.medium,  // Light yellow
+      'high': Color.tape.cleaningCartridge.usage.high     // Light red
     };
 
     return levelColors[usageLevel?.toLowerCase()] || undefined;
@@ -440,10 +441,10 @@ export abstract class TapeLibraryCleaningCartridgesPage extends TapeLibraryCartr
    */
   private getStatusColor(status: string): string | undefined {
     const statusColors = {
-      'good': '#d4edda',      // Light green
-      'low': '#fff3cd',       // Light yellow
-      'critical': '#f5c6cb',  // Dark red
-      'depleted': '#f8d7da'   // Light red
+      'good': Color.tape.cleaningCartridge.status.good,      // Light green
+      'low': Color.tape.cleaningCartridge.status.low,       // Light yellow
+      'critical': Color.tape.cleaningCartridge.status.critical,  // Dark red
+      'depleted': Color.tape.cleaningCartridge.status.depleted   // Light red
     };
 
     return statusColors[status?.toLowerCase()] || undefined;

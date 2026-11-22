@@ -1,14 +1,14 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Vendor } from '@xormon/entity/vendor.entity';
-import { VendorModel } from '@xormon/entity/vendorModel.entity';
-import { HwType } from '@xormon/entity/hwType.entity';
-import { PM2 } from '../configuration/PM2';
+import { Vendor } from '@entity/vendor.entity';
+import { VendorModel } from '@entity/vendorModel.entity';
+import { HwType } from '@entity/hwType.entity';
+import { PM } from '../configuration/PM';
 import { App } from '../configuration/App';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { VENDOR_SEEDS, MODEL_SEEDS } from './vendors.seed';
-import { VendorModelDTO, VendorWithModelsDTO } from '@xormon/common/vendor.dto';
+import { VendorModelDTO, VendorWithModelsDTO } from '@dto/vendor.dto';
 
 @Injectable()
 export class VendorService implements OnApplicationBootstrap {
@@ -21,10 +21,10 @@ export class VendorService implements OnApplicationBootstrap {
     private readonly vendorModelRepository: Repository<VendorModel>,
     @InjectRepository(HwType)
     private readonly hwTypeRepository: Repository<HwType>,
-  ) {}
+  ) { }
 
   async onApplicationBootstrap() {
-    if (!PM2.isRunning() || !PM2.isMasterBackend()) {
+    if (!PM.isRunning() || !PM.isMasterBackend()) {
       return;
     }
 

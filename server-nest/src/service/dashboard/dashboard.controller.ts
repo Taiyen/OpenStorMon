@@ -1,11 +1,11 @@
-import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, HttpException, HttpStatus, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, HttpException, HttpStatus, NotFoundException, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { UserModifyGuard } from '@xormon/guard/userModify.guard';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { BasicResponseDTO } from '@xormon/common/basicResponse.dto';
-import { DASHBOARD_TYPE, HEATMAP_FOLDER_ITEM_ID } from '@xormon/common/constants/dashboard.constants';
-import { HEALTH_STATUS_ITEM_ID, HEATMAP_ITEM_ID } from '@xormon/common/constants/healthStatus.constants';
-import { MENU_STYLE_CLASS } from '@xormon/common/constants/menuResponse.constants';
-import { BOX_TYPE } from '@xormon/common/constants/pageResponse.constants';
+import { BasicResponseDTO } from '@dto/basicResponse.dto';
+import { DASHBOARD_TYPE, DEFAULT_DASHBOARD_NOT_FOUND_MSG, HEATMAP_FOLDER_ITEM_ID } from '@const/dashboard.constants';
+import { HEALTH_STATUS_ITEM_ID, HEATMAP_ITEM_ID, STATUS } from '@const/healthStatus.constants';
+import { MENU_STYLE_CLASS } from '@const/menuResponse.constants';
+import { BOX_TYPE, TABLE_STYLE_CLASS } from '@const/pageResponse.constants';
 import {
   CreateDTO,
   CreateDashboardItemDTO,
@@ -38,11 +38,15 @@ import {
   DashboardCustomGraphResponseDTO,
   DashboardCustomGraphPreviewDTO,
   DashboardTreeItemResponseDTO,
-} from '@xormon/common/dashboard.dto';
-import { MenuItem, MenuResponseDTO } from '@xormon/common/menuResponse.dto';
-import { CapacityTableBox, DashboardBox, FourGraphBox, Page, PageResponseDTO, Tab, TableBox } from '@xormon/common/pageResponse.dto';
+  ApplyTemplateDTO,
+  CreateDashboardAlertDTO,
+  DashboardItemResponseDTO,
+  DashboardItemType,
+} from '@dto/dashboard.dto';
+import { MenuItem, MenuResponseDTO } from '@dto/menuResponse.dto';
+import { CapacityTableBox, DashboardBox, FourGraphBox, Page, PageResponseDTO, Tab, TableBox } from '@dto/pageResponse.dto';
 import { License } from '@xormon/config/License';
-import { DashboardFolder } from '@xormon/entity/dashboardFolder.entity';
+import { DashboardFolder } from '@entity/dashboardFolder.entity';
 import { ArchitectureService } from '@xormon/service/architecture/architecture.service';
 import { MenuService } from '@xormon/service/menu/menu.service';
 import { Request } from 'express';
@@ -55,18 +59,24 @@ import { MenuHandler } from '../menu/MenuHandler';
 import { CrossHeatmap } from '../menu/menu/Heatmap';
 import { StorTotalPage } from '../menu/menu/Stor';
 import { getDataSource } from '@xormon/config/dataSource';
-import { StorageGroup } from '@xormon/entity/storageGroup.entity';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { StorageGroup } from '@entity/storageGroup.entity';
+import { ClassKey } from '@const/class.constants';
 import { CustomGroupService } from '../custom_group/custom_group.service';
 import { Grafana } from './Grafana';
 import { XormonException } from '@xormon/exception/xormon.exception';
 import { ApiLicenseException } from '@xormon/exception/apiLicense.exception';
 import { DashboardWrapper } from './DashboardWrapper';
-import { GrafanaItem } from '@xormon/entity/grafanaItem.entity';
-import { In, Not } from 'typeorm';
-import { User as UserEntity } from '@xormon/entity/user.entity';
-import { AuditEvent, auditEventId } from '@xormon/entity/auditEvent.entity';
+import { GrafanaItem } from '@entity/grafanaItem.entity';
+import { In, IsNull, Not } from 'typeorm';
+import { User as UserEntity } from '@entity/user.entity';
+import { AuditEvent, auditEventId } from '@entity/auditEvent.entity';
 import { Audit } from '@xormon/service/configuration/Audit';
+import { AlertingGroup } from "../../entity/alertingGroup.entity";
+import { ITableColumn, Table } from "../menu/menu/Table";
+import { DashboardItem } from "../../entity/dashboardItem.entity";
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
+import { ALERT_LEVEL } from "../../common/constants/alerting.constants";
+import { Settings } from "../configuration/Settings";
 
 @ApiTags('Dashboard')
 @ApiBearerAuth()
@@ -95,7 +105,7 @@ export class DashboardController {
       throw new HttpException(
         {
           statusCode: HttpStatus.NOT_FOUND,
-          message: 'default dashboard not found',
+          message: DEFAULT_DASHBOARD_NOT_FOUND_MSG,
           error: 'not found',
         },
         HttpStatus.NOT_FOUND
@@ -124,7 +134,7 @@ export class DashboardController {
       throw new HttpException(
         {
           statusCode: HttpStatus.NOT_FOUND,
-          message: 'default dashboard not found',
+          message: DEFAULT_DASHBOARD_NOT_FOUND_MSG,
           error: 'not found',
         },
         HttpStatus.NOT_FOUND
@@ -411,6 +421,11 @@ export class DashboardController {
     let groupsToRefresh = beforeUpdate.group_id ? [beforeUpdate.group_id] : [];
     if (folder.group_id && folder.group_id !== beforeUpdate.group_id) {
       groupsToRefresh.push(folder.group_id);
+      const childrenFolders = await this.dashboardService.getChildrenFolders(beforeUpdate);
+      const dashboards = await this.dashboardService.getDashboardsByFolderIds(
+        [...childrenFolders.map(f => f.dashboard_folder_id), beforeUpdate.dashboard_folder_id]);
+      await this.dashboardService.checkAlertsSharedWith(
+        await this.dashboardService.getAlertingGroupIdsInDashboards(dashboards.map(d => d.dashboard_id)), folder.group_id);
     }
 
     const updated = await this.dashboardService.updateDashboardFolder(dashboard_folder_id, folder, user.user_id);
@@ -544,6 +559,8 @@ export class DashboardController {
     let groupsToRefresh = beforeUpdate.group_id ? [beforeUpdate.group_id] : [];
     if (dashboard.group_id && dashboard.group_id !== beforeUpdate.group_id) {
       groupsToRefresh.push(dashboard.group_id);
+      await this.dashboardService.checkAlertsSharedWith(
+        await this.dashboardService.getAlertingGroupIdsInDashboards([dashboard_id]), dashboard.group_id);
     }
 
     const updated = await this.dashboardService.updateDashboard(dashboard_id, dashboard, user.user_id);
@@ -656,6 +673,7 @@ export class DashboardController {
     try {
       await Grafana.import('table', table, request);
     } catch (e) {
+      console.error(`[Grafana] Failed to import dashboard table to Grafana`, e);
       throw new XormonException('Failed to import dashboard table to Grafana', HttpStatus.BAD_REQUEST);
     }
 
@@ -667,20 +685,34 @@ export class DashboardController {
 
   @HttpCode(HttpStatus.OK)
   @Post('v1/grafana/find')
-  async findGrafanaGraphs(@Req() request: Request, @Body() graph: FindDashboardItemDTO): Promise<FindGrafanaItemsDTO> {
+  async findGrafanaGraphs(@Req() request: Request, @Body() item: FindDashboardItemDTO): Promise<FindGrafanaItemsDTO> {
 
-    // check license
-    const technology = await DashboardWrapper.parseUrl(graph.url);
+    let technology: string = undefined;
+    if (!item.url) {
+      // alerting table
+      const alertingGroup = await getDataSource().getRepository(AlertingGroup).findOneBy({
+        alerting_group_id: item.id
+      });
+      technology = alertingGroup?.hw_type || alertingGroup?.class;
+    } else {
+      // check license
+      technology = await DashboardWrapper.parseUrl(item.url);
+    }
+
+    if (!technology) {
+      throw new XormonException('Failed to parse technology from the request', HttpStatus.BAD_REQUEST);
+    }
+
     if (technology && !(await License.checkTechnology(technology, true))) {
       throw new ApiLicenseException();
     }
 
     const dashboards = await getDataSource().getRepository(GrafanaItem).findBy({
-      url: graph.url,
-      tab: graph.tab,
-      subtab: graph.subtab ?? undefined,
-      interval: graph.interval ?? undefined,
-      id: graph.id ?? undefined
+      url: item.url,
+      tab: item.tab,
+      subtab: item.subtab,
+      interval: item.interval,
+      id: item.id // table id or alerting_group_id
     });
 
     let gDashboards: FindGrafanaItem[];
@@ -698,41 +730,133 @@ export class DashboardController {
 
   @Post('v1/table/data')
   async getTableData(@Req() request: Request, @Body() tableRequest: DashboardTableDataRequest): Promise<DashboardTableData> {
-    let table = await Grafana.getCapacityTableFromUrl(request, tableRequest.url, tableRequest.tab, tableRequest.subtab, tableRequest.id, tableRequest.tabId);
+    const user = await User.getUserByRequest(request, true);
 
-    // compact
-    const firstNumberIndex = table.header.findIndex(h => h.number);
-    const thermometerIndex = table.header.findIndex(h => h.thermometer === true);
+    let table: TableBox | CapacityTableBox | undefined = undefined;
 
-    table = {
-      ...table,
-      header: table.header
-        .slice(0, firstNumberIndex)
-        .concat(table.header.slice(thermometerIndex, thermometerIndex + 1)),
-      rows: table.rows.map(r => {
-        return r
-          .slice(0, firstNumberIndex)
-          .concat(r.slice(thermometerIndex, thermometerIndex + 1));
-      }),
-      summaryRow: table.summaryRow ? [
-        ...table.summaryRow.slice(0, firstNumberIndex),
-        ...table.summaryRow.slice(thermometerIndex, thermometerIndex + 1)
-      ] : undefined,
-    };
-
-    // fix order
-    let i = 0;
-    table.header.forEach(h => {
-      h.order = i;
-      i++;
+    const dashboardItem = await getDataSource().getRepository(DashboardItem).findOne({
+      relations: {
+        _page_item: true,
+        _alerts: true
+      }, where: {
+        dashboard_item_id: tableRequest.dashboard_item_id
+      }
     });
-    table.rows.map(r => {
+
+    if (!dashboardItem) {
+      throw new XormonException('Dashboard item not found', HttpStatus.NOT_FOUND);
+    }
+
+    if (dashboardItem.type === 'capacity_table') {
+      // capacity table
+      let capacityTable = await Grafana.getCapacityTableFromUrl(request, dashboardItem._page_item.url, dashboardItem._page_item.tab, dashboardItem._page_item.subtab, dashboardItem._page_item.id, dashboardItem._page_item.tabId);
+
+      // compact
+      const firstNumberIndex = capacityTable.header.findIndex(h => h.number);
+      const thermometerIndex = capacityTable.header.findIndex(h => h.thermometer === true);
+
+      table = {
+        ...capacityTable,
+        header: capacityTable.header
+          .slice(0, firstNumberIndex)
+          .concat(capacityTable.header.slice(thermometerIndex, thermometerIndex + 1)),
+        rows: capacityTable.rows.map(r => {
+          return r
+            .slice(0, firstNumberIndex)
+            .concat(r.slice(thermometerIndex, thermometerIndex + 1));
+        }),
+        summaryRow: capacityTable.summaryRow ? [
+          ...capacityTable.summaryRow.slice(0, firstNumberIndex),
+          ...capacityTable.summaryRow.slice(thermometerIndex, thermometerIndex + 1)
+        ] : undefined,
+      };
+
+      // fix order
       let i = 0;
-      return r.map(c => {
-        c.order = i;
+      table.header.forEach(h => {
+        h.order = i;
         i++;
       });
-    });
+      table.rows.map(r => {
+        let i = 0;
+        return r.map(c => {
+          c.order = i;
+          i++;
+        });
+      });
+
+    } else if (dashboardItem.type === 'alerting_table') {
+      const settings = await Settings.get({
+        keys: ['ALERTING_REPEAT_TIME']
+      });
+
+      // alert table, TODO
+      const alerts = await getDataSource().getRepository(AlertingGroup).find({
+        relations: {
+          _dashboard_alerts: true,
+          alerts: true
+        }, where: [{
+          _dashboard_alerts: {
+            dashboard_alert_id: In(dashboardItem._alerts.map(a => a.dashboard_alert_id))
+          },
+          user_id: user.user_id,
+          group_id: IsNull(),
+        }, {
+          _dashboard_alerts: {
+            dashboard_alert_id: In(dashboardItem._alerts.map(a => a.dashboard_alert_id))
+          },
+          group_id: In(user.groups.map(g => g.group_id)),
+        }]
+      });
+
+      let alertTable = new Table()
+        .addHeader({ value: 'Label' })
+        .addHeader({ value: 'Status', styleClass: TABLE_STYLE_CLASS.healthStatus })
+        .addHeader({ value: 'Severity' })
+        .addHeader({ value: 'Last Trigger', unit: UNIT.timestamp, number: true });
+
+
+      const scoring = {
+        [ALERT_LEVEL.undefined]: 1,
+        [ALERT_LEVEL.info]: 2,
+        [ALERT_LEVEL.warning]: 3,
+        [ALERT_LEVEL.minor]: 4,
+        [ALERT_LEVEL.major]: 5,
+        [ALERT_LEVEL.critical]: 6
+      };
+
+      let rows: ITableColumn[][] = [];
+      for (const alert of alerts) {
+        // find triggered with the highest severity
+        const triggeredAlerts = alert.alerts?.filter(a => a.triggered > (Date.now() / 1000) - (a.repeat !== undefined && a.repeat !== null ? a.repeat : +settings.ALERTING_REPEAT_TIME) * 60).sort((a, b) => scoring[b.level] - scoring[a.level]);
+        const triggeredAlert = triggeredAlerts?.length > 0 ? triggeredAlerts[0] : null;
+        //const triggeredAlert = alert.alerts?.find(a => a.triggered > (Date.now() / 1000) - a.repeat * 60);
+        const status = alert.disabled ? STATUS.UNDEFINED : triggeredAlert ? STATUS.CRITICAL : STATUS.OK;
+        rows.push([
+          { value: alert.label, order: 0 },
+          { value: status, order: 1, bgStatus: status },
+          { value: triggeredAlert && !alert.disabled ? triggeredAlert.level : "", order: 2 },
+          { value: triggeredAlert && !alert.disabled ? triggeredAlert.triggered : "", order: 3 },
+        ]);
+      }
+      // sort by bgStatus, STATUS.CRITICAL first, STATUS.UNDEFINED last, then by last triggered, then by label
+      rows.sort((a, b) => {
+        if (a[1].bgStatus === STATUS.UNDEFINED && b[1].bgStatus !== STATUS.UNDEFINED) {
+          return 1;
+        } else if (a[1].bgStatus !== STATUS.UNDEFINED && b[1].bgStatus === STATUS.UNDEFINED) {
+          return -1;
+        } else if (a[1].bgStatus === STATUS.CRITICAL && b[1].bgStatus !== STATUS.CRITICAL) {
+          return -1;
+        } else if (a[1].bgStatus !== STATUS.CRITICAL && b[1].bgStatus === STATUS.CRITICAL) {
+          return 1;
+        } else {
+          return (b[3].value as number) - (a[3].value as number) || (a[0].value as string).localeCompare((b[0].value) as string);
+        }
+      });
+      alertTable.addRows(rows);
+
+      table = alertTable.generateBox();
+    }
 
     return {
       statusCode: HttpStatus.OK,
@@ -822,10 +946,57 @@ export class DashboardController {
     }
   }
 
+  @Post('v1/template')
+  async applyTemplate(@Req() request: Request, @Body() template: ApplyTemplateDTO): Promise<BasicResponseDTO> {
+    try {
+      await this.dashboardService.applyTemplate(template, request);
+      return {
+        statusCode: HttpStatus.OK,
+        message: 'Template successfully applied',
+      };
+    } catch (e) {
+      if (e instanceof XormonException) {
+        throw e;
+      }
+      console.error(`[Dashboard Template] Failed to apply template: ${e.message}`, e);
+      throw new XormonException('Failed to apply template', HttpStatus.BAD_REQUEST);
+    }
+  }
+
   // @deprecated, use saveItem instead
   @Post('v1/graph')
   async saveGraph(@Req() request: Request, @Body() graph: CreateDashboardItemDTO): Promise<CreateResponseDTO> {
     return this.saveItem(request, { ...graph, type: 'graph' });
+  }
+
+  @Post('v1/alert')
+  async saveAlert(@Req() request: Request, @Body() alert: CreateDashboardAlertDTO): Promise<BasicResponseDTO> {
+    const user = await User.getUserByRequest(request, true);
+
+    if (user.readonly
+      && !(await this.dashboardService.checkDashboardGroupOwner(alert.dashboard_group_id, user.user_id))) {
+      throw new ForbiddenException();
+    }
+
+    const dashboard = await this.dashboardService.getDashboardByGroup(alert.dashboard_group_id);
+    if (!dashboard) {
+      throw new NotFoundException('Dashboard not found for the given dashboard group');
+    }
+
+    await this.dashboardService.checkAlertsSharedWith([alert.alerting_group_id], dashboard.group_id);
+
+    try {
+      await this.dashboardService.saveAlert(alert);
+    } catch (error) {
+      console.error('Error saving alert to dashboard:', error);
+      throw new XormonException('Failed to save alert to dashboard', HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+
+    return {
+      statusCode: HttpStatus.CREATED,
+      message: 'Alert successfully added to dashboard',
+      data: null,
+    };
   }
 
   @Post('v1/item')
@@ -838,12 +1009,25 @@ export class DashboardController {
     }
 
     const dashboard = await this.dashboardService.getDashboardByGroup(item.dashboard_group_id);
+    if (!dashboard) {
+      throw new NotFoundException('Dashboard not found for the given dashboard group');
+    }
 
-    const saved = await this.dashboardService.saveItem({ ...item, width: 2, height: 2 });
+    let saved: DashboardItem | null = null;
+    if (item.type === 'alerting_table') {
+      await this.dashboardService.checkAlertsSharedWith([item.id], dashboard.group_id);
+      saved = await this.dashboardService.saveAlert({
+        dashboard_group_id: item.dashboard_group_id,
+        alerting_group_id: item.id,
+      });
+    } else {
+      saved = await this.dashboardService.saveItem({ ...item, width: 2, height: 2 });
+    }
+
     if (item.type === 'graph') {
       Audit.log(request, auditEventId.GRAPH_TO_DASHBOARD_ADD, dashboard.label, user.user_id);
     }
-    if (item.type === 'table') {
+    if (item.type === 'capacity_table') {
       Audit.log(request, auditEventId.TABLE_TO_DASHBOARD_ADD, dashboard.label, user.user_id);
     }
 
@@ -886,8 +1070,53 @@ export class DashboardController {
     return this.findItems(request, graph);
   }
 
+  // @deprecated, use findItems instead, delete this before branch merge
+  @Get('v1/alert/find')
+  async findAlerts(@Req() request: Request): Promise<FindItemsDTO> {
+    const user = await User.getUserByRequest(request, true);
+
+    const foundItems = await this.dashboardService.findAlertItems(user.user_id, user.groups.map(g => g.group_id));
+
+    let items: FindItem[] = [];
+    for (const foundItem of foundItems) {
+      const folders = await this.dashboardService.getParentsFolders(foundItem._dashboard_item.dashboard_group.dashboard.parent);
+
+      items.push({
+        //dashboard_alert_id: foundItem.dashboard_alert_id,
+        alerting_group_id: foundItem.alerting_group_id,
+        alerting_shared_group_id: foundItem._alerting_group?.group_id ?? undefined,
+        //dashboard_item_id: foundItem._dashboard_item.dashboard_item_id,
+        dashboard_item_id: foundItem.dashboard_alert_id, // its actually a dashboard_alert_id
+        dashboard_group: {
+          label: foundItem._dashboard_item.dashboard_group.label,
+          dashboard_group_id: foundItem._dashboard_item.dashboard_group.dashboard_group_id,
+        },
+        dashboard: {
+          label: foundItem._dashboard_item.dashboard_group.dashboard.label,
+          dashboard_id: foundItem._dashboard_item.dashboard_group.dashboard.dashboard_id,
+        },
+        group_id: foundItem._dashboard_item.dashboard_group.dashboard.group_id,
+        path: this.dashboardService.getFullPath(folders),
+        type: 'alerting_table',
+      });
+    }
+
+    return {
+      statusCode: HttpStatus.OK,
+      data: items,
+    };
+  }
+
   @Post('v1/item/find')
   async findItems(@Req() request: Request, @Body() findItem: FindDashboardItemDTO): Promise<FindItemsDTO> {
+    if (findItem.type === 'alerting_table') {
+      return this.findAlerts(request);
+    } else {
+      if (!findItem.url || !findItem.tab) {
+        throw new XormonException('Missing required parameters: url and tab are required', HttpStatus.BAD_REQUEST);
+      }
+    }
+
     const user = await User.getUserByRequest(request, true);
 
     // Patrik's magic from dashboard.service
@@ -915,6 +1144,7 @@ export class DashboardController {
         group_id: foundItem.dashboard_group.dashboard.group_id,
         type: foundItem.type,
         path: this.dashboardService.getFullPath(folders),
+        legend: foundItem.options?.legend,
       });
     }
 
@@ -939,7 +1169,7 @@ export class DashboardController {
     @Req() request: Request,
     @Body() dashItem: UpdateDashboardItemDTO,
     @Param('dashboard_item_id') dashboard_item_id: string
-  ): Promise<BasicResponseDTO> {
+  ): Promise<DashboardItemResponseDTO> {
     const user = await User.getUserByRequest(request, true);
 
     // TODO is this check enough?
@@ -949,25 +1179,67 @@ export class DashboardController {
     // if (user.readonly && !await this.dashboardService.checkDashboardOwner(group.dashboard_id, user.user_id)) {
     //   throw new ForbiddenException();
     // }
-    const item = await this.dashboardService.getDashboardItem(dashboard_item_id, true);
+
+    const alert = await this.dashboardService.getDashboardAlerting(dashboard_item_id);
+    const dashboardAlertId = alert ? alert.dashboard_alert_id : undefined;
+    if (alert) {
+      dashboard_item_id = alert.dashboard_item_id;
+    }
+
+    const item = await this.dashboardService.getDashboardItem(dashboard_item_id, true, true);
 
     const dashboardBeforeUpdate = await this.dashboardService.getDashboardByDashboardItem(dashboard_item_id);
 
     let groupsToRefresh = dashboardBeforeUpdate.group_id ? [dashboardBeforeUpdate.group_id] : [];
-    const dashboardAfterUpdate = await this.dashboardService.getDashboardByGroup(dashItem.dashboard_group_id);
+    const dashboardAfterUpdate = await this.dashboardService.getDashboardByGroupWithItems(dashItem.dashboard_group_id);
     if (dashboardAfterUpdate.group_id && dashboardAfterUpdate.group_id !== dashboardBeforeUpdate.group_id) {
       groupsToRefresh.push(dashboardAfterUpdate.group_id);
     }
 
-    // const sorted = await this.dashboardService.resortGraph(dashboard_item_id, graph.dashboard_group_id, graph.x, graph.y);
-    // if (sorted) {
-    const updated = await this.dashboardService.updateDashboardItem(dashboard_item_id, dashItem);
+    // only a move into another user group can expose alerts; in-place updates keep whatever is there
+    if (item.type === 'alerting_table' && dashboardAfterUpdate.group_id !== dashboardBeforeUpdate.group_id) {
+      await this.dashboardService.checkAlertsSharedWith(
+        dashboardAlertId ? [alert.alerting_group_id] : item._alerts.map(a => a.alerting_group_id),
+        dashboardAfterUpdate.group_id);
+    }
+
+    const targetGroupWithAlertingTable = item.dashboard_group_id !== dashItem.dashboard_group_id && item.type === 'alerting_table'
+      ? dashboardAfterUpdate.dashboard_groups.find(g => g.dashboard_items.some(i => i.type === 'alerting_table'))
+      : undefined;
+
+    let updated = false;
+    let newDashboardItemId: string;
+    if (targetGroupWithAlertingTable) {
+      const newDashboardItem = targetGroupWithAlertingTable.dashboard_items.find(i => i.type === 'alerting_table');
+      if (dashboardAlertId) {
+        // moving one alert group
+        await this.dashboardService.updateAlert(newDashboardItem?.dashboard_item_id, dashboardAlertId);
+      } else {
+        // moving the whole alerting table
+        // if the new dashboard group already has an alerting table -> merge
+        const alertingGroupIds = item._alerts.map(a => a.alerting_group_id);
+        await this.dashboardService.saveAlerts(newDashboardItem.dashboard_item_id, alertingGroupIds);
+        updated = await this.dashboardService.deleteDashboardItem(dashboard_item_id);
+        newDashboardItemId = newDashboardItem.dashboard_item_id;
+      }
+    } else {
+      if (dashboardAlertId) {
+        await this.dashboardService.saveAlert({
+          dashboard_group_id: dashItem.dashboard_group_id,
+          alerting_group_id: alert.alerting_group_id
+        });
+        updated = true;
+      } else {
+        updated = await this.dashboardService.updateDashboardItem(dashboard_item_id, dashItem);
+      }
+    }
+
     if (updated) {
       if (item.type === 'graph') {
         Audit.log(request, auditEventId.GRAPH_TO_DASHBOARD_EDIT, dashboardAfterUpdate.label, user.user_id);
       }
-      if (item.type === 'table') {
-         Audit.log(request, auditEventId.TABLE_TO_DASHBOARD_EDIT, dashboardAfterUpdate.label, user.user_id);
+      if (item.type === 'capacity_table') {
+        Audit.log(request, auditEventId.TABLE_TO_DASHBOARD_EDIT, dashboardAfterUpdate.label, user.user_id);
       }
 
       Grafana.check(true, user.user_id).then((activated) => {
@@ -992,12 +1264,18 @@ export class DashboardController {
       return {
         statusCode: HttpStatus.OK,
         message: 'Dashboard graph updated',
+        data: {
+          dashboard_item_id: newDashboardItemId ?? dashboard_item_id,
+          dashboard_group_id: dashItem.dashboard_group_id ?? item.dashboard_group_id,
+          width: dashItem.width ?? item.width,
+          height: dashItem.height ?? item.height,
+          type: item.type as DashboardItemType,
+          x: dashItem.x ?? item.x,
+          y: dashItem.y ?? item.y,
+        },
       };
     } else {
-      return {
-        statusCode: HttpStatus.BAD_REQUEST,
-        message: 'Updating graph failed',
-      };
+      throw new XormonException('Updating dashboard graph failed', HttpStatus.BAD_REQUEST);
     }
     // } else {
     //   return {
@@ -1013,18 +1291,77 @@ export class DashboardController {
     return this.deleteDashboardItem(request, dashboard_item_id);
   }
 
-  @Delete('v1/item/:dashboard_item_id')
-  async deleteDashboardItem(@Req() request: Request, @Param('dashboard_item_id') dashboard_item_id: string): Promise<BasicResponseDTO> {
-    const item = await this.dashboardService.getDashboardItem(dashboard_item_id, true);
+  @Delete('v1/alert/:dashboard_alert_id')
+  async deleteDashboardAlerting(@Req() request: Request, @Param('dashboard_alert_id') dashboard_alert_id: string): Promise<BasicResponseDTO> {
+    const alert = await this.dashboardService.getDashboardAlerting(dashboard_alert_id);
+    if (!alert) {
+      throw new NotFoundException('Dashboard alert not found');
+    }
 
     const user = await User.getUserByRequest(request, true);
+    if (alert._dashboard_item?.dashboard_group.dashboard.user_id !== user.user_id && !user.groups.some(g => g.group_id === alert._dashboard_item?.dashboard_group.dashboard.group_id)) {
+      throw new ForbiddenException();
+    }
+
+    const item = await this.dashboardService.getDashboardItem(alert._dashboard_item.dashboard_item_id, false, true);
+    if (item._alerts?.length === 1) {
+      return this.deleteDashboardItem(request, item.dashboard_item_id);
+    } else {
+      const deleted = await this.dashboardService.deleteDashboardAlert(dashboard_alert_id);
+      if (deleted) {
+        return {
+          statusCode: HttpStatus.OK,
+          message: 'Dashboard alert deleted',
+        };
+      } else {
+        throw new XormonException('The dashboard alert was not deleted', HttpStatus.BAD_REQUEST);
+      }
+    }
+  }
+
+  @Delete('v1/item/:dashboard_item_id')
+  async deleteDashboardItem(@Req() request: Request, @Param('dashboard_item_id') dashboard_item_id: string): Promise<BasicResponseDTO> {
+    const user = await User.getUserByRequest(request, true);
+
+    let item: DashboardItem | null = null;
+    const alert = await this.dashboardService.getDashboardAlerting(dashboard_item_id);
+    if (alert) {
+      const dashboard_alert_id = alert.dashboard_alert_id;
+      dashboard_item_id = alert._dashboard_item.dashboard_item_id;
+
+      // if the item is an alerting table, check if the user has permission to delete it
+      if (alert._dashboard_item?.dashboard_group.dashboard.user_id !== user.user_id && !user.groups.some(g => g.group_id === alert._dashboard_item?.dashboard_group.dashboard.group_id)) {
+        throw new ForbiddenException();
+      }
+
+      item = await this.dashboardService.getDashboardItem(dashboard_item_id, false, true);
+
+      if (item._alerts?.length > 1) {
+        const deleted = await this.dashboardService.deleteDashboardAlert(dashboard_alert_id);
+        if (deleted) {
+          return {
+            statusCode: HttpStatus.OK,
+            message: 'Dashboard alert deleted',
+          };
+        } else {
+          throw new XormonException('The dashboard alert was not deleted', HttpStatus.BAD_REQUEST);
+        }
+      }
+
+      // else continue to delete the whole item if it's the last alert in the table
+    }
+
+    if (!item) {
+      item = await this.dashboardService.getDashboardItem(dashboard_item_id, false, true);
+    }
+
     if (user.readonly && !await this.dashboardService.checkDashboardGroupOwner(item.dashboard_group_id, user.user_id)) {
       throw new ForbiddenException();
     }
 
     const dashboard = await this.dashboardService.getDashboardByGroup(item.dashboard_group_id);
 
-    if (await this.dashboardService.deleteDashboardGraph(dashboard_item_id)) {
+    if (await this.dashboardService.deleteDashboardItem(dashboard_item_id)) {
       Grafana.check(true, user.user_id).then((activated) => {
         if (activated) {
           Grafana.sync(undefined, undefined, item.dashboard_group_id).catch(e => {
@@ -1033,7 +1370,7 @@ export class DashboardController {
         }
       });
 
-      if (item.type === 'table') {
+      if (item.type === 'capacity_table') {
         Audit.log(request, auditEventId.TABLE_TO_DASHBOARD_DELETE, dashboard.label, user.user_id);
       }
       if (item.type === 'graph') {
@@ -1046,13 +1383,13 @@ export class DashboardController {
       });
       return {
         statusCode: HttpStatus.OK,
-        message: 'Dashboard graph deleted',
+        message: 'Dashboard item deleted',
       };
     } else {
       throw new HttpException(
         {
           statusCode: HttpStatus.BAD_REQUEST,
-          message: 'dashboard graph was not deleted',
+          message: 'dashboard item was not deleted',
           error: 'bad request',
         },
         HttpStatus.BAD_REQUEST
@@ -1157,6 +1494,10 @@ export class DashboardController {
     let groupsToRefresh = dashboardBeforeUpdate.group_id ? [dashboardBeforeUpdate.group_id] : [];
     if (dashboardBeforeUpdate.dashboard_id !== group.dashboard_id) {
       const dashboardAfterUpdate = await this.dashboardService.getDashboard(group.dashboard_id, false);
+      if (dashboardAfterUpdate.group_id !== dashboardBeforeUpdate.group_id) {
+        await this.dashboardService.checkAlertsSharedWith(
+          await this.dashboardService.getAlertingGroupIdsInGroups([dashboard_group_id]), dashboardAfterUpdate.group_id);
+      }
       if (dashboardAfterUpdate.group_id && dashboardAfterUpdate.group_id !== dashboardBeforeUpdate.group_id) {
         groupsToRefresh.push(dashboardAfterUpdate.group_id);
       }
@@ -1403,7 +1744,7 @@ export class DashboardController {
       throw new HttpException(
         {
           statusCode: HttpStatus.NOT_FOUND,
-          message: 'default dashboard not found',
+          message: DEFAULT_DASHBOARD_NOT_FOUND_MSG,
           error: 'not found',
         },
         HttpStatus.NOT_FOUND
@@ -1479,8 +1820,13 @@ export class DashboardController {
       let dashboardGraphs: DashboardGraph[] = [];
       let dashboardTables: DashboardTable[] = [];
       for (const dashboardItem of dashboardGroup.dashboard_items) {
-        if (dashboardItem.type === 'table') {
+        if (dashboardItem.type === 'capacity_table') {
           const table = await DashboardWrapper.getTable(dashboardItem, request);
+          if (table) {
+            dashboardTables.push(table);
+          }
+        } else if (dashboardItem.type === 'alerting_table') {
+          const table = await DashboardWrapper.getAlertTable(dashboardItem, request);
           if (table) {
             dashboardTables.push(table);
           }
@@ -1488,24 +1834,24 @@ export class DashboardController {
           promises.push(
             DashboardWrapper.getGraph(dashboardItem, request, true, true).then((graph) => {
               if (graph) {
-                dashboardGraphs.push(graph as DashboardGraph);
+                dashboardGraphs.push({ ...graph as DashboardGraph, options: dashboardItem.options ?? undefined });
               }
             }).catch((e) => {
               console.warn(`[Dashboard] Failed to add graph to dashboard. Dashboard: ${dashboard.label} Dashboard Item ID: ${dashboardItem.dashboard_item_id}`);
               console.error(e);
             })
-          )
+          );
         } else if (dashboardItem.type === 'custom_graph') {
           promises.push(
             DashboardWrapper.getCustomGraph(dashboardItem, request).then(([graph, perItem]) => {
               if (graph) {
-                dashboardGraphs.push({ ...graph as DashboardGraph, options: perItem ? dashboardItem.options ?? {} : undefined });
+                dashboardGraphs.push({ ...graph as DashboardGraph, options: dashboardItem.options ?? (perItem ? {} : undefined) });
               }
             }).catch((e) => {
               console.warn(`[Dashboard] Failed to add custom graph to dashboard. Dashboard: ${dashboard.label} Dashboard Item ID: ${dashboardItem.dashboard_item_id}`);
               console.error(e);
             })
-          )
+          );
         }
       }
       dashboardGroups.push({
