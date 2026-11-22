@@ -40,3 +40,16 @@ identifiers, database pins and product architecture remain at the existing
 Read the bounded archive audit result; obtain any missing official hash and
 bytes. G1 must pass before a clean upstream import and application port.
 Do not treat green preparation CI as a completed 2.4 upgrade.
+
+## Verified source checkpoint
+
+- Initial and bounded audits both matched the 2.4.30 source SHA-256.
+- Source size: 45,193,427 bytes; backend version 2.4.30; root COPYRIGHT GPLv3-or-later.
+- New frontend build wrapper and backend process manager identified; no runtime
+  compatibility claim is made.
+- Installer truncated with curl exit 18; sequential Docker audit was NOT_RUN.
+- Commit `c2fb35b4fdaae3ac5afbd4834d7117f5e649f4e4` separates all three
+  package audits, adds checksum-only caches, safe source extraction and isolated
+  upstream builds. Follow-up run: 45045659941.
+- Source evidence artifact: [14763144166](https://github.com/Taiyen/OpenStorMon/actions/runs/45044396864/artifacts/14763144166);
+  expires 2026-12-23 Asia/Taipei. Durable source conclusions are recorded above.

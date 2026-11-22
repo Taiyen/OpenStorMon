@@ -57,3 +57,32 @@ unreleased merely because local downloads or builds fail.
 
 G2/G3 remain NOT_RUN for 2.4 until G1 passes. No new image, release or production
 deployment is implied by the audit workflow succeeding.
+
+## Verified source package checkpoint
+
+[Audit 45044396864](https://github.com/Taiyen/OpenStorMon/actions/runs/45044396864)
+downloaded **45,193,427 bytes** of the source archive and matched its SHA-256 to
+the publisher value above. The earlier initial audit independently matched the
+same source hash. Archive member inventories and package/license excerpts were
+generated; the source was not yet compiled in those runs.
+
+Observed in the checksum-verified archive:
+
+- `server-nest/package.json`: internal version `2.4.30`, Node `>=24`.
+- `ui-react/package.json`: upstream package version `0.1.0`; this boilerplate
+  field is not taken as the effective application release version.
+- Root `COPYRIGHT`: Xorux attribution and GPL version 3 or later.
+  This is positive source-license evidence, not a complete third-party runtime review.
+- Frontend build now invokes `node scripts/build.js`; the old direct Vite
+  invocation cannot be assumed equivalent without checking the new script.
+- Backend startup uses `dist/process-manager/index.js` and
+  `dist/process-manager/cli.js` instead of the old PM2 commands.
+  Its `start:runtime` sets `XORMON_LOG_STDOUT=1`.
+
+The installer transfer then failed with curl exit **18**: connection closed
+with **248,482,114 bytes remaining**. The Docker package was not reached in that
+sequential audit. This is a transport failure, not evidence of incomplete source.
+
+The follow-up matrix audit validates packages independently and attempts an
+isolated build of the verified upstream source. Matching runtime, full source
+completeness, third-party obligations and application port remain pending.

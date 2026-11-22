@@ -28,20 +28,32 @@ The three policy unit tests do not demonstrate full authentication/ACL integrati
 ## Upstream archive verification
 
 - Official publication and source/Docker checksum observation: recorded in UPSTREAM-DELTA.md.
-- [Initial audit](https://github.com/Taiyen/OpenStorMon/actions/runs/45043841355): result pending at this checkpoint.
+- [Initial audit](https://github.com/Taiyen/OpenStorMon/actions/runs/45043841355): source SHA-256 PASS; later canceled by its 20-minute job limit while obtaining further package evidence.
 - [Landing-page download attempt](https://github.com/Taiyen/OpenStorMon/actions/runs/45043998185):
   FAIL, HTTP 503 after SourceForge redirects; no archive was validated and no inventory artifact was produced.
 - [Bounded retry using the official download service](https://github.com/Taiyen/OpenStorMon/actions/runs/45044396864):
-  running at this checkpoint; no PASS is claimed.
+  source SHA-256 PASS (45,193,427 bytes), archive inventory PASS; installer FAIL (curl 18 / truncated transfer), Docker NOT_RUN because the sequential audit stopped.
 
 Transport failure does not prove a missing or incomplete upstream source release.
-Publisher checksum observations have not yet been matched to downloaded bytes.
+The source checksum has been matched to downloaded bytes. Installer and Docker verification remain incomplete.
 
 ## Not run for 2.4.30
 
-Source build/completeness, corresponding-source/license review, image Build/load,
+Full source completeness, corresponding-source/third-party license review, image Build/load,
 Compose startup, health and login/ACL negative tests, OTel metric export,
 dependency/image vulnerability scans, old-data migrations, backup/restore/rollback,
 offline installation and real-device/UAT checks are **NOT_RUN**.
 
 No release, tag, merge or production deployment was performed.
+
+## Independent source/runtime checks in progress
+
+[Matrix audit 45045659941](https://github.com/Taiyen/OpenStorMon/actions/runs/45045659941)
+separates source, installer and Docker downloads. It uses only checksum-pinned
+archive caches; the unpinned installer is not cached. Verified source is extracted
+using Python's data filter, checked for backend version 2.4.30, and then built on
+a disposable runner with checkout credentials removed. This upstream-only build
+is separate from the OpenStorMon port and does not pass G2/G3 by itself.
+
+[Documentation checkpoint CI 45044956786](https://github.com/Taiyen/OpenStorMon/actions/runs/45044956786)
+also completed successfully for branch head `50be1bf69dfe0b1f8f156ff7dd964fc198a0e7c0`.
