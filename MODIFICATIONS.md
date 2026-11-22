@@ -38,3 +38,4 @@ unchanged to preserve upgrade compatibility.
   runtime ownership and database versions in disposable Compose projects.
 - Add consistent portable backups, fresh-directory restore and a read-only
   candidate workflow. Preserve all existing release tags.
+- Update Handlebars to 4.7.10 in the backend lock and assembled image.
