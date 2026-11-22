@@ -5,6 +5,7 @@ on:
       - '.github/workflows/upstream-2.4-audit.yml'
       - 'scripts/audit-upstream-2.4.py'
       - 'docs/upgrade/2.4/**'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -13,10 +14,28 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Decide whether package audit inputs changed
+        id: scope
+        env:
+          ACTION: ${{ github.event.action }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [[ "$ACTION" == synchronize && "$BEFORE" =~ ^[0-9a-f]{40}$ && "$AFTER" =~ ^[0-9a-f]{40}$ ]] &&
+             git cat-file -e "$BEFORE^{commit}" &&
+             git diff --quiet "$BEFORE" "$AFTER" -- scripts/audit-upstream-2.4.py; then
+            echo 'run=false' >> "$GITHUB_OUTPUT"
+            echo 'NOT_RUN: audit inputs unchanged; use the prior recorded evidence'
+          else
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+          fi
       - name: Inspect packages without executing upstream code
+        if: steps.scope.outputs.run == 'true'
         run: python3 scripts/audit-upstream-2.4.py
       - name: Preserve audit evidence
-        if: always()
+        if: always() && steps.scope.outputs.run == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: upstream-2.4.30-audit

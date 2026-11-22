@@ -36,3 +36,9 @@ private prerelease 與所有預定附件。這表示「發行工程與自動化�
 已發布的 `v2.3.21-osm.1` tag 不應因補文件而移動。此目錄是該版本發布後補上的
 操作與驗收紀錄；若未來要讓文件成為 Release source archive 的一部分，應以新版本號
 建立新 tag 與 Release，不覆寫既有 tag。
+
+## 2.4 升級工作
+
+[執行計畫與狀態](upgrade/2.4/EXECUTION-PLAN.md)、[基線](upgrade/2.4/BASELINE.md)、
+[上游差異](upgrade/2.4/UPSTREAM-DELTA.md)、[測試結果](upgrade/2.4/TEST-RESULTS.md)及
+[工作紀錄](upgrade/2.4/WORKLOG.md)。目前仍是 2.3.21 準備分支，尚未完成 2.4 整合。

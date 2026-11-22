@@ -1,0 +1,42 @@
+# Work log — XorMon 2.4.30
+
+## 2026-11-23 Asia/Taipei — recovery and preparation
+
+Branch: `upgrade/xormon-2.4.30`; PR: [#3](https://github.com/Taiyen/OpenStorMon/pull/3).
+
+1. Recovered the original 2026-09-22 upgrade plan and inspected repository
+   metadata, README, source tree, branches, baseline tags, comparison, workflows,
+   recent runs, prerelease assets and issues/PRs.
+2. Pinned main at `94795edc64fc754322b94a7bd3ffef3a7cc3dd73`.
+   Preserved merged Hitachi PR #2 and all 111 fork change paths.
+3. Independently inspected official release notes and SourceForge UI.
+   2.4.30 is publicly listed as latest; source/installer/Docker dated 2026-11-12.
+   Recorded source/Docker SHA-256 from View details. Installer official hash
+   remains missing.
+4. Commit `8a173c4bdf50bdd267b3dfeb5432f5449819d269`:
+   added read-only archive audit and Actions workflow.
+5. Commit `3d9d5915397456d35e5cab2960db5e1b8203687e`:
+   isolated sample Compose validation and added four .env regression scenarios.
+   Full existing CI passed.
+6. Commit `faa46318bd3a83253c9397fb66e98ac42e03a846`:
+   added pinned PyYAML parser, metadata validator/JSON output, six regression
+   tests; replaced failed SourceForge landing-page download with bounded curl
+   retries on the official download service. Full preparation CI passed.
+7. Local Windows environment lost connectivity during work. Repository changes
+   and evidence remain committed remotely; Actions continues independently.
+   No uncommitted user checkout was overwritten; no local Git clone is claimed.
+
+See TEST-RESULTS.md for exact runs and limitations. The audit workflow's JSON
+artifacts have 30-day retention; durable conclusions belong in these documents.
+
+## Scope retained
+
+Application version, policy/parser/signature paths, branding, compatibility
+identifiers, database pins and product architecture remain at the existing
+2.3.21 baseline. Only preparation tooling/CI and upgrade records changed.
+
+## Next single step
+
+Read the bounded archive audit result; obtain any missing official hash and
+bytes. G1 must pass before a clean upstream import and application port.
+Do not treat green preparation CI as a completed 2.4 upgrade.
