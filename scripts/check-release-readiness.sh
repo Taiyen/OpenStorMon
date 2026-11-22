@@ -106,10 +106,7 @@ node -e "JSON.parse(require('node:fs').readFileSync('ui-react/package-lock.json'
 git diff --check
 
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
-  cp deployment/.env.example deployment/.env
-  trap 'rm -f deployment/.env' EXIT
-  docker compose --env-file deployment/.env \
-    -f deployment/compose.yml config --quiet
+  bash scripts/validate-compose.sh
 fi
 
 echo "OpenStorMon release readiness checks: passed"

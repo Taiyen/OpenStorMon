@@ -35,6 +35,9 @@ jobs:
             server-nest/package-lock.json
             ui-react/package-lock.json
 
+      - name: Test Compose validation isolation
+        run: bash scripts/tests/test-readiness-env.sh
+
       - name: Check release readiness
         run: scripts/check-release-readiness.sh
 
@@ -96,8 +99,4 @@ jobs:
           grep -R -Fq 'OpenStorMon' ui-react/build/assets
 
       - name: Validate Compose configuration
-        run: |
-          cp deployment/.env.example deployment/.env
-          trap 'rm -f deployment/.env' EXIT
-          docker compose --env-file deployment/.env \
-            -f deployment/compose.yml config --quiet
+        run: bash scripts/validate-compose.sh
