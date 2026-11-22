@@ -1,0 +1,69 @@
+name: upstream-source-diff
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/upstream-source-diff.yml'
+      - 'scripts/compare-upstream-source.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  three-way-analysis:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: work/upstream-audit/xormon-ng-2.4.30-source.tar.gz
+          key: xormon-archive-sha256-5c52ef0a2124eff5801eca8fffffb14989b272dbf44e3baebc9d3f00fa1dac90
+      - name: Verify and safely extract official source
+        run: python3 scripts/audit-upstream-2.4.py --package xormon-ng-2.4.30-source.tar.gz --extract-source
+      - name: Classify base, upstream and fork changes without modifying Git history
+        run: |
+          source_root=$(python3 -c 'import json; print(json.load(open("work/upstream-audit/source-root.json"))["root"])')
+          python3 scripts/compare-upstream-source.py \
+            --source-root "$source_root" \
+            --base 7cf9f08ecf4a2b879befefc6bb3495da4c802698 \
+            --fork 94795edc64fc754322b94a7bd3ffef3a7cc3dd73 \
+            --output work/upstream-audit
+      - name: Preserve exact three-way evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upstream-source-three-way
+          path: work/upstream-audit/*.json
+          retention-days: 30
+
+  official-registry-metadata:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Read publisher Docker Hub tag metadata without pulling floating images
+        run: |
+          mkdir -p work/registry
+          python3 - <<'PY'
+          import json, pathlib, urllib.request
+          url = "https://hub.docker.com/v2/repositories/xorux/xormon-ng/tags?page_size=100"
+          with urllib.request.urlopen(url, timeout=60) as response:
+              data = json.load(response)
+          pathlib.Path("work/registry/dockerhub-tags.json").write_text(json.dumps(data, indent=2))
+          rows = [
+              {"name": item["name"], "digest": item.get("digest"),
+               "images": [{"architecture": image.get("architecture"), "os": image.get("os"),
+                           "digest": image.get("digest")} for image in item.get("images", [])]}
+              for item in data.get("results", [])
+          ]
+          print("OFFICIAL_REGISTRY_TAGS " + json.dumps(rows), flush=True)
+          print("NEXT_PAGE " + str(data.get("next")), flush=True)
+          PY
+      - name: Preserve publisher metadata
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: official-dockerhub-tags
+          path: work/registry/*.json
+          retention-days: 30
