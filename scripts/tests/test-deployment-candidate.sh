@@ -65,6 +65,12 @@ jq -e '.statusCode == 200' "$response" >/dev/null || {
   jq '{statusCode, dataType:(.data|type)}' "$response"
   exit 1
 }
+request 'OTel with the upstream fresh-install trial' -b "$work/cookies" "$base/api/otel/v1/licensed"
+[[ $status == 200 ]]
+jq -e '.statusCode == 200 and (.data | type == "array" and length > 0)' "$response" >/dev/null
+# This project and DB are created by this test. Remove only its trial fixture.
+docker compose exec -T timescaledb psql -XAt -v ON_ERROR_STOP=1 -U postgres -d xormon \
+  -c "DELETE FROM public.settings WHERE key = 'GLOB_LKEY'" | grep -Fx 'DELETE 1'
 request 'OTel without upstream entitlement' -b "$work/cookies" "$base/api/otel/v1/licensed"
 [[ $status == 200 ]]
 jq -e '.statusCode == 200 and .data == []' "$response" >/dev/null || {
