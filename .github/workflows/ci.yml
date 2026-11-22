@@ -35,6 +35,15 @@ jobs:
             server-nest/package-lock.json
             ui-react/package-lock.json
 
+      - name: Install pinned release metadata parser
+        run: python3 -m pip install -r scripts/requirements-release.txt
+
+      - name: Validate release metadata
+        run: |
+          python3 scripts/tests/test-release-metadata.py
+          python3 scripts/release-metadata.py
+          python3 scripts/release-metadata.py --format json > /tmp/openstormon-release-metadata.json
+
       - name: Test Compose validation isolation
         run: bash scripts/tests/test-readiness-env.sh
 

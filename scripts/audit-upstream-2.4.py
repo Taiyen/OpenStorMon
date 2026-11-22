@@ -5,7 +5,7 @@ import hashlib
 import json
 import pathlib
 import tarfile
-import urllib.request
+import subprocess
 
 ROOT = pathlib.Path("work/upstream-audit")
 ROOT.mkdir(parents=True, exist_ok=True)
@@ -57,11 +57,22 @@ def inspect(archive, label):
 for name, expected in PACKAGES.items():
     destination = ROOT / name
     url = BASE + name + "/download"
-    request = urllib.request.Request(url, headers={"User-Agent": "OpenStorMon-upstream-audit/1"})
-    with urllib.request.urlopen(request, timeout=90) as response, destination.open("wb") as out:
-        final_url = response.url
-        while chunk := response.read(1024 * 1024):
-            out.write(chunk)
+    # Official SourceForge download service; avoid the HTML landing page.
+    download_url = "https://downloads.sourceforge.net/project/xormon/xormon-ng/2.40/" + name
+    print("Downloading " + name, flush=True)
+    try:
+        final_url = subprocess.check_output([
+            "curl", "--fail", "--location", "--retry", "2", "--retry-delay", "5",
+            "--connect-timeout", "30", "--max-time", "300", "--retry-max-time", "660",
+            "--output", str(destination), "--write-out", "%{url_effective}",
+            download_url,
+        ], text=True).strip()
+    except subprocess.CalledProcessError as error:
+        report["gate"] = "BLOCKED_ARTIFACT_DOWNLOAD"
+        report["packages"][name] = {"url": url, "download_url": download_url,
+            "status": "FAIL", "curl_exit_code": error.returncode}
+        (ROOT / "report.json").write_text(json.dumps(report, indent=2))
+        raise
     digest = hashlib.file_digest(destination.open("rb"), "sha256").hexdigest()
     verified = expected is not None and digest == expected
     report["packages"][name] = {"url": url, "final_url": final_url,
