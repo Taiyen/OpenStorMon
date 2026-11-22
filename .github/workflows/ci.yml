@@ -14,8 +14,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  OPENSTORMON_VERSION: 2.3.21-osm.1
-  SOURCE_DATE_EPOCH: '1788307200'
+  OPENSTORMON_VERSION: 2.4.30-osm.1
+  SOURCE_DATE_EPOCH: '1794496252'
 
 jobs:
   build-and-test:

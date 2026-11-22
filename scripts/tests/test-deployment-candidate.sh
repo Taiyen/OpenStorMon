@@ -49,6 +49,12 @@ status=$(curl -ksS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/
   -d '{"username":"openstormon-ci-missing-user","password":"invalid-ci-fixture"}' \
   https://127.0.0.1:8443/api/session/v1/login)
 [[ $status == 401 ]]
+curl -kfsS -c "$work/cookies" -H 'Content-Type: application/json' \
+  -d '{"username":"xormon","password":"xormon"}' \
+  https://127.0.0.1:8443/api/session/v1/login \
+  | jq -e '.statusCode == 200' >/dev/null
+curl -kfsS -b "$work/cookies" https://127.0.0.1:8443/api/otel/v1/licensed \
+  | jq -e '.statusCode == 200 and .data == []' >/dev/null
 docker compose exec -T timescaledb psql -XAt -v ON_ERROR_STOP=1 -U postgres -d xormon <<'SQL'
 CREATE SCHEMA verification;
 CREATE TABLE verification.fixture (value text);

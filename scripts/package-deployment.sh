@@ -15,6 +15,7 @@ mkdir -p "$bundle/docs"
 for file in .env.example compose.yml install.sh verify.sh backup.sh restore.sh README-DEPLOYMENT.md; do
   install --preserve-timestamps -m "$(stat -c '%a' "deployment/$file")" "deployment/$file" "$bundle/$file"
 done
+sed -i 's|../docs/upgrade/2.4/UPGRADE-ROLLBACK.md|docs/UPGRADE-ROLLBACK.md|' "$bundle/README-DEPLOYMENT.md"
 cp LICENSE COPYRIGHT NOTICE MODIFICATIONS.md PROVENANCE.md THIRD_PARTY_NOTICES.md "$bundle/"
 cp docs/upgrade/2.4/{UPGRADE-ROLLBACK.md,TEST-RESULTS.md,UPSTREAM-DELTA.md} "$bundle/docs/"
 python3 scripts/release-metadata.py --format json > "$bundle/release-metadata.json"

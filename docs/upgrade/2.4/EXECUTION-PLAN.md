@@ -1,7 +1,7 @@
 # 2.4.30 執行計畫與關卡
 
 更新日期：2026-11-23（Asia/Taipei）。目標：`2.4.30-osm.1`；
-目前產品仍為 `2.3.21-osm.1`。此文件延續原 2026-09-22 計畫，
+目前私人 prerelease 仍為 `2.3.21-osm.1`。此文件延續原 2026-09-22 計畫，
 不將當時未發布的結論當成今日狀態。
 
 | 任務 | 狀態 | 本分支結果／剩餘工作 |
@@ -11,31 +11,19 @@
 | T02 metadata | PARTIAL | 新增 YAML parser 固定版本、跨 package/lock/Compose/workflow 檢查及 JSON 入口；尚未將全部 Build/部署消費端改成單一入口 |
 | T03 備份還原 | NOT_RUN | 原計畫的可攜 checksum、備份一致性、Timescale restore、實際 DB extension 與運行中 image 驗證仍待實作 |
 | T04 驗證與發布分離 | PARTIAL | 新增唯讀上游稽核；完整 image 驗證／不可變發布尚待完成；既有 release workflow 未改動 |
-| T05 正式來源 G1 | BLOCKED | 正式公開套件列表與兩項官方 SHA-256 已取得；下載位元組、內部版本、完整性及授權仍須全部核實 |
-| T06 移植 | NOT_RUN | G1 未通過，不進行三方合併／版本更新 |
-| T07 建置 G2 | NOT_RUN | 不組合不同版 source/runtime，不產出宣稱為 2.4 的映像 |
-| T08 升級與回退 G3 | NOT_RUN | 新裝、舊資料、migration、登入/ACL、採集、OTel、離線及回復尚未執行 |
-| T09 文件／封裝 G4 | PARTIAL | 本階段已新增調查、基線、狀態及測試紀錄；尚未產出 2.4 部署包 |
+| T05 正式來源 G1 | PASS FOR PRIVATE INTEGRATION | 三套件均匹配官方 SHA-256。GPL 聲明、來源內容與同版 Runtime 已核對。對外再散布另見 Issue #1 |
+| T06 移植 | IMPLEMENTED | 依三方比對進行整合，保留獨立發行政策、品牌與上游新版行為 |
+| T07 建置 G2 | CANDIDATE | 前後端已編譯，使用固定 digest 的同版容器，映像測試見 TEST-RESULTS.md |
+| T08 升級與回退 G3 | CANDIDATE | 腳本涵蓋乾淨啟動、舊版 migration、備份、還原、回退。依實際測試證據追蹤 |
+| T09 文件／封裝 G4 | CANDIDATE | 已產出和校驗 2.4 部署包，映像與資料移轉程序見升級文件 |
 | T10 審查 | DRAFT | PR #3；不合併、不推 tag、不發布、不部署 |
 
-## 狀態解讀
+## 後續關卡
 
-`BLOCKED_UPSTREAM_RELEASE` 的「尚未公開」子條件已有新證據；
-不能繼續說 2.4.30 尚未發布。G1 其他條件仍未通過，
-目前應記錄具體的來源取得／驗證阻塞，不能把網路錯誤推論為原始碼缺漏。
-
-GitHub Actions 的既有前後端 Build 是 **2.3.21 準備分支**的驗證，
-並非 2.4.30 Build。唯讀 archive 稽核即使成功，也不等於 G1 全數通過。
-
-## 接續順序
-
-1. 取得官方三套件，將實際位元組與獨立取得的官方 checksum 比對。
-2. 讀取 archive inventory、內部版本、Build Scripts、相依／第三方聲明，
-   確認 source 足以重建需使用的元件。檔名不同只列疑點，不逕稱缺漏。
-3. 完成 UPSTREAM-DELTA.md 三方比較與 GPL／OTel／vendor runtime 判讀。
-4. 完成 T02–T04 的剩餘項，再於 G1 通過後建立乾淨上游匯入物件，
-   在升級分支逐檔移植。上游 branch/tag 仍保留人工控制。
-5. 依原測試矩陣完成 G2–G4；真實設備與公司 UAT 另外列狀態。
+三套件、乾淨上游匯入及整合處置已記錄於 UPSTREAM-DELTA.md。
+依 TEST-RESULTS.md 查看 CI 測試結果，並以 UPGRADE-ROLLBACK.md
+在隔離環境驗證真實設備、LDAP/OIDC、企業 TLS、OTLP 與目標端離線載入。
+Issue #1 保留完整 Runtime 與第三方元件對外散布的審查。
 
 ## metadata 檢查入口
 

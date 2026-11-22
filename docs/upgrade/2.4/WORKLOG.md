@@ -53,3 +53,16 @@ Do not treat green preparation CI as a completed 2.4 upgrade.
   upstream builds. Follow-up run: 45045659941.
 - Source evidence artifact: [14763144166](https://github.com/Taiyen/OpenStorMon/actions/runs/45044396864/artifacts/14763144166);
   expires 2026-12-23 Asia/Taipei. Durable source conclusions are recorded above.
+
+
+## Candidate integration, 2026-11-23 Asia/Taipei
+
+- Verified full SourceForge source, installer and Docker archive SHA-256.
+- Inspected the installer version and confirmed the Docker image config
+  digest matches the fixed official registry image config.
+- Imported XorMon 2.4.30 as clean Git commit
+  `e14e77173f8c18f22dcbda30b2e806f778cd0bd5`, then integrated the derivative.
+- Rebuilt app source and prepared deployment files with non-root/DB checks and
+  consistent portable backup/restore. Added 2.3.21 migration and rollback rehearsal.
+- Final verification is done by the read-only candidate workflows. Production
+  acceptance and runtime redistribution review are tracked separately.

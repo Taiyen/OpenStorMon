@@ -28,6 +28,7 @@ def read_metadata(root):
     for key in ("timescaledb_index_digest", "timescaledb_amd64_manifest"):
         require(bool(re.fullmatch(r"sha256:[a-f0-9]{64}", str(upstream.get(key, "")))), key + " must be a SHA-256 digest")
     require(upstream.get("source_archive") == "xormon-ng-" + original + "-source.tar.gz", "source archive version mismatch")
+    require(upstream.get("installer_archive") == "xormon-ng-" + original + ".tar.gz", "installer archive version mismatch")
     require(upstream.get("runtime_archive") == "xormon-ng-docker-" + original + ".tar.gz", "runtime archive version mismatch")
     require(bool(re.fullmatch(r"xorux/xormon-ng@sha256:[a-f0-9]{64}", upstream.get("runtime_base_image", ""))), "runtime image version mismatch")
     source_url = upstream.get("source_url", "")
@@ -57,6 +58,7 @@ def read_metadata(root):
         "runtime_base_image": upstream["runtime_base_image"],
         "source_archive": upstream["source_archive"], "source_url": source_url,
         "source_sha256": upstream["source_sha256"],
+        "installer_archive": upstream["installer_archive"], "installer_sha256": upstream["installer_sha256"],
         "runtime_archive": upstream["runtime_archive"], "runtime_sha256": upstream["runtime_sha256"],
         "db_image": db_image, "db_digest": upstream["timescaledb_amd64_manifest"],
         "db_index_digest": upstream["timescaledb_index_digest"],

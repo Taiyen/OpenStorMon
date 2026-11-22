@@ -1,7 +1,7 @@
 # XorMon 2.4 upstream delta and integration decisions
 
-Checked: 2026-11-23 Asia/Taipei. Application port status: **NOT_STARTED**.
-This is a review checklist until the archive audit and source review pass G1.
+Checked: 2026-11-23 Asia/Taipei. Application port status: **CANDIDATE IMPLEMENTED**.
+Earlier checkpoint rows are followed by the verified materials and resolution below.
 
 ## Public release relationship
 
@@ -17,7 +17,7 @@ number was publicly released.
 | Artifact | Displayed size | Official SHA-256 observed in SourceForge View details |
 | --- | --- | --- |
 | xormon-ng-2.4.30-source.tar.gz | 45.2 MB | `5c52ef0a2124eff5801eca8fffffb14989b272dbf44e3baebc9d3f00fa1dac90` |
-| xormon-ng-2.4.30.tar.gz | 253.7 MB | NOT_OBTAINED |
+| xormon-ng-2.4.30.tar.gz | 253.7 MB | `1ea31a7b9cdc28520bca26f816c60b717f3db7d763dfcd8a6c557b474e2df500` |
 | xormon-ng-docker-2.4.30.tar.gz | 483.3 MB | `8f4f1297d5bf3df61c7df8db4a0926f5de54318af1d096d16a75c7d57e3848ad` |
 
 These are publisher-hosted checksum observations, not cryptographic signatures.
@@ -86,3 +86,56 @@ sequential audit. This is a transport failure, not evidence of incomplete source
 The follow-up matrix audit validates packages independently and attempts an
 isolated build of the verified upstream source. Matching runtime, full source
 completeness, third-party obligations and application port remain pending.
+
+## Verified official release materials
+
+Checked 2026-11-23 Asia/Taipei. All three archives were downloaded in HTTP byte
+ranges, checked for exact size and matched to the SHA-256 from the SourceForge
+file list. SourceForge's latest downloadable installer and the official Docker
+Hub latest manifest both resolve to 2.4.30. Docker Hub also lists 2.4.14 for
+linux/amd64, independent of the SourceForge package history.
+
+| Package | Bytes | SHA-256 | Inspection |
+| --- | ---: | --- | --- |
+| Source | 45,193,427 | `5c52ef0a2124eff5801eca8fffffb14989b272dbf44e3baebc9d3f00fa1dac90` | Source, internal version, lockfiles, frontend build wrapper, Go modules, COPYRIGHT |
+| Installer | 253,677,293 | `1ea31a7b9cdc28520bca26f816c60b717f3db7d763dfcd8a6c557b474e2df500` | Native installation layout, internal version 2.4.30, built backend/client, dependency files and licenses.txt |
+| Docker | 483,290,438 | `8f4f1297d5bf3df61c7df8db4a0926f5de54318af1d096d16a75c7d57e3848ad` | Linux amd64, 33 layers, /startup.sh, config digest matches official registry |
+
+Archive and registry image configuration SHA-256 is
+`81095afd5486c0cb462944adf0665e6fbedcc5fecde2343b2189c972c1ff07fc`.
+The separately verified registry manifest digest in UPSTREAM.yml is
+`sha256:7b7a0960e5476fd5b01b049c78a5fc98e63056ab3798d88e2c2be32cac5589c5`.
+Fixed runtime Node is 24.22.3, native modules ABI 137.
+
+## Three-way resolution
+
+Base is the clean 2.3.21 tag, fork is the starting main and upstream is the
+verified 2.4.30 source tree. The comparison yielded 60 fork-only changes,
+4,924 upstream-only changes, 34 clean text merges and 17 text conflicts.
+The clean imported tree is the second parent of the integration commit.
+The GitHub [inventory](https://github.com/Taiyen/OpenStorMon/actions/runs/45046387252)
+has per-path classifications. Resolutions in the candidate include:
+
+- Restore derivative package names and versions using upstream lockfile dependency versions.
+- Keep the upstream process manager, alias changes, SSO popup handling, Grafana
+  implementation, CSV request data model, LDAP form and new alert model.
+  Reapply derivative labels, logos, OIDC/Nest template packaging and author notices.
+- Preserve signed license parsing and the opt-in independent policy for existing
+  core/API features. OTel's configuration and exporter queries use upstream
+  entitlement. The XBot licensed-state decision likewise uses upstream entitlement.
+- Use same-digest multi-stage Docker build. Keep upstream entrypoint and recreate
+  SSH directory ownership. Verify actual process UID and database state.
+- Hold real OTLP destinations, optional Java/Export Tool, LDAP/OIDC, production
+  TLS and equipment sampling for target environment acceptance.
+
+The GPL license text matches the prior source and COPYRIGHT retains the Xorux
+GPL-3.0-or-later grant. The source includes TypeScript/React, Python components,
+Go collectors and Go OTel exporter source. The registry's installed Node/Python
+dependencies, app licenses, and inherited OS/vendored materials were inventoried.
+Full byte-identical reconstruction of the publisher's base image is outside
+the verified scope: the published source archive does not include a complete
+top-level publisher Docker build recipe and pinned OS build inputs. The
+derivative Dockerfile and locked dependencies rebuild the backend/client
+against the pinned official image. The upstream installer licenses and registry
+SBOM provide review inputs, and mixed-license redistribution remains open in
+Issue #1. Candidate CI packages deployment files and reports for this private PR.

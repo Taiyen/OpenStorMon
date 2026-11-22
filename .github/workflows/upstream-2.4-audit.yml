@@ -18,7 +18,7 @@ jobs:
             sha256: 5c52ef0a2124eff5801eca8fffffb14989b272dbf44e3baebc9d3f00fa1dac90
             source: true
           - file: xormon-ng-2.4.30.tar.gz
-            sha256: ''
+            sha256: 1ea31a7b9cdc28520bca26f816c60b717f3db7d763dfcd8a6c557b474e2df500
             source: false
           - file: xormon-ng-docker-2.4.30.tar.gz
             sha256: 8f4f1297d5bf3df61c7df8db4a0926f5de54318af1d096d16a75c7d57e3848ad

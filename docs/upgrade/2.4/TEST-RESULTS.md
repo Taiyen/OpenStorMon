@@ -57,3 +57,23 @@ is separate from the OpenStorMon port and does not pass G2/G3 by itself.
 
 [Documentation checkpoint CI 45044956786](https://github.com/Taiyen/OpenStorMon/actions/runs/45044956786)
 also completed successfully for branch head `50be1bf69dfe0b1f8f156ff7dd964fc198a0e7c0`.
+
+
+## Candidate 2.4.30-osm.1
+
+- Verified the three SourceForge SHA-256 values against downloaded bytes.
+  The Docker archive configuration matches the registry image configuration digest.
+- Upstream source backend/frontend build passed in GitHub Actions run 45045659941.
+- Reviewed and resolved 17 conflicts against the clean source import. Integration
+  branch tree transfer verified in GitHub Actions run 45056633207.
+- Local candidate npm ci, backend and frontend production builds, frontend tsc,
+  three existing policy tests, six metadata tests, four Compose .env isolation
+  scenarios, shell checks and deployment bundle checksums passed.
+- [Official pinned runtime audit](https://github.com/Taiyen/OpenStorMon/actions/runs/45046387348)
+  passed version, architecture, Node/ABI, non-root Node process and SBOM checks.
+  This run used the publisher image.
+- Candidate image, clean startup, auth, migration and rollback verification run
+  in the read-only release-candidate workflow. Check the corresponding commit's
+  job results for actual outcomes and generated artifacts.
+- Real device sampling, enterprise TLS, LDAP/OIDC, external Hitachi facilities,
+  live OTLP receipt and disconnected target operation require separate acceptance.
