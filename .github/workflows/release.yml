@@ -29,8 +29,12 @@ jobs:
           go-version-file: server-nest/src/otel-exporter/go.mod
           cache-dependency-path: server-nest/src/otel-exporter/go.sum
       - name: Build the upstream OTLP exporter from corresponding source
-        working-directory: server-nest/src/otel-exporter
-        run: go build -mod=readonly -trimpath -o "$RUNNER_TEMP/otel-exporter" .
+        run: |
+          if ! command -v protoc >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends protobuf-compiler
+          fi
+          bash scripts/build-otel-exporter.sh "$RUNNER_TEMP/otel-exporter"
       - name: Build application image for linux amd64
         run: bash scripts/build-image.sh
       - name: Fetch pinned TimescaleDB image

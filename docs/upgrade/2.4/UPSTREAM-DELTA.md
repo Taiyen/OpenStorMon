@@ -139,3 +139,9 @@ derivative Dockerfile and locked dependencies rebuild the backend/client
 against the pinned official image. The upstream installer licenses and registry
 SBOM provide review inputs, and mixed-license redistribution remains open in
 Issue #1. Candidate CI packages deployment files and reports for this private PR.
+
+The 2.4.30 source archive omits generated Go protobuf bindings under
+`server-nest/src/otel-exporter/internal/otlppb`. A direct Go build fails
+with unresolved package imports. The original `.proto` definitions are present.
+`scripts/build-otel-exporter.sh` generates bindings in an isolated directory
+using the pinned protobuf Go plugin and recorded protoc version before building.
