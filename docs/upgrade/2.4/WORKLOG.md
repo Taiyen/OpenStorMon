@@ -29,13 +29,13 @@ Branch: `upgrade/xormon-2.4.30`; PR: [#3](https://github.com/Taiyen/OpenStorMon/
 See TEST-RESULTS.md for exact runs and limitations. The audit workflow's JSON
 artifacts have 30-day retention; durable conclusions belong in these documents.
 
-## Scope retained
+## Scope of the 2.3.21 preparation checkpoint
 
 Application version, policy/parser/signature paths, branding, compatibility
 identifiers, database pins and product architecture remain at the existing
 2.3.21 baseline. Only preparation tooling/CI and upgrade records changed.
 
-## Next single step
+## Next step recorded at the 2.3.21 checkpoint
 
 Read the bounded archive audit result; obtain any missing official hash and
 bytes. G1 must pass before a clean upstream import and application port.
@@ -66,3 +66,5 @@ Do not treat green preparation CI as a completed 2.4 upgrade.
   consistent portable backup/restore. Added 2.3.21 migration and rollback rehearsal.
 - Final verification is done by the read-only candidate workflows. Production
   acceptance and runtime redistribution review are tracked separately.
+
+- Candidate code `c40215351619c55b5d218bb9dfc8a06a741508cd` passed [main CI](https://github.com/Taiyen/OpenStorMon/actions/runs/45058830752), clean deployment, and the previous-version migration and rollback checks in the [candidate run](https://github.com/Taiyen/OpenStorMon/actions/runs/45058830724).

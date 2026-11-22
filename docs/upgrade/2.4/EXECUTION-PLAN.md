@@ -9,13 +9,13 @@
 | T00 基線 | PASS | 已核對最新 main、原上游及 111 檔客製變更；保留後續 Hitachi 文件 |
 | T01 .env 安全 | PASS | 共用隔離 Compose 檢查；四種原檔／成功失敗情境通過 CI |
 | T02 metadata | PARTIAL | 新增 YAML parser 固定版本、跨 package/lock/Compose/workflow 檢查及 JSON 入口；尚未將全部 Build/部署消費端改成單一入口 |
-| T03 備份還原 | NOT_RUN | 原計畫的可攜 checksum、備份一致性、Timescale restore、實際 DB extension 與運行中 image 驗證仍待實作 |
-| T04 驗證與發布分離 | PARTIAL | 新增唯讀上游稽核；完整 image 驗證／不可變發布尚待完成；既有 release workflow 未改動 |
+| T03 備份還原 | PASS | CI 已通過校驗碼、TimescaleDB 還原、資料／檔案保留及執行中映像檢查 |
+| T04 驗證與發布分離 | PASS | 候選工作流程僅有讀取權限，產出 Actions 部署包、校驗碼與 SBOM |
 | T05 正式來源 G1 | PASS FOR PRIVATE INTEGRATION | 三套件均匹配官方 SHA-256。GPL 聲明、來源內容與同版 Runtime 已核對。對外再散布另見 Issue #1 |
 | T06 移植 | IMPLEMENTED | 依三方比對進行整合，保留獨立發行政策、品牌與上游新版行為 |
-| T07 建置 G2 | CANDIDATE | 前後端已編譯，使用固定 digest 的同版容器，映像測試見 TEST-RESULTS.md |
-| T08 升級與回退 G3 | CANDIDATE | 腳本涵蓋乾淨啟動、舊版 migration、備份、還原、回退。依實際測試證據追蹤 |
-| T09 文件／封裝 G4 | CANDIDATE | 已產出和校驗 2.4 部署包，映像與資料移轉程序見升級文件 |
+| T07 建置 G2 | CI PASS | 前後端、OTLP Exporter、Linux amd64 映像與非 root 執行均通過驗證 |
+| T08 升級與回退 G3 | CI PASS | 已演練乾淨啟動、從舊版升級與從升級前備份回退。仍需現場驗證 |
+| T09 文件／封裝 G4 | CANDIDATE | 已備妥部署與回退指引。核對 Actions 候選包及目標端離線載入 |
 | T10 審查 | DRAFT | PR #3；不合併、不推 tag、不發布、不部署 |
 
 ## 後續關卡
@@ -44,7 +44,7 @@ timestamp 固定或 metadata 檢查通過，不等於 bit-for-bit 可重現 Buil
 
 ## 正式部署與回退界線
 
-本分支不可作為已驗收的 2.4 部署來源。未完成 G1–G4 前維持既有版本。
+候選版已完成 CI 演練。正式環境維持既有版本，直至完成現場驗收與風險審查。
 後續正式切換須先保存同一時點的 DB、files、設定、APP_SECRET 及舊 image，
 在隔離環境實證還原；不得只降 image 或盲目執行 migration down。
 回退 RPO 是升級前備份時點，升級後新增資料的處置須另行決定。
