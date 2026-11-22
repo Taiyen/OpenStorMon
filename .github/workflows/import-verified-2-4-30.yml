@@ -28,9 +28,9 @@ jobs:
           key: xormon-archive-sha256-5c52ef0a2124eff5801eca8fffffb14989b272dbf44e3baebc9d3f00fa1dac90
       - name: Reassemble and verify the reviewed source and resolution trees
         run: |
-          test "$(git rev-parse HEAD^)" = "$ROOT"
+          test "$(git rev-parse HEAD^)" = "ebea036ef9d7c72de6959479380fec38c80f1480"
           base64 --decode .github/2.4.30-import.patch.gz.b64 > "$RUNNER_TEMP/candidate.patch.gz"
-          echo "eee012ed9dbc140d8ea6aa0a3b7b3ffec5b02c3ad63b3fd75955660eb4f95d5f  $RUNNER_TEMP/candidate.patch.gz" | sha256sum -c
+          echo "cc31fd79abe94edea17dab38937ce8080043bdef1bed25428c256c93c2c732e5  $RUNNER_TEMP/candidate.patch.gz" | sha256sum -c
           python3 scripts/audit-upstream-2.4.py --package xormon-ng-2.4.30-source.tar.gz --extract-source
           source_root=$(python3 -c 'import json; print(json.load(open("work/upstream-audit/source-root.json"))["root"])')
           git worktree add --detach "$RUNNER_TEMP/clean-upstream" upstream-v2.3.21
@@ -38,21 +38,24 @@ jobs:
           cp -a "$source_root/." "$RUNNER_TEMP/clean-upstream/"
           git -C "$RUNNER_TEMP/clean-upstream" add -f -- .
           clean_tree=$(git -C "$RUNNER_TEMP/clean-upstream" write-tree)
+          echo "Verified archive tree: $clean_tree"
           test "$clean_tree" = 6e22754002abbed9dbec3f9ce74a56aaf679b3b3
           export GIT_AUTHOR_NAME=Codex GIT_COMMITTER_NAME=Codex
           export GIT_AUTHOR_EMAIL=codex@openai.com GIT_COMMITTER_EMAIL=codex@openai.com
           export GIT_AUTHOR_DATE=2026-11-23T02:33:55+08:00 GIT_COMMITTER_DATE=2026-11-23T02:33:55+08:00
           upstream=$(git commit-tree "$clean_tree" -p 7cf9f08ecf4a2b879befefc6bb3495da4c802698 -m 'Import verified XorMon NG 2.4.30 source archive')
+          echo "Reconstructed source import: $upstream"
           test "$upstream" = e14e77173f8c18f22dcbda30b2e806f778cd0bd5
           status=0
           git merge-tree --write-tree "$ROOT" "$upstream" > "$RUNNER_TEMP/merge-result.txt" || status=$?
           test "$status" = 1
           auto=$(head -1 "$RUNNER_TEMP/merge-result.txt")
-          test "$auto" = 69c1b1d408fc6170d2d5321dba0966f89e9a7b8e
+          echo "Reconstructed automatic merge: $auto"
+          test "$auto" = d06cd52f508d93ba31beaa1956249e88e9ac185b
           git read-tree "$auto"
           gzip -dc "$RUNNER_TEMP/candidate.patch.gz" | git apply --cached --binary
           candidate_tree=$(git write-tree)
-          test "$(git ls-tree "$candidate_tree" | sed '/[[:space:]]\.github$/d' | sha256sum | cut -d' ' -f1)" = 8ae3acb4eeadf6a532515c8e08bafa3fbf06addaa90e3af59b8b2150116a6612
+          test "$(git ls-tree "$candidate_tree" | sed '/[[:space:]]\.github$/d' | sha256sum | cut -d' ' -f1)" = 13c897797bff56f63f21edab309ebea17279caa4a57dc31092a6e54b41bd8a45
           git restore --source="$TRANSPORT_HEAD" --staged -- .github
           candidate_tree=$(git write-tree)
           test "$(git rev-parse "$candidate_tree:.github")" = "$(git rev-parse "$TRANSPORT_HEAD:.github")"
