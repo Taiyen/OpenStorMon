@@ -23,6 +23,7 @@ The [main CI](https://github.com/Taiyen/OpenStorMon/actions/runs/45058830752) an
 | 2.3.21 → candidate migration and rollback to 2.3.21 in a fresh directory | PASS with synthetic fixtures |
 
 See the release-candidate run for the deployment package, SBOM, job logs and artifact retention.
+Both [main CI](https://github.com/Taiyen/OpenStorMon/actions/runs/45059772803) and the [candidate run](https://github.com/Taiyen/OpenStorMon/actions/runs/45059772794) later passed including packaging for commit `0f8919c`.
 Current artifacts carry the source checkout commit in `release-metadata.json`.
 Local package generation from the same Git checkout produced identical archives and verification passed.
 
@@ -40,7 +41,7 @@ Local package generation from the same Git checkout produced identical archives 
 
 ## Pending release acceptance
 
-Real storage devices and Hitachi tools, enterprise TLS, LDAP/OIDC, live OTLP receipt,
+Real storage devices, live Hitachi Direct and Ops Center collection, enterprise TLS, LDAP/OIDC, live OTLP receipt,
 and a disconnected target installation require site acceptance. The automation used
 synthetic fixtures. The synthetic rollback restores the old database and files
 from the pre-upgrade backup and does not downgrade an upgraded database in place.

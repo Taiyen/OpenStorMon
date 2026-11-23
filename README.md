@@ -1,5 +1,7 @@
 # OpenStorMon
 
+[正體中文（台灣）](README.zh-TW.md) · [Documentation in both languages](docs/DOCUMENTATION-LANGUAGES.md)
+
 OpenStorMon is an independently maintained modified version of XorMon. This
 release is based on the official XorMon 2.4.30 source and runtime and is
 maintained by Taiyen H. It is not an official XorMon or Xorux release and does
@@ -75,8 +77,9 @@ manifests are not included in this release.
 
 The [documentation index](docs/README.md) links the release verification record,
 offline deployment guide, enterprise acceptance checklist, user guide and
-operations runbook. These post-release documents are maintained on `main`;
-the published `v2.3.21-osm.1` tag remains immutable.
+operations runbook. The published `v2.3.21-osm.1` tag records the original release. For 2.4, see the
+[upgrade and rollback guide](docs/upgrade/2.4/UPGRADE-ROLLBACK.en.md) and
+[Hitachi access methods](deployment/HITACHI-VSP.md).
 
 ## Source and release records
 

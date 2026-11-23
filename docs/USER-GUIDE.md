@@ -43,6 +43,8 @@
 5. 等待至少一個完整採集週期，再核對設備名稱、時間、容量、效能及健康狀態。
 6. 將設備放入適當的 Custom Group，必要時設定 Alias、Tag 與 Dashboard。
 
+2.4 的 Hitachi VSP 請依 [Hitachi 採集方式](../deployment/HITACHI-VSP.md)選擇 Ops Center 或 Direct。
+
 一次先導入少量代表設備。確認連線、資料正確性和系統負載後，再分批擴大，較容易
 判斷問題來自帳號權限、網路、特定 collector 或平台容量。
 

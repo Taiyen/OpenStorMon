@@ -107,6 +107,10 @@ The separately verified registry manifest digest in UPSTREAM.yml is
 `sha256:7b7a0960e5476fd5b01b049c78a5fc98e63056ab3798d88e2c2be32cac5589c5`.
 Fixed runtime Node is 24.22.3, native modules ABI 137.
 
+## Hitachi VSP collection in 2.4.30
+
+The 2.4 series adds an Ops Center Analyzer option. The collector and connection test dispatch to `OpsCenter.pm` for `accessMethod=opsCenter`; the Direct route still dispatches to `VSPG.pm`, and the UI still requires `Export Tool home` for Direct. Ops Center collects performance and configuration through APIs and requires no Java, Export Tool or CCI installation in OpenStorMon. The 2.4.30 release notes describe a volume-based fallback for unavailable HBAS performance on the Ops Center route. Physical equipment and a live Direct-to-Ops Center cutover still require site acceptance. See [the bilingual Hitachi deployment guide](../../../deployment/HITACHI-VSP.md).
+
 ## Three-way resolution
 
 Base is the clean 2.3.21 tag, fork is the starting main and upstream is the

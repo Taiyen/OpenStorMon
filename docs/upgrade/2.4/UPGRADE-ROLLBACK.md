@@ -42,13 +42,15 @@
    網路、有效的服務帳號和設備取樣基線。準備獨立還原資料目錄。
 2. 排定維護窗，停止 OpenStorMon 並保持 TimescaleDB 運作。用本版本的 `backup.sh`
    在舊部署目錄執行一致性備份，或依公司備份程序完成等價操作。
-   核對 DB dump、`files` 和 `.env`；另外加密備份外掛的 SSH key 及 Hitachi Java/
-   Export Tool 等外部資源。把備份複製到另一個位置再驗證雜湊。
+   核對 DB dump、`files` 和 `.env`。另行加密備份外掛 SSH key；原本使用 Hitachi Direct 時，
+   保存 Java／Export Tool 與設定，供回退使用。把備份複製到另一個位置再驗證雜湊。
 3. 保留原 `.env` 和相同 `APP_SECRET`。只更新部署檔與 OpenStorMon 映像，保留原
    PostgreSQL 及 TimescaleDB pin。啟動前確認 Compose 使用原本資料位置及正確 project。
    啟動新版讓應用執行原生 migration，再執行 `verify.sh`。
 4. 驗證使用者登入／權限、設備認證解密、既有資料與告警、Grafana／API 整合。
    持續觀察兩個採集週期。migration、資料檢查或權限有異常即停止本次升級。
+5. 使用 Hitachi VSP 時，先用原採集方式驗證升級，再依部署說明的 Hitachi 指引，
+   用同一設備試切 Ops Center。Ops Center 必須有新效能及組態資料，原 Direct 掛載仍保留作回退。
 
 ## 還原及回退
 

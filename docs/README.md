@@ -1,5 +1,7 @@
 # OpenStorMon 文件索引
 
+[English](README.en.md) · [完整中英文件索引](DOCUMENTATION-LANGUAGES.md)
+
 本目錄提供 OpenStorMon `2.3.21-osm.1` 的發行、公司內部離線部署、驗收、
 使用與維運文件。OpenStorMon 是以 XorMon 2.3.21 為基礎的獨立維護修改版本，
 並非 XorMon／Xorux 官方發行版，也不包含官方支援。
@@ -17,6 +19,7 @@ private prerelease 與所有預定附件。這表示「發行工程與自動化�
 | --- | --- | --- |
 | [Release 驗證紀錄](RELEASE-ACCEPTANCE-2.3.21-osm.1.md) | 維護者、稽核人員 | 說明本次 Release 通過哪些關卡，以及尚未涵蓋的驗收範圍 |
 | [部署說明](../deployment/README-DEPLOYMENT.md) | 系統管理員 | 下載、完整性驗證、離線匯入、安裝與基礎驗證 |
+| [Hitachi VSP 採集方式](../deployment/HITACHI-VSP.md) | 系統管理員、儲存設備維運人員 | 依設備選擇 2.4 的 Ops Center 或 Direct 採集 |
 | [企業環境驗收清單](ENTERPRISE-ACCEPTANCE-CHECKLIST.md) | 專案負責人、Infra、使用單位 | 在目標公司環境記錄 UAT、資安、備份與容量驗收 |
 | [使用說明](USER-GUIDE.md) | 管理者、一般使用者 | 登入、加入設備、查看資料、告警、報表、API 與權限操作 |
 | [維運手冊](OPERATIONS-RUNBOOK.md) | 平台維運人員 | 日常檢查、備份、還原、升級、回復與故障處理 |

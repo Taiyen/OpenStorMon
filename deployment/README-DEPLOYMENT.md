@@ -95,7 +95,11 @@ sudo OPENSTORMON_VERIFY_URL=https://monitor.example.internal:8443/ ./verify.sh
 
 管理介面為 `https://<主機位址>:8443/`。第一次登入後變更初始密碼。
 
-## Hitachi VSP 選用接入：外部 Java 與 Export Tool
+## Hitachi VSP 採集方式
+
+2.4.30 可在每台設備選擇 **Ops Center** 或 **Direct**。已部署相容的 Hitachi Ops Center Analyzer 時，可走 REST API 取得效能及組態，OpenStorMon 容器不需掛載 Java、Export Tool 或 CCI。繼續用 **Direct** 時，效能採集仍依賴 Export Tool／Export Tool 2；其中的 REST API 或 Configuration Manager 選項用於組態採集。請先看 [Hitachi VSP 採集方式（中英對照）](HITACHI-VSP.md)。基本 Compose 不含 Hitachi 工具掛載。
+
+### Direct：外部 Java 與 Export Tool
 
 部分 Hitachi VSP 型號的效能資料收集需要 **Hitachi Export Tool／Export Tool 2** 與相容的 **Java Runtime**。這是可選的設備接入步驟；不監控這類設備時不必安裝 Java。依 [XorMon Hitachi VSP 監控說明](https://xormon.com/storage/monitoring/Hitachi/Hitachi-VSPG-VSP-HUS-AMS-HNAS-monitoring.php)，先確認型號、Firmware／Microcode、Export Tool 版本、效能監控授權與必要的設備權限。舊設備可能需 Java 8，部分新設備需 Java 11；**不可用單一 Java 版本套用所有設備**。
 
