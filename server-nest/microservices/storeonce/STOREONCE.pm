@@ -35,6 +35,7 @@ sub collect_api {
   unless ( exists $cfg->{'apiHost'} )           { $logger->error("Cannot continue, 'apiHost' is not configured!")     && return 0; }
   unless ( exists $cfg->{'apiUsername'} )       { $logger->error("Cannot continue, 'apiUsername' is not configured!") && return 0; }
   unless ( exists $cfg->{'apiPassword'} )       { $logger->error("Cannot continue, 'apiPassword' is not configured!") && return 0; }
+  $cfg->{'apiHost'} .= ":$cfg->{'apiPort'}" if $cfg->{'apiPort'};
 
   my $url = "https://$cfg->{'apiHost'}/pml/login/authenticatewithobject";
   my $return_collect;
@@ -1866,6 +1867,8 @@ sub connection_test {
     $http = "https";
   }
 
+  $port = $cfg->{'apiPort'} if $cfg->{'apiPort'};
+
   #### connection network test ####
   my ($code, $text) = Xormon::conntest_tcp($cfg->{'apiHost'}, $port);
   $test->addSection("API host network connection", $code, $text);
@@ -1873,6 +1876,7 @@ sub connection_test {
     return $test->stop();
   }
 
+  $cfg->{'apiHost'} .= ":$port" if $cfg->{'apiPort'};
   my $url = "$http://$cfg->{'apiHost'}/pml/login/authenticatewithobject";
 
   ### TEST VERSIONS

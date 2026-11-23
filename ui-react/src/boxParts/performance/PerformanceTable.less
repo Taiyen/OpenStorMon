@@ -1,0 +1,101 @@
+@import (reference) '/src/styles/_mixins.less';
+
+.performance-box {
+
+  .ant-badge {
+    --ant-badge-text-font-size-sm: 10px;
+
+    .ant-badge-count {
+      padding: 0 0.35em;
+    }
+  }
+
+  .performance-box-top {
+    display: flex;
+    gap: 1em;
+    justify-content: space-between;
+    align-items: center;
+
+    .performance-box-top-filter {
+      display: inline-flex;
+      align-items: center;
+
+      .performance-box-top-filter-reset {
+        color: var(--xm-color-primary);
+      }
+    }
+  }
+
+  .performance-box-body-side {
+
+    .performance-box-facet-values {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 300px;
+      overflow-y: auto;
+      margin-top: 0.4em;
+    }
+
+    .ant-checkbox-label {
+      width: 100%;
+    }
+
+    .performance-box-facet-value {
+      display: inline-flex;
+      justify-content: space-between;
+      gap: 12px;
+      width: 100%;
+
+      >span:first-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 150px;
+        width: 100%;
+      }
+    }
+
+    .performance-box-facet-count {
+      color: color-mix(in srgb, var(--xm-color-text) 55%, transparent);
+      flex-shrink: 0;
+    }
+  }
+
+  .ant-table-wrapper .ant-table .ant-table-tbody .ant-table-row>.ant-table-cell.square-td,
+  .ant-table-wrapper .ant-table .ant-table-thead>tr>th.square-td {
+    .square-td-cell();
+
+    >div {
+      display: flex;
+      align-items: center;
+    }
+  }
+
+  .performance-box-body {
+    display: flex;
+
+    .performance-box-body-content {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      margin: 0 0.5em;
+      gap: 0.5em;
+
+      .performance-box-body-content-graphs {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5em;
+
+        .ant-col {
+          width: 100%;
+        }
+      }
+    }
+  }
+}
+.performance-box-limit-note {
+  opacity: 0.7;
+  font-size: 0.9em;
+}

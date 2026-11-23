@@ -1,13 +1,15 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { ItemPropertyChange } from '@xormon/entity/itemPropertyChange.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { ItemPropertyChange } from '@entity/itemPropertyChange.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { ConfigurationDetection, ConfigurationDetectionArchitecture } from '@xormon/service/configuration/ConfigurationDetection';
+import { ITEM_CREATED } from '@dto/configurationChanges.dto';
 import { Any, In, Repository } from 'typeorm';
 
 @Injectable()
 export class ConfigurationDetectionService {
+  private readonly logger = new Logger(ConfigurationDetectionService.name);
   private detectionArchitecture: ConfigurationDetectionArchitecture = {};
 
   constructor(
@@ -67,7 +69,7 @@ export class ConfigurationDetectionService {
             if (new Date(item.createdAt).getTime() > new Date(Date.now() - 1000 * 60 * 60).getTime()) {
               itemPropertyChanges.push({
                 item_id: item.item_id,
-                property_name: "Item Created",
+                property_name: ITEM_CREATED,
                 old_value: '',
                 new_value: ''
               });
@@ -80,7 +82,7 @@ export class ConfigurationDetectionService {
         //     // new item detected
         //     itemPropertyChanges.push({
         //       item_id: id,
-        //       property_name: "Item Created",
+        //       property_name: ITEM_CREATED,
         //       old_value: '',
         //       new_value: ''
         //     });
@@ -88,7 +90,9 @@ export class ConfigurationDetectionService {
         // }
 
         if (itemPropertyChanges.length >= 1) {
-            this.itemPropertyChangeRepository.insert(itemPropertyChanges);
+            this.itemPropertyChangeRepository.insert(itemPropertyChanges).catch((e) => {
+              this.logger.error(`Error during saving item property changes [${hwType}/${subsystem}]: ${e?.detail || e?.message || e}`);
+            });
         }
       }
     }

@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { Heatmap } from '@xormon/entity/heatmap.entity';
-import { HeatmapTier } from '@xormon/entity/heatmapTier.entity';
-import { HeatmapTierItem } from '@xormon/entity/heatmapTierItem.entity';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { User } from '@xormon/entity/user.entity';
+import { Heatmap } from '@entity/heatmap.entity';
+import { HeatmapTier } from '@entity/heatmapTier.entity';
+import { HeatmapTierItem } from '@entity/heatmapTierItem.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { User } from '@entity/user.entity';
 import { HeatmapController } from './heatmap.controller';
 import { HeatmapService } from './heatmap.service';
 

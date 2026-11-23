@@ -2,9 +2,9 @@ import { TapeLibrarySectionPage } from '../../../tapelibrary/base/TapeLibrarySec
 import { TapeLibraryMenuType } from '../../../tapelibrary/constants/types';
 import { TapeLibraryRepository } from '../../../tapelibrary/repositories/TapeLibraryRepository';
 import { Request } from 'express';
-import { Tab, Box } from '@xormon/common/pageResponse.dto';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { Tab, Box } from '@dto/pageResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
 import { TabFactory, MPDefault } from '../../../TabFactory';
 import { Color } from '@const/color.constants';
 
@@ -64,67 +64,67 @@ export class Ibmts4500DrivestotalsPage extends TapeLibrarySectionPage {
       tabFactory.addTabWithInterval("Write",
         { metric: "write_max", color: Color.metric.primary, default: MPDefault.LINE },
         60,
-        "Write", undefined, true
+        { label: "Write", setAggregated: true }
       );
 
       // Read tab - throughput data with 1h interval
       tabFactory.addTabWithInterval("Read",
         { metric: "read_max", color: Color.metric.primary, default: MPDefault.LINE },
         60,
-        "Read", undefined, true
+        { label: "Read", setAggregated: true }
       );
 
       // Data Rate tab - combined read + write throughput with 1h interval
       tabFactory.addTabWithInterval("Data",
         { metric: "data_rate_max", color: Color.metric.primary, default: MPDefault.LINE },
         60,
-        "Data", undefined, true
+        { label: "Data", setAggregated: true }
       );
 
       // Compressed Write tab - throughput data with 1h interval
       tabFactory.addTabWithInterval("Compressed Write",
         { metric: "compressed_data_write_max", color: Color.metric.primary, default: MPDefault.LINE },
         60,
-        "Compressed Write", undefined, true
+        { label: "Compressed Write", setAggregated: true }
       );
 
       // Compression Ratio tab - ratio metric with 1h interval
       tabFactory.addTabWithInterval("Compression Ratio",
         { metric: "compression_ratio_max", color: Color.metric.primary, default: MPDefault.LINE },
         60,
-        "Compression Ratio", undefined, true
+        { label: "Compression Ratio", setAggregated: true }
       );
 
       // Mounts tab - count metric with 1h interval
       tabFactory.addTabWithInterval("Mounts",
         { metric: "mounts_max", color: Color.metric.primary, default: MPDefault.LINE },
         60,
-        "Mounts", undefined, true
+        { label: "Mounts", setAggregated: true }
       );
 
       // Cleans tab - count metric with 1h interval (specific to drives)
       tabFactory.addTabWithInterval("Cleans",
         { metric: "cleans_max", color: Color.metric.primary, default: MPDefault.LINE },
         60,
-        "Cleans", undefined, true
+        { label: "Cleans", setAggregated: true }
       );
       // Read Errors tab - count metric with 1h interval
       tabFactory.addTabWithInterval("Read Errors",
         { metric: "read_error_max", color: Color.metric.primary, default: MPDefault.LINE },
         60,
-        "Read Errors", undefined, true
+        { label: "Read Errors", setAggregated: true }
       );
       // Write Errors tab - count metric with 1h interval
       tabFactory.addTabWithInterval("Write Errors",
         { metric: "write_error_max", color: Color.metric.primary, default: MPDefault.LINE },
         60,
-        "Write Errors", undefined, true
+        { label: "Write Errors", setAggregated: true }
       );
       // Uncorrected Errors tab - count metric with 1h interval
       tabFactory.addTabWithInterval("Uncorrected Errors",
         { metric: "uncorected_error_max", color: Color.metric.primary, default: MPDefault.LINE },
         60,
-        "Uncorrected Errors", undefined, true
+        { label: "Uncorrected Errors", setAggregated: true }
       );
 
       // // Drive Statistics tab - data from logicallibrary subsystem

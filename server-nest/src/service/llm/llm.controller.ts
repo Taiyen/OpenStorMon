@@ -1,12 +1,12 @@
 import { Body, Controller, Delete, Get, HttpStatus, Param, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { LLMService } from './llm.service';
-import { LLMHistoryResponseDTO, LLMRequest, LLMResponseDTO, LLMSuggestionRequest, LLMSuggestionsResponseDTO } from '@xormon/common/llm.dto';
+import { LLMHistoryResponseDTO, LLMRequest, LLMResponseDTO, LLMSuggestionRequest, LLMSuggestionsResponseDTO } from '@dto/llm.dto';
 import { XormonException } from '@xormon/exception/xormon.exception';
 import { Post } from '@nestjs/common/decorators';
 import { Request } from 'express';
 import { User } from '../users/User';
-import { BasicResponseDTO } from '@xormon/common/basicResponse.dto';
+import { BasicResponseDTO } from '@dto/basicResponse.dto';
 
 @ApiTags('LLM')
 @ApiBearerAuth()

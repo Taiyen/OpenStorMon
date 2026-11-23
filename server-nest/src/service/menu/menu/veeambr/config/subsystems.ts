@@ -1,6 +1,6 @@
 import { SubsystemConfigBuilder } from '@xormon/service/metrics/class/SubsystemConfigBuilder';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { TABLE_STYLE_CLASS, UNIT_PREFIX } from '@xormon/common/constants/pageResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
+import { TABLE_STYLE_CLASS, UNIT_PREFIX } from '@const/pageResponse.constants';
 import { repositoryMetrics, proxyMetrics, veeambrJobMetrics, deviceMetrics } from './metrics';
 import { Color } from '@const/color.constants';
 

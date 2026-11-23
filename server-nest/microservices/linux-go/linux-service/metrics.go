@@ -136,6 +136,22 @@ func (s *LinuxServiceServer) MetricBatchToCSV(batch *pb.MetricBatch) {
 		s.subsystemChannelMap["PgsDeviceSamples"] <- b
 	}
 
+	if samples := batch.GetSeaSamples(); len(samples) > 0 {
+		b := MetricSubsystemBatch{table1Rows: make([][]interface{}, 0, len(samples))}
+		for _, sample := range samples {
+			b.table1Rows = append(b.table1Rows, LinuxSeaMetricsToInterfaceSlice(sample))
+		}
+		s.subsystemChannelMap["SeaSamples"] <- b
+	}
+
+	if samples := batch.GetSanSamples(); len(samples) > 0 {
+		b := MetricSubsystemBatch{table1Rows: make([][]interface{}, 0, len(samples))}
+		for _, sample := range samples {
+			b.table1Rows = append(b.table1Rows, LinuxSanMetricsToInterfaceSlice(sample))
+		}
+		s.subsystemChannelMap["SanSamples"] <- b
+	}
+
 	if samples := batch.GetGpuSamples(); len(samples) > 0 {
 		b := MetricSubsystemBatch{table1Rows: make([][]interface{}, 0, len(samples))}
 		for _, sample := range samples {
@@ -296,6 +312,35 @@ func LinuxFilesystemMetricsToInterfaceSlice(sample *pb.FileSystemMetrics) []inte
 		opt(sample.FsUsed),
 		opt(sample.FsAvailable),
 		opt(sample.FsUsage),
+	}
+	return table1
+}
+
+func LinuxSeaMetricsToInterfaceSlice(sample *pb.SeaMetrics) []interface{} {
+	table1 := []interface{}{
+		sample.Time.AsTime(),
+		sample.ItemId,
+		opt(sample.RecvBytes),
+		opt(sample.TransBytes),
+		opt(sample.RecvPackets),
+		opt(sample.TransPackets),
+	}
+	return table1
+}
+
+func LinuxSanMetricsToInterfaceSlice(sample *pb.SanMetrics) []interface{} {
+	table1 := []interface{}{
+		sample.Time.AsTime(),
+		sample.ItemId,
+		opt(sample.RecvBytes),
+		opt(sample.TransBytes),
+		opt(sample.IopsWrite),
+		opt(sample.IopsRead),
+		opt(sample.SanError),
+		opt(sample.RespTR),
+		opt(sample.RespTW),
+		opt(sample.RxPower),
+		opt(sample.TxPower),
 	}
 	return table1
 }

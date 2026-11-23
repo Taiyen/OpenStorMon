@@ -1,12 +1,12 @@
-import { Tab, Box, SubTab } from '@xormon/common/pageResponse.dto';
-import { CHART_TYPE } from '@xormon/common/constants/pageResponse.constants';
+import { Tab, Box, SubTab } from '@dto/pageResponse.dto';
+import { CHART_TYPE } from '@const/pageResponse.constants';
 import { Color } from '@const/color.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { MorpheusPage } from '../../base/MorpheusPage';
 import { morpheusItemLabel } from '../../helpers/itemLabel';
 import { GraphBuilder } from '../../../GraphBuilder';
-import { ConfigurationTableWrapper } from '../../../ConfigurationTable';
+import { ConfigurationTableWrapper } from '@menu/menu/ConfigurationTable';
 
 /**
  * Datastore detail page -- Capacity tab with Used / Used % sub-tabs,

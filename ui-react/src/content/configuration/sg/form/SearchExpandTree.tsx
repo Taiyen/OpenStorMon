@@ -62,13 +62,11 @@ const SearchExpandTree = ({ selectedDevices, deletedNode, handleEditPrewie }: Pr
     <TreeSelect
       placeholder="Search by device alias"
       className="tree-select"
+      data-testid="sg-device-select"
       showSearch
       virtual={false}
-    >
-      {treeData.map(node => (
-        <TreeSelect.TreeNode key={node.key} value={node.key} title={treeTitle(node)} selectable={false} />
-      ))}
-    </TreeSelect>
+      treeData={treeData.map(node => ({ key: node.key, value: node.key, title: treeTitle(node), selectable: false }))}
+    />
   );
 };
 

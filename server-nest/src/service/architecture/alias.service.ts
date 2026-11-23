@@ -1,14 +1,14 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { Alias } from '@xormon/common/alias.dto';
-import { Item } from "@xormon/common/architecture.dto";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
+import { Alias } from '@dto/alias.dto';
+import { Item } from "@dto/architecture.dto";
+import { ObjectItem } from "@entity/objectItem.entity";
 import { XormonException } from "@xormon/exception/xormon.exception";
 import { In, Repository } from "typeorm";
-import { ACLTreeCache } from '@xormon/entity/aclTreeCache.entity';
+import { ACLTreeCache } from '@entity/aclTreeCache.entity';
 import { ObjectItemToArchItem, addRootParent } from "../metrics/Definitions";
 import { LoggerFactory } from "../log/WinstonLogger";
-import { AuditEvent, auditEventId } from '@xormon/entity/auditEvent.entity';
+import { AuditEvent, auditEventId } from '@entity/auditEvent.entity';
 import { Audit } from '@xormon/service/configuration/Audit';
 
 @Injectable()

@@ -1,6 +1,6 @@
 import { CommvaultFolder } from '../base/CommvaultFolder';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { MenuLink, MenuItem } from '@xormon/common/menuResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { MenuLink, MenuItem } from '@dto/menuResponse.dto';
 import { storageCategories } from '../config/menu.config.v2';
 import { CommvaultConfigurationHelper } from '../helpers/CommvaultConfigurationHelper';
 

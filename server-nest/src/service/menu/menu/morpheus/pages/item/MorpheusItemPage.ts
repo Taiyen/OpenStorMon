@@ -1,12 +1,12 @@
-import { Tab, Box, TextBox } from '@xormon/common/pageResponse.dto';
-import { CHART_TYPE, METRIC_AGGREGATE } from '@xormon/common/constants/pageResponse.constants';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
+import { CHART_TYPE, METRIC_AGGREGATE } from '@const/pageResponse.constants';
 import { MorpheusPage } from '../../base/MorpheusPage';
 import { morpheusItemLabel } from '../../helpers/itemLabel';
-import { ConfigurationTableWrapper, ConfigurationTable } from '../../../ConfigurationTable';
+import { ConfigurationTableWrapper, ConfigurationTable } from '@menu/menu/ConfigurationTable';
 import { GraphBuilder } from '../../../GraphBuilder';
 import { Summary } from '../../../Summary';
-import { ClassKey } from '@xormon/common/constants/class.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { Color } from '@const/color.constants';
 import { In } from 'typeorm';
 
@@ -131,7 +131,7 @@ export class MorpheusItemPage extends MorpheusPage {
             tabId: 'cpu-breakdown',
             content: buildGraphContent([
               ['cpu_user_percent', CHART_TYPE.area, true, 0, Color.metric.cpu.used, aggCpu],
-              ['cpu_system_percent', CHART_TYPE.area, true, 1, Color.metric.cpu.total, aggCpu],
+              ['cpu_system_percent', CHART_TYPE.area, true, 1, Color.metric.cpu.system, aggCpu],
             ]),
           },
         ],

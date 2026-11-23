@@ -155,6 +155,8 @@ sub new {
   $power->{'architecture_lpar_migration'} = ();
   $power->{'architecture_vios'}           = ();
 
+  $power->{'map_server_uuid_serial'}      = (); # for faster agent mapping search
+
   return (bless $power);
 }
 
@@ -291,6 +293,13 @@ sub save_configuration {
       }
   }
 
+}
+
+sub format_mac {
+  my $mac_uc_in = shift || "";
+  my @array = ( $mac_uc_in =~ m/../g );
+  my $ret_mac = join(":", @array);
+  return lc($ret_mac);
 }
 
 # Typically Memory is not reported in bytes but in MiBi bytes. So these are the values to convert the values reported by the API.
@@ -2003,10 +2012,17 @@ sub collect_detail_server_configuration {
     my $lpar = $lpars_array->{$lpar_uid};
 
     #
-    # HEALTH: LPAR
+    # HEALTH STATUS: LPAR
     #
     my $partitionState = $lpar->{'PartitionState'}{'content'} ? $lpar->{'PartitionState'}{'content'} : 'unknown';
     my $health_status;
+
+    if ($partitionState eq 'running'){
+      $conf_out->{'vm'}{$lpar_uid}{'power_state'} = 'on';
+    }
+    else {
+      $conf_out->{'vm'}{$lpar_uid}{'power_state'} = 'off';
+    }
 
     if ($partitionState eq 'running' || $partitionState eq 'not activated'){
         $health_status = 'ok';
@@ -2180,6 +2196,13 @@ sub collect_detail_server_configuration {
             }
           }
 
+          if (!defined $conf_out->{'vm'}{$lpar_uid}{"mac_address"}) {
+            $conf_out->{'vm'}{$lpar_uid}{"mac_address"} = format_mac($vnic_details{'MACAddress'}{'content'});
+          }
+          else {
+            $conf_out->{'vm'}{$lpar_uid}{"mac_address"} .= ", " . format_mac($vnic_details{'MACAddress'}{'content'});
+          }
+
           #print Dumper $conf_out->{'dedicated_vnic'};
         }
       }
@@ -2245,6 +2268,12 @@ sub collect_detail_server_configuration {
 
           $conf_out->{'client_network_adapter'}{$adapter_uuid}{$RELATION_NAME_LPAR} = $lpar_uid;
 
+          if (!defined $conf_out->{'vm'}{$lpar_uid}{"mac_address"}) {
+            $conf_out->{'vm'}{$lpar_uid}{"mac_address"} = format_mac($client_network_adapter{'MACAddress'}{'content'});
+          }
+          else {
+            $conf_out->{'vm'}{$lpar_uid}{"mac_address"} .= ", " . format_mac($client_network_adapter{'MACAddress'}{'content'});
+          }
 
           my $cna_parents = [ $server_uid, $lpar_uid ];
 
@@ -2320,20 +2349,36 @@ sub collect_detail_server_configuration {
   for my $vios_uid (keys %{ $vioses_array }){
     my $vios = $vioses_array->{$vios_uid};
     my $vios_name = $vios->{'PartitionName'}{'content'} ? $vios->{'PartitionName'}{'content'} : $vios_uid;
+    my $vios_id = $vios->{'PartitionID'}{'content'};
 
-    # backup in case of errors during main VIOS fetch
-    $self->generate_architecture(
-      'label'       => $vios_name,
-      'item_id'     => $vios_uid,
-      'subsystem'   => 'vm',
-      'parents'     => [ $server_uid ],
-    );
+    # backup in case of errors during main VIOS fetch (common)
+    if (!defined $self->{'architecture_duplicates_check'}->{$vios_uid}){
+      my %arch = (
+          "item_id"     => $vios_uid,
+          "label"       => $vios_name,
+          "hw_type"     => $hw_type,
+          "subsystem"   => 'vm',
+          "parents"     => [ $server_uid ],
+          "hostcfg_id"  => $self->{'hostcfg_id'},
+          "mapping_value" => "$self->{'map_server_uuid_serial'}{$server_uid}_$vios_id",
+      );
+      push(@{$self->{'architecture'}{$subsystem}}, \%arch);
+      $self->{'architecture_duplicates_check'}->{$vios_uid} = 1;
+    }
+
 
     #-------------------------------------------------------------------------------------------------
     # VIOS: HEALTH STATUS
     #-------------------------------------------------------------------------------------------------
     my $health_status;
     my $partitionState = $vios->{'PartitionState'}{'content'} ? $vios->{'PartitionState'}{'content'} : 'unknown';
+
+    if ($partitionState eq 'running'){
+      $conf_out->{'vm'}{$vios_uid}{'power_state'} = 'on';
+    }
+    else {
+      $conf_out->{'vm'}{$vios_uid}{'power_state'} = 'off';
+    }
 
     if ($partitionState eq 'running' || $partitionState eq 'not activated'){
         $health_status = 'ok';
@@ -3224,6 +3269,9 @@ sub collect_detail_server_configuration {
     $conf_out->{'virtual_switch'}{$vswitch_id}{'SwitchMode'} = uc($conf_out->{'virtual_switch'}{$vswitch_id}{'SwitchMode'});
 
     my $associated_vnetwork_link = "";
+
+    # - VLAN Backup collection: collect network directly from link
+    # - VLAN link for uuid
     if (
       hash_check($virtual_switch)
       && hash_check($virtual_switch)
@@ -3233,7 +3281,74 @@ sub collect_detail_server_configuration {
       && hash_check($virtual_switch->{'VirtualNetworks'}{'link'})
       && defined $virtual_switch->{'VirtualNetworks'}{'link'}{'href'}
     ) {
+
       $associated_vnetwork_link = $virtual_switch->{'VirtualNetworks'}{'link'}{'href'} || "";
+      my $associated_vlan = $self->apiRequest('GET', 'application/xml', $associated_vnetwork_link);
+      my $vlan_data = reformat_item_response($associated_vlan, 'VirtualNetwork:VirtualNetwork');
+
+      eval {
+        # VLAN code duplication
+        for my $vnet_id (keys %{$vlan_data}) {
+          $self->{'logger'}->info("Collecting VLAN");
+
+          my $vnet_data = $vlan_data->{$vnet_id};
+          my @virtual_network_configuration_keys = (
+            "AssociatedSwitch",
+            "NetworkName",
+            "NetworkVLANID",
+            "TaggedNetwork",
+            "VirtualSwitchName",
+            "VswitchID",
+          );
+          $conf_out->{'virtual_network'}{$vnet_id}{'NetworkName'} = $vnet_data->{'NetworkName'}{'content'};
+          $conf_out->{'virtual_network'}{$vnet_id}{'NetworkVLANID'} = $vnet_data->{'NetworkVLANID'}{'content'};
+
+          for my $vnet_key (@virtual_network_configuration_keys) {
+            if (defined $vnet_data->{$vnet_key} && defined $vnet_data->{$vnet_key}{'content'}) {
+              $conf_out->{'virtual_network'}{$vnet_id}{$vnet_key} = $vnet_data->{$vnet_key}{'content'};
+            }
+          }
+
+          if ( hash_check($vnet_data->{'AssociatedSwitch'}) && defined $vnet_data->{'AssociatedSwitch'}{'href'} ) {
+            my $connected_vswitch = $vnet_data->{'AssociatedSwitch'}{'href'} || "";
+            $connected_vswitch = basename($connected_vswitch);
+            if ($connected_vswitch) {
+              $conf_out->{'virtual_network'}{$vnet_id}{$RELATION_NAME_VIRTUAL_SWITCH}  = $connected_vswitch;
+            }
+
+            # Older HMC does not always include Virtual Switch name
+            if ( ! defined $conf_out->{'virtual_network'}{$vnet_id}{'VirtualSwitchName'} ) {
+              if ( defined $conf_out->{'virtual_switch'}{$connected_vswitch}{'SwitchName'} ) {
+                $conf_out->{'virtual_network'}{$vnet_id}{'VirtualSwitchName'} = $conf_out->{'virtual_switch'}{$connected_vswitch}{'SwitchName'};
+              }
+              else {
+                $self->{'logger'}->info("WARNING: Virtual Network: $conf_out->{'virtual_network'}{$vnet_id}{'NetworkName'}: vSwitch name not found!");
+              }
+            }
+          }
+
+          #my $associated_vnetwork = $vnet_data->{'VirtualNetworks'}{'link'}{'href'};
+          #$conf_out->{'virtual_network'}{$vswitch_id}{'associated_virtual_network'} = $vnet_data->{'SwitchMode'};
+
+          if (!defined $self->{'architecture_duplicates_check'}->{$vnet_id}){
+            my %arch = (
+                'item_id'     => $vnet_id,
+                'label'       => $conf_out->{'virtual_network'}{$vnet_id}{'NetworkName'},
+                'hw_type'     => $hw_type,
+                'subsystem'   => 'virtual_network',
+                'parents'     => [ $server_uid ],
+                'hostcfg_id'  => $self->{'hostcfg_id'},
+            );
+            push(@{$self->{'architecture'}{'virtual_network'}}, \%arch);
+            $self->{'architecture_duplicates_check'}->{$vnet_id} = 1;
+          }
+
+        }
+      };
+      if ($@) {
+        $self->{'logger'}->info("Error: VLAN (backup) collection: $@");
+      }
+
     }
 
     # NOTE: SEA mode: trunk is not in vswitch response
@@ -4282,6 +4397,11 @@ sub reformat_item_response {
   if (defined $raw_response->{'entry'}{'id'}){
     my $item_uid = $raw_response->{'entry'}{'id'};
     my $item_data = $raw_response->{'entry'}{'content'}{$desired_resource};
+    $response_item_data->{$item_uid} = $item_data;
+  }
+  elsif ((! %{$raw_response->{'entry'}}) && defined $raw_response->{'id'}){
+    my $item_uid = $raw_response->{'id'};
+    my $item_data = $raw_response->{'content'}{$desired_resource};
     $response_item_data->{$item_uid} = $item_data;
   }
   else {

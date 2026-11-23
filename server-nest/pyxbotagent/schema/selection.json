@@ -1,0 +1,328 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:xormon:pyxbot:agent:schema:selection",
+  "title": "Selection (s_n) - an exact, ordered set of objects with the recipe that produced it",
+  "description": "The identity of a set: item ids in order, the recipe (tool, arguments without paging, actual window), filters, completeness and origin. Small, and it lives as long as the thread. The rows that carried it live in a Result (r_n) and may expire earlier. A selection is never silently replaced: a rerun makes a new s_m and says so. A selection is made only when the subject of the call was a scope, a listing or another selection_ref; a call on object_ref(s) keeps its objects in Result.subject and makes no s_n.",
+  "$defs": {
+    "Recipe": {
+      "type": "object",
+      "properties": {
+        "tool": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ToolName"
+        },
+        "args": {
+          "type": "object",
+          "description": "The tool's arguments without paging or view arguments; refs stay refs.",
+          "additionalProperties": true
+        },
+        "window": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:period#/$defs/Window"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "period_asked": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:period#/$defs/Period"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Kept beside the actual window so a reload knows whether the period was calendar/explicit (same bounds) or rolling (new bounds, said)."
+        },
+        "tool_contract": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/SchemaVersion"
+        },
+        "catalog_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "tool",
+        "args",
+        "window",
+        "period_asked",
+        "tool_contract",
+        "catalog_version"
+      ],
+      "additionalProperties": false
+    },
+    "Order": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Measure key, 'triggered_at', 'name', ... as the tool says it."
+        },
+        "direction": {
+          "anyOf": [
+            {
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "type": "string",
+          "description": "Spoken form: 'newest first by triggered time', 'highest CPU first'."
+        }
+      },
+      "required": [
+        "by",
+        "direction",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "Filter": {
+      "type": "object",
+      "properties": {
+        "axis": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "key": {
+          "type": "string"
+        },
+        "op": {
+          "type": "string"
+        },
+        "value": {},
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "enum": [
+            "user",
+            "tool",
+            "narrow"
+          ]
+        }
+      },
+      "required": [
+        "key",
+        "op",
+        "value",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "GrainCount": {
+      "type": "object",
+      "properties": {
+        "class": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "platform": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "count": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        }
+      },
+      "required": [
+        "class",
+        "platform",
+        "kind",
+        "count"
+      ],
+      "additionalProperties": false
+    },
+    "Selection": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/SelectionRefId"
+        },
+        "recipe": {
+          "$ref": "#/$defs/Recipe"
+        },
+        "item_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ItemId"
+          },
+          "description": "Ordered. Empty is a valid selection (a proven empty set stays empty)."
+        },
+        "grains": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GrainCount"
+          },
+          "description": "Which grains the members belong to; a selection may span platforms."
+        },
+        "order": {
+          "$ref": "#/$defs/Order"
+        },
+        "filters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Filter"
+          }
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "True when the tool read the whole set the recipe describes. False = the door answered only part (page cap, timeout) and note says why."
+        },
+        "total_count": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt",
+          "description": "Size of the set as the source counted it; equals len(item_ids) when complete."
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "narrowed": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:tool-envelope#/$defs/Narrowed"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "coverage": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:tool-envelope#/$defs/Coverage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "type": "object",
+          "properties": {
+            "turn_seq": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+            },
+            "phrase": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 200
+            },
+            "operation": {
+              "enum": [
+                "tool",
+                "intersect",
+                "subtract",
+                "union",
+                "narrow",
+                "rerun"
+              ]
+            },
+            "derived_from": {
+              "type": "array",
+              "items": {
+                "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/SelectionRefId"
+              }
+            }
+          },
+          "required": [
+            "turn_seq",
+            "phrase",
+            "operation",
+            "derived_from"
+          ],
+          "additionalProperties": false
+        },
+        "related_to": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/SelectionRefId"
+                },
+                "relation": {
+                  "enum": [
+                    "rerun_of_same_recipe",
+                    "narrowed_from",
+                    "intersection_of",
+                    "explicit_new_selection"
+                  ]
+                }
+              },
+              "required": [
+                "ref",
+                "relation"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The older selection this one stands beside. Never 'replaces': the older one stays until the thread forgets it."
+        },
+        "result_ref": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ResultRefId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The result whose rows carried this selection when it was made."
+        },
+        "created_at": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+        }
+      },
+      "required": [
+        "ref",
+        "recipe",
+        "item_ids",
+        "grains",
+        "order",
+        "filters",
+        "complete",
+        "total_count",
+        "note",
+        "narrowed",
+        "coverage",
+        "origin",
+        "related_to",
+        "result_ref",
+        "created_at"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$ref": "#/$defs/Selection"
+}

@@ -1,0 +1,16 @@
+{
+ "schema_version": "agent.catalog/1",
+ "catalog_version": "20261012-3589ea4",
+ "generated_at": "2026-10-12T05:28:14Z",
+ "sources": [],
+ "files": {
+  "aliases": "aliases.json",
+  "family_directions": "family-directions.json",
+  "platform_families": "platform-families.json",
+  "scope_words": "scope-words.json",
+  "state_words": "state-words.json",
+  "concepts": "concepts.json",
+  "bindings": "bindings.json",
+  "gaps": "gaps.json"
+ }
+}

@@ -49,20 +49,22 @@ type LVInfo struct {
 
 type LinuxLVMCollector struct {
 	extendables.SystemUUID
-	firstRun  bool
+	firstRun    bool
 	lastRunTime time.Time
-	logger *logger.Logger
+	logger      *logger.Logger
+	system      *LinuxSystem
 }
 
 func (c *LinuxLVMCollector) TryInit() error {
 	return nil
 }
 
-func NewLinuxLVMCollector(UUID string) *LinuxLVMCollector {
+func NewLinuxLVMCollector(UUID string, system *LinuxSystem) *LinuxLVMCollector {
 	collector := new(LinuxLVMCollector)
 	collector.UUID = UUID
 	collector.firstRun = true
 	collector.logger = logger.GetLogger("linux_lvm")
+	collector.system = system
 	return collector
 }
 
@@ -86,6 +88,10 @@ func unescapeLVMName(s string) string {
 	return strings.ReplaceAll(s, "--", "-")
 }
 
+func isPhysicalDiskName(name string) bool {
+	return strings.HasPrefix(name, "sd") || strings.HasPrefix(name, "nvme") || strings.HasPrefix(name, "vd")
+}
+
 func resolveParents(dm string) ([]string, []string) {
 	entries, err := os.ReadDir(filepath.Join("/sys/block", dm, "slaves"))
 	if err != nil {
@@ -96,7 +102,7 @@ func resolveParents(dm string) ([]string, []string) {
 	for _, entry := range entries {
 		name := entry.Name()
 
-		if strings.HasPrefix(name, "sd") {
+		if isPhysicalDiskName(name) {
 			parents = append(parents, "/dev/"+name)
 			wwns = append(wwns, getWWN("/dev/"+name))
 		} else if strings.HasPrefix(name, "dm-") {
@@ -109,7 +115,7 @@ func resolveParents(dm string) ([]string, []string) {
 				subSlaves, _ := os.ReadDir(filepath.Join("/sys/block", name, "slaves"))
 				found := false
 				for _, ss := range subSlaves {
-					if strings.HasPrefix(ss.Name(), "sd") {
+					if isPhysicalDiskName(ss.Name()) {
 						parents = append(parents, "/dev/mapper/"+cleanName)
 						wwns = append(wwns, getWWN("/dev/"+ss.Name()))
 						found = true
@@ -170,15 +176,6 @@ func getWWN(dev string) string {
 	return wwn
 }
 
-// CollectVolGroups runs `lsblk -P -o NAME,KNAME,TYPE,MOUNTPOINT`, walks all
-// rows whose TYPE is exactly "lvm", and builds a VG -> LVInfo map. It is
-// pure (no logger / no collector state) so the same logic can be reused in
-// a standalone CLI tool.
-//
-// Output layout (matches what the TS consumer in Linux.ts expects):
-//   - Disks is a VG-level map of physical disk -> LUN/WWN ("-" when unknown).
-//   - LogicalVolumes maps each LV name to its filesystem and the sorted,
-//     deduplicated list of disks backing that LV.
 func CollectVolGroups() (map[string]*LVInfo, error) {
 	output, err := utils.ExecuteCmdCommand("/bin/lsblk -P -o NAME,KNAME,TYPE,MOUNTPOINT")
 	if err != nil {
@@ -271,10 +268,23 @@ func CollectVolGroups() (map[string]*LVInfo, error) {
 	return vgMap, nil
 }
 
+func collectLVMWWNs(vgMap map[string]*LVInfo) []string {
+	var wwns []string
+	for _, info := range vgMap {
+		for _, wwn := range info.Disks {
+			if wwn == "" || wwn == "-" || wwn == "unknown" {
+				continue
+			}
+			wwns = append(wwns, wwn)
+		}
+	}
+	return wwns
+}
+
 func (c *LinuxLVMCollector) Collect() (model.ConfigurationMetricsCollection, model.MetricsCollection, []model.Architecture, error) {
 
-	//if not first run or 390 minutes passed since last run, skip
-	if !c.firstRun && time.Since(c.lastRunTime) < 390*time.Minute {
+	//if not first run or 60 minutes passed since last run, skip
+	if !c.firstRun && time.Since(c.lastRunTime) < 60*time.Minute {
 		return nil, nil, nil, nil
 	}
 	c.logger.Debug("Collecting LVM configuration metrics")
@@ -290,6 +300,11 @@ func (c *LinuxLVMCollector) Collect() (model.ConfigurationMetricsCollection, mod
 	}
 
 	configurations.SetJsonValue(c.UUID, "linux_volgroup_list", vgMap)
+
+	if c.system != nil {
+		c.system.SetLVMWWNs(collectLVMWWNs(vgMap))
+	}
+
 	return configurations, nil, nil, nil
 }
 

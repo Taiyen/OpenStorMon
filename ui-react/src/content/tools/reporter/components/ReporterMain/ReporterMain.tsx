@@ -7,6 +7,9 @@ import { useAppGlobStore } from 'src/appGlobalStore';
 import { saveBlobToFile } from 'src/component/apiDownloader/XmApiDownloader';
 import { XmButton } from 'src/component/button/XmButton';
 import { XmHelp } from 'src/component/help/XmHelp';
+import { useAvailableWidth } from 'src/component/table/useAvailableWidth';
+import { useAbortController } from 'src/hook/useAbortController';
+import { useLatestGet } from 'src/hook/useLatestRequest';
 import { postApi } from 'src/util/apiCalls';
 import { GLOB } from 'src/util/Glob';
 import { Log } from '../../../../../service/log.service';
@@ -30,6 +33,9 @@ const ReporterMain: FC = () => {
   const info = useAppGlobStore(s => s.info);
 
   const [isLoadingTableReporter, setIsLoadingTableReporter] = useState(true);
+  const [wrapperRef, availWidth] = useAvailableWidth<HTMLDivElement>();
+  const { signal: reportsSignal } = useAbortController();
+  const [requestReport] = useLatestGet<GetReportResponseDTO>();
 
   useEffect(() => {
     void getAllReports();
@@ -38,7 +44,7 @@ const ReporterMain: FC = () => {
   const getAllReports = async () => {
     setIsLoadingTableReporter(true);
     try {
-      const response = await getReportsAPI();
+      const response = await getReportsAPI({ signal: reportsSignal });
       const { data } = response.data;
       setDataReports(
         data.map((obj) => ({
@@ -53,6 +59,7 @@ const ReporterMain: FC = () => {
         }))
       );
     } catch (error) {
+      if (axios.isCancel(error)) return;
       const axiosError = error as AxiosError<BasicResponseDTO>;
       console.error(axiosError);
       Log.error(axiosError.response.data.message, axiosError);
@@ -98,20 +105,10 @@ const ReporterMain: FC = () => {
   const handleEdit = async (isEdit: boolean, obj?: ISavedReport) => {
     if (obj?.report_id) {
       const { report_id } = obj;
-      setIsSkeleton(true);
       setIsGenerate(false);
-      try {
-        const response = await axios.get<GetReportResponseDTO>(
-          `/api/reporter/v1/reports/${report_id}`
-        );
-        const { data } = response.data;
-        setDataReport(data);
-      } catch (error) {
-        const axiosError = error as AxiosError<BasicResponseDTO>;
-        Log.error(axiosError.response.data.message, axiosError);
-      } finally {
-        setIsSkeleton(false);
-      }
+      const report = await requestReport(`/api/reporter/v1/reports/${report_id}`, { setLoading: setIsSkeleton });
+      if (!report) return;
+      setDataReport(report);
     } else {
       setIsGenerate(true);
     }
@@ -134,34 +131,37 @@ const ReporterMain: FC = () => {
   };
 
   return (
-    <div style={{ position: 'relative', width: 'min-content' }}>
-      <XmButton onClick={() => handleEdit(false)} style={{ margin: '4px 0 8px 0', width: 131 }}>
-        Create New Report
-      </XmButton>
-      <XmHelp
-        href='https://xormon.com/reporter.php'
-        style={{
-          top: 7,
-          right: 0,
-          position: 'absolute',
-        }}
-      />
-      <ReporterTable
-        spinLoader={isLoadingTableReporter}
-        dataReports={dataReports}
-        handleEdit={handleEdit}
-        cloneReport={cloneReport}
-        handleDeleteReport={handleDeleteReport}
-        onRunReport={onRunReport}
-      />
-      {info.backend.free && (
-        <div className='xm-license-limit'>
-          Free Edition limitation is 1 report, check limits of the{' '}
-          <a href='https://xormon.com/support-ng.php' target='_blank'>
-            Free edition
-          </a>
-        </div>
-      )}
+    <div ref={wrapperRef}>
+      <div style={{ position: 'relative', width: 'min-content', maxWidth: '100%' }}>
+        <XmButton onClick={() => handleEdit(false)} style={{ margin: '4px 0', width: 131 }}>
+          Create New Report
+        </XmButton>
+        <XmHelp
+          href='https://xormon.com/reporter.php'
+          style={{
+            top: 7,
+            right: 0,
+            position: 'absolute',
+          }}
+        />
+        <ReporterTable
+          spinLoader={isLoadingTableReporter}
+          dataReports={dataReports}
+          handleEdit={handleEdit}
+          cloneReport={cloneReport}
+          handleDeleteReport={handleDeleteReport}
+          onRunReport={onRunReport}
+          parentWidth={availWidth}
+        />
+        {info.backend.free && (
+          <div className='xm-license-limit'>
+            Free Edition limitation is 1 report, check limits of the{' '}
+            <a href='https://xormon.com/support-ng.php' target='_blank'>
+              Free edition
+            </a>
+          </div>
+        )}
+      </div>
     </div>
   );
 };

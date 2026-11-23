@@ -30,7 +30,7 @@ export default class FalconStor extends AbstractRestDevice<FalconstorProps> {
       {this.userPasSlice()}
       <Form.List name={this.path(t => t.data.domains)}>
         {(fields: FormListFieldData[], op: FormListOperation, meta: { errors: React.ReactNode[]; warnings: React.ReactNode[]; }) => <Card
-          {...HostCfgCardProps} bodyStyle={{ paddingLeft: '1em' }}
+          {...HostCfgCardProps} styles={{ body: { paddingLeft: '1em' } }}
           title={<Button className="xm-card-button" onClick={() => op.add()}><PlusOutlined /> Domain</Button>}>
           {fields.map(({ key, name, ...restField }) => <Row key={key} className="xm-form-smaller xm-form-no-message">
             <Col span={20}>

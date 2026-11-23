@@ -44,6 +44,7 @@
 
   .left-tree {
     flex-grow: 1;
+    --xm-tree-item-height: 23px;
 
     >h3 {
       font-size: 16px;
@@ -51,7 +52,12 @@
 
     .ant-tree-treenode {
       font-size: 14px;
-      padding: 0.15em 0;
+      padding: 2px 0;
+      min-height: 21px;
+
+      &.xm-divider {
+        min-height: 13px;
+      }
 
       &::before {
         content: none;

@@ -1,12 +1,13 @@
 import { TapeLibraryConfigurationBasePage } from '../../../tapelibrary/base/TapeLibraryConfigurationBasePage';
 import { TapeLibraryMenuType } from '../../../tapelibrary/constants/types';
-import { Tab, Box, TextBox } from '@xormon/common/pageResponse.dto';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
 import { Table } from '@xormon/service/menu/menu/Table';
 import { Request } from 'express';
-import { BOX_TYPE, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { BOX_TYPE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { TapeLibraryRepository } from '../../../tapelibrary/repositories/TapeLibraryRepository';
 import { TS4300LogicalLibraryDataLoader } from '../../data-loaders/TS4300LogicalLibraryDataLoader';
+import { Color } from '@const/color.constants';
 
 /**
  * IBM TS4300 Logical Library Configuration Page
@@ -311,7 +312,7 @@ export class Ibmts4300LogicallibraryconfigurationPage extends TapeLibraryConfigu
       table.addRow([
         { order: 0, value: 'Library Type' },
         { order: 1, value: 'IBM TS4300' },
-        { order: 2, value: 'Configured', bgColor: '#d4edda' }
+        { order: 2, value: 'Configured', bgColor: Color.tape.default.ok }
       ]);
 
       // Configuration Status
@@ -319,7 +320,7 @@ export class Ibmts4300LogicallibraryconfigurationPage extends TapeLibraryConfigu
       table.addRow([
         { order: 0, value: 'Configuration Status' },
         { order: 1, value: configValid ? 'Valid' : 'Invalid' },
-        { order: 2, value: configValid ? 'OK' : 'Check Required', bgColor: configValid ? '#d4edda' : '#f8d7da' }
+        { order: 2, value: configValid ? 'OK' : 'Check Required', bgColor: configValid ? Color.tape.default.ok : Color.tape.default.check }
       ]);
 
       // Total Resources
@@ -327,7 +328,7 @@ export class Ibmts4300LogicallibraryconfigurationPage extends TapeLibraryConfigu
       table.addRow([
         { order: 0, value: 'Total Slots' },
         { order: 1, value: totalSlots },
-        { order: 2, value: 'Available', bgColor: '#d4edda' }
+        { order: 2, value: 'Available', bgColor: Color.tape.default.ok }
       ]);
 
       return table.generateBox();

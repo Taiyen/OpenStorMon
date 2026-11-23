@@ -1,6 +1,6 @@
 import { Metric } from "@dto/pageResponse.dto";
 import { DateUtil } from "@dto/util/DateUtil";
-import { uniqueArrayFilterFce } from "@dto/util/util";
+import { sameMembers, uniqueArrayFilterFce } from "@dto/util/util";
 import { BoxPart } from "@parts/BoxPart";
 import { FC, useEffect, useMemo, useState } from "react";
 import { LazyLoadComponent } from "react-lazy-load-image-component";
@@ -82,15 +82,7 @@ const RegroupedGraphPart: FC<BoxPart<RegroupedGraphBox>> = props => {
   }
 
   function setHiddenItemsIf(itemKeys: string[]) {
-    if (itemKeys.length === hiddenItems.length) {
-      for (const ik of itemKeys) {
-        if (hiddenItems.includes(ik))
-          continue;
-        setHiddenItems(itemKeys);
-        return;
-      }
-      return;
-    }
+    if (sameMembers(itemKeys, hiddenItems)) return;
     setHiddenItems(itemKeys);
   }
 

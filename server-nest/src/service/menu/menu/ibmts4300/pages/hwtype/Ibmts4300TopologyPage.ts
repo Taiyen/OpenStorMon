@@ -1,9 +1,9 @@
-import { BOX_TYPE } from '@xormon/common/constants/pageResponse.constants';
-import { Box, Page, Tab, TopologyRequestBox, TopologyRequestItem, TopologyType } from '@xormon/common/pageResponse.dto';
+import { BOX_TYPE } from '@const/pageResponse.constants';
+import { Box, Page, Tab, TopologyRequestBox, TopologyRequestItem, TopologyType } from '@dto/pageResponse.dto';
 import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { ClassKey } from '@const/class.constants';
 import { AbstractPage } from '../../../AbstractMenu';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 
 /**
  * Global topology page for IBM TS4300 Tape Library

@@ -1,4 +1,4 @@
-import { DASHBOARD_TYPE } from '@xormon/common/constants/dashboard.constants';
+import { DASHBOARD_TYPE } from '@const/dashboard.constants';
 import { Column, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn } from 'typeorm';
 import { DashboardType } from '../common/dashboard.dto';
 import { DashboardFolder } from './dashboardFolder.entity';

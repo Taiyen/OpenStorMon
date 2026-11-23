@@ -8,6 +8,7 @@ import { IconType } from "react-icons";
 import { BsFiletypeCsv, BsFiletypeJson, BsFiletypePdf, BsFiletypeXlsx } from "react-icons/bs";
 import { FaDownload } from "react-icons/fa";
 import { XmApiDownloader } from "src/component/apiDownloader/XmApiDownloader";
+import { XmButton } from "src/component/button/XmButton";
 import { useAppGlobStore } from "../../appGlobalStore";
 import { DateUtil } from "../../common/util/DateUtil";
 import './ApiDownloader.less';
@@ -65,11 +66,14 @@ const XmExportIcon: FC<XmExportIconProps> = ({ export: { method, url, body, file
     const key = items[0].key as string;
     const handleClick = () => download(key.toLowerCase());
     const Icon: IconType = EXPORT_TYPES[key];
+    const muted = Icon === EXPORT_TYPES.PDF ? ' xm-icon-muted' : '';
 
-    return <a className="export" title={"Export as " + key} data-testid="export-table">
-      <Icon className={`xm-icon xm-icon-file xm-icon-file-${key} xm-icon-${size}`} onClick={handleClick} />
-      <XmApiDownloader fileName={`${fileName}.${items[0].key}`} request={downloadCfg} />
-    </a>;
+    // a button, not a bare icon: export is read-only, so it stays enabled for readonly users
+    return <>
+      <XmButton type="text" ignoreReadonly className="export" title={"Export as " + key} data-testid="export-table" onClick={handleClick}
+        icon={<Icon className={`xm-icon xm-icon-file xm-icon-file-${key} xm-icon-${size}${muted}`} />} />
+      <XmApiDownloader fileName={`${fileName}.${key}`} request={downloadCfg} />
+    </>;
   }
 
   const handleClick: DropdownProps['menu']['onClick'] = info => download(info.key.toString().toLowerCase());

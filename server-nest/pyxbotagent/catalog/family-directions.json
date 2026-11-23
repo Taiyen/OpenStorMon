@@ -1,0 +1,104 @@
+[
+ {
+  "family": "capacity",
+  "direction": "higher_is_worse",
+  "aliases": [
+   "capacity"
+  ],
+  "source": "xbot-domena-katalog.json metricDefaults.familyDirection.families.capacity (worstIs: \"high\"; confirmedBy: owner 2026-07-12; seedReason: high used/utilization = fullest; AMBIGUOUS: family mixes used/free/percent)"
+ },
+ {
+  "family": "connections",
+  "direction": "higher_is_worse",
+  "aliases": [],
+  "source": "xbot-domena-katalog.json metricDefaults.familyDirection.families.connections (worstIs: \"high\"; confirmedBy: owner 2026-07-12; seedReason: more connections = busiest)"
+ },
+ {
+  "family": "cpu_capacity",
+  "direction": "unknown",
+  "aliases": [
+   "cpu",
+   "processor"
+  ],
+  "source": "xbot-domena-katalog.json metricDefaults.familyDirection.families.cpu_capacity (worstIs: null; needsReview: true; seedReason: family not in seed — human must decide)"
+ },
+ {
+  "family": "cpu_consumption",
+  "direction": "higher_is_worse",
+  "aliases": [
+   "cpu",
+   "processor"
+  ],
+  "source": "xbot-domena-katalog.json metricDefaults.familyDirection.families.cpu_consumption (worstIs: \"high\"; confirmedBy: owner 2026-07-12; seedReason: high cpu consumption = busiest)"
+ },
+ {
+  "family": "cpu_frequency",
+  "direction": "higher_is_worse",
+  "aliases": [
+   "cpu",
+   "processor"
+  ],
+  "source": "xbot-domena-katalog.json metricDefaults.familyDirection.families.cpu_frequency (worstIs: \"high\"; confirmedBy: owner 2026-07-12; seedReason: high cpu frequency = busiest)"
+ },
+ {
+  "family": "cpu_utilization",
+  "direction": "higher_is_worse",
+  "aliases": [
+   "cpu",
+   "processor"
+  ],
+  "source": "xbot-domena-katalog.json metricDefaults.familyDirection.families.cpu_utilization (worstIs: \"high\"; confirmedBy: owner 2026-07-12; seedReason: high cpu % = busiest/fullest)"
+ },
+ {
+  "family": "generic",
+  "direction": "unknown",
+  "aliases": [],
+  "source": "xbot-domena-katalog.json metricDefaults.familyDirection.families.generic (worstIs: null; confirmedBy: owner 2026-07-12; seedReason: generic family — direction unknown, human must decide)"
+ },
+ {
+  "family": "iops",
+  "direction": "higher_is_worse",
+  "aliases": [
+   "iops"
+  ],
+  "source": "xbot-domena-katalog.json metricDefaults.familyDirection.families.iops (worstIs: \"high\"; confirmedBy: owner 2026-07-12; seedReason: high iops = busiest)"
+ },
+ {
+  "family": "latency",
+  "direction": "higher_is_worse",
+  "aliases": [
+   "latency",
+   "response time"
+  ],
+  "source": "xbot-domena-katalog.json metricDefaults.familyDirection.families.latency (worstIs: \"high\"; confirmedBy: owner 2026-07-12; seedReason: high latency = worst (slow))"
+ },
+ {
+  "family": "memory",
+  "direction": "higher_is_worse",
+  "aliases": [
+   "memory",
+   "ram"
+  ],
+  "source": "xbot-domena-katalog.json metricDefaults.familyDirection.families.memory (worstIs: \"high\"; confirmedBy: owner 2026-07-12; seedReason: high memory usage = busiest (ambiguous when free))"
+ },
+ {
+  "family": "network",
+  "direction": "higher_is_worse",
+  "aliases": [],
+  "source": "xbot-domena-katalog.json metricDefaults.familyDirection.families.network (worstIs: \"high\"; confirmedBy: owner 2026-07-12; seedReason: high network rate = busiest)"
+ },
+ {
+  "family": "sessions",
+  "direction": "higher_is_worse",
+  "aliases": [],
+  "source": "xbot-domena-katalog.json metricDefaults.familyDirection.families.sessions (worstIs: \"high\"; confirmedBy: owner 2026-07-12; seedReason: more sessions = busiest)"
+ },
+ {
+  "family": "throughput",
+  "direction": "higher_is_worse",
+  "aliases": [
+   "throughput"
+  ],
+  "source": "xbot-domena-katalog.json metricDefaults.familyDirection.families.throughput (worstIs: \"high\"; confirmedBy: owner 2026-07-12; seedReason: high throughput = busiest)"
+ }
+]

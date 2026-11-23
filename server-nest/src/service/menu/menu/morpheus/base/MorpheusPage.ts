@@ -1,6 +1,6 @@
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { Newable } from '@xormon/common/menuResponse.dto';
-import { Box, Page, Tab } from '@xormon/common/pageResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { Newable } from '@dto/menuResponse.dto';
+import { Box, Page, Tab } from '@dto/pageResponse.dto';
 import { AbstractFolder, AbstractPage } from '../../AbstractMenu';
 import { MorpheusRootFolder } from '../folders/MorpheusRootFolder';
 import { Request } from 'express';

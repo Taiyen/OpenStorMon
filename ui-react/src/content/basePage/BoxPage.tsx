@@ -2,10 +2,11 @@ import { ExclamationCircleOutlined } from "@ant-design/icons";
 import { HEATMAP_TAB_TITLE } from "@const/dashboard.constants";
 import { BOX_TYPE } from "@const/pageResponse.constants";
 import { CustomGroupFavoriteResponseDTO } from "@dto/customGroup.dto";
-import { Box, BoxType, Export, SubTab, Tab, TabResponseDTO } from "@dto/pageResponse.dto";
+import { Box, BoxType, Export, SubTab, SummaryBox, Tab, TabResponseDTO } from "@dto/pageResponse.dto";
+import { SummaryDashBtn } from "@parts/summary/SummaryDashBtn";
 import { AxiosError } from "axios";
-import { Dispatch, FC, RefObject, SetStateAction, Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
-import { Location, useLocation, useNavigate } from "react-router-dom";
+import { Dispatch, FC, lazy, RefObject, SetStateAction, Suspense, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router";
 import { useAppGlobStore } from "src/appGlobalStore";
 import { XmBreadcrumb } from "src/component/breadcrumb/XmBreadcrumb";
 import { getCgFavoriteURL } from "src/component/breadcrumb/XmCgHeatmapFavorite";
@@ -13,10 +14,10 @@ import { XmHelp } from "src/component/help/XmHelp";
 import { XmSpinner } from "src/component/spinner/XmSpinner";
 import XmTabsSticky from "src/component/stickyTab/XmTabsSticky";
 import { RoutePath } from "src/data/Routes";
+import { getTabKey, hashRecordToStr, parseHash, TabHash, TabPaneContext } from "src/routing/tabHash";
 import { Log } from "src/service/log.service";
-import { GLOB } from "src/util/Glob";
-import { TextUtil } from "src/util/TextUtil";
 import { getApi } from "src/util/apiCalls";
+import { GLOB } from "src/util/Glob";
 import XmExportContentIcon from "../../component/apiDownloader/XmExportContentIcon";
 
 interface Props {
@@ -24,10 +25,6 @@ interface Props {
   url?: string;
   renderBreadcrumb?: boolean;
   topTabName?: string;
-}
-
-export function getTabKey(tab: Tab) {
-  return TextUtil.removeWhitespace(tab?.title);
 }
 
 const BoxPage = ({ tab: { title, content, lazyContent, export: exportProp, help, subTabs }, url, renderBreadcrumb = true, topTabName }: Props) => {
@@ -65,26 +62,33 @@ const BoxPage = ({ tab: { title, content, lazyContent, export: exportProp, help,
     return <SubTabs url={url} subTabs={subTabs} topTabName={title} />;
   }
 
+  const summaryTemplate = findSummaryTemplate(content);
+
   return (
     <>
       {exportProp && shouldRenderExportIcon(content) ? <XmExportContentIcon exportProp={exportPropFiltered} /> : null}
-      {renderBreadcrumb && shouldRenderBreadcrumb(content) ?
-        <XmBreadcrumb key='xmBC' isSummary={title === "Summary" && !(GLOB.selectedClass === RoutePath.DASHBOARD || GLOB.selectedClass === RoutePath.SETTINGS)} /> : null}
+      {summaryTemplate ? <SummaryDashBtn itemId={summaryTemplate.item_id} /> : null}
       {help && <XmHelp href={help.url} title={help.text} className="xm-tab-help" />}
       {title === 'CPU Ready' && <XmHelp href='https://xormon.com/VMware-CPU-ready.php' className="xm-tab-help" />}
+      {renderBreadcrumb && shouldRenderBreadcrumb(content) ?
+        <XmBreadcrumb key='xmBC' isSummary={title === "Summary" && !(GLOB.selectedClass === RoutePath.DASHBOARD || GLOB.selectedClass === RoutePath.SETTINGS)} /> : null}
       {resolveBoxComponents(content, title, url, topTabName, exportProp && shouldRenderExportIcon(content) ? setExportPropFiltered : undefined)}
     </>
   );
 };
 
-type Hash = Partial<Record<'tab' | 'subTab', string>>;
-
 const SubTabs: FC<{ subTabs: SubTab[], url: string, topTabName: string; }> = ({ subTabs, url, topTabName, ...props }) => {
-  const [hash, setHash] = useState<Hash>({});
+  const [hash, setHash] = useState<TabHash>({});
   const navigate = useNavigate();
   const location = useLocation();
   const ref = useRef<HTMLDivElement>(null);
   const isVisible = useOnScreen(ref);
+  // can't get parent tab from location in react-router v7
+  const parentTabKey = getTabKey(topTabName);
+  // only the visible pane may write the URL
+  const isActiveParent = useContext(TabPaneContext).active;
+  // don't clear subTab on initial render
+  const wasVisible = useRef(false);
 
   useEffect(() => {
     let lochash = hash;
@@ -94,26 +98,29 @@ const SubTabs: FC<{ subTabs: SubTab[], url: string, topTabName: string; }> = ({ 
         lochash.subTab = getTabKey(subTabs[0]);
       setHash(lochash);
     }
-    if (!lochash.subTab) {
+    if (!lochash.subTab && isActiveParent) {
       setActiveTab(hash.subTab || getTabKey(subTabs[0]), lochash);
     }
   }, []);
 
   useEffect(() => {
-    if (!hash.subTab) return;
+    if (!hash.subTab || !isActiveParent) return;
     const lochash = parseHash(location);
     if (isVisible) {
+      wasVisible.current = true;
       if (!lochash.subTab)
         setActiveTab(hash.subTab || getTabKey(subTabs[0]), lochash);
-    } else if (lochash.subTab) {
+    } else if (lochash.subTab && wasVisible.current) {
       delete lochash.subTab;
       const hashStr = hashRecordToStr(lochash);
       navigate(decodeURIComponent(location.pathname + location.search) + hashStr, { replace: true });
     }
 
-  }, [isVisible, hash]);
+  }, [isVisible, hash, isActiveParent]);
 
   function setActiveTab(tabKey: string, lochash = hash) {
+    if (parentTabKey)
+      lochash.tab = parentTabKey;
     if (tabKey)
       lochash.subTab = tabKey;
     else
@@ -128,25 +135,13 @@ const SubTabs: FC<{ subTabs: SubTab[], url: string, topTabName: string; }> = ({ 
     <XmTabsSticky activeKey={hash.subTab} onChange={setActiveTab}
       items={subTabs.map(st => ({
         key: getTabKey(st),
-        label: <TabLabel label={st.title} hash={{ ...hash, subTab: getTabKey(st) }} />,
+        label: <TabLabel label={st.title} hash={{ ...hash, ...(parentTabKey ? { tab: parentTabKey } : {}), subTab: getTabKey(st) }} />,
         children: <Suspense fallback={<XmSpinner />}><BoxPage tab={st} url={url} topTabName={topTabName} /></Suspense>
       }))} />
   </div>;
 };
 
-export function hashRecordToStr(hashObj: Record<string, string>) {
-  const hashes = [];
-  for (const key in hashObj) {
-    if (key && Object.hasOwn(hashObj, key)) {
-      hashes.push(`${key}=${encodeURIComponent(String(hashObj[key]))}`);
-    }
-  }
-
-  const hashStr = hashes.length ? '#' + hashes.join('&') : '';
-  return hashStr;
-}
-
-export function TabLabel({ label, hash }: { label: string, hash: Hash; }) {
+export function TabLabel({ label, hash }: { label: string, hash: TabHash; }) {
   const location = useLocation();
 
   const handleOpenInNewTab = (e: React.MouseEvent) => {
@@ -162,7 +157,7 @@ export function TabLabel({ label, hash }: { label: string, hash: Hash; }) {
   return <span onClick={handleOpenInNewTab} onAuxClick={handleOpenInNewTab}>{label}</span>;
 }
 
-function useOnScreen(ref: RefObject<HTMLElement>) {
+function useOnScreen(ref: RefObject<HTMLElement | null>) {
 
   const [isIntersecting, setIntersecting] = useState(false);
 
@@ -179,13 +174,6 @@ function useOnScreen(ref: RefObject<HTMLElement>) {
   return isIntersecting;
 }
 
-export function parseHash(location: Location): Record<string, string> {
-  const hash = location.hash.substring(1);
-  if (!hash) return {};
-  return hash.split('&').map(kv => kv.split('='))
-    .reduce((prev, [key, value]) => ({ ...prev, [key]: TextUtil.removeWhitespace(decodeURIComponent(value)) }), {});
-}
-
 export function resolveBoxComponents(boxes: Box[], tabName: string, url: string, topTabName?: string, setExportProp?: Dispatch<SetStateAction<Export | undefined>>) {
   return boxes.map((b, index) => <Suspense key={`${b.type}${index}`} fallback={<XmSpinner />}>
     <BoxComponent type={b.type} box={b} tabName={topTabName || tabName} subTabName={topTabName ? tabName : null} url={url} setExportProp={setExportProp} />
@@ -195,6 +183,7 @@ export function resolveBoxComponents(boxes: Box[], tabName: string, url: string,
 const shouldRenderBreadcrumb = (content: Box[]) => content.every(({ type }) => !(NO_BREADCRUMB as readonly string[]).includes(type));
 //const isCenter = (content: Box[]) => content.some(({ type }) => (CENTER_BOX as ReadonlyArray<string>).includes(type));
 const shouldRenderExportIcon = (content: Box[]) => content.some(({ type }) => !(NO_EXPORT_ICON as readonly string[]).includes(type));
+const findSummaryTemplate = (content: Box[]) => content.find((box): box is SummaryBox => SummaryBox.isSummaryBox(box) && box.template);
 
 const NO_BREADCRUMB = [
   BOX_TYPE.TopologyRequestBox,
@@ -237,8 +226,8 @@ const BoxComponent = ({ type, ...props }: BoxComponentProps) => {
 
   return <BoxOfType {...props} />;
 };
-
 const boxComponent = {
+  [BOX_TYPE.PerformanceBox]: lazy(() => import('@parts/performance/PerformanceBoxPart')),
   [BOX_TYPE.CapacityTableBox]: lazy(() => import('@parts/table/TableCapacityPart')),
   [BOX_TYPE.ConfigurationChangesBox]: lazy(() => import('@parts/cfgTracker/CfgTrackerPart')),
   [BOX_TYPE.CustomTopBox]: lazy(() => import('@parts/customTop/CustomTopPart')),
@@ -266,7 +255,7 @@ const boxComponent = {
   [BOX_TYPE.TableBox]: lazy(() => import('@parts/table/TablePart')),
   [BOX_TYPE.TablePivotBox]: lazy(() => import("@parts/table/TablePivotPart")),
   [BOX_TYPE.TextBox]: lazy(() => import('@parts/TextPart')),
-  [BOX_TYPE.TopBox]: lazy(() => import('@parts/table/TableTopGroupPart')),
+  [BOX_TYPE.TopBox]: lazy(() => import('@parts/table/TopTableGroupPart')),
   [BOX_TYPE.TopologyRequestBox]: lazy(() => import('@parts/topology/TopologyPart')),
   [BOX_TYPE.TableGroupBox]: lazy(() => import('@parts/table/TableGroupPart')),
   [BOX_TYPE.TableHeaderGroupBox]: lazy(() => import('@parts/table/TableHeaderGroupPart')),
@@ -274,6 +263,7 @@ const boxComponent = {
   [BOX_TYPE.SnapshotBox]: lazy(() => import('@parts/snapshot/snapshotPart')),
   [BOX_TYPE.StateTimelineBox]: lazy(() => import('@parts/stateTimeline/StateTimelinePart')),
   [BOX_TYPE.HsTableBox]: lazy(() => import('@parts/hsTable/HsTablePart')),
+  [BOX_TYPE.ProcessSnapshotBox]: lazy(() => import('@parts/processTree/ProcessTreePart')),
 } as const;
 
 const MissingBox = ({ type }: { type: BoxType; }) => <div><ExclamationCircleOutlined style={{ fontSize: '1.5em' }} className="text-danger" /> No component for {type}</div>;

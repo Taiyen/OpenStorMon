@@ -1,11 +1,11 @@
 import { Request } from 'express';
-import { Tab } from '@xormon/common/pageResponse.dto';
+import { Tab } from '@dto/pageResponse.dto';
 import { MetricsWrapper } from "../../metrics/MetricsWrapper";
 import { createLazyContentCMDBURL, createLazyContentURL } from "./MenuDefinitions";
-import { ClassKey } from "@xormon/common/constants/class.constants";
+import { ClassKey } from "@const/class.constants";
 import { ConfigurationTable, ConfigurationTableWrapper } from "./ConfigurationTable";
-import { getDataSource } from "../../../config/dataSource";
-import { ObjectItem } from "../../../entity/objectItem.entity";
+import { getDataSource } from "@config/dataSource";
+import { ObjectItem } from "@entity/objectItem.entity";
 import { findChunkGenerator, spreadAllChunks } from "../utils";
 import { StorConfigurationPage } from "./Stor";
 import { Table } from "./Table";
@@ -170,11 +170,20 @@ export class CMDBUtils {
           }
         }
       }
-      const table = new ConfigurationTable(itemIds, [...uniqueConfKeys], tab !== "device" ? ["device"] : undefined);
+      const parents = tab != "device" ? ["device"] : [];
+      if (classCmdbConfig && classCmdbConfig.subsystems && classCmdbConfig.subsystems[tab]?.parentSubsystem) {
+        for (const parent of classCmdbConfig.subsystems[tab].parentSubsystem) {
+          if (!parents.includes(parent)) {
+            parents.push(parent);
+          }
+        }
+      }
+      const table = new ConfigurationTable(itemIds, [...uniqueConfKeys], parents.length ? parents : undefined);
       if (!label) {
         label = tab.charAt(0).toUpperCase() + tab.slice(1);
       }
       table.setAcl(request);
+      table.setTags();
       table.setItemLabel(label);
       table.setFilterEmpty();
       return [table, label];
@@ -193,6 +202,7 @@ export class CMDBUtils {
     const table = ConfigurationTableWrapper.create(itemIds, className as ClassKey, tab, hw_type, label, parentSubsystems);
     table.setIsLinuxItems();
     table.setAcl(request);
+    table.setTags();
     return [table, label];
   }
 

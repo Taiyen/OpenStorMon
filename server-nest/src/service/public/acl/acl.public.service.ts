@@ -11,12 +11,12 @@ import { Any, Repository } from 'typeorm';
 
 import { RULE_TYPE } from "@const/aclResponse.constants"
 
-import { Class } from '@xormon/entity/class.entity';
-import { HwType } from '@xormon/entity/hwType.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { Subsystem } from '@xormon/entity/subsystem.entity';
-import { Group } from '@xormon/entity/group.entity';
-import { User } from '@xormon/entity/user.entity';
+import { Class } from '@entity/class.entity';
+import { HwType } from '@entity/hwType.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { Subsystem } from '@entity/subsystem.entity';
+import { Group } from '@entity/group.entity';
+import { User } from '@entity/user.entity';
 
 import { ACLService } from '@xormon/service/acl/acl.service';
 
@@ -28,7 +28,7 @@ import {
   PublicACLMultipleResponseDTO,
   PublicACLGroupDTO,
   PublicACLGroupResponseDTO,
-} from '@xormon/common/publicAcl.dto';
+} from '@dto/publicAcl.dto';
 
 @Injectable()
 export class AclPublicService {

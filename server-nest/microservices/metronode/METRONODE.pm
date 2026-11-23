@@ -1711,22 +1711,13 @@ sub calculate_missing_metrics{
           my $block_size = round($performance_data{$st_type}{$type}{$uid}{$time}{data_rate} / $performance_data{$st_type}{$type}{$uid}{$time}{io_rate},0);
           $performance_data{$st_type}{$type}{$uid}{$time}{block_size} = $block_size;
         }
-        if (Xormon::isdigit($performance_data{$st_type}{$type}{$uid}{$time}{io_rate}) && Xormon::isdigit($performance_data{$st_type}{$type}{$uid}{$time}{io_rate}) == 0){
-          $performance_data{$st_type}{$type}{$uid}{$time}{block_size} = 0;
-        }
         if (Xormon::isdigit($performance_data{$st_type}{$type}{$uid}{$time}{read}) && Xormon::isdigit($performance_data{$st_type}{$type}{$uid}{$time}{read_io}) && $performance_data{$st_type}{$type}{$uid}{$time}{read_io} > 0){
           my $block_size = round($performance_data{$st_type}{$type}{$uid}{$time}{read} / $performance_data{$st_type}{$type}{$uid}{$time}{read_io},0);
           $performance_data{$st_type}{$type}{$uid}{$time}{block_size_r} = $block_size;
         }
-        if (Xormon::isdigit($performance_data{$st_type}{$type}{$uid}{$time}{read_io}) && Xormon::isdigit($performance_data{$st_type}{$type}{$uid}{$time}{read_io}) == 0){
-          $performance_data{$st_type}{$type}{$uid}{$time}{block_size_r} = 0;
-        }
         if (Xormon::isdigit($performance_data{$st_type}{$type}{$uid}{$time}{write}) && Xormon::isdigit($performance_data{$st_type}{$type}{$uid}{$time}{write_io}) && $performance_data{$st_type}{$type}{$uid}{$time}{write_io} > 0){
           my $block_size = round($performance_data{$st_type}{$type}{$uid}{$time}{write} / $performance_data{$st_type}{$type}{$uid}{$time}{write_io},0);
           $performance_data{$st_type}{$type}{$uid}{$time}{block_size_w} = $block_size;
-        }
-        if (Xormon::isdigit($performance_data{$st_type}{$type}{$uid}{$time}{write_io}) && Xormon::isdigit($performance_data{$st_type}{$type}{$uid}{$time}{write_io}) == 0){
-          $performance_data{$st_type}{$type}{$uid}{$time}{block_size_w} = 0;
         }
       }
     }
@@ -2394,10 +2385,6 @@ sub debug_print{
     my $text = ref($output) eq 'ARRAY' ? join("\n", @$output) : ref($output) ? Dumper($output) : $output;
     $logger->info("Debug: $text");
     print "Debug: $text\n";
-    if ($output =~ "Starting script"){
-      $logger->info("Debug: " . Dumper($cfg));
-      print Dumper $cfg;
-    }
   }
 }
 

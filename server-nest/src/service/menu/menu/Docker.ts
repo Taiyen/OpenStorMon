@@ -1,20 +1,27 @@
-import { CHART_TYPE } from '@xormon/common/constants/pageResponse.constants';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { CHART_TYPE } from '@const/pageResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 import { Color } from '@const/color.constants';
-import { MenuFolder, MenuLink, Newable } from '@xormon/common/menuResponse.dto';
-import { Page, Tab } from '@xormon/common/pageResponse.dto';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants';import { Heatmap } from './Heatmap';
+import { MenuFolder, MenuLink, Newable } from '@dto/menuResponse.dto';
+import { Page, Tab } from '@dto/pageResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
+import { getDataSource } from '@xormon/config/dataSource';
+import { ServerGroup } from '@entity/serverGroup.entity';
+import { In, IsNull } from 'typeorm';
+import { Heatmap } from './Heatmap';
 import { Table } from './Table';
 import { URL } from './URL';
+import { getGroupFoldersMenu } from './AbstractMenu';
 import { DefaultFolder, DefaultPage } from './MenuDefinitions';
 import { GraphBuilder } from './GraphBuilder';
+import { TabFactory } from './TabFactory';
 import { CustomTop } from './CustomTop';
 
 
 export namespace Docker {
   class Folder extends DefaultFolder {
     hwType: string = 'docker';
+    serverGroupRepository = getDataSource().getRepository(ServerGroup);
   }
 
   export class RootFolder extends Folder {
@@ -24,6 +31,9 @@ export namespace Docker {
       menuItems.push(new MenuLink('Totals', this.hwType + '/totals', 'totals'));
       menuItems.push(new MenuLink('Heatmap', this.hwType + '/heatmap', 'heatmap'));
       menuItems.push(new MenuLink('TOP', this.hwType + '/top', 'top'));
+
+      const { groupItems } = await getGroupFoldersMenu(this.request, this.hwType + '/group', 'group', GroupFolder, undefined, this.hwType);
+      menuItems.push(...groupItems);
 
       let hosts = await this.objectItemsRepository.findBy({
         hw_type: this.hwType,
@@ -81,19 +91,21 @@ export namespace Docker {
         }
       })
 
+      const groupedItemId = this.groupedItemId(this.itemId.toString());
+
       if (containerCheck || volumesCheck) {
-        let path = this.hwType + '/host?item_id=' + this.itemId;
-        menuItems.push(new MenuLink('Totals', path, 'host', this.itemId, true));
+        let path = this.hwType + '/host?item_id=' + groupedItemId;
+        menuItems.push(new MenuLink('Totals', path, 'host', groupedItemId, true));
       }
 
       if (containerCheck) {
-        let path = this.hwType + '/container-folder?ids=' + this.itemId;
-        menuItems.push(new MenuFolder('Containers', path, this.hwType, 'host', this.itemId, ContainerfolderFolder));
+        let path = this.hwType + '/container-folder?ids=' + groupedItemId;
+        menuItems.push(new MenuFolder('Containers', path, this.hwType, 'host', groupedItemId, ContainerfolderFolder));
       }
 
       if (volumesCheck) {
-        let path = this.hwType + '/volume-folder?ids=' + this.itemId;
-        menuItems.push(new MenuFolder('Volumes', path, this.hwType, 'host', this.itemId, VolumefolderFolder));
+        let path = this.hwType + '/volume-folder?ids=' + groupedItemId;
+        menuItems.push(new MenuFolder('Volumes', path, this.hwType, 'host', groupedItemId, VolumefolderFolder));
       }
 
       return menuItems;
@@ -119,8 +131,9 @@ export namespace Docker {
 
       containers.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));
       for (let container of containers) {
-        let path = this.hwType + '/container?item_id=' + container.item_id;
-        menuItems.push(new MenuLink(container.label, path, 'container', container.item_id));
+        const groupedItemId = this.groupedItemId(container.item_id);
+        let path = this.hwType + '/container?item_id=' + groupedItemId;
+        menuItems.push(new MenuLink(container.label, path, 'container', groupedItemId));
       }
 
       return menuItems;
@@ -146,8 +159,55 @@ export namespace Docker {
 
       volumes.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));
       for (let volume of volumes) {
-        let path = this.hwType + '/volume?item_id=' + volume.item_id;
-        menuItems.push(new MenuLink(volume.label, path, 'volume', volume.item_id));
+        const groupedItemId = this.groupedItemId(volume.item_id);
+        let path = this.hwType + '/volume?item_id=' + groupedItemId;
+        menuItems.push(new MenuLink(volume.label, path, 'volume', groupedItemId));
+      }
+
+      return menuItems;
+    }
+  }
+
+  export class GroupFolder extends Folder {
+    subsystem: string = 'group';
+
+    async getChildren() {
+      let menuItems = [];
+
+      const sGroup = await this.serverGroupRepository.findOne({
+        where: {
+          server_group_id: this.itemId,
+          server_group_items: {
+            isPrimary: true,
+            _item: {
+              deletedAt: IsNull(),
+              hw_type: this.hwType,
+              subsystem: 'container'
+            }
+          }
+        },
+        relations: {
+          server_group_items: {
+            _item: true
+          }
+        }
+      });
+
+      if (!sGroup) {
+        return menuItems;
+      }
+
+      const containers = sGroup.server_group_items.map(sgi => sgi._item).filter(item => item !== null);
+
+      if (containers.length) {
+        menuItems.push(new MenuLink('Totals', this.hwType + '/group-totals?item_id=' + this.itemId, 'group', this.itemId, true));
+      }
+
+      containers.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));
+      for (const container of containers) {
+        const groupedItemId = container.item_id + '&group_id=' + this.itemId;
+        const path = this.hwType + '/container?item_id=' + groupedItemId;
+        menuItems.push(new MenuLink(container.label, path, 'container', groupedItemId));
       }
 
       return menuItems;
@@ -157,11 +217,68 @@ export namespace Docker {
   class DockerPage extends DefaultPage {
     hwType: string = 'docker';
     rootFolder: Newable<DefaultFolder> = RootFolder;
+
+    async getChildIds(hostIds: string[], subsystem: string): Promise<string[]> {
+      if (!hostIds.length) {
+        return [];
+      }
+
+      return (await this.objectItemsRepository.find({
+        relations: {
+          parents: true
+        },
+        where: {
+          parents: {
+            parent: In(hostIds)
+          },
+          subsystem: subsystem,
+          hw_type: this.hwType
+        }
+      })).map(item => item.item_id);
+    }
   }
 
   class DockerTotalsPage extends DockerPage {
     withItemId: boolean = true;
   }
+
+  const totalsMetricsToNames = {
+    'memory_used': 'Memory',
+    'read_bytes': 'Read',
+    'write_bytes': 'Write',
+    'read_io': 'Read IO',
+    'write_io': 'Write IO',
+    'rx_bytes': 'LAN In',
+    'tx_bytes': 'LAN Out',
+    'size_root_fs': 'Size',
+    'size_rw': 'Size RW',
+  };
+
+  const totalsTabs = (containerIds: string[], volumeIds?: string[]): Tab[] => {
+    const tabFactory = new TabFactory(ClassKey.CONTAINER, HwTypeKey.DOCKER, 'container', containerIds);
+    const options = {
+      setAggregated: true,
+      parent: {
+        label: 'Host',
+        subsystem: 'host'
+      },
+      label: 'Container'
+    };
+
+    tabFactory.addTab('CPU%', { metric: 'cpu_usage', type: CHART_TYPE.line, stacked: false, order: 0 }, options);
+
+    for (const metric in totalsMetricsToNames) {
+      tabFactory.addTab(totalsMetricsToNames[metric], { metric: metric, type: CHART_TYPE.area, stacked: true, order: 0 }, options);
+    }
+
+    if (volumeIds?.length) {
+      tabFactory.setSubsystem('volume');
+      tabFactory.setItems(volumeIds);
+      tabFactory.addTab('Volumes', { metric: 'size', type: CHART_TYPE.area, stacked: true, order: 0 }, { ...options, label: 'Volume' });
+    }
+
+    return tabFactory.getTabs();
+  };
 
   export class HeatmapPage extends DockerPage {
     title: string = 'Heatmap';
@@ -226,228 +343,12 @@ export namespace Docker {
     title: string = 'Totals';
 
     async getPage() {
-      let title = 'Totals';
+      const hostIds = [this.itemId.toString()];
 
-      let tabs: Tab[] = [];
-
-      const containers = await this.objectItemsRepository.find({
-        relations: {
-          parents: true
-        },
-        where: {
-          parents: {
-            parent: this.itemId.toString()
-          },
-          subsystem: 'container',
-          hw_type: 'docker'
-        }
-      })
-
-      tabs.push({
-        title: 'CPU%',
-        content: [
-          new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.DOCKER, 'container')
-            .addItems(containers.map(item => item.item_id))
-            .addMetric('cpu_usage', CHART_TYPE.line, false)
-            .setAggregated()
-            .setParent({
-              label: 'Host',
-              subsystem: 'host'
-            })
-            .setLabel('Container')
-            .generateGraph()
-        ],
-      })
-
-      // tabs.push({
-      //   title: 'CPU',
-      //   content: [
-      //     {
-      //       type: BOX_TYPE.FourGraphBox,
-      //       metrics: [new DockerMetrics.Metric('container', 'cpu_cores_usage').getGraph(CHART_TYPE.area, true)],
-      //       uuids: containers.map(item => item.item_id),
-      //       aggregated: true,
-      //       parent: 'host',
-      //       label: 'container'
-      //     } as FourGraphBox,
-      //   ],
-      // });
-
-      tabs.push({
-        title: 'Memory',
-        content: [
-          new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.DOCKER, 'container')
-            .addItems(containers.map(item => item.item_id))
-            .addMetric('memory_used', CHART_TYPE.area, true)
-            .setAggregated()
-            .setParent({
-              label: 'Host',
-              subsystem: 'host'
-            })
-            .setLabel('Container')
-            .generateGraph()
-        ],
-      })
-
-      tabs.push({
-        title: 'Read',
-        content: [
-          new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.DOCKER, 'container')
-            .addItems(containers.map(item => item.item_id))
-            .addMetric('read_bytes', CHART_TYPE.area, true)
-            .setAggregated()
-            .setParent({
-              label: 'Host',
-              subsystem: 'host'
-            })
-            .setLabel('Container')
-            .generateGraph()
-        ],
-      })
-
-      tabs.push({
-        title: 'Write',
-        content: [
-          new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.DOCKER, 'container')
-            .addItems(containers.map(item => item.item_id))
-            .addMetric('write_bytes', CHART_TYPE.area, true)
-            .setAggregated()
-            .setParent({
-              label: 'Host',
-              subsystem: 'host'
-            })
-            .setLabel('Container')
-            .generateGraph()
-        ],
-      })
-
-      tabs.push({
-        title: 'Read IO',
-        content: [
-          new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.DOCKER, 'container')
-            .addItems(containers.map(item => item.item_id))
-            .addMetric('read_io', CHART_TYPE.area, true)
-            .setAggregated()
-            .setParent({
-              label: 'Host',
-              subsystem: 'host'
-            })
-            .setLabel('Container')
-            .generateGraph()
-        ],
-      })
-
-      tabs.push({
-        title: 'Write IO',
-        content: [
-          new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.DOCKER, 'container')
-            .addItems(containers.map(item => item.item_id))
-            .addMetric('write_io', CHART_TYPE.area, true)
-            .setAggregated()
-            .setParent({
-              label: 'Host',
-              subsystem: 'host'
-            })
-            .setLabel('Container')
-            .generateGraph()
-        ],
-      })
-
-
-      tabs.push({
-        title: 'LAN In',
-        content: [
-          new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.DOCKER, 'container')
-            .addItems(containers.map(item => item.item_id))
-            .addMetric('rx_bytes', CHART_TYPE.area, true)
-            .setAggregated()
-            .setParent({
-              label: 'Host',
-              subsystem: 'host'
-            })
-            .setLabel('Container')
-            .generateGraph()
-        ],
-      })
-
-      tabs.push({
-        title: 'LAN Out',
-        content: [
-          new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.DOCKER, 'container')
-            .addItems(containers.map(item => item.item_id))
-            .addMetric('tx_bytes', CHART_TYPE.area, true)
-            .setAggregated()
-            .setParent({
-              label: 'Host',
-              subsystem: 'host'
-            })
-            .setLabel('Container')
-            .generateGraph()
-        ],
-      })
-
-      tabs.push({
-        title: 'Size',
-        content: [
-          new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.DOCKER, 'container')
-            .addItems(containers.map(item => item.item_id))
-            .addMetric('size_root_fs', CHART_TYPE.area, true)
-            .setAggregated()
-            .setParent({
-              label: 'Host',
-              subsystem: 'host'
-            })
-            .setLabel('Container')
-            .generateGraph()
-        ],
-      })
-
-      tabs.push({
-        title: 'Size RW',
-        content: [
-          new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.DOCKER, 'container')
-            .addItems(containers.map(item => item.item_id))
-            .addMetric('size_rw', CHART_TYPE.area, true)
-            .setAggregated()
-            .setParent({
-              label: 'Host',
-              subsystem: 'host'
-            })
-            .setLabel('Container')
-            .generateGraph()
-        ],
-      })
-
-      const volumes = await this.objectItemsRepository.find({
-        relations: {
-          parents: true
-        },
-        where: {
-          parents: {
-            parent: this.itemId.toString()
-          },
-          subsystem: 'volume',
-          hw_type: 'docker'
-        }
-      })
-
-      tabs.push({
-        title: 'Volumes',
-        content: [
-          new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.DOCKER, 'volume')
-            .addItems(volumes.map(item => item.item_id))
-            .addMetric('size', CHART_TYPE.area, true)
-            .setAggregated()
-            .setParent({
-              label: 'Host',
-              subsystem: 'host'
-            })
-            .setLabel('Volume')
-            .generateGraph()
-        ],
-      })
-
-      return new Page(title, tabs);
+      return new Page('Totals', totalsTabs(
+        await this.getChildIds(hostIds, 'container'),
+        await this.getChildIds(hostIds, 'volume')
+      ));
     }
   }
 
@@ -492,99 +393,40 @@ export namespace Docker {
   }
 
   export class TotalsPage extends DockerTotalsPage {
-    // CPU%, metrics with area, Volumes
     title: string = 'Totals';
 
     async getPage() {
-      const unstackedMetricsToNames = {
-        // cpu is unstacked - dealt with separately
-        'memory_used': 'Memory',
-        'read_bytes': 'Read',
-        'write_bytes': 'Write',
-        'read_io': 'Read IO',
-        'write_io': 'Write IO',
-        'rx_bytes': 'LAN In',
-        'tx_bytes': 'LAN Out',
-        'size_root_fs': 'Size',
-        'size_rw': 'Size RW',
-      }
+      const itemIds = async (subsystem: string) => (await this.objectItemsRepository.findBy({
+        hw_type: this.hwType,
+        subsystem: subsystem
+      })).map(item => item.item_id);
 
-      let title: string = 'Totals';
-
-      let tabs: Tab[] = [];
-
-      const containers = await this.objectItemsRepository.find({
-        where: {
-          hw_type: 'docker',
-          subsystem: 'container'
-        }
-      })
-
-      // CPU%
-      tabs.push({
-        title: "CPU%",
-        content: [
-          new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.DOCKER, 'container')
-            .addItems(containers.map(item => item.item_id))
-            .addMetric('cpu_usage', CHART_TYPE.line, false)
-            .setAggregated()
-            .setParent({
-              label: 'Host',
-              subsystem: 'host'
-            })
-            .setLabel('Container')
-            .generateGraph()
-        ],
-      })
-
-      // other metrics - area
-      for (const metric in unstackedMetricsToNames) {
-        tabs.push({
-          title: unstackedMetricsToNames[metric],
-          content: [
-            new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.DOCKER, 'container')
-              .addItems(containers.map(item => item.item_id))
-              .addMetric(metric, CHART_TYPE.area, true)
-              .setAggregated()
-              .setParent({
-                label: 'Host',
-                subsystem: 'host'
-              })
-              .setLabel('Container')
-              .generateGraph()
-          ],
-        })
-      }
-
-      // Volumes
-      const volumes = await this.objectItemsRepository.find({
-        where: {
-          hw_type: 'docker',
-          subsystem: 'volume'
-        }
-      })
-
-      tabs.push({
-        title: 'Volumes',
-        content: [
-          new GraphBuilder(ClassKey.CONTAINER, HwTypeKey.DOCKER, 'volume')
-            .addItems(volumes.map(item => item.item_id))
-            .addMetric('size', CHART_TYPE.area, true)
-            .setAggregated()
-            .setParent({
-              label: 'Host',
-              subsystem: 'host'
-            })
-            .setLabel('Volume')
-            .generateGraph()
-        ],
-      })
-
-      return new Page(title, tabs);
-
-    };
-
+      return new Page('Totals', totalsTabs(await itemIds('container'), await itemIds('volume')));
+    }
   }
+
+  export class GrouptotalsPage extends DockerTotalsPage {
+    title: string = 'Totals';
+
+    async getPage() {
+      const containerIds = (await this.groupItemsRepository.find({
+        where: {
+          server_group_id: this.itemId,
+          _item: {
+            deletedAt: IsNull(),
+            hw_type: this.hwType,
+            subsystem: 'container'
+          }
+        },
+        relations: {
+          _item: true
+        }
+      })).map(sgi => sgi.item_id);
+
+      return new Page('Totals', totalsTabs(containerIds));
+    }
+  }
+
   export class ContainerPage extends DockerPage {
     subsystem: string = 'container';
 

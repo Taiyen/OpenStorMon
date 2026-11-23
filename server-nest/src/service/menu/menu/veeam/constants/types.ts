@@ -1,6 +1,6 @@
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { Newable } from "@xormon/common/menuResponse.dto";
-import { Box } from "@xormon/common/pageResponse.dto";
+import { ObjectItem } from '@entity/objectItem.entity';
+import { Newable } from "@dto/menuResponse.dto";
+import { Box } from "@dto/pageResponse.dto";
 import { AbstractFolder } from "../../AbstractMenu";
 import { VeeamRepositoryTypeFolder } from '../folders/repository/VeeamRepositoryTypeFolder';
 

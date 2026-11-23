@@ -1,6 +1,6 @@
 import { Entity, Column, PrimaryColumn, PrimaryGeneratedColumn, OneToMany } from 'typeorm';
 import { HeatmapTierItem } from './heatmapTierItem.entity';
-import { HeatmapTierInterval} from '@dto/elements/heatmapTier.elements'
+import { HeatmapTierInterval } from '@common/elements/heatmapTier.elements'
 
 @Entity({ name: 'heatmap_tiers', synchronize: false })
 export class HeatmapTier {

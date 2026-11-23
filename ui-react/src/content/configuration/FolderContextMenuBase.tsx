@@ -1,10 +1,11 @@
 import { BasicResponseDTO } from "@dto/basicResponse.dto";
-import { Dropdown, Input, MenuProps, Modal } from "antd";
+import { Dropdown, Input, MenuProps } from "antd";
 import axios, { AxiosError, AxiosResponse } from "axios";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { RoutePath } from "src/data/Routes";
 import { MenuNode } from "src/model/MenuNode";
 import { postApi, putApi } from "src/util/apiCalls";
+import { GLOB } from "src/util/Glob";
 import { Log } from '../../service/log.service';
 
 enum Context {
@@ -32,6 +33,24 @@ export interface MenuDataNode extends MenuNode {
  */
 export const buildFolderPath = (parentPath: string | undefined, label: string): string =>
   parentPath === '/' ? `/ ${label}` : parentPath ? `${parentPath} / ${label}` : label;
+
+export function findFolder(nodes: MenuDataNode[], key: string): MenuDataNode | undefined {
+  for (const node of nodes ?? []) {
+    if (node.key === key)
+      return node;
+    const found = findFolder(node.children, key);
+    if (found)
+      return found;
+  }
+}
+
+export const collectFolderIds = (node: MenuDataNode): string[] => [node.itemId, ...(node.children ?? []).flatMap(collectFolderIds)];
+
+export const toFolderKey = (folderId: string | number | null | undefined): string =>
+  !folderId || folderId === 'null' || folderId === FolderContextMenuBase.ROOT ? FolderContextMenuBase.ROOT : String(folderId);
+
+export const isSameLabel = (a: string | undefined, b: string | undefined): boolean =>
+  a?.trim().toLowerCase() === b?.trim().toLowerCase();
 
 export interface FolderMenuConfig {
   getState: () => { folders: MenuDataNode[]; };
@@ -90,7 +109,7 @@ export class FolderContextMenuBase {
 
   private createItemDialog(item: MenuDataNode, type: Context) {
     let name = '';
-    Modal.confirm({
+    GLOB.app.modal.confirm({
       title: <span>Create new {type} inside <strong>{item.titleText || item.title}</strong></span>,
       autoFocusButton: null,
       icon: null,
@@ -176,6 +195,15 @@ export class FolderContextMenuBase {
     }
   }
 
+  private getSiblings(item: MenuDataNode, nodes: MenuDataNode[]): MenuDataNode[] {
+    if (!item || !nodes) return;
+    if (nodes.some(node => FolderContextMenuBase.equals(item, node))) return nodes;
+    for (const node of nodes) {
+      const result = this.getSiblings(item, node.children);
+      if (result) return result;
+    }
+  }
+
   private filterItemRekur(item: MenuDataNode, nodes: MenuDataNode[]): MenuDataNode[] {
     if (!nodes || !item)
       return nodes;
@@ -189,6 +217,11 @@ export class FolderContextMenuBase {
       result.push(node);
     }
     return result;
+  }
+
+  private updateFullPath(node: MenuDataNode, fullPath: string) {
+    node.fullPath = fullPath;
+    node.children?.forEach(child => child.fullPath && this.updateFullPath(child, buildFolderPath(fullPath, child.titleText)));
   }
 
   private updateFolders(folders: MenuDataNode[], serverRefetch?: boolean) {
@@ -211,6 +244,7 @@ export class FolderContextMenuBase {
     const { isNavMenu } = this.cfg;
     return {
       onClick: info => {
+        info.domEvent.stopPropagation();
         switch (info.key) {
           case Context.FOLDER:
             FolderContextMenuBase.keepOpen = true;
@@ -219,7 +253,7 @@ export class FolderContextMenuBase {
           case Context.RENAME:
             FolderContextMenuBase.keepOpen = true;
             let name = item.titleText || item.title as string;
-            Modal.confirm({
+            GLOB.app.modal.confirm({
               title: 'Rename ' + type,
               autoFocusButton: null,
               icon: null,
@@ -240,14 +274,16 @@ export class FolderContextMenuBase {
                   Log.warn(warnMessage);
                   return Promise.reject(new Error(warnMessage));
                 }
-                const parent = this.getFresh(item, this.getState().folders);
-                if (parent?.children?.some(mdn => mdn.titleText === name)) {
-                  const warnMessage = `Name ${name} already exists inside ${parent.titleText}`;
+                const siblings = this.getSiblings(item, this.getState().folders);
+                if (siblings?.some(mdn => mdn.titleText === name && !FolderContextMenuBase.equals(item, mdn))) {
+                  const warnMessage = `Name ${name} already exists in this folder`;
                   Log.warn(warnMessage);
                   return Promise.reject(new Error(warnMessage));
                 }
                 return putApi<any, { label: string; }>(this.cfg.renameUrl(item.itemId), { label: name }).then(() => {
                   const fresh = this.getFresh(item, this.getState().folders);
+                  if (fresh.fullPath)
+                    this.updateFullPath(fresh, fresh.fullPath.slice(0, fresh.fullPath.length - fresh.titleText.length) + name);
                   fresh.titleText = name;
                   fresh.title = this.createLabel(fresh);
                   this.updateFolders([...this.getState().folders]);
@@ -258,7 +294,7 @@ export class FolderContextMenuBase {
             break;
           case Context.DELETE:
             FolderContextMenuBase.keepOpen = true;
-            Modal.confirm({
+            GLOB.app.modal.confirm({
               title: 'Confirm delete',
               autoFocusButton: null,
               zIndex: 2000,

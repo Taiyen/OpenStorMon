@@ -6,8 +6,8 @@ import { map } from 'rxjs/operators';
 import { Repository } from 'typeorm';
 
 import { getDataSource } from '@xormon/config/dataSource';
-import { AdminGroup } from '@xormon/entity/adminGroup.entity';
-import { RULE_TYPE } from '@xormon/common/constants/adminGroups.constants';
+import { AdminGroup } from '@entity/adminGroup.entity';
+import { RULE_TYPE } from '@const/adminGroups.constants';
 
 @Injectable()
 export class AdminGroupsInterceptor implements NestInterceptor {

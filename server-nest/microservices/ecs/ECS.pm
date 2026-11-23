@@ -32,10 +32,8 @@ my $port = 4443;
 my ($hostcfg_status, $hostcfg_data) = (1,1);
 my @vdc_conn_state;
 
-my $hs_vdc;
-my $hs_global = "ok";
-my $hs_global_data = '';
-my $int_max = 2147483647;
+### device health status reasons from all VDCs
+my (@hs_errors, @hs_warnings);
 
 my (%perf_data, %conf_data, %perf_data_last_hour);
 my ($ecs_once, $vdc_id, $vdc_name, $namespace, $replic_group, $replic_group_conf);
@@ -51,6 +49,7 @@ my %device_perf; # data, latency, capacity
 sub collect {
   $xormon = shift;
   $cfg    = shift;
+  $port = $cfg->{'apiPort'} if exists $cfg->{'apiPort'} && defined $cfg->{'apiPort'};
 
   if ( !exists $cfg->{hostcfg_id} ) {
     Xormon::error("Cannot continue, 'hostcfg_id' is not configured!");
@@ -102,7 +101,6 @@ my $set_origin_cookie;
 
 sub vdc_collect {
   my $vdc = shift;
-  $hs_vdc = "ok";
   $set_origin_cookie = sub {
     if ($ecs_debug) {
       $cookie = 'debug';
@@ -255,8 +253,8 @@ sub save_conf_data {
 
   my @health_status = ({
     "item_id" => $st_serial,
-    "status" => $hs_global,
-    "data" => $hs_global_data
+    "status" => @hs_errors ? "error" : @hs_warnings ? "warning" : "ok",
+    "data" => join("\n", @hs_errors ? @hs_errors : @hs_warnings)
   });
 
   my @nok = grep { !$_->{state} } @vdc_conn_state;
@@ -394,13 +392,18 @@ sub process_conf_data {
   foreach my $type (@{[qw( namespace bucket replication_group replication_group_link)]}) {
     foreach (@{$conf_data{$type}}) {
       my $hash_key = lc(Xormon::create_hash_key($st_serial.uc($type).$_->{id}));
+      my @parents = ($st_serial);
+      if ($type eq 'bucket' && defined $_->{nsId}) {
+        push(@parents, lc(Xormon::create_hash_key($st_serial.'NAMESPACE'.$_->{nsId})));
+      }
+
       push(@architecture, {
         "item_id" => $hash_key,
         "label" => $_->{name},
         "hw_type" => "ecs",
         "subsystem" => $type,
         "hostcfg_id" => $st_serial,
-        "parents" => [$st_serial],
+        "parents" => \@parents,
       });
     }
   }
@@ -511,7 +514,7 @@ sub influxdata {
     return;
   }
 
-  my %data;    ### data for every node
+  my %data;
   my @timeList = $run_conf ? (300, 3600) : (300);
   foreach my $sampleT (@timeList) {
     foreach my $db ( @{ $list_perf->{influx}{db}{$sampleT} } ) {
@@ -525,15 +528,16 @@ sub influxdata {
         #
         # Maybe there is way, how to set influx return more wide range?
         ###
-        my ( %request, $post, %dataSec, $iV, $iM, $iN );
+        my ( %request, $post, %dataSec, $iV, $iM, $iN, $iT, $iKey );
         if ( $sampleT == 3600 ) {
           %request = ( query => "from(bucket:\"$db->{db}\") |> range(start: -65m, stop: -60m) |> filter(fn: (r) => r._measurement == \"$table\")" );
           $post = make_request($type, 'POST')->(\%request, 1, $table, 1);
           if ($post) {
-            ( $iV, $iM, $iN ) = indexOfcolumn( \@{ $post->{Series}[0]{Columns} } );
+            ( $iV, $iM, $iN, undef, $iT, $iKey ) = indexOfcolumn( \@{ $post->{Series}[0]{Columns} } );
             foreach ( @{ $post->{Series}[0]{Values} } ) {
+              next if @{$_} != @{ $post->{Series}[0]{Columns} };
               next if !$_->[$iN] || !$_->[$iM];
-              $dataSec{ $_->[$iN] }{ $_->[$iM] } = $_->[$iV];
+              $dataSec{ seriesKey( $_, $iKey ) } = { v => $_->[$iV], t => str2time( $_->[$iT] ) };
             }
           }
         }
@@ -549,17 +553,29 @@ sub influxdata {
 
         ### Latency && Errors have specific data colection. Detailed explenation in function latenceData.
         if ( $table =~ m/^statDataHead_performance_internal_(error|latency)$/ ) {
-          specialData( $post, \%data, $table );    ### saving to data hash
+          specialData( $post, ( $data{$sampleT} //= {} ), $table );    ### saving to data hash
           next;
         }
 
         next if $sampleT == 3600 && !%dataSec;
-        ( $iV, $iM, $iN ) = indexOfcolumn( \@{ $post->{Series}[0]{Columns} } );
+        ( $iV, $iM, $iN, undef, $iT, $iKey ) = indexOfcolumn( \@{ $post->{Series}[0]{Columns} } );
 
-        my ( $value, $metric, $nodeid, $counter );
+        my ( $metric, $nodeid, $counter, $ctime );
+        my ( $series_key, $series_sum, $series_cnt );
+        my $flush_series = sub {
+          return if !defined $series_key || !$series_cnt;
+
+          my $metName = "$metric" . "_$table";
+          my $rate    = $series_sum / $series_cnt;
+
+          if ( exists $data{$sampleT}{$nodeid}{$metName} ) { $data{$sampleT}{$nodeid}{$metName} += $rate; }
+          else                                             { $data{$sampleT}{$nodeid}{$metName} = $rate; }
+
+          $series_cnt = 0;
+        };
 
         foreach my $sample ( @{ $post->{Series}[0]{Values} } ) {
-          ### diskio has different array size!!!
+          ### is already counted on the physical disks the volume sits on.
           if ( @{$sample} != @{ $post->{Series}[0]{Columns} } ) {
             print Dumper \@{$sample} if $debug && !$ecs_debug;
             next;
@@ -568,34 +584,50 @@ sub influxdata {
           ### array contain only non-counter metric
           my $is_counter = ( @{ $db->{names}{$table} } && grep( /^$sample->[$iM]$/, @{ $db->{names}{$table} } ) ) ? 0 : 1;
           if ($is_counter) {
-            if ( !$metric || $metric ne $sample->[$iM] ) {
+            my $series = seriesKey( $sample, $iKey );
+
+            if ( !defined $series_key || $series_key ne $series ) {
+              $flush_series->();
+              ( $series_key, $series_sum, $series_cnt ) = ( $series, 0, 0 );
               $metric  = $sample->[$iM];
               $nodeid  = $sample->[$iN];
-              $counter = ( $sampleT == 300 ) ? $sample->[$iV] : $dataSec{$nodeid}{$metric};
+              ( $counter, $ctime ) = ( $sampleT == 300 )
+                ? ( $sample->[$iV], str2time( $sample->[$iT] ) )
+                : ( $dataSec{$series}{v}, $dataSec{$series}{t} );
               next if $sampleT == 300;
             }
 
-            $value = $sample->[$iV];
-            ### overfllowing counter
-            if ( $value >= $counter ) { $value = $value - $counter; }
-            else { $value = ( $int_max - $counter ) + $value; }
+            my $value = $sample->[$iV];
+            my $vtime = str2time( $sample->[$iT] );
+            if ( !defined $counter || $value < $counter ) {
+              ( $counter, $ctime ) = ( $sample->[$iV], $vtime );
+              next;
+            }
 
-            $value /= $sampleT if $metric ne "utilization";    ### average per s
+            $value = $value - $counter;
 
-            my $metName = "$metric" . "_$table";
+            if ( $metric ne "utilization" ) {
+              ### per second from the REAL distance between the two samples - the query
+              my $dt = ( defined $ctime && defined $vtime ) ? $vtime - $ctime : 0;
+              if ( $dt <= 0 ) {
+                ( $counter, $ctime ) = ( $sample->[$iV], $vtime );
+                next;
+              }
 
-            if ( exists $data{$nodeid}{$metName} ) { $data{$nodeid}{$metName} = ( $data{$nodeid}{$metName} + $value ) / 2; }
-            else { $data{$nodeid}{$metName} = $value; }
+              $value /= $dt;
+            }
 
-            $counter = $sample->[$iV];
+            $series_sum += $value;
+            $series_cnt++;
+
+            ( $counter, $ctime ) = ( $sample->[$iV], $vtime );
           } else {
-            $value  = $sample->[$iV];
-            $metric = $sample->[$iM];
-            $nodeid = $sample->[$iN];
-             my $metName = "$metric" . "_$table";
-            $data{$nodeid}{$metName} = $value;
+            my $metName = $sample->[$iM] . "_$table";
+            $data{$sampleT}{ $sample->[$iN] }{$metName} = $sample->[$iV];
           }
         }
+
+        $flush_series->();
       }
     }
   }
@@ -603,8 +635,9 @@ sub influxdata {
   return if !%data;   ### no data from influx db
 
   ### our metric
-  foreach my $node ( keys %data ) {
-    my $nd = $data{$node};
+  foreach my $sampleT ( keys %data ) {
+  foreach my $node ( keys %{ $data{$sampleT} } ) {
+    my $nd = $data{$sampleT}{$node};
 
     ### error_statDataHead_performance_internal_error
     my ( $table, $val ) = ( '_statDataHead_performance_internal_error', undef );
@@ -644,27 +677,35 @@ sub influxdata {
     if ( exists $nd->{total_disk} )        { $nd->{total_disk_sp}        = $nd->{total_disk}; }           ### total_disk
     if ( exists $nd->{used_percent_disk} ) { $nd->{used_percent_disk_sp} = $nd->{used_percent_disk}; }    ### used_percent_disk
   }
+  }
 
   ### our metrics naming
+  my %vdc_avg;   ### [ sum, count ]
   foreach my $vdc ( keys %node2vdc ) {
     foreach my $node ( @{ $node2vdc{$vdc} } ) {
       foreach my $metric ( keys %{ $list_perf->{influx}{naming}{node} } ) {
 
         my $node_name = $list_perf->{influx}{naming}{node}{$metric};
-        $influx_data{$node}{$node_name} = ( exists $data{$node}{$metric} ) ? $data{$node}{$metric} : undef;
+        my $sampleT = exists $list_perf->{NODE_h}{metric}{$node_name} ? 3600 : 300;
+        my $nd      = $data{$sampleT}{$node} || {};
+
+        $influx_data{$node}{$node_name} = ( exists $nd->{$metric} ) ? $nd->{$metric} : undef;
 
         next if $metric =~ m/disk_sp$/;
 
         my $vdc_n = $list_perf->{influx}{naming}{vdc}{$metric};
 
-        if (exists $data{$node}{$metric}) {
+        if (exists $nd->{$metric}) {
           delete( $influx_data{$vdc}{$vdc_n} ) if exists $influx_data{$vdc}{$vdc_n} && !$influx_data{$vdc}{$vdc_n};
 
-          if ( exists $influx_data{$vdc}{$vdc_n} ) {
-            if ($vdc_n =~ m/cpu_|util|percent$|resp/) { $influx_data{$vdc}{$vdc_n} = ( $influx_data{$vdc}{$vdc_n} + $data{$node}{$metric} ) / 2; }
-            else { $influx_data{$vdc}{$vdc_n} += $data{$node}{$metric}; }
+          if ($vdc_n =~ m/cpu_|util|percent$|resp/) {
+            $vdc_avg{$vdc}{$vdc_n}[0] += $nd->{$metric};
+            $vdc_avg{$vdc}{$vdc_n}[1]++;
+            $influx_data{$vdc}{$vdc_n} = $vdc_avg{$vdc}{$vdc_n}[0] / $vdc_avg{$vdc}{$vdc_n}[1];
+          } elsif ( exists $influx_data{$vdc}{$vdc_n} ) {
+            $influx_data{$vdc}{$vdc_n} += $nd->{$metric};
           } else {
-            $influx_data{$vdc}{$vdc_n} = $data{$node}{$metric};
+            $influx_data{$vdc}{$vdc_n} = $nd->{$metric};
           }
         } elsif ( !$influx_data{$vdc}{$vdc_n} ) {
           $influx_data{$vdc}{$vdc_n} = undef;
@@ -698,7 +739,7 @@ sub specialData {
 
   my ( $post, $data, $table ) = @_;
   my ( $metric, $nodeid, $counter, $bucket );
-  my ( $iC, $iB, $iN, $iM, $iT ) = indexOfcolumn( \@{ $post->{Series}[0]{Columns} } );
+  my ( $iC, $iB, $iN, $iM, $iT, $iKey ) = indexOfcolumn( \@{ $post->{Series}[0]{Columns} } );
 
   if ( $table eq 'statDataHead_performance_internal_latency' ) {
     my @bucketOrder = (qw(
@@ -744,7 +785,7 @@ sub specialData {
       foreach my $metric ( keys %{$proccesed_data{$node}} ) {
         my $metricName = ( $metric =~ m/write$/ ) ? 'write' : 'read';
         $metricName .= "_statDataHead_performance_internal_latency";
-        my ( $respT, $ioLast ) = ( 0, 0 );
+        my ( $respT, $ioLast, $reset ) = ( 0, 0, 0 );
         foreach my $bucketName ( @bucketOrder ) {
           my $bucket = \@{$proccesed_data{$node}{$metric}{$bucketName}};
           next if @{$bucket} != 2;
@@ -753,16 +794,20 @@ sub specialData {
           my ($counter, $counterPrev);
           if ($t1 > $t2) {
             $counter = $bucket->[0]{counter};
-            $counterPrev = $$bucket->[1]{counter};
+            $counterPrev = $bucket->[1]{counter};
           } else {
             $counter = $bucket->[1]{counter};
             $counterPrev = $bucket->[0]{counter};
           }
 
-          my $ioDiff = ($counterPrev > $counter) ?  $int_max - $counterPrev + $counter : $counter - $counterPrev;
+          if ( $counterPrev > $counter ) { $reset = 1; last; }
+
+          my $ioDiff = $counter - $counterPrev;
           $respT += ($ioDiff - $ioLast) * $respTable{$bucketName};
           $ioLast = $ioDiff;
         }
+
+        next if $reset;
 
         $data->{$node}{$metricName} = ($ioLast) ? $respT / $ioLast : 0; ## ms
       }
@@ -772,8 +817,14 @@ sub specialData {
   }
 
   ### for every metrics which are not devided by 300
+  my $series_key;
   foreach ( @{ $post->{Series}[0]{Values} } ) {
-    if ( !$metric || $metric ne $_->[$iB] ) {
+    next if @{$_} != @{ $post->{Series}[0]{Columns} };
+
+    my $series = seriesKey( $_, $iKey );
+
+    if ( !defined $series_key || $series_key ne $series ) {
+      $series_key = $series;
       $metric  = $_->[$iB];
       $nodeid  = $_->[$iN];
       $counter = $_->[$iC];
@@ -782,8 +833,12 @@ sub specialData {
 
     my $value = $_->[$iC];
 
-    ### overfllowing counter
-    $value = ( $value >= $counter ) ? $value - $counter : $int_max - $counter + $value;
+    if ( $value < $counter ) {
+      $counter = $_->[$iC];
+      next;
+    }
+
+    $value = $value - $counter;
 
     my $metName = $metric . "_$table";
     $data->{$nodeid}{$metName} += $value;
@@ -791,20 +846,32 @@ sub specialData {
   }
 }
 
+sub seriesKey {
+  my ( $sample, $iKey ) = @_;
+
+  return join( "\0", map { defined $sample->[$_] ? $sample->[$_] : '' } @{$iKey} );
+}
+
 sub indexOfcolumn {
   ### When requesting influx query without some Columns. Never know exactly where in array is what.
   my $colm = shift;
   my ( $iV, $iM, $iN, $iId, $iT );
+
+  ### everything else is a tag and together with _field it identifies one series;
+  my %not_key = map { $_ => 1 } qw( table _start _stop _time _value );
 
   for ( 0 .. $#{$colm} ) {
     if    ( $colm->[$_] eq '_value' )  { $iV  = $_; }    ### value
     elsif ( $colm->[$_] eq '_field' )  { $iM  = $_; }    ### metric
     elsif ( $colm->[$_] eq 'node_id' ) { $iN  = $_; }    ### nodeid
     elsif ( $colm->[$_] eq 'id' )      { $iId = $_; }    ### id
-    elsif ( $colm->[$_] eq '_time' )   { $iT = $_; }    ### time
+    elsif ( $colm->[$_] eq '_time' )   { $iT  = $_; }    ### time
   }
 
-  return $iV, $iM, $iN, $iId, $iT;
+  ### sorted by column name so the key stays comparable between two queries
+  my @iKey = sort { $colm->[$a] cmp $colm->[$b] } grep { !$not_key{ $colm->[$_] } } ( 0 .. $#{$colm} );
+
+  return $iV, $iM, $iN, $iId, $iT, \@iKey;
 }
 
 sub BKT_perf {
@@ -895,6 +962,7 @@ sub BKT {
         my $mergeData = { %$bkt_get, %$bkt_conf };
         my $data = data( $mergeData, $type );
         my $bkt  = {%$bkt_conf, %$data};
+        $bkt->{nsId} = $ns->{id};
         push( @data_wrapp, $bkt );
         delete( $conf->[$index] );
       }
@@ -1193,11 +1261,13 @@ sub HS {
   my $get = $call->('NOW');
   if (!$get) {
     error_debug("$type-NOW");
-    ($hs_vdc, $hs_global) = ("error", "error");
+    push(@hs_errors, "$vdc_alias: Unable to get health status data");
     return;
   }
 
   my $sorted = data( $get, 'HS' );
+  push(@hs_errors, "$vdc_alias: Number of bad disks: $sorted->{'bad disks'}") if $sorted->{'bad disks'};
+  push(@hs_errors, "$vdc_alias: Number of bad nodes: $sorted->{'bad nodes'}") if $sorted->{'bad nodes'};
 
   ### with ECS 3.6+ is diffcult to get aletr counters from dashboard. Easier way is selecting alerts which ocurred in the last hour.
   my $get_alerts = $call->('AL');
@@ -1213,19 +1283,14 @@ sub HS {
 
   foreach ( @{ $get_alerts->{alert} } ) {
     ### alerts which ocurred in the last hour
-    if ( $_->{severity} eq "INFO" ) { next; }
-    elsif ( $_->{severity} eq "WARNING" )  { $sorted->{'warning alerts'}++; $hs_vdc = "warning" if $hs_vdc ne "error"; }
-    elsif ( $_->{severity} eq "ERROR" )    { $sorted->{'error alerts'}++; $hs_vdc = "error"; }
-    elsif ( $_->{severity} eq "CRITICAL" ) { $sorted->{'critical alerts'}++; $hs_vdc = "error"; }
+    if ( $_->{severity} eq "WARNING" )     { $sorted->{'warning alerts'}++; }
+    elsif ( $_->{severity} eq "ERROR" )    { $sorted->{'error alerts'}++; }
+    elsif ( $_->{severity} eq "CRITICAL" ) { $sorted->{'critical alerts'}++; }
   }
 
-  if ($hs_vdc eq "error") {
-    $hs_global = "error";
-    $hs_global_data = "Number of active error alerts: " . ($sorted->{'error alerts'} + $sorted->{'critical alerts'});
-  } elsif ($hs_vdc eq "warning" && $hs_global ne "error") {
-    $hs_global = "warning";
-    $hs_global_data = "Number of active warning alerts: " . $sorted->{'warning alerts'};
-  }
+  my $error_alerts = $sorted->{'error alerts'} + $sorted->{'critical alerts'};
+  push(@hs_errors, "$vdc_alias: Number of active error alerts: $error_alerts") if $error_alerts;
+  push(@hs_warnings, "$vdc_alias: Number of active warning alerts: $sorted->{'warning alerts'}") if $sorted->{'warning alerts'};
 
   return $sorted;
 }
@@ -1325,12 +1390,13 @@ sub VDC {
   }
 
   my @data_wrapp = ( { %{$config}, %{ data( $get, $type ) } } );
+  my $bad_hw = $data_wrapp[0]{vdcBadDisks} && $data_wrapp[0]{vdcBadDisks} > 0 || $data_wrapp[0]{vdcBadNodes} && $data_wrapp[0]{vdcBadNodes} > 0;
+  $data_wrapp[0]{vdcStatus} = $bad_hw ? "error" : "ok";
+
   my $get_licence = $call->('LICENSE');
   if ($get_licence) {
     my $licence = data( $get_licence->{license_feature}[0], 'LICENCE' );
-    $hs_vdc = "error" if $data_wrapp[0]{vdcBadDisks} && $data_wrapp[0]{vdcBadDisks} > 0 || $data_wrapp[0]{vdcBadNodes} && $data_wrapp[0]{vdcBadNodes} > 0;
     $data_wrapp[0]{vdcSerial} = $licence->{vdcSerial} if exists $licence->{vdcSerial};
-    $data_wrapp[0]{vdcStatus} = $hs_vdc;
   } else {
     error_debug("$type-get")
   }
@@ -1650,6 +1716,7 @@ sub set_cookie {
 sub node_ip2vdc_id {
   my $client = shift;
   $cfg = shift;
+  $port = $cfg->{'apiPort'} if exists $cfg->{'apiPort'} && defined $cfg->{'apiPort'};
 
   my %mapping;
   my $get_vdc_id = sub {
@@ -1682,6 +1749,7 @@ sub node_ip2vdc_id {
 sub connection_test {
   my $client = shift;
   $cfg = shift;
+  $port = $cfg->{'apiPort'} if exists $cfg->{'apiPort'} && defined $cfg->{'apiPort'};
 
   my $test = Test->new($client);
 
@@ -1868,7 +1936,7 @@ sub request_get {
 
   if ($ecs_debug && $debug) {
     my $url_to_f_name = $url;
-    $url_to_f_name =~ s/https:\/\/$ip:4443\///;
+    $url_to_f_name =~ s/https:\/\/$ip:$port\///;
     $url_to_f_name =~ s/\//-/g;
     if   ( $debug_type !~ m/^BKT-DATA|^NS-DATA/ ) { $url_to_f_name =~ s/startTime=\d*\&endTime=\d*\&//; }
     else                                    { $url_to_f_name =~ s/\?.*$//; }
@@ -1908,7 +1976,7 @@ sub request_post {
 
   if ($ecs_debug && $debug) {
     my $url_to_f_name = $url;
-    $url_to_f_name =~ s/https:\/\/$ip:4443\///;
+    $url_to_f_name =~ s/https:\/\/$ip:$port\///;
     $url_to_f_name =~ s/\//-/g;
 
     my $file = "./api/$vdc_alias/$url_to_f_name.json";
@@ -2322,7 +2390,7 @@ sub list_perf {
         3600 => [
           { db    => 'monitoring_op',
             names => {
-              cpu    => [qw( usage_quest usage_guest_nice usage_idle usage_iowait usage_irq usage_nice usage_softirq usage_steal usage_system usage_user )],
+              cpu    => [qw( usage_guest usage_guest_nice usage_idle usage_iowait usage_irq usage_nice usage_softirq usage_steal usage_system usage_user )],
               disk   => [qw( used_percent used free total )],
               diskio => [qw( )],
               mem    => [qw( used used_percent )],

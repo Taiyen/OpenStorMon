@@ -1,10 +1,11 @@
-import { BOX_TYPE, CHART_TYPE } from '@xormon/common/constants/pageResponse.constants';
-import { MenuLink } from '@xormon/common/menuResponse.dto';
-import { ChartType, FourGraphBox, Metric, Page, Tab } from '@xormon/common/pageResponse.dto';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants';import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
+import { CHART_TYPE } from '@const/pageResponse.constants';
+import { MenuLink } from '@dto/menuResponse.dto';
+import { Page, Tab } from '@dto/pageResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
 import { StorPage, StorSubsystemFolder } from './Stor';
 import { Color } from '@const/color.constants';
+import { TabFactory } from './TabFactory';
 
 
 export class RubrikPoolcapacityPage extends StorPage {
@@ -36,20 +37,13 @@ export class RubrikPoolcapacityPage extends StorPage {
         }
       })).map(item => item.item_id)
 
-      tabs.push({
-        title: 'SLA',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new RubrikMetrics.Metric('sla_domain', 'capacity_used')
-                .getGraph(CHART_TYPE.area, true, 0, Color.metric.primary),
-            ],
-            uuids: itemIds,
-            aggregated: true,
-          } as FourGraphBox
-        ],
-      });
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.RUBRIK, 'sla_domain', itemIds);
+      tabFactory.addTab(
+        'SLA',
+        { metric: 'capacity_used', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.primary },
+        { setAggregated: true }
+      );
+      tabs.push(...tabFactory.getTabs());
 
 
     }
@@ -131,24 +125,4 @@ export class RubrikPoolFolder extends StorSubsystemFolder {
 
     return menuItems;
   }
-}
-
-export class RubrikMetrics {
-  static Metric = class extends Metric {
-    constructor(subsystem: string, metric: string) {
-      super();
-      this.metric = metric;
-      const definition = MetricsWrapper.getMetric(ClassKey.STORAGE, HwTypeKey.RUBRIK, subsystem, metric);
-      if (definition) {
-        Object.assign(this, definition);
-      }
-    }
-    getGraph(type: ChartType, stacked?: boolean, order?: number, color?: string) {
-      this.type = type;
-      this.stacked = stacked ? stacked : false;
-      this.order = order ? order : 0;
-      this.color = color ? color : undefined;
-      return this;
-    }
-  };
 }

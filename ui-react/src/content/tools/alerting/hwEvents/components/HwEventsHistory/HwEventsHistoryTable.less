@@ -1,11 +1,16 @@
 .xm-hwevents-table-box {
   display: flex;
   flex-direction: column;
-  float: left;
+}
 
-  .xm-hwevents-table-utils {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
+// not a <button>, so the shared header's button margin misses it
+.xm-hwevents-history .xm-alerting-buttons-header .ant-picker {
+  width: 30em;
+  margin-top: 4px;
+  margin-bottom: 4px;
+}
+
+// shrink-wraps the width:100% toolbar to the panel's width so their right edges line up
+.xm-hwevents-history {
+  width: fit-content;
 }

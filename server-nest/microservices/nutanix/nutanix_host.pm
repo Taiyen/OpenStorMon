@@ -8,6 +8,16 @@ use parent 'nutanix_entity_processor';
 use POSIX qw(ceil);
 use Xormon;
 
+# One sample window of the legacy host stats, in the same unit as
+# hypervisor_timespan_usecs. The reported byte value is the cumulative counter
+# multiplied by however many windows the snapshot spans, so dividing by
+# span / this recovers the plain counter.
+use constant NETWORK_SAMPLE_WINDOW_USECS => 30 * 1000000;
+
+# A stale saved counter would smear one huge delta over a long gap, so give up
+# and re-baseline instead of publishing it.
+use constant NETWORK_MAX_COUNTER_AGE => 3600;
+
 # Get entity type
 sub get_entity_type {
     my ($self) = @_;
@@ -34,11 +44,14 @@ sub process {
 
     # v4 uses pagination
     if ($api_version eq 'v4') {
+        # One snapshot for the whole cluster, before the per-host loop reads it
+        $self->collect_network_counters();
+
         my $page = 1;
         my $continue_loop = 1;
 
         while ($continue_loop) {
-            my $nodes = $nutanix->getNodes($api_version, $page_max, $page);
+            my $nodes = $nutanix->getNodes($api_version, $self->page_size(), $page);
             Xormon::keepLastResponse($nodes, 'nutanix', $ctx->{hostcfg_id}, 'nodes_' . $page);
 
             if (!$self->should_continue_pagination($nodes, $page)) {
@@ -74,6 +87,9 @@ sub process {
 
         $self->log_info("fetching $entity_count hosts");
 
+        # v2 host entities already carry the stats block; v3 does not
+        $self->collect_network_counters($api_version eq 'v2' ? $entities : undef);
+
         for my $entity_index (0 .. $entity_count - 1) {
             my $host = $entities->[$entity_index];
             my $has_data = $self->process_host($host);
@@ -82,6 +98,27 @@ sub process {
                 $actual_data_check = 1;
             }
         }
+    }
+
+    # Hand this run's counters to the next one so it can difference against them.
+    # Baselines for hosts that reported nothing this run are carried forward, so
+    # one missed snapshot does not also cost them the next interval; anything
+    # past the re-baseline cutoff is dropped, which keeps decommissioned hosts
+    # from accumulating in service_data forever.
+    my $counters = $ctx->{host_net_counters_next};
+    my $cutoff = time() - NETWORK_MAX_COUNTER_AGE;
+
+    for my $uuid (keys %{$ctx->{host_net_counters}}) {
+        next if exists $counters->{$uuid};
+
+        my $previous = $ctx->{host_net_counters}{$uuid};
+        next unless defined $previous && defined $previous->{ts} && $previous->{ts} >= $cutoff;
+
+        $counters->{$uuid} = $previous;
+    }
+
+    if (scalar(keys %{$counters}) > 0) {
+        $ctx->update_service_data('host_net_counters', $counters, 1);
     }
 
     # Return whether we got actual data
@@ -176,6 +213,9 @@ sub process_host {
     # (stored in the metrics_nutanix_host_1 overflow table)
     $self->compute_capacity_percent($host_uuid);
 
+    # Network throughput, derived from the cluster-wide counter snapshot
+    $self->store_host_network_rate($host_uuid);
+
     return $has_actual_data;
 }
 
@@ -224,6 +264,143 @@ sub fetch_host_perf {
     }
 
     return $has_actual_data;
+}
+
+# Take one cluster-wide snapshot of the host network counters.
+#
+# Called once per run rather than per host: the legacy host list carries a stats
+# block for every host in a single request. On v2 that list is the very same
+# request process() already made, so the caller passes those entities in instead
+# of paying for it twice; v3/v4 host payloads have no network metrics and need
+# the legacy call. v1 predates the v2 gateway and simply gets no network metrics.
+sub collect_network_counters {
+    my ($self, $entities) = @_;
+
+    my $ctx = $self->ctx;
+
+    return if $self->get_api_version() eq 'v1';
+
+    if (!defined $entities) {
+        my $response = $ctx->get_nutanix()->getHostsNetworkCounters();
+        $entities = (defined $response && ref($response) eq 'HASH') ? $response->{entities} : undef;
+
+        if (!defined $entities || ref($entities) ne 'ARRAY') {
+            $self->log_info("no host network counters available");
+            return;
+        }
+    }
+
+    my $now = time();
+    my $skipped = 0;
+
+    for my $host (@{$entities}) {
+        my $uuid = $host->{uuid};
+        next unless defined $uuid;
+
+        my $stats = $host->{stats};
+        next unless defined $stats && ref($stats) eq 'HASH';
+
+        # The byte values are the counter times the number of 30s windows the
+        # snapshot spans; undo that so consecutive runs are comparable. A span
+        # shorter than half a window rounds to zero and is as unusable as a
+        # missing one, so both fail the same guard and are counted the same way
+        my $span = $stats->{hypervisor_timespan_usecs};
+        my $windows = defined $span && $span > 0
+            ? sprintf('%.0f', $span / NETWORK_SAMPLE_WINDOW_USECS)
+            : 0;
+        if ($windows < 1) {
+            $skipped = $skipped + 1;
+            next;
+        }
+
+        my $tx = $stats->{hypervisor_num_transmitted_bytes};
+        my $rx = $stats->{hypervisor_num_received_bytes};
+
+        # -1 marks a window with no sample
+        if (!defined $tx || !defined $rx || $tx < 0 || $rx < 0) {
+            $skipped = $skipped + 1;
+            next;
+        }
+
+        $ctx->{host_net_counters_next}{$uuid} = {
+            ts => $now,
+            tx => $tx / $windows,
+            rx => $rx / $windows,
+        };
+    }
+
+    if ($skipped > 0) {
+        $self->log_info("$skipped host(s) reported no network counter this run");
+    }
+
+    return;
+}
+
+# Publish received/transmitted for one host by differencing this run's counter
+# against the one saved by the previous run.
+sub store_host_network_rate {
+    my ($self, $host_uuid) = @_;
+
+    my $ctx = $self->ctx;
+
+    # The snapshot is keyed by the legacy host uuid. On every deployment type
+    # seen so far that is the same string the adapter yields (the v4 extId
+    # included), but fall back to the canonical form rather than silently
+    # publishing nothing if some version ever disagrees.
+    my $resolved = $ctx->resolve_uuid($host_uuid);
+
+    my $current = $ctx->{host_net_counters_next}{$host_uuid}
+        // $ctx->{host_net_counters_next}{$resolved};
+    return unless defined $current;
+
+    my $previous = $ctx->{host_net_counters}{$host_uuid}
+        // $ctx->{host_net_counters}{$resolved};
+
+    # First run for this host only establishes the baseline
+    if (!defined $previous
+        || !defined $previous->{ts}
+        || !defined $previous->{tx}
+        || !defined $previous->{rx})
+    {
+        $self->log_info("host $host_uuid: no previous network counter, baseline only");
+        return;
+    }
+
+    my $elapsed = $current->{ts} - $previous->{ts};
+    if ($elapsed <= 0 || $elapsed > NETWORK_MAX_COUNTER_AGE) {
+        $self->log_info("host $host_uuid: previous network counter ${elapsed}s old, re-baselining");
+        return;
+    }
+
+    my $tx_delta = $current->{tx} - $previous->{tx};
+    my $rx_delta = $current->{rx} - $previous->{rx};
+
+    # A negative delta means the counter restarted (host reboot) -- skip this
+    # run and let the next one measure against the new baseline
+    if ($tx_delta < 0 || $rx_delta < 0) {
+        $self->log_info("host $host_uuid: network counter went backwards, re-baselining");
+        return;
+    }
+
+    # The counters are only read once per run, so what we have is one average
+    # over the whole gap between the two reads -- not a reading for one instant.
+    # Attribute it to every sample this run already published for the host: a
+    # single data point would leave the rest of the series NULL and the graph
+    # full of holes, and minting timestamps of our own would emit rows carrying
+    # nothing but these two overflow-table columns (which the metrics-server
+    # still inserts into the primary table as all-NULL rows).
+    my $entity_perf = $ctx->get_perf()->{'nutanix'}{$self->get_subsystem()}{$host_uuid};
+    return unless defined $entity_perf;
+
+    my $tx_rate = $tx_delta / $elapsed;
+    my $rx_rate = $rx_delta / $elapsed;
+
+    for my $timestamp (keys %{$entity_perf}) {
+        $self->set_perf($host_uuid, $timestamp, 'transmitted', $tx_rate);
+        $self->set_perf($host_uuid, $timestamp, 'received', $rx_rate);
+    }
+
+    return;
 }
 
 # Process host performance data

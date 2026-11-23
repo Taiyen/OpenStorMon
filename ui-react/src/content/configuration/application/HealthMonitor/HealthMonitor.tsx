@@ -9,12 +9,12 @@ import {
 } from "@dto/healthMonitor.dto";
 import { MailGroup } from "@dto/mailGroup.dto";
 import { SettingKey, SettingsItem } from "@dto/settings.dto";
-import { hsDot } from "@parts/table/Table";
+import { hsDot } from "@parts/table/BoxTable";
 import { Button, Card, Checkbox, Form, InputNumber, Select, Space, Typography } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getEmails } from "src/component/emailGroups/emailGroupService";
-import { GridScope } from "src/component/grid/Grid";
 import { XmHelp } from "src/component/help/XmHelp";
+import { XmTableScope } from "src/component/table/XmTable";
 import { API_URL } from "src/data/Api";
 import { Log } from "src/service/log.service";
 import { deleteApi, getApi, postApi } from "src/util/apiCalls";
@@ -69,9 +69,9 @@ const getStatusPriority = (row: HealthStatusTableRow): number => {
 };
 
 const HealthMonitor = () => {
-  const [gs] = useState(() => new GridScope<HealthStatusTableRow>());
+  const [tscope] = useState(() => new XmTableScope<HealthStatusTableRow>());
   const [form] = Form.useForm();
-  const aborterRef = useRef<AbortController>();
+  const aborterRef = useRef<AbortController>(undefined);
 
   // Health Status State
   const [healthStatusTable, setHealthStatusTable] = useState<HealthStatusTableRow[]>([]);
@@ -339,9 +339,15 @@ const HealthMonitor = () => {
         }
         className="xm-health-monitor__card"
       >
-        <gs.Grid className="xm-table-fill" dataSource={healthStatusTable} rowKey="key" loading={isLoadingHealth} pagination={false} size="small">
-          <gs.Col key="service" dataIndex="service" title="Service" width="auto" />
-          <gs.Col
+        <tscope.XmTable
+          stretch
+          dataSource={healthStatusTable}
+          rowKey="key"
+          loading={isLoadingHealth}
+          pagination={false}
+        >
+          <tscope.Col key="service" dataIndex="service" title="Service" width="auto" />
+          <tscope.Col
             key="status"
             dataIndex="status"
             title="Status"
@@ -354,8 +360,8 @@ const HealthMonitor = () => {
               return hsDot(status === HealthServiceStatus.UP ? STATUS.OK : STATUS.CRITICAL);
             }}
           />
-          <gs.Col key="note" dataIndex="note" title="Note" width={160} render={(note: string) => <Text>{TextUtil.trimMiddle(note, 38)}</Text>} />
-        </gs.Grid>
+          <tscope.Col key="note" dataIndex="note" title="Note" width={160} render={(note: string) => <Text>{TextUtil.trimMiddle(note, 38)}</Text>} />
+        </tscope.XmTable>
       </Card>
 
       {/* Alert Configuration Section */}

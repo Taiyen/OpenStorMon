@@ -81,11 +81,12 @@ sub process_collected_data {
     $data_ret = $xormon->hasData(1);
   }
   elsif ( exists $service_data->{last_perf_timestamp} ) {
-    if ( ( time() - $service_data->{last_perf_timestamp} ) < 900 ) { # test if perf is not older than 15 minutes
+    #if ( ( time() - $service_data->{last_perf_timestamp} ) < 900 ) { # test if perf is not older than 15 minutes
+    if ( ( time() - $service_data->{last_perf_timestamp} ) < 3600 ) { # test if perf is not older than an hour
       $data_ret = $xormon->hasData(1);
     }
     else {
-      $data_ret = $xormon->hasData(0, "no current stats, last available stats: $service_data->{last_perf_timestamp} : ".localtime($service_data->{last_perf_timestamp}));
+      $data_ret = $xormon->hasData(0, "no current stats, last available stats: $service_data->{last_perf_timestamp} : ".localtime($service_data->{last_perf_timestamp})." : current time: ".localtime());
     }
   }
   else {

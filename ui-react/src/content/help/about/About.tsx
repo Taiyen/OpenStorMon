@@ -1,16 +1,29 @@
+import { UpgradeHistoryItem, UpgradeHistoryResponseDTO } from '@dto/upgrade.dto';
+import { DateUtil } from '@dto/util/DateUtil';
 import { Button, Tooltip } from 'antd';
 import { useState } from 'react';
 import { useAppGlobStore } from 'src/appGlobalStore';
-import { GridScope } from 'src/component/grid/Grid';
-import { ColProps, IGridEntry } from "src/component/grid/gridTypes";
+import { XmTableScope } from 'src/component/table/XmTable';
+import { ColProps, XmTableEntry } from "src/component/table/tableTypes";
 import { showChangeLog } from 'src/content/releaseInfo/ChangeLog';
+import { API_URL } from 'src/data/Api';
+import useGetApiData from 'src/hook/useGetApiData';
 import './About.less';
 
 export default function About() {
   const info = useAppGlobStore(s => s.info);
   const { backend, database } = info;
-  const [gsVersion] = useState(() => new GridScope<{ prop: string, value: string; }>());
-  const [gsDb] = useState(() => new GridScope<{ prop: string, value: string; }>());
+  const [tscopeVersion] = useState(() => new XmTableScope<{ prop: string, value: string; }>());
+  const [tscopeDb] = useState(() => new XmTableScope<{ prop: string, value: string; }>());
+  const [upgradeHistory] = useGetApiData<UpgradeHistoryItem[], UpgradeHistoryResponseDTO>(
+    API_URL.UPGRADE_HISTORY,
+    'Failed to get upgrade history',
+    [],
+    [],
+    true,
+    false
+  );
+  const lastUpgrade = upgradeHistory.find(item => item.current);
 
   const dataVersions = [
     {
@@ -27,7 +40,7 @@ export default function About() {
     },
     {
       prop: 'Database',
-      value: `${database.edition}/${database.version}`
+      value: `${database.version}`
     },
   ];
 
@@ -37,19 +50,17 @@ export default function About() {
   return (
     <div className='xm-backend'>
       <h2>OpenStorMon</h2>
-      <gsVersion.Grid
+      <tscopeVersion.XmTable
         key={'versions'}
         columns={columnsVersions}
-        size="small"
         className="xm-info-table"
         renderProps={{ noTooltip: true }}
         rowKey={row => row.prop}
         dataSource={dataVersions}
       />
-      <gsDb.Grid
+      <tscopeDb.XmTable
         key={'db'}
         columns={columnsDb}
-        size="small"
         className="xm-info-table"
         renderProps={{ noTooltip: true }}
         rowKey={row => row.prop}
@@ -68,12 +79,13 @@ export default function About() {
           },
         ]}
       />
+      {lastUpgrade?.installed && <p>Last upgrade: {DateUtil.getShortDateWithTime(lastUpgrade.installed)}</p>}
       <Button onClick={() => showChangeLog()}>Show release note</Button>
     </div>
   );
 }
 
-type ColPropsType = ColProps<{ prop: string, value: string; } & IGridEntry>;
+type ColPropsType = ColProps<{ prop: string, value: string; } & XmTableEntry>;
 const makeColumnsDefinition = (title: string, children: ColPropsType[]): ColPropsType[] => {
   return [{
     title,

@@ -7,7 +7,8 @@ import { CustomGroup } from './customGroup.entity';
 import { User } from './user.entity';
 import { AlertingHistory } from './alertingHistory.entity';
 import { Group } from './group.entity';
-import { AlertType } from '@xormon/common/constants/alerting.constants';
+import { AlertType, CustomIp } from '@xormon/common/constants/alerting.constants';
+import { DashboardAlert } from "./dashboardAlert.entity";
 
 
 @Entity({ name: 'alerting_groups', synchronize: false })
@@ -81,6 +82,14 @@ export class AlertingGroup {
   @Column()
   user_id: number;
 
+  @Column({
+    nullable: false,
+    type: 'jsonb',
+    default: "'[]'::jsonb",
+    name: "custom_ips"
+  })
+  custom_ips: CustomIp[];
+
   @OneToMany(() => Alerting, (alerting) => alerting._alerting_group, { cascade: true })
   alerts?: Alerting[];
 
@@ -96,4 +105,7 @@ export class AlertingGroup {
   @ManyToOne(() => Group, (group) => group._alerting_groups, { cascade: true, onDelete: 'CASCADE' })
   @JoinColumn({ name: 'group_id' })
   _group?: Group;
+
+  @OneToMany(() => DashboardAlert, (dashboardAlert) => dashboardAlert._alerting_group)
+  _dashboard_alerts?: DashboardAlert[];
 }

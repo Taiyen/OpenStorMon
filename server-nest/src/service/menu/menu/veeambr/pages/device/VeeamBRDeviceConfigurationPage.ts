@@ -1,6 +1,6 @@
 import { VeeamBRPage } from '../../base/VeeamBRPage';
-import { Tab, Box, TextBox } from '@xormon/common/pageResponse.dto';
-import { BOX_TYPE } from '@xormon/common/constants/pageResponse.constants';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
+import { BOX_TYPE } from '@const/pageResponse.constants';
 import { Request } from 'express';
 
 /**

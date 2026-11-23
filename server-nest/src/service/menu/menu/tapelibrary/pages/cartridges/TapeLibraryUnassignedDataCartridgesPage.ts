@@ -1,8 +1,8 @@
 import { TapeLibraryCartridgesBasePage } from '../../base/TapeLibraryCartridgesBasePage';
 import { Request } from 'express';
-import { Tab, Box, TextBox } from '@xormon/common/pageResponse.dto';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
 import { Table } from '@xormon/service/menu/menu/Table';
-import { BOX_TYPE, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
+import { BOX_TYPE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
 import { TapeLibraryCartridgeType } from '../../constants/types';
 
 /**

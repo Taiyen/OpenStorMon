@@ -32,6 +32,8 @@ export interface HostCfgDialogProps {
   common: HostCfgCommon;
   devices: HostCfgItem[];
   vendors: VendorWithModelsDTO[];
+  /** Models of these hwTypes are shown but cannot be picked for a new device. */
+  disabledHwTypes?: string[];
 }
 
 export enum PROTO {

@@ -1,11 +1,11 @@
 import { TapeLibraryConfigurationBasePage } from '../../../tapelibrary/base/TapeLibraryConfigurationBasePage';
 import { TapeLibraryMenuType } from '../../../tapelibrary/constants/types';
-import { Tab, Box } from '@xormon/common/pageResponse.dto';
+import { Tab, Box } from '@dto/pageResponse.dto';
 import { Table } from '@xormon/service/menu/menu/Table';
 import { Request } from 'express';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 import { TapeLibraryConfigurationHelper } from "../../../tapelibrary/helpers/TapeLibraryConfigurationHelper";
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { TapeLibraryRepository } from '../../../tapelibrary/repositories/TapeLibraryRepository';
 import { TS4300AccessorDataLoader } from '../../../ibmts4300/data-loaders/TS4300AccessorDataLoader';
 

@@ -14,7 +14,8 @@ body .xm-app-cfg {
 }
 
 .xm-options-form {
-  >.ant-tabs .ant-tabs-tabpane {
+  // XmTabsSticky wraps the tabs in a div, so .ant-tabs is not a direct child
+  .ant-tabs .ant-tabs-content {
     max-width: 70em;
     padding: 1em 1em 1em 0;
   }
@@ -38,6 +39,10 @@ body .xm-app-cfg {
 
     &--graph {
       max-width: 65em;
+    }
+
+    &--dashboard {
+      max-width: 50em;
     }
 
     &--logs {

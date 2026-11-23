@@ -1,8 +1,8 @@
 import { Injectable, NotImplementedException } from "@nestjs/common";
-import { REPORT_ITEM_FORMAT, REPORT_ITEM_TYPE } from "@xormon/common/constants/reportItem.constants";
-import { TextStyle } from "@xormon/common/elements/reportItem.elements";
-import { PlainReportItem } from "@xormon/common/reportItem.dto";
-import { ReportTemplate } from "@xormon/common/reportTemplate.dto";
+import { REPORT_ITEM_FORMAT, REPORT_ITEM_TYPE } from "@const/reportItem.constants";
+import { TextStyle } from "@common/elements/reportItem.elements";
+import { PlainReportItem } from "@dto/reportItem.dto";
+import { ReportTemplate } from "@dto/reportTemplate.dto";
 
 @Injectable()
 export class ReportTemplateService {

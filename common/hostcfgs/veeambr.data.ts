@@ -9,14 +9,15 @@ export class VeeamBRProps extends BaseDeviceProps {
   @Required
   host: string = undefined;
 
+  @Unrequired
   @DefaultValue(9419)
   apiPort: number = 9419;
 
   @Required
   apiUsername: string = undefined;
 
-  @Unrequired
-  apiPassword: string;
+  @Required
+  apiPassword: string = undefined;
 }
 
 export const VeeamBRDataDescription: IHostcfgDataDescription = {

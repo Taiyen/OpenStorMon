@@ -1,5 +1,5 @@
-import { BOX_TYPE } from '../../../common/constants/pageResponse.constants';
-import { LEAF_TYPE, Mode, TMode } from '../../../common/constants/topology.constants';
+import { BOX_TYPE } from '@const/pageResponse.constants';
+import { LEAF_TYPE, Mode, TMode } from '@const/topology.constants';
 import {
   TopologyBox,
   TopologyConnectionWwn,
@@ -8,7 +8,8 @@ import {
   TopologyItem,
   Layout,
   Layer
-} from '../../../common/pageResponse.dto';
+} from '@dto/pageResponse.dto';
+import { Status } from '@dto/healthStatus.dto';
 import { ACLCheck } from "../../acl/ACLCheck";
 import { App } from "../../configuration/App";
 import { TopologyItemBuilder } from './TopologyItemBuilder';
@@ -25,7 +26,7 @@ interface TopologyBuilderConfig {
   layouts: Layout[];
 }
 
-interface CustomLayout {
+export interface CustomLayout {
   label: string;
   excludeTypes: string[];
   default?: boolean;
@@ -113,11 +114,11 @@ export class TopologyBuilder {
 
   setLayouts(layouts: CustomLayout[], useDefaults: { overview: boolean, all: boolean; }): this {
     this.customLayouts = layouts;
-    if (useDefaults?.overview) {
-      this.defaultLayouts.overview = true;
+    if (useDefaults?.overview !== undefined) {
+      this.defaultLayouts.overview = useDefaults.overview;
     }
-    if (useDefaults?.all) {
-      this.defaultLayouts.all = true;
+    if (useDefaults?.all !== undefined) {
+      this.defaultLayouts.all = useDefaults.all;
     }
     return this;
   }
@@ -155,15 +156,17 @@ export class TopologyBuilder {
    * @param percent Connection utilization percentage
    * @param isWwn When true, source/destination are WWNs that get resolved to IDs at build() time
    * @param text Optional descriptive text
+   * @param hs Optional health status of the connection
    */
   addConnection(
     source: string,
     destination: string,
     sourceType: string,
     destinationType: string,
-    percent: number = 0,
+    percent?: number,
     isWwn: boolean = false,
-    text: string = ''
+    text: string = '',
+    hs?: Status
   ): this {
     const connection: TopologyConnectionWwn = {
       sourceWwn: source,
@@ -172,7 +175,8 @@ export class TopologyBuilder {
       destinationType,
       percent,
       text,
-      isWwn
+      isWwn,
+      hs
     };
 
     this.connections.push(connection);
@@ -433,7 +437,8 @@ export class TopologyBuilder {
             destinationType: conn.destinationType,
             percent: conn.percent,
             text: conn.text,
-            isWwn: conn.isWwn
+            isWwn: conn.isWwn,
+            hs: conn.hs
           });
         }
       } else {
@@ -444,7 +449,8 @@ export class TopologyBuilder {
           destinationType: conn.destinationType,
           percent: conn.percent,
           text: conn.text,
-          isWwn: conn.isWwn
+          isWwn: conn.isWwn,
+          hs: conn.hs
         });
       }
     }
@@ -623,7 +629,6 @@ export class TopologyBuilder {
       }
       this.config.layouts.push({
         label: 'Overview',
-        default: true,
         layout: layers
       });
     }
@@ -659,10 +664,16 @@ export class TopologyBuilder {
       }
       this.config.layouts.push({
         label: 'All connections',
-        default: true,
         layout: layers
       });
     }
+
+    // Only one default layout – custom layout marked as default, otherwise Overview if present (always first), otherwise the first one in order
+    const customDefault = this.config.layouts.findIndex(layout => layout.default);
+    const defaultIndex = customDefault === -1 ? 0 : customDefault;
+    this.config.layouts.forEach((layout, index) => {
+      layout.default = index === defaultIndex;
+    });
   }
 
   /**

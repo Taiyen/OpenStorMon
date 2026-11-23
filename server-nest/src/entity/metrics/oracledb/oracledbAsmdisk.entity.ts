@@ -1,0 +1,33 @@
+import { createSchema, defaultDatabaseDefinition } from '../CustomSchema';
+
+export const OracledbAsmdisk = createSchema({
+  schema: 'metrics',
+  name: 'metrics_oracledb_asmdisk',
+  override: { ...defaultDatabaseDefinition, withoutMinValues: true },
+  columns: {
+    capacity_total: {},
+    capacity_free: {},
+    capacity_used: {},
+    capacity_percent: {},
+    read: {},
+    write: {},
+    io_rate: {},
+    rw_ratio: {},
+    bytes_read: {},
+    bytes_written: {},
+    data_rate: {},
+    latency_read: {},
+    latency_write: {},
+    hot_read: {},
+    hot_write: {},
+    hot_bytes_read: {},
+    hot_bytes_written: {},
+    cold_read: {},
+    cold_write: {},
+    cold_bytes_read: {},
+    cold_bytes_written: {},
+    read_errs: {},
+    write_errs: {},
+  },
+  tmpColumns: { avg: [0, 7] },
+});

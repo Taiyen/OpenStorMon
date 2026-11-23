@@ -8,6 +8,7 @@ export const gpfsFilesystem = createSchema({
     capacity_free: {},
     capacity_total: {},
     capacity_used: {},
+    capacity_used_percent: {},
     data_rate: {},
     disk_data_rate: {},
     disk_io_rate: {},
@@ -31,5 +32,5 @@ export const gpfsFilesystem = createSchema({
     write: {},
     write_io: {},
   },
-  tmpColumns: { avg: [0, 15] },
+  tmpColumns: { avg: [1, 15] },
 });

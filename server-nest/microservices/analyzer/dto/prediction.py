@@ -99,7 +99,7 @@ class PredictionRequest:
             return False
 
     def is_frequency_valid(self) -> bool:
-        allowed_freqs = ('1m', '5m', '1h', '6h', '1d')
+        allowed_freqs = ('1m', '5m', '20m', '1h', '6h', '1d')
         if self.request_data['frequency'] in allowed_freqs:
             return True
         else:
@@ -112,9 +112,9 @@ class PredictionRequest:
 
         command_frequencies = {
             "predict_capacity": ["1d"],
-            "predict_cpu": ["5m", "6h"],
-            "predict_memory": ["5m", "6h"],
-            "predict_vm": ["5m", "6h"]
+            "predict_cpu": ["5m", "20m", "6h"],
+            "predict_memory": ["5m", "20m", "6h"],
+            "predict_vm": ["5m", "20m", "6h"]
         }
 
         if str(frequency) in command_frequencies[command]:

@@ -1,6 +1,6 @@
 import { TapeLibrarySlotsBasePage } from '../../../tapelibrary/base/TapeLibrarySlotsBasePage';
 import { Request } from 'express';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 
 /**
  * IBM TS2900 Slots Configuration Page

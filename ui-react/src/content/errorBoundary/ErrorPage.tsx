@@ -1,5 +1,5 @@
 import { FC } from "react";
-import { useRouteError } from "react-router-dom";
+import { useRouteError } from "react-router";
 import { Log } from "src/service/log.service";
 import { TextUtil } from "src/util/TextUtil";
 import './ErrorPage.less';

@@ -93,40 +93,45 @@ const HeatmapTierBlockColor: FC<Props> = (props) => {
                 maxLength={7}
               />
             </Form.Item>
-            <Form.Item
-              {...restField}
-              name={[name, "limit"]}
-              rules={[
-                {
-                  validator: async (_, names: number) => {
-                    if (names && validateNumber(names)) {
-                      return Promise.reject(new Error("Only 1 digit after comma"))
-                    }
-                    if (names && validateDuplicate(names, form, valueInterval)) {
-                      return Promise.reject(new Error("Limit must be unique"))
-                    }
-                  },
-                },
-                {
-                  required: true,
-                  message: "Limit is required",
-                },
-              ]}
-            >
-              <InputNumber
-                onChange={handleInputInterval}
-                addonBefore={
+            <Form.Item>
+              <Space.Compact>
+                <span className="xm-heatmap-color-addon">
                   <HeatmapTierColorPicker
                     form={form}
                     id={name}
                     position={valueInterval}
                     isModalVisible={isModalVisible}
                   />
-                }
-                min={0.1}
-                step={0.1}
-                placeholder='Limit'
-              />
+                </span>
+                <Form.Item
+                  {...restField}
+                  noStyle
+                  name={[name, "limit"]}
+                  rules={[
+                    {
+                      validator: async (_, names: number) => {
+                        if (names && validateNumber(names)) {
+                          return Promise.reject(new Error("Only 1 digit after comma"))
+                        }
+                        if (names && validateDuplicate(names, form, valueInterval)) {
+                          return Promise.reject(new Error("Limit must be unique"))
+                        }
+                      },
+                    },
+                    {
+                      required: true,
+                      message: "Limit is required",
+                    },
+                  ]}
+                >
+                  <InputNumber
+                    onChange={handleInputInterval}
+                    min={0.1}
+                    step={0.1}
+                    placeholder='Limit'
+                  />
+                </Form.Item>
+              </Space.Compact>
             </Form.Item>
             <div className='xm-heatmap-remove-wrap'>
               <Tooltip

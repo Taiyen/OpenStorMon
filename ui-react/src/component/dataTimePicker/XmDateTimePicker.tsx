@@ -24,7 +24,7 @@ const XmDateTimePicker = ({ time, className, output, inputLabels }: XmDateTimePi
   const pickersAreValidated = useRef<Record<Picker, boolean>>({ start: time ? isDate(time.start) : false, end: time ? isDate(time.end) : false });
   const [error, setError] = useState<boolean>(false);
   const [rangeSelected, setRangeSelected] = useState(0);
-  const selectedTimeCopy = useRef<TimeRange>();
+  const selectedTimeCopy = useRef<TimeRange>(undefined);
   const oppositeSelectTime = oppositePickerTime(rangeSelected ? selectedTimeCopy.current : selectedTime);
 
   useEffect(() => {
@@ -83,7 +83,7 @@ const XmDateTimePicker = ({ time, className, output, inputLabels }: XmDateTimePi
     return time.getTime() < oppSelectTime.getTime();
   };
 
-  const renderCells = (type: Picker) => function renderCellInner(value: string, time: Date, calendarTime: Date) {
+  const renderCells = (type: Picker) => (function renderCellInner(value: string, time: Date, calendarTime: Date) {
     const selectTime = new Date(calendarTime);
     const oppSelectTime = oppositeSelectTime(type);
     oppSelectTime.setHours(0, 0, 0, 0);
@@ -114,7 +114,7 @@ const XmDateTimePicker = ({ time, className, output, inputLabels }: XmDateTimePi
     }
 
     return <div className='day-cell-inner'>{value}</div>;
-  };
+  });
 
   const handleSelectRange = (range: number) => {
     const end = new Date();

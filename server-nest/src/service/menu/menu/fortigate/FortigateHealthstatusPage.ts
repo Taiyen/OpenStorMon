@@ -1,11 +1,11 @@
-import { STATUS } from '@xormon/common/constants/healthStatus.constants';
-import { Status } from '@xormon/common/healthStatus.dto';
-import { BOX_TYPE, TABLE_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
-import { Page, PortHealthStatusBox, Tab } from '@xormon/common/pageResponse.dto';
+import { STATUS } from '@const/healthStatus.constants';
+import { Status } from '@dto/healthStatus.dto';
+import { BOX_TYPE, TABLE_STYLE_CLASS } from '@const/pageResponse.constants';
+import { Page, PortHealthStatusBox, Tab } from '@dto/pageResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { ItemRelation } from '@entity/itemRelation.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { LanHealthstatusPage, LanSimplePage } from '../Lan';
 import { FortigateSummaryStatusTable } from './FortigateSummaryStatusTable';
 import { propsMap } from './FortigateSummarySupport';

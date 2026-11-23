@@ -222,33 +222,17 @@ export class QuantumScalarPortHandler extends BaseComponentHandler {
   }
 
   /**
-   * Format port label - simple label without brackets
+   * Port id from the API is unique only within a drive ("Port 1", "Port A").
+   * Prefix the drive so two drives do not share the same object label.
    */
   private formatPortLabel(port: any): string {
-    // Simple port type based on Figure 176: 1(SCSI), 2(Fibre), 3(SAS)
-    const portType = this.getSimplePortType(port.type);
-
-    // Use port id
-    const portInfo = `${port.id || ''}`;
-
-    return `${portType} ${portInfo}`;
-  }
-
-
-
-
-
-  /**
-   * Get simple port type for labels
-   */
-  private getSimplePortType(type: any): string {
-    const typeValue = String(type);
-    switch (typeValue) {
-      case '1': return 'SCSI Port';
-      case '2': return 'FC Port';
-      case '3': return 'SAS Port';
-      default: return 'Port';
+    const portInfo = `${port.id || ''}`.trim();
+    const driveRef = port.driveNumber ?? port.driveSerialNumber;
+    if (driveRef !== undefined && driveRef !== null && `${driveRef}` !== '') {
+      const driveLabel = `Drive ${driveRef}`;
+      return portInfo ? `${driveLabel} ${portInfo}` : driveLabel;
     }
+    return portInfo || 'Port';
   }
 
 

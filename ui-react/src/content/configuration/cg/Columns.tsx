@@ -1,13 +1,15 @@
 import { DeleteOutlined, QuestionCircleOutlined } from '@ant-design/icons';
 import { ClassKey } from "@const/class.constants";
 import { IHwTypeBase, Subsystem, SubsystemsResponseDTO } from '@dto/architecture.dto';
-import { ButtonProps, Divider, Form, FormItemProps, Input, Popconfirm, SelectProps, TreeSelect, TreeSelectProps, Typography } from 'antd';
+import { ButtonProps, Divider, Form, FormInstance, FormItemProps, Input, Popconfirm, SelectProps, TreeSelect, TreeSelectProps, Typography } from 'antd';
 import { AxiosError, AxiosResponse } from 'axios';
 import { useEffect, useState } from 'react';
 import { XmButton } from 'src/component/button/XmButton';
 import XmSaveButton from 'src/component/saveButton/XmSaveButton';
+import { CROSS_PLATFORM_LABEL, XmHwTypeSelect } from 'src/component/select/XmHwTypeSelect';
 import { XmSelect } from 'src/component/select/XmSelect';
 import { defaultRule } from 'src/component/selectItems/XmRule';
+import { isLegacyLanSelection } from 'src/data/Class';
 import { Log } from 'src/service/log.service';
 import { DomUtil } from 'src/util/DomUtil';
 import { GLOB } from 'src/util/Glob';
@@ -77,6 +79,20 @@ export function HwTypeSelect({ cls, hwTypes, ...rest }: HwTypeSelectProps) {
     value
   })) ?? [];
 
+  if (cls === ClassKey.LAN)
+    return (
+      <Form.Item name='hw_type' rules={[({ getFieldValue }) => ({ required: !getFieldValue('custom_group_id') })]} data-testid="cg-type-select">
+        <LegacyHwTypeSelect
+          {...rest}
+          cls={cls}
+          placeholder='Select type'
+          className='xm-borderless'
+          onChange={handleChange}
+          options={options}
+        />
+      </Form.Item>
+    );
+
   return (
     <Form.Item name='hw_type' rules={[{ required: true }]} data-testid="cg-type-select">
       <XmSelect
@@ -84,11 +100,19 @@ export function HwTypeSelect({ cls, hwTypes, ...rest }: HwTypeSelectProps) {
         placeholder='Select type'
         className='xm-borderless'
         onChange={handleChange}
-        options={cls === ClassKey.VIRTUALIZATION ? [...options, { value: ClassKey.VIRTUALIZATION, label: 'Cross-platform' }] : options}
+        options={cls === ClassKey.VIRTUALIZATION ? [...options, { value: ClassKey.VIRTUALIZATION, label: CROSS_PLATFORM_LABEL }] : options}
       />
     </Form.Item>
   );
 }
+
+function LegacyHwTypeSelect({ cls, value, ...rest }: SelectProps<string> & { cls: string; }) {
+  const form = Form.useFormInstance<FormCg>();
+
+  return <XmHwTypeSelect {...rest} value={value} legacyCls={isLegacyCg(form) ? cls : undefined} />;
+}
+
+const isLegacyCg = (form: FormInstance<FormCg>) => isLegacyLanSelection(form.getFieldsValue(true));
 
 interface SubsystemSelectProps {
   subsystems?: Subsystem[];
@@ -117,27 +141,32 @@ export const ACROSS_VALUE = {
 export type PromiseSubs = Promise<AxiosResponse<SubsystemsResponseDTO>>;
 const acrossSubs: Subsystem[] = [{ subsystem: ACROSS_VALUE.SUBSYSTEM, label: 'VM' }];
 interface SubsystemLparSelectProps {
+  loadedSubsystems?: Record<string, Subsystem[]>;
   getSubsPromis: (hwType: string) => PromiseSubs | undefined;
+  classSubsystems?: Subsystem[];
 }
 
-export function SubsystemLparSelect({ getSubsPromis }: SubsystemLparSelectProps) {
+export function SubsystemLparSelect({ loadedSubsystems, getSubsPromis, classSubsystems }: SubsystemLparSelectProps) {
   const { readonly } = GLOB.userInfo;
-  const [isLoading, setIsLoading] = useState(true);
   const form = Form.useFormInstance<FormCg>();
-  const hwType = Form.useWatch('hw_type', form);
-  const [subsystems, setSubsystems] = useState<Subsystem[]>([]);
+  const hwType: string = Form.useWatch('hw_type', form) ?? form.getFieldValue('hw_type');
+  const [fetched, setFetched] = useState<Record<string, Subsystem[]>>({});
+  const isAcross = !classSubsystems && (!hwType || hwType === ACROSS_VALUE.CLASS);
+  const isMissingHwType = !!classSubsystems && !hwType;
+  const isLegacy = isMissingHwType && isLegacyCg(form);
+  const subsystems = isAcross ? acrossSubs : isMissingHwType ? (isLegacy ? classSubsystems : []) : loadedSubsystems?.[hwType] ?? fetched[hwType];
 
   useEffect(() => {
-    if (hwType === ACROSS_VALUE.CLASS || !hwType) {
-      setIsLoading(false);
-      setSubsystems(acrossSubs);
+    if (subsystems)
       return;
-    }
 
-    getSubsPromis(hwType).then(
-      ({ data: { data: subs } }) => setSubsystems(subs),
-      (reason: AxiosError) => Log.error(`Failed to get subsystem for hw_type '${hwType}'`, reason)
-    ).finally(() => setIsLoading(false));
+    getSubsPromis(hwType)?.then(
+      ({ data: { data: subs } }) => setFetched(prev => ({ ...prev, [hwType]: subs })),
+      (reason: AxiosError) => {
+        Log.error(`Failed to get subsystem for hw_type '${hwType}'`, reason);
+        setFetched(prev => ({ ...prev, [hwType]: [] }));
+      }
+    );
   }, [hwType]);
 
   const handleChange = () => {
@@ -146,8 +175,8 @@ export function SubsystemLparSelect({ getSubsPromis }: SubsystemLparSelectProps)
 
   return (
     <SubsystemBaseSelect
-      loading={isLoading}
-      disabled={readonly || !hwType || hwType === ACROSS_VALUE.CLASS}
+      loading={!subsystems}
+      disabled={readonly || isAcross || isMissingHwType && !isLegacy}
       onChange={handleChange}
       options={subsystems?.map(({ label, subsystem: value }) => ({ label, value }))}
     />
@@ -179,17 +208,18 @@ export function FolderSelect({ folders, treeSelectProps, isGroup, ...rest }: Fol
         treeDefaultExpandedKeys={[CustomFolderContextMenu.ROOT]}
         {...treeSelectProps}
         className='xm-borderless'
-        showSearch
         virtual={false}
         style={{ width: '100%' }}
-        dropdownStyle={{ maxHeight: 400, minWidth: 400 }}
+        styles={{ popup: { root: { maxHeight: 400, minWidth: 400 } } }}
         popupMatchSelectWidth={false}
         popupRender={TreeFolderDropDown}
         placeholder="Select menu folder"
         treeData={folders}
-        treeNodeFilterProp="titleText"
+        showSearch={{ treeNodeFilterProp: 'titleText' }}
         disabled={readonly || treeSelectProps?.disabled}
-        getPopupContainer={(triggerNode: HTMLElement) => isGroup ? triggerNode.parentElement || document.body : DomUtil.closestScrollable(triggerNode) || document.body}
+        getPopupContainer={isGroup
+          ? (triggerNode: HTMLElement) => triggerNode.parentElement || document.body
+          : DomUtil.getPopupContainer}
       />
     </Form.Item>
   );
@@ -204,6 +234,8 @@ function TreeFolderDropDown(menu: React.ReactElement) {
 }
 
 export function ActionsBts(props: ButtonProps) {
+  // react compiler cannot track form.isFieldsTouched()
+  'use no memo';
   const form = Form.useFormInstance<FormCg>();
 
   // cache any form change and rerender

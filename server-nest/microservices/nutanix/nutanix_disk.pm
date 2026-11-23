@@ -43,7 +43,7 @@ sub process {
     my $continue_loop = 1;
 
     while ($continue_loop) {
-        my $disks = $nutanix->getDisks($api_version, $page_max, $page);
+        my $disks = $nutanix->getDisks($api_version, $self->page_size(), $page);
         Xormon::keepLastResponse($disks, 'nutanix', $ctx->{hostcfg_id}, 'disks_' . $page);
 
         # Check if we should continue
@@ -78,7 +78,7 @@ sub process {
 sub should_continue_pagination_disk {
     my ($self, $response, $page, $api_version) = @_;
 
-    my $page_max = $self->ctx->{page_max};
+    my $page_max = $self->page_size();
 
     if ($api_version eq 'v4') {
         my $total = $response->{metadata}{totalAvailableResults};

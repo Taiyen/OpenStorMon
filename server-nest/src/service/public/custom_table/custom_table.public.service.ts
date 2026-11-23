@@ -1,8 +1,8 @@
 import { Injectable } from "@nestjs/common";
-import { ClassKey } from "@xormon/common/constants/class.constants";
+import { ClassKey } from "@const/class.constants";
 import { MetricsWrapper } from "@xormon/service/metrics/MetricsWrapper";
-import { CustomTableDataElement } from "@xormon/common/elements/reportItem.elements";
-import { CustomTablePublicDefinitionDTO } from "@xormon/common/customTable.dto";
+import { CustomTableDataElement } from "@common/elements/reportItem.elements";
+import { CustomTablePublicDefinitionDTO } from "@dto/customTable.dto";
 
 @Injectable()
 export class CustomTablePublicService {

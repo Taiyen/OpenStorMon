@@ -1,13 +1,6 @@
 body {
   .xm-host-cfg {
-    min-width: 850px;
-    width: min-content;
-    margin: 1em 0.5em;
-
-    &-lpar {
-      min-width: 650px;
-      width: min-content;
-    }
+    padding: 1em 0.5em;
 
     .ant-table .ant-table-cell {
       white-space: nowrap;
@@ -20,13 +13,12 @@ body {
       width: 100%;
 
       .export {
-        //display: flex;
         flex-direction: column;
         justify-content: flex-end;
       }
     }
 
-    >button {
+    > button {
       margin-bottom: 1em;
       margin-right: 1em;
     }
@@ -37,8 +29,6 @@ body {
 
     .iconInTable:not(:first-child) {
       margin-left: 1em;
-      //justify-content: center;
-      //display: grid;
     }
 
     &-unsupported {
@@ -46,7 +36,6 @@ body {
       margin: 0.5em;
     }
   }
-
 
   .xm-hostcfg-modal {
     padding-top: 1.5em;
@@ -71,6 +60,12 @@ body {
       vertical-align: text-top;
     }
 
+    // the title's text and icon share one span; flex ignores the icon's text-top alignment
+    .ant-modal-title > span {
+      display: inline-flex;
+      align-items: center;
+    }
+
     .xm-connection-table {
       td:first-child {
         min-width: 30em;
@@ -79,6 +74,15 @@ body {
 
       td {
         padding: 0.5em 1em;
+      }
+
+      td > div {
+        white-space: pre-wrap;
+      }
+
+      .xm-connection-danger {
+        // antd's token: the fixed xm error red is unreadable on the dark modal
+        color: var(--ant-color-error);
       }
 
       tr:not(:last-child) {

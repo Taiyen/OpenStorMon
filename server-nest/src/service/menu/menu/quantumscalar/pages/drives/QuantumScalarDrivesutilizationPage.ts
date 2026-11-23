@@ -1,8 +1,8 @@
 import { TapeLibraryDrivesChartGanttPage } from '../../../tapelibrary/base/TapeLibraryDrivesChartGanttPage';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { TapeLibraryRepository } from '../../../tapelibrary/repositories/TapeLibraryRepository';
 import { Request } from 'express';
-import { Tab, Box } from '@xormon/common/pageResponse.dto';
+import { Tab, Box } from '@dto/pageResponse.dto';
 
 /**
  * Quantum Scalar Drives Utilization Page

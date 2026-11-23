@@ -1,3 +1,7 @@
+-- doc: ../README.md#sqlplus-session-settings
+SET FEEDBACK OFF
+ALTER SESSION SET NLS_NUMERIC_CHARACTERS = '.,';
+SET NUMWIDTH 40
 SET LIN 999
 SET MARKUP CSV ON DELIMITER |
 
@@ -54,6 +58,8 @@ order by a.inst_id,a.name;
 prompt ##
 prompt Tablespace info
 
+-- doc: ../README.md#capacity-metrics
+
 SELECT
   ts.ts_name "name",
   ts.ts_name "name",
@@ -61,7 +67,8 @@ SELECT
   ts.file_name "file_name",
   ts.allocated_size "allocated_size",
   ts.file_size "size",
-  ts.max_size "max_size"
+  ts.max_size "max_size",
+  ts.file_type "file_type"
 FROM (
   SELECT
     b.tablespace_name AS ts_name,
@@ -70,7 +77,8 @@ FROM (
     round(b.bytes) - round(NVL(a.bytes, 0)) AS allocated_size,
     round(b.bytes) AS file_size,
     CASE WHEN b.autoextensible = 'YES' THEN round(b.maxbytes)
-         ELSE round(b.bytes) END AS max_size
+         ELSE round(b.bytes) END AS max_size,
+    'DATA' AS file_type
   FROM (SELECT file_id, SUM(bytes) bytes FROM dba_free_space GROUP BY file_id) a
   RIGHT JOIN dba_data_files b ON a.file_id = b.file_id
   UNION ALL
@@ -81,7 +89,8 @@ FROM (
     round(b.bytes) - round(NVL(a.bytes, 0)),
     round(b.bytes),
     CASE WHEN b.autoextensible = 'YES' THEN round(b.maxbytes)
-         ELSE round(b.bytes) END
+         ELSE round(b.bytes) END,
+    'TEMP'
   FROM (SELECT tablespace_name, SUM(free_space) bytes FROM dba_temp_free_space GROUP BY tablespace_name) a
   RIGHT JOIN dba_temp_files b ON a.tablespace_name = b.tablespace_name
 ) ts;
@@ -91,41 +100,19 @@ FROM (
 prompt ##
 prompt PDB info
 
-select name,dbid,block_size,round(total_size/1024/1024) PDB_total_size_MB,restricted,application_pdb,application_seed,proxy_pdb,con_uid,guid,open_mode from v$containers;
+-- doc: ../README.md#pdb-info-section
+select  name "PDB",
+        open_mode "OPEN_MODE",
+        restricted "RESTRICTED",
+        round(total_size/1024/1024) "PDB_TOTAL_SIZE_MB",
+        block_size "BLOCK_SIZE",
+        application_pdb "APPLICATION_PDB",
+        dbid "DBID",
+        con_uid "CON_UID"
+  from  v$containers
+order by con_id;
 
 
-prompt ##
-prompt IO Read Write per datafile
-
-select  DF.NAME,
-     FS.PHYRDS "Physical Reads",
-     FS.PHYWRTS "Physical Writes",
-       (case
-              when (FS.PHYRDS+FS.PHYWRTS) = 0 then 0
-              else round((FS.PHYRDS/(FS.PHYRDS+FS.PHYWRTS))*100)
-       end) "Read/Write %",
-       (case
-              when (FS.PHYRDS+FS.PHYWRTS) = 0 then 0
-              else round((FS.PHYWRTS/(FS.PHYRDS+FS.PHYWRTS))*100)
-        end) "Write/Read %",
-        (case
-              when FS.PHYRDS = 0 then 0
-              else round((FS.READTIM/FS.PHYRDS)*10,2)
-        end) "Avg read wait ms",
-        (case
-              when FS.PHYWRTS = 0 then 0
-              else round((FS.WRITETIM/FS.PHYWRTS)*10,2)
-        end) "Avg write wait ms"
-from (
-     select
-		     sum(PHYRDS) PHYS_READS,
-         sum(PHYWRTS) PHYS_WRTS
-     from      v$filestat
-     ) pd,
-     v$datafile df,
-     v$filestat fs
-where     DF.FILE# = FS.FILE#
-order     by FS.PHYBLKRD+FS.PHYBLKWRT desc;
 
 
 prompt ##
@@ -147,24 +134,13 @@ ORDER BY l.thread#,lf.group#, lf.member;
 
 
 prompt ##
-prompt db_used
+prompt Capacity
 
-SELECT 'filler',
-		sum(bytes) "db_used"
- FROM  dba_data_files;
+-- doc: ../README.md#capacity-metrics
 
-prompt ##
-prompt db_free
+SELECT 'Capacity' "Capacity",
+       (SELECT NVL(SUM(bytes), 0) FROM dba_temp_files) "temp_files"
+  FROM dual;
 
-SELECT 'filler',
-        sum(bytes) "db_free"
-  FROM  dba_free_space;
-
-prompt ##
-prompt db_log_used
-
-SELECT 'filler',
-        SUM(BYTES) "db_log",
-  FROM  V$LOG;
 
 exit;

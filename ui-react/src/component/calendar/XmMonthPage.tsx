@@ -1,5 +1,5 @@
 
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useState, type JSX } from 'react';
 import { CalendarContext } from './XmCalendar';
 import { DAYS } from './utils';
 

@@ -2,7 +2,7 @@ import { PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import { Button, Card, Input, Menu, Spin } from 'antd';
 import { AxiosError } from 'axios';
-import { ChangeEvent, FC, useCallback, useEffect, useMemo, useState } from 'react';
+import { ChangeEvent, FC, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { Log } from 'src/service/log.service';
 import { useGroupsAclStore, useGroupsStore, useUsersGroupsStore } from '../../store/storeUserManagement';
 
@@ -37,6 +37,7 @@ const GroupCreate: FC = () => {
   const setTabKeyGroup = useGroupsStore(s => s.setTabKeyGroup);
 
   const [inputSearch, setInputSearch] = useState('');
+  const deferredSearch = useDeferredValue(inputSearch);
   const [treeData, setTreeData] = useState<TreeDataState | null>(null);
   const [dataFetched, setDataFetched] = useState(false);
 
@@ -127,9 +128,9 @@ const GroupCreate: FC = () => {
           description,
           users,
         }))
-        ?.filter((item) => item?.label?.toLowerCase()?.includes(inputSearch?.toLowerCase()))
+        ?.filter((item) => item?.label?.toLowerCase()?.includes(deferredSearch?.toLowerCase()))
         ?.sort((a, b) => a?.label?.localeCompare(b?.label)),
-    [inputSearch, groupData]
+    [deferredSearch, groupData]
   );
 
   useEffect(() => {

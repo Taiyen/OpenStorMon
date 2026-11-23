@@ -1,22 +1,21 @@
 import { GraphTableProperty } from "@dto/pageResponse.dto";
 import { TimeseriesMetadata } from "@dto/timeseriesResponse.dto";
 import getPathValue from '@rc-component/util/es/utils/get';
-import { TablePaginationConfig, Tooltip } from "antd";
+import { TablePaginationConfig } from "antd";
 import { CompareFn, FilterValue, SortOrder, SorterResult, TableCurrentDataSource } from "antd/es/table/interface";
 import { get } from "lodash-es";
-import { PlotData } from "plotly.js";
-import { FC, useCallback, useContext, useEffect, useRef, useState } from "react";
+import type { ScatterData } from "plotly.js";
+import { FC, useCallback, useContext, useState } from "react";
 import { GLOB } from "src/util/Glob";
 import { TextUtil } from "src/util/TextUtil";
 import { UnitHelper } from "src/util/UnitHelper";
 import { nameof } from 'ts-simple-nameof';
-import { GridScope } from "../grid/Grid";
-import { ColGroupProps, ColProps, GridColumnsType, IGridEntry, Plain } from "../grid/gridTypes";
 import { XmLink } from "../link/XmLink";
+import { XmTableScope } from "../table/XmTable";
+import { ColGroupProps, ColProps, Plain, XmColumnsType, XmTableEntry } from "../table/tableTypes";
 import { GraphPlotUtil } from "./GraphPlotUtil";
-import { CommonGraphProps, GraphProps, GraphState, KTM, PlotCmp, RegroupContext, RegroupProps } from "./GraphTypes";
-
-const DBL_CLICK_DELAY = 400;
+import { CommonGraphProps, GraphProps, GraphState, KTM, RegroupContext, RegroupProps, UidName } from "./GraphTypes";
+import { COLOR_SQUARE_WIDTH, XmColorSquare } from "./XmColorSquare";
 
 const cols = [
   {
@@ -73,14 +72,14 @@ function stringSort(selector: (props: KTM) => unknown, gpu: GraphPlotUtil): Comp
 }
 
 interface GraphTableBaseProps {
-  data: Partial<PlotData>[];
+  data: Partial<ScatterData>[];
   tableData: KTM[];
 
   refreshPlots?: () => void;
   setPlotVisible: (visible: boolean) => void;
-  setData: React.Dispatch<React.SetStateAction<Partial<PlotData>[]>>;
+  setData: React.Dispatch<React.SetStateAction<Partial<ScatterData>[]>>;
   setTableData: (tableData: KTM[]) => void;
-  assignTickFormat: (tblData: KTM[], plotData?: Partial<PlotData>[]) => void;
+  assignTickFormat: (tblData: KTM[], plotData?: Partial<ScatterData>[]) => void;
 }
 
 interface GraphTableProps extends GraphTableBaseProps {
@@ -88,25 +87,14 @@ interface GraphTableProps extends GraphTableBaseProps {
   state: GraphState;
   //box: GraphBase;
   graphProps: GraphProps;
+  assignFixedUIDs: () => void;
 }
 
-const legendClickHolder: LegendClickHolder = { mouseDownTime: 0, numClicks: 0, timeout: 0 };
-
 export interface ColorSquareParams extends GraphTableBaseProps {
-  plotlyRef: PlotCmp;
-  tblState: { updateTimeout: number; };
-  metricsCount: number;
   regroupedProps?: RegroupProps;
   assignFixedUIDs?: () => void;
 }
 
-function onSquareInRow(record: Plain<KTM>, metricsCount: number) {
-  if (record.updated) return false;
-  record.updateCount++;
-  if (record.updateCount >= metricsCount)
-    record.updated = true;
-  return true;
-}
 /**
  * Create clickable color square to control plot visibility
  * @param ktm
@@ -116,7 +104,7 @@ function onSquareInRow(record: Plain<KTM>, metricsCount: number) {
  */
 export function colorSquare(ktm: Plain<KTM>, metricName: string, params: ColorSquareParams) {
 
-  if (!params.plotlyRef?.el || KTM.isTotal(ktm)) return;
+  if (KTM.isTotal(ktm)) return;
 
   function reloadPlot() {
     // Workaround for plotly missing trace on restore visibility
@@ -129,184 +117,93 @@ export function colorSquare(ktm: Plain<KTM>, metricName: string, params: ColorSq
     });
   }
 
-  const matchTrace = GraphPlotUtil.traceMatcher(ktm.uid, metricName);
+  // every trace carries its color, see GraphPlotUtil.traceColor
+  const dat = params.data.find(GraphPlotUtil.traceMatcher(ktm.uid, metricName));
+  const color = dat?.line?.color as string;
+  if (!color) return;
+  const regroupedProps = params.regroupedProps;
+  const hasAreas = () => params.data.some(GraphPlotUtil.isAreaTrace);
 
-  const fullData = params.plotlyRef.el._fullData;
-  if (fullData) {
-    const pd = fullData.find(matchTrace);
-    if (pd?.line?.color) {
-      const color = pd.line.color as string;
-      const dat = params.data.find(matchTrace);
-      if (!dat) return;
-      const regroupedProps = params.regroupedProps;
-      const square = <Tooltip mouseLeaveDelay={0} mouseEnterDelay={0.2} title={<span>Click to show/hide this trace<br />Double-click to show/hide other traces.</span>}>
-        <div onMouseDown={event => {
-          const newMouseDownTime = Date.now();
-          if (newMouseDownTime - legendClickHolder.mouseDownTime < DBL_CLICK_DELAY) {
-            legendClickHolder.numClicks += 1;
-          } else {
-            legendClickHolder.numClicks = 1;
-            legendClickHolder.mouseDownTime = newMouseDownTime;
-          }
-        }} onMouseUp={event => {
-          if (Date.now() - legendClickHolder.mouseDownTime > DBL_CLICK_DELAY) {
-            legendClickHolder.numClicks = Math.max(legendClickHolder.numClicks - 1, 1);
-          }
-          if (legendClickHolder.numClicks === 1) {
-            window.clearTimeout(legendClickHolder.timeout);
-            legendClickHolder.timeout = window.setTimeout(() => {
-              if (dat.visible === 'legendonly') {
-                dat.visible = true;
-                if (params.data.some(pd => pd.fill || pd.stackgroup))
-                  reloadPlot();
-                regroupedProps?.setHiddenItems(regroupedProps?.hiddenItems.filter(um => um !== ktm.uid));
-              } else {
-                dat.visible = 'legendonly';
-                regroupedProps?.setHiddenItems([...(regroupedProps?.hiddenItems || []), ktm.uid]);
-              }
-              params.assignFixedUIDs?.();
-              params.assignTickFormat(params.tableData, params.data);
-              params.setData([...params.data]);
-              params.setTableData([...params.tableData]);
-              params.refreshPlots?.();
-
-            }, DBL_CLICK_DELAY);
-          } else if (legendClickHolder.numClicks === 2) {
-            window.clearTimeout(legendClickHolder.timeout);
-            if (dat.visible === true && !params.data.some(ppd => ppd.visible === 'legendonly')) {
-              params.data.filter(pd => pd.visible).forEach(ppd => ppd.visible = 'legendonly');
-              dat.visible = true;
-              regroupedProps?.setHiddenItems(params.data.filter(pd => pd !== dat).map(pd => pd.meta?.uid as string));
-            } else {
-              params.data.filter(ppd => ppd.visible).forEach(ppd => ppd.visible = true);
-              if (params.data.some(pd => pd.fill || pd.stackgroup))
-                reloadPlot();
-              regroupedProps?.setHiddenItems([]);
-            }
-            params.assignFixedUIDs?.();
-            const resettedTbl = GraphPlotUtil.resetUpdates(params.tableData);
-            params.assignTickFormat(resettedTbl);
-            params.setTableData(resettedTbl);
-            params.setData([...params.data]);
-            params.refreshPlots?.();
-          }
-        }}
-          onClick={event => event.stopPropagation()}
-          style={{
-            width: '9px', height: '9px', backgroundColor: color,
-            border: '1px solid black',
-            opacity: dat.visible === true ? 1 : 0.4,
-            cursor: 'pointer',
-            margin: '0 auto'
-          }}></div></Tooltip>;
-      onSquareInRow(ktm, params.metricsCount);
-      return square;
-    } else if (ktm.name?.includes(KTM.ITEM_DELETED)) {
-      return;
-    }
-  }
-  // update trick
-  ktm.updated = false;
-  window.clearTimeout(params.tblState.updateTimeout);
-  params.tblState.updateTimeout = window.setTimeout(() => {
-    params.setTableData([...params.tableData]);
+  function commit() {
+    params.assignFixedUIDs?.();
+    params.assignTickFormat(params.tableData, params.data);
     params.setData([...params.data]);
-    //params.refreshPlots?.();
-  }, 200);
-}
-
-interface LegendClickHolder {
-  timeout: number;
-  mouseDownTime: number;
-  numClicks: number;
+    params.setTableData([...params.tableData]);
+    params.refreshPlots?.();
+  }
+  return <XmColorSquare color={color} visible={dat.visible === true}
+    tooltip={<span>Click to show/hide this trace<br />Double-click to show/hide other traces.</span>}
+    onClick={() => {
+      if (GraphPlotUtil.isUserHidden(dat)) {
+        dat.visible = true;
+        if (hasAreas())
+          reloadPlot();
+        regroupedProps?.setHiddenItems(regroupedProps.hiddenItems.filter(um => um !== ktm.uid));
+      } else {
+        dat.visible = 'legendonly';
+        regroupedProps?.setHiddenItems([...regroupedProps.hiddenItems, ktm.uid]);
+      }
+      commit();
+    }}
+    onDoubleClick={() => {
+      if (dat.visible === true && !params.data.some(GraphPlotUtil.isUserHidden)) {
+        params.data.filter(pd => pd.visible).forEach(ppd => ppd.visible = 'legendonly');
+        dat.visible = true;
+        regroupedProps?.setHiddenItems(params.data.filter(pd => pd !== dat).map(pd => pd.meta?.uid as string));
+      } else {
+        params.data.filter(ppd => ppd.visible).forEach(ppd => ppd.visible = true);
+        if (hasAreas())
+          reloadPlot();
+        regroupedProps?.setHiddenItems([]);
+      }
+      commit();
+    }} />;
 }
 
 export const GraphTable: FC<GraphTableProps> = (props) => {
   const { graphPlotData, data, setData, refreshPlots, tableData, setTableData, state,
-    graphProps: { box, common = {} }, assignTickFormat } = props;
-  const [gs] = useState(() => new GridScope<KTM>("plain"));
-  const [tblState] = useState({ updateTimeout: 0 });
+    graphProps: { box, common = {} }, assignTickFormat, assignFixedUIDs } = props;
+  const [tscope] = useState(() => new XmTableScope<KTM>("plain"));
   const regroupedProps = useContext(RegroupContext);
-  const firstHide = useRef(true);
 
-  useEffect(() => {
-    return () => {
-      window.clearTimeout(tblState.updateTimeout);
-    };
-  }, []);
-
-  useEffect(() => {
-    hideItems();
-  }, [regroupedProps?.hiddenItems]);
-
-  useEffect(() => {
-    if (tableData?.length && firstHide.current) {
-      firstHide.current = false;
-      hideItems();
-    }
-  }, [tableData]);
-
-  function hideItems() {
-    const items = regroupedProps?.hiddenItems;
-    if (items?.length) {
-      for (const pd of data) {
-        if (!pd.visible) continue;
-        pd.visible = true;
-        for (const mu of items) {
-          const matcher = GraphPlotUtil.traceMatcher(mu);
-          if (matcher(pd)) {
-            pd.visible = 'legendonly';
-            break;
-          }
-        }
+  /**
+   * Sync trace visibility with the rows the table filter lets through.
+   * Filtered-out traces are `false`; square-click `legendonly` is kept so clearing the filter does not unhide them,
+   * and a trace that was hidden in all graphs while filtered out comes back as `legendonly`.
+   * @param shownRows rows currently displayed by the table
+   */
+  function applyTableFilter(shownRows: readonly KTM[]) {
+    const uids = new Set(shownRows.map(ktm => ktm.uid));
+    const hidden = new Set(regroupedProps.hiddenItems);
+    let changed = false;
+    for (const pd of data) {
+      if (KTM.isTotal(pd.meta as UidName) || GraphPlotUtil.isUserHidden(pd)) continue;
+      const uid = pd.meta?.uid as string;
+      const visible: ScatterData['visible'] = !uids.has(uid) ? false : hidden.has(uid) ? 'legendonly' : true;
+      if (pd.visible !== visible) {
+        pd.visible = visible;
+        changed = true;
       }
-      assignFixedUIDs();
-      assignTickFormat(tableData);
-      setData([...data]);
-      setTableData([...tableData]);
-      refreshPlots?.();
-    } else if (data.some(pd => pd.visible !== true)) {
-      data.filter(pd => pd.visible).forEach(pd => pd.visible = true);
     }
+    if (!changed) return;
+    setData([...data]);
+    refreshPlots?.();
   }
 
-  const preRendered = (path: readonly (string | number)[]) => (value, record: TimeseriesMetadata & IGridEntry) =>
+  const preRendered = (path: readonly (string | number)[]) => (value, record: TimeseriesMetadata & XmTableEntry) =>
     getPathValue(record.rendered, path) ?? getPathValue(record.rendered, [GraphPlotUtil.SINGLE_ITEM, ...path.slice(1)]);
 
   const onGridChange = (pagination: TablePaginationConfig, filters: Record<string, FilterValue | null>,
     sorter: SorterResult<KTM>, extra: TableCurrentDataSource<KTM>) => {
     if (extra.action === 'filter') {
-      for (const pd of data) {
-        if (pd.name === KTM.ITEM_TOTAL) continue;// || pd.visible === 'legendonly') continue;
-        pd.visible = false;
-        for (const ktm of extra.currentDataSource) {
-          if (ktm.name === pd.name) {
-            pd.visible = true;
-            break;
-          }
-        }
-      }
-      setData([...data]);
-      refreshPlots?.();
+      applyTableFilter(extra.currentDataSource);
     } else if (extra.action === 'sort') {
       graphPlotData.userSort.col = sorter.field as ColProps<KTM>['dataIndex'];
       graphPlotData.userSort.order = sorter.order;
     }
   };
 
-  function isOthersActive() {
-    return GraphPlotUtil.isOthersAllowed(box) && state.loadedItems && state.loadedItems < box.uuids.length;
-  }
-
-  function assignFixedUIDs() {
-    if (isOthersActive() && data.some(pd => pd.visible !== true)) {
-      state.uuids = data.filter(pd => pd.visible === true).map(pd => pd.meta.uid);
-    } else {
-      state.uuids = null;
-    }
-  }
-
-  function tableSummaryData(currentData: (KTM & IGridEntry)[]) {
+  function tableSummaryData(currentData: (KTM & XmTableEntry)[]) {
     // workaround to get sorted data
     if (!state.tableRowKeys.length) {
       state.tableRowKeys = currentData.map(ktm => ktm.key);
@@ -324,6 +221,7 @@ export const GraphTable: FC<GraphTableProps> = (props) => {
       if (!found) {
         state.tableRowKeys = currentData.map(ktm => ktm.key);
         graphPlotData.sortPlotByTable(data, currentData);
+        GraphPlotUtil.liftLinesAboveAreas(data);
         setTimeout(() => {
           setData([...data]);
           //refreshPlots?.();
@@ -335,22 +233,30 @@ export const GraphTable: FC<GraphTableProps> = (props) => {
   }
 
   function tableFooter() {
-    const loaded = Math.min(state.loadedItems, box.uuids.length);
+    const returnedCount = graphPlotData.itemsCount.others + graphPlotData.itemsCount.shown;
+    const loaded = Math.min(state.loadedItems, returnedCount);
     // footer is present if assigned a function even it returns undefined
-    return box.uuids.length === loaded
+    return returnedCount === loaded
       || box.skipNull
       || tableData.some(ktm => ktm.isOthers())
       || !GraphPlotUtil.isOthersAllowed(box) ? undefined
-      : () => `Showing top ${graphPlotData.itemsCount.shown} items of ${box.uuids.length}`;
+      : () => `Showing top ${graphPlotData.itemsCount.shown} items of ${returnedCount}`;
   }
 
-  const propertyColumn = useCallback(propertyColumnMake(gs, common), [gs]);
+  const propertyColumn = useCallback(propertyColumnMake(tscope, common), [tscope]);
 
   const colorParams: ColorSquareParams = {
-    ...props, metricsCount: box.metrics.length, plotlyRef: state.plotlyRef, tblState, regroupedProps, assignFixedUIDs
+    data, tableData, setData, setTableData, refreshPlots, assignTickFormat, setPlotVisible: props.setPlotVisible, regroupedProps, assignFixedUIDs
   };
+  // the graph's own metrics win over the subsystem-wide list on a shared key
+  const metricLabels = new Map<string, string>();
+  for (const m of [...box.metrics, ...(common.availableMetrics || []), ...(state.peakMetric ? [box.peakMetric] : [])]) {
+    if (!metricLabels.has(m.metric)) metricLabels.set(m.metric, m.label);
+  }
 
-  const columns: GridColumnsType<KTM> = ([
+  // columns before the first color square; sized to content, then they split the remaining
+  // container width in proportion to that size
+  const leadingColumns: ColProps<KTM>[] = ([
     {
       key: 'name',
       className: "xm-td-ellipsis",
@@ -359,11 +265,8 @@ export const GraphTable: FC<GraphTableProps> = (props) => {
       dataIndex: "name",
       sorter: stringSort(t => t.name, graphPlotData),
       filter: { field: ['name'] },
-      width: "auto",
       render: (value, record) => {
-        const allMetrics = [...box.metrics, ...(common.availableMetrics || [])];
-        if (state.peakMetric) allMetrics.push(box.peakMetric);
-        const name = allMetrics.find(m => m.metric === value)?.label || value;
+        const name = metricLabels.get(value) || value;
         const metricKey = graphPlotData.isSingleItem() ? GraphPlotUtil.SINGLE_ITEM : box.metrics[0].metric;
         const url = record.data[metricKey]?.url;
         if (!box.aggregated || !url)
@@ -374,7 +277,7 @@ export const GraphTable: FC<GraphTableProps> = (props) => {
           else
             return <div className='xm-ellipsis'><div>{name}</div></div>;
 
-        return <div className='xm-ellipsis'><XmLink to={GLOB.menuService.getRouteLink(url, common?.tabName)}>{name}</XmLink></div>;
+        return <div className='xm-ellipsis'><XmLink to={GLOB.menuService.getRouteLink(url, common?.tabName, common?.subTabName)}>{name}</XmLink></div>;
       }
     },
 
@@ -397,69 +300,65 @@ export const GraphTable: FC<GraphTableProps> = (props) => {
 
     ...(box.properties?.map(propertyColumn) || []),
 
-    ...(graphPlotData.isSingleItem() ?
-      ([!graphPlotData.isMetricItems() && box.metrics.length > GraphPlotUtil.MAX_GROUP_METRICS && !graphPlotData.isMixedMetricItem() ?
-        {
-          key: "metric",
-          className: "xm-td-ellipsis",
-          title: UnitHelper.formatUnitColHeader('Metric', state.unitSize),
-          dataIndex: "metric",
-          sorter: stringSort(t => t.metric, graphPlotData),
-          filter: { field: ['metric'] }
-        }
-        : null,
-      {
-        key: 'metricColor',
-        className: 'square-td',
-        width: 18,
-        render: (value, record) => colorSquare(record, undefined, colorParams)
-      }
-      ] as ColProps<KTM>[]).concat(cols.map((c) => {
-        const m = GraphPlotUtil.SINGLE_ITEM;
-        return {
-          ...c,
-          key: c.key,
-          width: 60,
-          minWidth: '5em',
-          dataIndex: ['data', m, c.key],
-          sorter: numericSort(m, c.key, graphPlotData),
-          sortDirections: ['descend', 'ascend'],
-          filter: { field: ['rendered', m, c.key], type: 'number' },
-          render: preRendered([m, c.key])
-        };
-      }))
+    graphPlotData.isSingleItem() && !graphPlotData.isMetricItems() && box.metrics.length > GraphPlotUtil.MAX_GROUP_METRICS && !graphPlotData.isMixedMetricItem() && {
+      key: "metric",
+      className: "xm-td-ellipsis",
+      title: UnitHelper.formatUnitColHeader('Metric', state.unitSize),
+      dataIndex: "metric",
+      sorter: stringSort(t => t.metric, graphPlotData),
+      filter: { field: ['metric'] }
+    },
+  ] as ColProps<KTM>[]).filter(Boolean);
+  leadingColumns.forEach(c => c.grow = true);
 
+  const valueColumns = (metric: string): ColProps<KTM>[] => cols.map((c) => ({
+    ...c,
+    key: metric === GraphPlotUtil.SINGLE_ITEM ? c.key : metric + c.key,
+    dataIndex: ['data', metric, c.key],
+    sorter: numericSort(metric, c.key, graphPlotData),
+    sortDirections: ['descend', 'ascend'],
+    filter: { field: ['rendered', metric, c.key], type: 'number' },
+    render: preRendered([metric, c.key])
+  }));
+
+  const columns: XmColumnsType<KTM> = [
+    ...leadingColumns,
+
+    ...(graphPlotData.isSingleItem()
+      ? [
+        {
+          key: 'metricColor',
+          className: 'square-td',
+          width: COLOR_SQUARE_WIDTH,
+          render: (value, record) => colorSquare(record, undefined, colorParams)
+        } as ColProps<KTM>,
+        ...valueColumns(GraphPlotUtil.SINGLE_ITEM)
+      ]
       : box.metrics.filter(m => !graphPlotData.isMetricItems(m)).map<ColGroupProps<KTM>>((m) => ({
         key: m.metric,
         title: UnitHelper.formatUnitColHeader(m.label, state.unitSize),
-        children: ([
+        children: [
           {
             key: m.metric + 'Color',
             className: 'square-td',
-            render: (value, record) => {
-              return colorSquare(record, record.rendered[GraphPlotUtil.SINGLE_ITEM] ? GraphPlotUtil.SINGLE_ITEM : m.metric, colorParams);
-            }
-          }] as ColProps<KTM>[]).concat(cols.map((c) => ({
-            ...c,
-            width: 60,
-            minWidth: '5em',
-            key: m.metric + c.key,
-            dataIndex: ['data', m.metric, c.key],
-            sorter: numericSort(m.metric, c.key, graphPlotData),
-            sortDirections: ['descend', 'ascend'],
-            filter: { field: ['rendered', m.metric, c.key], type: 'number' },
-            render: preRendered([m.metric, c.key])
-          })))
-      }
-      ))),
-  ] as GridColumnsType<KTM>).filter(Boolean);
+            width: COLOR_SQUARE_WIDTH,
+            render: (value, record) =>
+              colorSquare(record, record.rendered[GraphPlotUtil.SINGLE_ITEM] ? GraphPlotUtil.SINGLE_ITEM : m.metric, colorParams)
+          },
+          ...valueColumns(m.metric)
+        ]
+      }))),
+  ];
 
-  return <gs.Grid
+  return <tscope.XmTable
     key='graph-grid'
     className="xm-graph-table"
     dataSource={tableData}
     columns={columns}
     onChange={onGridChange}
+    onFilteredDataChange={applyTableFilter}
+    tableLayout="fixed"
+    widthOptions={{ fontScale: 0.9, controlGap: 0, mode: 'fill' }}
     scroll={{ y: 90 }}
     pagination={false}
     bordered={true}
@@ -467,10 +366,10 @@ export const GraphTable: FC<GraphTableProps> = (props) => {
     footer={tableFooter()}
     rowClassName={(record) => record.props?.separator ? 'xm-tr-separator' : ''}
   >
-  </gs.Grid>;
+  </tscope.XmTable>;
 };
 
-function propertyColumnMake(gs: GridScope<KTM>, common: CommonGraphProps) {
+function propertyColumnMake(tscope: XmTableScope<KTM>, common: CommonGraphProps) {
   return function propertyColumn(gtp: GraphTableProperty): ColProps<KTM> {
     return {
       className: "xm-col-prop",

@@ -79,7 +79,7 @@ export class HCP extends AbstractSnmpStorageDevice<HcpProps> {
     return <>
       <Form.List name={listName}>
         {(fields: FormListFieldData[], op: FormListOperation, meta: { errors: React.ReactNode[]; warnings: React.ReactNode[]; }) => <Card
-          {...HostCfgCardProps} bodyStyle={{ paddingLeft: '1em' }}
+          {...HostCfgCardProps} styles={{ body: { paddingLeft: '1em' } }}
           title={<Button className="xm-card-button" onClick={() => op.add()}><PlusOutlined /> HCP Tenant</Button>}>
           {fields.map(({ key, name, ...restField }, indx) => <Space key={key} className="xm-form-smaller xm-form-no-message">
             <Form.Item {...restField} name={[name, path(t => t.alias)]} rules={[{ required: true, whitespace: true }, this.validateTenant(indx, 'alias', uniqueAliasErrMsg)]} dependencies={this.setDependencies(indx, 'alias', fields.length)} {...FormItemFullWrap}>

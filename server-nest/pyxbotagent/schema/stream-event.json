@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:xormon:pyxbot:agent:schema:stream-event",
+  "title": "StreamEvent - the events of one streamed turn",
+  "description": "Sent as SSE: the event name is the SSE event field, the JSON object is the data field. Order per turn: accepted, then any number of status and block events (a block appears first pending, later ready or error under the same id), then exactly one of done, cancelled, error. A stream that ends without one of the three is a turn that did not finish, and the client says so.",
+  "$defs": {
+    "Base": {
+      "type": "object",
+      "properties": {
+        "seq": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt", "description": "Event counter within the turn, starting at 1." },
+        "at": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs" },
+        "thread_id": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Uuid" },
+        "turn_seq": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt" },
+        "turn_token": { "type": [ "string", "null" ] }
+      },
+      "required": [ "seq", "at", "thread_id", "turn_seq", "turn_token" ]
+    },
+    "StreamEvent": {
+      "type": "object",
+      "allOf": [ { "$ref": "#/$defs/Base" } ],
+      "oneOf": [
+        {
+          "properties": {
+            "event": { "const": "accepted" },
+            "message_id": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Uuid" },
+            "cancelled_turn_seq": { "anyOf": [ { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt" }, { "type": "null" } ], "description": "The running turn this one replaced, if any." }
+          },
+          "required": [ "event", "message_id", "cancelled_turn_seq" ]
+        },
+        {
+          "properties": {
+            "event": { "const": "status" },
+            "phase": { "enum": [ "reading", "calling_tool", "waiting_ng", "composing", "condensing" ] },
+            "tool": { "anyOf": [ { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ToolName" }, { "type": "null" } ] },
+            "note": { "type": [ "string", "null" ], "maxLength": 200 },
+            "ms": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt" }
+          },
+          "required": [ "event", "phase", "tool", "note", "ms" ]
+        },
+        {
+          "properties": {
+            "event": { "const": "block" },
+            "block": { "anyOf": [ { "$ref": "urn:xormon:pyxbot:agent:schema:message#/$defs/Block" }, { "$ref": "urn:xormon:pyxbot:agent:schema:message#/$defs/PendingBlock" } ] }
+          },
+          "required": [ "event", "block" ]
+        },
+        {
+          "properties": {
+            "event": { "const": "done" },
+            "message": { "$ref": "urn:xormon:pyxbot:agent:schema:message" }
+          },
+          "required": [ "event", "message" ]
+        },
+        {
+          "properties": {
+            "event": { "const": "cancelled" },
+            "by_turn_seq": { "anyOf": [ { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt" }, { "type": "null" } ] },
+            "reason": { "enum": [ "replaced", "closed", "timeout", "budget" ] }
+          },
+          "required": [ "event", "by_turn_seq", "reason" ]
+        },
+        {
+          "properties": {
+            "event": { "const": "error" },
+            "error": { "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ErrorBody" }
+          },
+          "required": [ "event", "error" ]
+        }
+      ],
+      "unevaluatedProperties": false
+    }
+  },
+  "$ref": "#/$defs/StreamEvent"
+}

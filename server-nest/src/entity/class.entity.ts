@@ -2,6 +2,7 @@ import { Entity, Column, PrimaryColumn, OneToMany } from 'typeorm';
 import { HwType } from './hwType.entity';
 import { CustomGroup } from './customGroup.entity';
 import { Export } from './export.entity';
+import { OtelExportSelection } from './otelExportSelection.entity';
 import { AlertingGroup } from './alertingGroup.entity';
 import { ReportItem } from './reportItem.entity';
 import { ItemPropertyChangeFilterRule } from './itemPropertyChangeFilterRule.entity';
@@ -42,4 +43,7 @@ export class Class {
 
   @OneToMany(() => GroupFolder, (groupFolder) => groupFolder._class)
   group_folders?: GroupFolder[];
+
+  @OneToMany(() => OtelExportSelection, (selection) => selection._class)
+  otel_selections?: OtelExportSelection[];
 }

@@ -1,0 +1,86 @@
+name: upstream-2.4-audit
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/upstream-2.4-audit.yml'
+      - 'scripts/audit-upstream-2.4.py'
+      - 'docs/upgrade/2.4/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect-official-packages:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - file: xormon-ng-2.4.30-source.tar.gz
+            sha256: 5c52ef0a2124eff5801eca8fffffb14989b272dbf44e3baebc9d3f00fa1dac90
+            source: true
+          - file: xormon-ng-2.4.30.tar.gz
+            sha256: 1ea31a7b9cdc28520bca26f816c60b717f3db7d763dfcd8a6c557b474e2df500
+            source: false
+          - file: xormon-ng-docker-2.4.30.tar.gz
+            sha256: 8f4f1297d5bf3df61c7df8db4a0926f5de54318af1d096d16a75c7d57e3848ad
+            source: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Decide whether package audit inputs changed
+        id: scope
+        env:
+          ACTION: ${{ github.event.action }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [[ "$ACTION" == synchronize && "$BEFORE" =~ ^[0-9a-f]{40}$ && "$AFTER" =~ ^[0-9a-f]{40}$ ]] &&
+             git cat-file -e "$BEFORE^{commit}" &&
+             git diff --quiet "$BEFORE" "$AFTER" -- scripts/audit-upstream-2.4.py .github/workflows/upstream-2.4-audit.yml; then
+            echo 'run=false' >> "$GITHUB_OUTPUT"
+            echo 'NOT_RUN: audit inputs unchanged; use the prior recorded evidence'
+          else
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Restore only checksum-pinned archive cache
+        if: steps.scope.outputs.run == 'true' && matrix.sha256 != ''
+        uses: actions/cache@v4
+        with:
+          path: work/upstream-audit/${{ matrix.file }}
+          key: xormon-archive-sha256-${{ matrix.sha256 }}
+      - name: Inspect one package independently
+        if: steps.scope.outputs.run == 'true'
+        env:
+          PACKAGE_FILE: ${{ matrix.file }}
+          IS_SOURCE: ${{ matrix.source }}
+        run: |
+          if [[ "$IS_SOURCE" == true ]]; then
+            python3 scripts/audit-upstream-2.4.py --package "$PACKAGE_FILE" --extract-source
+          else
+            python3 scripts/audit-upstream-2.4.py --package "$PACKAGE_FILE"
+          fi
+      - name: Set up Node.js for isolated upstream build
+        if: steps.scope.outputs.run == 'true' && matrix.source
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build verified upstream source without OpenStorMon patches
+        if: steps.scope.outputs.run == 'true' && matrix.source
+        run: |
+          source_root=$(python3 -c 'import json; print(json.load(open("work/upstream-audit/source-root.json"))["root"])')
+          cd "$source_root/server-nest"
+          npm ci
+          npm run build
+          cd "$source_root/ui-react"
+          npm ci
+          npm run build
+      - name: Preserve audit evidence
+        if: always() && steps.scope.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: upstream-audit-${{ matrix.file }}
+          path: work/upstream-audit/*.json
+          retention-days: 30

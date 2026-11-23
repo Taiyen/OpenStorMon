@@ -1,10 +1,10 @@
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { Unit } from '@xormon/common/subsystemMetricsResponse.dto';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
+import { Unit } from '@dto/subsystemMetricsResponse.dto';
 import { Tape } from '../../../../metrics/class/Tape';
 import { Table, ITableColumn } from '../../Table';
 import { TapeLibraryConfigurationHelper } from './TapeLibraryConfigurationHelper';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { UnitPrefix } from '@xormon/common/pageResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { UnitPrefix } from '@dto/pageResponse.dto';
 
 export interface SchemaColumn {
   key: string;

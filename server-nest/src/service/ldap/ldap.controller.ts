@@ -1,22 +1,19 @@
 import { Body, Controller, Delete, Get, HttpException, HttpStatus, Param, Post, Put, UploadedFile, UseInterceptors, UseGuards, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { BasicResponseDTO } from '@xormon/common/basicResponse.dto';
-import { LdapCertificatesResponseDTO, LdapGroupsResponse, LdapResponseDTO, LdapSave, LdapsResponseDTO } from '@xormon/common/ldap.dto';
+import { BasicResponseDTO } from '@dto/basicResponse.dto';
+import { Ldap as LdapDto, LdapCertificatesResponseDTO, LdapGroupsResponse, LdapResponseDTO, LdapSave, LdapsResponseDTO } from '@dto/ldap.dto';
 import { LdapService } from './ldap.service';
 import { XormonException } from '@xormon/exception/xormon.exception';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { LdapCertService } from './ldap.cert.service';
-import { Transactional } from 'typeorm-transactional';
-import { Ldap } from '@xormon/entity/ldap.entity';
-import { LdapGroup } from '@xormon/entity/ldapGroup.entity';
+import { Ldap } from '@entity/ldap.entity';
 import { UsersService } from "@xormon/service/users/users.service";
 import { Audit } from '@xormon/service/configuration/Audit';
-import { auditEventId } from '@xormon/entity/auditEvent.entity';
+import { auditEventId } from '@entity/auditEvent.entity';
 import { Request } from 'express';
 import { User } from "../users/User";
 import { request } from "http";
 import { AdminGuard } from "../../guard/admin.guard";
-import { Entry } from "ldapts";
 
 @ApiTags('LDAP')
 @ApiBearerAuth()
@@ -31,69 +28,57 @@ export class LdapController {
     private readonly userService: UsersService
   ) { }
 
+  /**
+   * Strips the stored technical account password from the entity - `null` tells the client one is stored
+   * (and is what it sends back to keep it), `undefined` that there is none.
+   */
+  private toDto(ldap: Ldap, groups: string[]): LdapDto {
+    const { technical_password, _groups, ...rest } = ldap;
+    return {
+      ...rest,
+      technical_password: technical_password ? null : undefined,
+      groups: groups
+    };
+  }
+
+  /**
+   * Re-reads a just saved configuration, so that the response holds the whole entity and its groups
+   * instead of the generated columns the upsert returns.
+   */
+  private async savedDto(saved: Ldap): Promise<LdapDto> {
+    if (!saved) {
+      throw new XormonException("Error occurred while saving the ldap", HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+    const ldap = await this.ldapService.getLdap(saved.ldap_id);
+    return this.toDto(ldap, ldap._groups.map(group => group.ldap_group));
+  }
+
   @Get('v1/')
   async listLdaps(): Promise<LdapsResponseDTO> {
     const ldaps = await this.ldapService.getLdaps();
 
     return {
       statusCode: HttpStatus.OK,
-      data: ldaps.map(ldap => {
-        const groups = ldap._groups.map(group => {
-          return group.ldap_group;
-        });
-        delete ldap._groups;
-        return {
-          ...ldap,
-          groups: groups
-        };
-      })
+      data: ldaps.map(ldap => this.toDto(ldap, ldap._groups.map(group => group.ldap_group)))
     };
   }
 
-  @Transactional()
   @Post('v1/')
   async saveLdap(@Req() request: Request, @Body() saveLdap: LdapSave): Promise<LdapResponseDTO> {
-    let data: Entry[];
+    delete saveLdap.ldap_id; // a new configuration always gets a generated id, never one picked by the client
 
     try {
-      if (saveLdap.disabled) {
-        const ldap = await this.ldapService.saveLdap(saveLdap);
-        return {
-          statusCode: HttpStatus.CREATED,
-          data: {
-            ...ldap,
-            groups: []
-          }
-        };
-      }
-      data = await this.ldapService.testLdapAllGroups(saveLdap);
+      // a disabled configuration is never contacted; the group DNs come from the preceding test when it is
+      // still current, and either way the read stays outside the transaction the service opens
+      const groupDns = saveLdap.disabled ? [] : await this.ldapService.groupDnsForSave(saveLdap);
 
-      const saved = await this.ldapService.saveLdap(saveLdap);
-      if (saved) {
-        if (data && data.length >= 1) {
-          await this.ldapService.saveLdapGroups(data.map(item => {
-            return {
-              ldap_id: saved.ldap_id,
-              ldap_group: item.dn
-            };
-          }));
-        }
-        // get saved ldap with relations
-        const ldap = await this.ldapService.getLdap(saved.ldap_id);
-        const groups = ldap._groups.map(group => group.ldap_group);
-        delete ldap._groups;
-        const user = await User.getUserByRequest(request);
-        Audit.log(request, auditEventId.LDAP_CONFIG_ADD, null, user?.user_id);
-        return {
-          statusCode: HttpStatus.CREATED,
-          data: {
-            ...ldap,
-            groups: groups
-          }
-        };
-      } else {
-        throw new XormonException("Error occurred while saving the ldap", HttpStatus.INTERNAL_SERVER_ERROR);
-      }
+      const dto = await this.savedDto(await this.ldapService.createLdap(saveLdap, groupDns));
+      const user = await User.getUserByRequest(request);
+      Audit.log(request, auditEventId.LDAP_CONFIG_ADD, null, user?.user_id);
+      return {
+        statusCode: HttpStatus.CREATED,
+        data: dto
+      };
 
     } catch (e) {
       this.logger.error("Failed to save LDAP cfg", e);
@@ -104,80 +89,30 @@ export class LdapController {
   @Get('v1/:ldap_id')
   async getLdap(@Param('ldap_id') ldap_id: string): Promise<LdapResponseDTO> {
     const ldap = await this.ldapService.getLdap(ldap_id);
-    const groups = ldap._groups.map(group => group.ldap_group);
-    delete ldap._groups;
 
     return {
       statusCode: HttpStatus.OK,
-      data: {
-        ...ldap,
-        groups: groups
-      }
+      data: this.toDto(ldap, ldap._groups.map(group => group.ldap_group))
     };
   }
 
-  @Transactional()
   @Put('v1/:ldap_id')
   async updateLdap(@Req() request, @Param('ldap_id') ldap_id: string, @Body() ldapSave: LdapSave): Promise<LdapResponseDTO> {
-    let groups: Entry[];
     ldapSave.ldap_id = ldap_id;
     try {
-      if (ldapSave.disabled) {
-        const ldap = await this.ldapService.saveLdap(ldapSave);
-        return {
-          statusCode: HttpStatus.CREATED,
-          data: {
-            ...ldap,
-            groups: []
-          }
-        };
-      }
+      // a disabled configuration is never contacted, so its stored groups are left as they are; otherwise the
+      // DNs come from the preceding test when it is still current, and the read stays outside the transaction
+      const saved = ldapSave.disabled
+        ? await this.ldapService.saveLdap(ldapSave)
+        : await this.ldapService.updateLdapWithGroups(ldap_id, ldapSave, await this.ldapService.groupDnsForSave(ldapSave));
 
-      groups = await this.ldapService.testLdapAllGroups(ldapSave);
-
-      const old = await this.ldapService.getLdap(ldap_id);
-      const ldapGroups: LdapGroup[] = [];
-
-      const ldap: Ldap = {
-        ...ldapSave, ldap_id: ldap_id, full_dn_auth: ldapSave.full_dn_auth,
-        group_base: ldapSave.group_base, group_filter_type: ldapSave.group_filter_type,
-        primary_group_group_attr: ldapSave.primary_group_group_attr, primary_group_user_attr: ldapSave.primary_group_user_attr,
-        user_base: ldapSave.user_base, required_user_group: ldapSave.required_user_group, readonly_user_group: ldapSave.readonly_user_group,
-        disabled: ldapSave.disabled, _groups: ldapGroups
+      const dto = await this.savedDto(saved);
+      const user = await User.getUserByRequest(request);
+      Audit.log(request, auditEventId.LDAP_CONFIG_EDIT, null, user?.user_id);
+      return {
+        statusCode: HttpStatus.CREATED,
+        data: dto
       };
-
-      const oldGroupsToDelete = old._groups.filter(gOld => !groups.some(g => g.dn === gOld.ldap_group));
-      await this.ldapService.deleteGroups(oldGroupsToDelete);
-
-      for (const lgo of groups) {
-        const found = old._groups.find(lg => lg.ldap_group === lgo.dn);
-        if (found) {
-          ldapGroups.push(found);
-        }
-        else {
-          ldapGroups.push({ ldap_id, _ldap: ldap, ldap_group: lgo.dn });
-        }
-      }
-
-      const saved = await this.ldapService.saveLdap(ldap);
-
-      if (saved) {
-        const user = await User.getUserByRequest(request);
-        Audit.log(request, auditEventId.LDAP_CONFIG_EDIT, null, user?.user_id);
-        const ldap = await this.ldapService.getLdap(saved.ldap_id);
-        const groups = ldap._groups.map(group => group.ldap_group);
-        delete ldap._groups;
-        return {
-          statusCode: HttpStatus.CREATED,
-          data: {
-            ...ldap,
-            groups: groups
-          }
-        };
-
-      } else {
-        throw new XormonException("Error occurred while updating the ldap", HttpStatus.INTERNAL_SERVER_ERROR);
-      }
 
     } catch (e) {
       this.logger.error("Failed to update LDAP cfg", e);

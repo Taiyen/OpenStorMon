@@ -43,6 +43,7 @@ export const IbmtsmDevice = createSchema({
     totalsurocc: {},
     totalsurretocc: {},
     frontend_cap: {},
+    vms_errored: {},
   },
-  tmpColumns: { avg: [3, 15] },
+  tmpColumns: { avg: [4, 15] },
 });

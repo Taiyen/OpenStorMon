@@ -1,10 +1,10 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { CustomTask } from '@xormon/entity/customTask.entity';
-import { CustomTaskMailGroupRelations } from '@xormon/entity/customTaskMailGroupRelations.entity';
+import { CustomTask } from '@entity/customTask.entity';
+import { CustomTaskMailGroupRelations } from '@entity/customTaskMailGroupRelations.entity';
 import { CustomTaskController } from './custom_task.controller';
 import { CustomTaskService } from './custom_task.service';
-import { User } from '@xormon/entity/user.entity';
+import { User } from '@entity/user.entity';
 
 @Module({
   imports: [

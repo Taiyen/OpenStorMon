@@ -1,6 +1,6 @@
-import { SettingsItem } from '@xormon/common/settings.dto';
+import { SettingsItem } from '@dto/settings.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { Setting as SettingsEntity } from '@xormon/entity/setting.entity';
+import { Setting as SettingsEntity } from '@entity/setting.entity';
 import { DataSource, In, Like } from 'typeorm';
 import { Crypto } from './Crypto';
 import { GLOBAL_MODULE_METADATA } from '@nestjs/common/constants';
@@ -12,7 +12,7 @@ interface SettingsGetArguments {
 
 export class Settings {
 
-  static protected = ['GLOB_TOKEN_EXPIRATION'];
+  static protected = ['GLOB_TOKEN_EXPIRATION', 'PYXBOT_TRIAL_START'];
   static hided = ['SMTP_PASS', 'GRAFANA_TOKEN', 'LLM_API_KEY'];
 
   static async get(args: SettingsGetArguments, dataSource?: DataSource) : Promise<SettingsItem> {
@@ -36,7 +36,7 @@ export class Settings {
     for (const setting of settings) {
       items[setting.key] = setting.value;
     }
-    
+
     return items;
   }
 
@@ -84,6 +84,11 @@ export class Settings {
     }
     const save = await getDataSource().getRepository(SettingsEntity).save(settings);
     return save.length === Object.keys(items).length;
+  }
+
+  /** Saves the value only if the key has no row yet, so concurrent first writes don't fail; the first one wins. */
+  static async saveIfAbsent(key: keyof SettingsItem, value: string): Promise<void> {
+    await getDataSource().createQueryBuilder().insert().into(SettingsEntity).values({ key, value }).orIgnore().execute();
   }
 
   static async delete(keys: string[]) : Promise<boolean> {

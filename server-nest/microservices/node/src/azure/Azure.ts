@@ -290,6 +290,17 @@ export class Azure extends CoreRequestHandler<AzureDataType, AzureMgroup> {
   }
 
   async setToken() {
+    const { host, apiPort } = this.taskInfo.data;
+    if (host && host !== 'management.azure.com') {
+      // Custom endpoint (private endpoint, simulator): it serves the management, login and
+      // Log Analytics APIs, usually with a self-signed certificate the pool's agent accepts.
+      const pool = this.requestPool as any;
+      const simpleRequest = pool.simpleRequest.bind(pool);
+      const base = `https://${host}${apiPort ? ':' + apiPort : ''}`;
+      pool.simpleRequest = (options: any, _useAgent: boolean, parse: boolean) => simpleRequest(
+        { ...options, url: options.url.replace(/^https:\/\/(management\.azure\.com|login\.microsoftonline\.com|api\.loganalytics\.azure\.com)/, base) },
+        true, parse);
+    }
     await this.setAccesTokenHeader({
       url: "https://login.microsoftonline.com/" + this.taskInfo.data.tenant + "/oauth2/token",
       dataPaths: [["body", "access_token"]]

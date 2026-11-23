@@ -3,8 +3,8 @@ import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import { Group } from '@dto/groupsResponse.dto';
 import { Input } from 'antd';
 import { AxiosError } from 'axios';
-import { ChangeEvent, FC, useEffect, useRef, useState } from 'react';
-import { GridScope } from "src/component/grid/Grid";
+import { ChangeEvent, FC, useDeferredValue, useEffect, useRef, useState } from 'react';
+import { XmTableScope } from "src/component/table/XmTable";
 import { XmModal } from "src/component/modal/XmModal";
 import { Log } from 'src/service/log.service';
 import { useShallow } from 'zustand/shallow';
@@ -13,7 +13,7 @@ import { getServersByIdMultiple } from '../../api/GroupsAPI';
 import applyAclTreeActions from '../../helpers/applyAclTreeActions';
 
 const GroupImportRules: FC = () => {
-  const [gs] = useState(() => new GridScope<Group>());
+  const [tscope] = useState(() => new XmTableScope<Group>());
   const { groupData } = useUsersGroupsStore(useShallow((state) => ({
     groupData: state.groupData,
   })));
@@ -50,6 +50,7 @@ const GroupImportRules: FC = () => {
 
   const [dataSource, setDataSource] = useState(groupData);
   const [inputSearch, setInputSearch] = useState('');
+  const deferredSearch = useDeferredValue(inputSearch);
   const onSearch = (e: ChangeEvent<HTMLInputElement>) => {
     const { value } = e.target;
     setInputSearch(value);
@@ -64,7 +65,7 @@ const GroupImportRules: FC = () => {
         ...group,
         key: group.group_id,
       }))
-      .filter((obj) => obj?.name.toLowerCase().includes(inputSearch.toLowerCase()));
+      .filter((obj) => obj?.name.toLowerCase().includes(deferredSearch.toLowerCase()));
     const group_ids = groups.map((group) => group.group_id);
     const currentKeys = copyRowKeysRef.current;
     const keys = currentKeys.filter((id) => group_ids.includes(id));
@@ -72,7 +73,7 @@ const GroupImportRules: FC = () => {
       setCopyRowKeys(keys);
     }
     setDataSource(groups);
-  }, [groupData, inputSearch, selectedDataGroup?.key, setCopyRowKeys]);
+  }, [groupData, deferredSearch, selectedDataGroup?.key, setCopyRowKeys]);
 
   const copyRules = async () => {
     const { statuses: { granted } } = await getServersByIdMultiple(copyRowKeys);
@@ -129,7 +130,7 @@ const GroupImportRules: FC = () => {
         allowClear
         maxLength={70}
       />
-      <gs.Grid
+      <tscope.XmTable
         dataSource={dataSource}
         style={{ userSelect: 'none' }}
         columns={[{

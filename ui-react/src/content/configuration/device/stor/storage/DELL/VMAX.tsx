@@ -19,7 +19,12 @@ export default class VMAX extends AbstractRestDevice<VmaxProps> {
 
   render() {
     return <Card {...HostCfgCardProps} title={Label.REST_API}>
-      {this.restSlice()}
+      {AbstractRestDevice.getHostSlice(this.dataClass, this, undefined, Label.HOST_NAME_IP + ' 1')}
+      <Form.Item label={Label.HOST_NAME_IP + ' 2'} name={this.path(t => t.data.apiHost2)}>
+        <Input />
+      </Form.Item>
+      {this.portSlice()}
+      {this.userPasSlice()}
       <Form.Item label="Symmetrix ID" name={this.path(t => t.data.symmetrix)}
         rules={[{ required: true, whitespace: true }]}>
         <Input />

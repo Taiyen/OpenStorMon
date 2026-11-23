@@ -1,4 +1,4 @@
-import { Card, Form, Input, Select, Switch } from 'antd';
+import { Card, Form, Input, Switch } from 'antd';
 
 import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { NetBackupDomainType, NetBackupProps } from '@hostcfgs/netbackup.data';
@@ -40,9 +40,10 @@ export default class NetBackup extends AbstractRestDevice<NetBackupProps, { isKe
       </Form.Item> : <>
         <Form.Item label="Domain type" name={this.path(t => t.data.domainType)}
           rules={[{ required: true, whitespace: true }]}>
-          <XmSelect ignoreReadonly>
-            {Object.entries(NetBackupDomainType).map(([key, val]) => <Select.Option key={key} value={key}>{val}</Select.Option>)}
-          </XmSelect>
+          <XmSelect
+            ignoreReadonly
+            options={Object.entries(NetBackupDomainType).map(([key, val]) => ({ label: val, value: key }))}
+          />
         </Form.Item>
         <Form.Item label="Domain name" name={this.path(t => t.data.domainName)}
           rules={[{ required: true, whitespace: true }]}>

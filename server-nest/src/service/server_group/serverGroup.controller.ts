@@ -2,14 +2,15 @@ import { Body, Controller, Delete, ForbiddenException, Get, HttpStatus, Param, P
 import { UserModifyGuard } from '@xormon/guard/userModify.guard';
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { ServerGroupService } from "./serverGroup.service";
-import { ItemsResponseDTO, ServerGroupDTO, ServerGroupResponseDTO, ServerGroupsResponseDTO } from "@xormon/common/serverGroup.dto"
+import { ItemsResponseDTO, ServerGroupDTO, ServerGroupResponseDTO, ServerGroupsResponseDTO } from "@dto/serverGroup.dto";
 import { User } from "../users/User";
 import { Request } from "express";
 import { XormonException } from "@xormon/exception/xormon.exception";
-import { BasicResponseDTO } from "@xormon/common/basicResponse.dto";
-import { PM2 } from "../configuration/PM2";
+import { BasicResponseDTO } from "@dto/basicResponse.dto";
+import { PM } from "../configuration/PM";
 import { Audit } from '@xormon/service/configuration/Audit';
-import { auditEventId } from '@xormon/entity/auditEvent.entity';
+import { auditEventId } from '@entity/auditEvent.entity';
+import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 
 @ApiTags('ServerGroups')
 @ApiBearerAuth()
@@ -22,24 +23,27 @@ export class ServerGroupController {
     @Get('v1/')
     async getServerGroups(@Req() request: Request, @Query('hw_types') hw_types?: string, @Query('class') _class?: string): Promise<ServerGroupsResponseDTO> {
         const user = await User.getUserByRequest(request, true);
+        const groupIds = user.groups?.map(g => g.group_id);
         let hwTypes = hw_types.split(",");
-        const serverGroups = await this.serverGroupService.getServerGroups(user.user_id, hwTypes, _class, user.groups?.map(g => g.group_id));
+        const serverGroups = await this.serverGroupService.getServerGroups(user.user_id, hwTypes, _class, groupIds);
         const groupFolderPaths = await this.serverGroupService.getFoldersPaths();
+        const retData = [];
+        for (const sg of serverGroups) {
+            retData.push({
+                server_group_id: sg.server_group_id,
+                description: sg.description,
+                label: sg.label,
+                items: await ACLCheck.filter(groupIds, sg.server_group_items.map((sgi) => sgi._item).filter(i => i)),
+                hw_type: sg.hw_type,
+                class: sg.class,
+                group_folder_id: sg.group_folder_id || sg.group_id + "",
+                group_id: sg.group_id,
+                path: groupFolderPaths[sg.group_folder_id] ? groupFolderPaths[sg.group_folder_id] : sg._group ? "/" + sg._group.name : "/",
+            });
+        }
         return {
             statusCode: HttpStatus.OK,
-            data: serverGroups.map((sg) => {
-                return {
-                    server_group_id: sg.server_group_id,
-                    description: sg.description,
-                    label: sg.label,
-                    items: sg.server_group_items.map((sgi) => sgi._item).filter(i => i),
-                    hw_type: sg.hw_type,
-                    class: sg.class,
-                    group_folder_id: sg.group_folder_id || sg.group_id + "",
-                    group_id: sg.group_id,
-                    path: groupFolderPaths[sg.group_folder_id] ? groupFolderPaths[sg.group_folder_id] : sg._group ? "/" + sg._group.name : "/",
-                }
-            }).sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }))
+            data: retData.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }))
         };
     }
 
@@ -68,7 +72,7 @@ export class ServerGroupController {
             const sgWithDevices = await this.serverGroupService.getServerGroupWithRelation(sgroup.server_group_id);
 
             if (sgWithDevices.server_group_items.length > 0) {
-                PM2.sendMessage('backend', {
+                PM.sendMessage('backend', {
                     action: "refresh-menu",
                     userId: user.user_id,
                     excludeWsToken: wsToken,
@@ -84,7 +88,7 @@ export class ServerGroupController {
                         group_folder_id: sgWithDevices.group_folder_id,
                         group_id: sgWithDevices.group_id,
                     }
-                }
+                };
 
 
             } else {
@@ -105,10 +109,10 @@ export class ServerGroupController {
 
         if (await this.serverGroupService.checkOwnership(server_group_id, user.user_id, user.groups?.map(g => g.group_id))) {
 
-            const updated = await this.serverGroupService.updateServerGroup(server_group_id, server_group, user.user_id);
+            const updated = await this.serverGroupService.updateServerGroup(server_group_id, server_group, user.user_id, user.groups?.map(g => g.group_id) ?? []);
 
             if (updated) {
-                PM2.sendMessage('backend', {
+                PM.sendMessage('backend', {
                     action: "refresh-menu",
                     userId: user.user_id,
                     excludeWsToken: wsToken,
@@ -142,11 +146,11 @@ export class ServerGroupController {
         const wsToken = User.getWsTokenByRequest(request);
 
         if (await this.serverGroupService.checkOwnership(server_group_id, user.user_id, user.groups?.map(g => g.group_id))) {
-            const serverGroup = await this.serverGroupService.getServerGroupById(server_group_id)
+            const serverGroup = await this.serverGroupService.getServerGroupById(server_group_id);
             const deleted = await this.serverGroupService.deleteServerGroup(server_group_id);
 
             if (deleted && deleted.affected) {
-                PM2.sendMessage('backend', {
+                PM.sendMessage('backend', {
                     action: "refresh-menu",
                     userId: user.user_id,
                     excludeWsToken: wsToken,
@@ -155,7 +159,7 @@ export class ServerGroupController {
                 return {
                     statusCode: HttpStatus.OK,
                     message: "Successfuly deleted linux group"
-                }
+                };
             } else {
                 throw new XormonException("Failed at deleting group", HttpStatus.BAD_REQUEST);
             }

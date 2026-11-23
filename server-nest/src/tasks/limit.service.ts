@@ -1,11 +1,11 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { AppService } from "@xormon/app.service";
-import { WebsocketLicenseData } from "@xormon/common/websocketMessage.dto";
+import { WebsocketLicenseData } from "@dto/websocketMessage.dto";
 import { getDataSource } from "@xormon/config/dataSource";
 import { License } from "@xormon/config/License";
-import { HostCfg } from "@xormon/entity/hostcfg.entity";
-import { PM2 } from "@xormon/service/configuration/PM2";
+import { HostCfg } from "@entity/hostcfg.entity";
+import { PM } from "@xormon/service/configuration/PM";
 
 @Injectable()
 export class LimitTask {
@@ -45,7 +45,7 @@ export class LimitTask {
       exceeded.license.status = 'error';
     }
 
-    PM2.sendMessage('backend', {
+    PM.sendMessage('backend', {
       action: "limit",
       data: exceeded['license']
     });

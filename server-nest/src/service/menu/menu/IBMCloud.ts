@@ -1,24 +1,25 @@
-import { MenuFolder, MenuItem, MenuLink, Newable } from '@xormon/common/menuResponse.dto';
-import { FourGraphBox, HeatmapBox, Page, Tab, TableBox } from '@xormon/common/pageResponse.dto';
+import { MenuFolder, MenuItem, MenuLink, Newable } from '@dto/menuResponse.dto';
+import { HeatmapBox, Page, Tab, TableBox } from '@dto/pageResponse.dto';
 import { AbstractFolder, AbstractPage } from './AbstractMenu'
 import { ConfigurationTable } from './ConfigurationTable';
 import { Table } from './Table';
 import { HealthStatus } from './HealthStatus';
 import { URL } from './URL';
-import { LinuxMetrics } from './Linux';
-import { BOX_TYPE, CHART_TYPE, GRAPH_INTERVAL, METRIC_AGGREGATE } from '@xormon/common/constants/pageResponse.constants';
+import { CHART_TYPE, METRIC_AGGREGATE } from '@const/pageResponse.constants';
 import { ILike, Like, Repository } from 'typeorm';
-import { AgentMapping } from '@xormon/entity/agentMapping.entity';
+import { AgentMapping } from '@entity/agentMapping.entity';
 import { getDataSource } from '@xormon/config/dataSource';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 import { Heatmap } from './Heatmap';
 import { Top } from './Top';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { ClassKey } from '@const/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { Summary } from './Summary';
 import { ItemPropertiesWrapper } from '@xormon/service/configuration/ItemPropertiesWrapper';
-import { LsDiskLineT, PowerMetrics } from './Power';
+import { LsDiskLineT } from './Power';
 import { Color } from '@const/color.constants';
 import { LogWrapper } from './LogWrapper';
+import { TabFactory } from './TabFactory';
 
 export class IbmcloudFolder extends AbstractFolder {
   hwType: string = 'ibmcloud';
@@ -115,113 +116,23 @@ export class IbmcloudTotalsPage extends IbmcloudPage {
 
     const ids = servers.map(i => i.agent.agent_id);
 
-    let tabs: Tab[] = [];
     let title = "Totals"
 
-    tabs.push({
-      title: 'CPU Phys',
-      help: {
-        url: "https://xormon.com/IBM-Power-CPU-monitoring.php",
-        text: "How it works?"
-      },
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new LinuxMetrics.Metric('server', 'cpu_physical')
-              .getAggrGraph(CHART_TYPE.area, true, 0, METRIC_AGGREGATE.items)
-          ],
-          uuids: ids,
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
+    const cpuHelp = {
+      url: "https://xormon.com/IBM-Power-CPU-monitoring.php",
+      text: "How it works?"
+    };
 
-    tabs.push({
-      title: 'CPU Usage',
-      help: {
-        url: "https://xormon.com/IBM-Power-CPU-monitoring.php",
-        text: "How it works?"
-      },
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new LinuxMetrics.Metric('server', 'cpu_core')
-              .getGraph(CHART_TYPE.area, true, 1, Color.metric.primary),
-          ],
-          uuids: ids,
-          aggregated: true,
-          skipNull: true,
-        } as FourGraphBox,
-      ],
-    });
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.LINUX, 'server', ids);
 
-    tabs.push({
-      title: 'CPU %',
-      help: {
-        url: "https://xormon.com/IBM-Power-CPU-monitoring.php",
-        text: "How it works?"
-      },
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new LinuxMetrics.Metric('server', 'cpu_util')
-              .getAggrGraph(CHART_TYPE.line, false, 0, METRIC_AGGREGATE.items)
-          ],
-          uuids: ids,
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('CPU Phys', { metric: 'cpu_physical', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, help: cpuHelp });
+    tabFactory.addTab('CPU Usage', { metric: 'cpu_core', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.primary }, { setAggregated: true, skipNull: true, help: cpuHelp });
+    tabFactory.addTab('CPU %', { metric: 'cpu_util', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true, help: cpuHelp });
+    tabFactory.addTab('Memory Used %', { metric: 'mem_util', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true });
+    tabFactory.addTab('Memory Used', { metric: 'mem_used', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true });
+    tabFactory.addTab('Memory Free', { metric: 'mem_free', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true });
 
-    tabs.push({
-      title: 'Memory Used %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new LinuxMetrics.Metric('server', 'mem_util')
-              .getAggrGraph(CHART_TYPE.line, false, 0, METRIC_AGGREGATE.items)
-          ],
-          uuids: ids,
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'Memory Used',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new LinuxMetrics.Metric('server', 'mem_used')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: ids,
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-
-    tabs.push({
-      title: 'Memory Free',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new LinuxMetrics.Metric('server', 'mem_free')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: ids,
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
-
-    this.page = new Page(title, tabs);
+    this.page = new Page(title, tabFactory.getTabs());
     return this.page;
   }
 
@@ -525,169 +436,43 @@ export class IbmcloudFilesystemPage extends IbmcloudPage {
         };
       });
 
-      tabs.push({
-        title: 'Total',
+      const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.LINUX, 'fs', skytapItemIds);
+      const fsTabOptions = {
         help: {
           url: "https://xormon.com/filesystem-monitoring.php",
           text: "How it works?"
         },
-        content: [
+        label: 'Mounted on',
+        setAggregated: true,
+        properties: [
           {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              await new PowerMetrics.FsTotal().init()
-            ],
-            uuids: skytapItemIds,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'Mounted on',
-            properties: [
-              {
-                label: "Filesystem",
-                search: true,
-                values: filesystem_label
-              },
-              {
-                label: "System",
-                values: Object.fromEntries(
-                  lparLabels.map((item, index) => {
-                    return [
-                      skytapItemIds[index],
-                      {
-                        value: item.label,
-                        url: item.itemId !== "Unknown" ? URL.generate('ibmcloud', "powervm", item.itemId.replace("cloud_power_", "")) : undefined
-                      }
-                    ];
-                  })
-                )
-              }
-            ]
-          } as unknown as FourGraphBox,
-        ],
-      });
+            label: "Filesystem",
+            search: true,
+            values: filesystem_label
+          },
+          {
+            label: "System",
+            values: Object.fromEntries(
+              lparLabels.map((item, index) => {
+                return [
+                  skytapItemIds[index],
+                  {
+                    value: item.label,
+                    url: item.itemId !== "Unknown" ? URL.generate('ibmcloud', "powervm", item.itemId.replace("cloud_power_", "")) : undefined
+                  }
+                ];
+              })
+            )
+          }
+        ]
+      };
 
-      tabs.push({
-        title: 'Used',
-        help: {
-          url: "https://xormon.com/filesystem-monitoring.php",
-          text: "How it works?"
-        },
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              await new PowerMetrics.FsUsed().init()
-            ],
-            uuids: skytapItemIds,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'Mounted on',
-            properties: [
-              {
-                label: "Filesystem",
-                search: true,
-                values: filesystem_label
-              },
-              {
-                label: "System",
-                values: Object.fromEntries(
-                  lparLabels.map((item, index) => {
-                    return [
-                      skytapItemIds[index],
-                      {
-                        value: item.label,
-                        url: item.itemId !== "Unknown" ? URL.generate('ibmcloud', "powervm", item.itemId.replace("cloud_power_", "")) : undefined
-                      }
-                    ];
-                  })
-                )
-              }
-            ]
-          } as unknown as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Total', { metric: 'fs_total', type: CHART_TYPE.area, stacked: true, order: 1 }, fsTabOptions);
+      tabFactory.addTab('Used', { metric: 'fs_used', type: CHART_TYPE.area, stacked: true, order: 1 }, fsTabOptions);
+      tabFactory.addTab('Available', { metric: 'fs_available', type: CHART_TYPE.area, stacked: true, order: 1 }, fsTabOptions);
+      tabFactory.addTab('Usage %', { metric: 'fs_usage', type: CHART_TYPE.line, stacked: false, order: 1 }, fsTabOptions);
 
-      tabs.push({
-        title: 'Available',
-        help: {
-          url: "https://xormon.com/filesystem-monitoring.php",
-          text: "How it works?"
-        },
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              await new PowerMetrics.FsAvailable().init()
-            ],
-            uuids: skytapItemIds,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'Mounted on',
-            properties: [
-              {
-                label: "Filesystem",
-                search: true,
-                values: filesystem_label
-              },
-              {
-                label: "System",
-                values: Object.fromEntries(
-                  lparLabels.map((item, index) => {
-                    return [
-                      skytapItemIds[index],
-                      {
-                        value: item.label,
-                        url: item.itemId !== "Unknown" ? URL.generate('ibmcloud', "powervm", item.itemId.replace("cloud_power_", "")) : undefined
-                      }
-                    ];
-                  })
-                )
-              }
-            ]
-          } as unknown as FourGraphBox,
-        ],
-      });
-
-      tabs.push({
-        title: 'Usage %',
-        help: {
-          url: "https://xormon.com/filesystem-monitoring.php",
-          text: "How it works?"
-        },
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              await new PowerMetrics.FsUsage().init()
-            ],
-            uuids: skytapItemIds,
-            interval: GRAPH_INTERVAL.day,
-            aggregated: true,
-            label: 'Mounted on',
-            properties: [
-              {
-                label: "Filesystem",
-                search: true,
-                values: filesystem_label
-              },
-              {
-                label: "System",
-                values: Object.fromEntries(
-                  lparLabels.map((item, index) => {
-                    return [
-                      skytapItemIds[index],
-                      {
-                        value: item.label,
-                        url: item.itemId !== "Unknown" ? URL.generate('ibmcloud', "powervm", item.itemId.replace("cloud_power_", "")) : undefined
-                      }
-                    ];
-                  })
-                )
-              }
-            ]
-          } as unknown as FourGraphBox,
-        ],
-      });
+      tabs.push(...tabFactory.getTabs());
     }
 
     this.page = new Page(title, tabs);

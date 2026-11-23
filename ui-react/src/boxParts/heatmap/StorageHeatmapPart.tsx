@@ -1,9 +1,9 @@
 import { StorageHeatmapBox, StorageHeatmapItem, StorageHeatmapItemMetric, StorageHeatmapTier } from "@dto/pageResponse.dto";
 import { Button, Drawer, Tooltip, Typography } from "antd";
 import { FC, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import useSharedInterval from "src/hook/useSharedInterval";
-import { reloadPage } from "src/menu/left/SideNavBar";
+import { reloadPage } from "src/util/reloadPage";
 import { ColorUtil } from "src/util/ColorUtil";
 import HeatmapTableChildren from '../../content/configuration/heatmapTiers/components/HeatmapTierTableChildren/HeatmapTierTableChildren';
 import { GLOB } from "../../util/Glob";
@@ -40,7 +40,7 @@ const StorageHeatmapSingle: FC<StorageHeatmapProps> = props => {
       <table style={{ margin: 'auto' }}>
         <tbody>
           {tbl.map((row, index) => <tr key={index}>
-            {row.map((cell, idx) => <Tooltip key={cell.item_id} overlayClassName="xm-heatmap-tip"
+            {row.map((cell, idx) => <Tooltip key={cell.item_id} classNames={{ root: "xm-heatmap-tip" }}
               mouseLeaveDelay={0}
               title={<div>
                 {tipLine(cell.write)}
@@ -61,7 +61,7 @@ const StorageHeatmapSingle: FC<StorageHeatmapProps> = props => {
       </table>
     </div>
   </div>;
-}
+};
 
 function tipLine(metric: StorageHeatmapItemMetric) {
   return metric ? <div className="xm-heatmap-tip-line">
@@ -73,9 +73,9 @@ function tipLine(metric: StorageHeatmapItemMetric) {
 
 const StorageHeatmapPart: FC<BoxPart<StorageHeatmapBox>> = (props) => {
 
-  const { tabName } = props
+  const { tabName } = props;
 
-  const textFromTab = tabName === 'Pool' ? 'Pools' : 'Volumes'
+  const textFromTab = tabName === 'Pool' ? 'Pools' : 'Volumes';
 
   const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -96,6 +96,6 @@ const StorageHeatmapPart: FC<BoxPart<StorageHeatmapBox>> = (props) => {
     {Object.entries(props.box.tiers).map(([key, tier]) => <StorageHeatmapSingle key={key} title={key} {...tier}></StorageHeatmapSingle>)
     }
   </div>;
-}
+};
 
 export default StorageHeatmapPart;

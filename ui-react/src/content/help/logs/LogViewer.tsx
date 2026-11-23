@@ -14,7 +14,7 @@ interface Props {
 const LogViewer = ({ viewerData, path }: Props) => {
   const [data, setData] = useState<string>(' ');
   const [linesCount, setLinesCount] = useState(50);
-  const lastUpdate = useRef<string>();
+  const lastUpdate = useRef<string>(undefined);
   const [trigger, setTrigger] = useState(false);
   const [loading, setLoading] = useState(true);
 

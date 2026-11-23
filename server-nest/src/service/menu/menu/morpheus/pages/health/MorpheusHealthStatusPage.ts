@@ -1,7 +1,7 @@
-import { Tab, Box } from '@xormon/common/pageResponse.dto';
+import { Tab, Box } from '@dto/pageResponse.dto';
 import { MorpheusPage } from '../../base/MorpheusPage';
-import { HealthStatus, ParentColumnSpec } from '../../../HealthStatus';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HealthStatus, ParentColumnSpec } from '@menu/menu/HealthStatus';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 
 const MANAGER: ParentColumnSpec = { subsystem: 'device', label: 'Manager' };
 

@@ -1,6 +1,6 @@
 # OpenStorMon 維運手冊
 
-本手冊適用於以 Docker Compose 部署的 OpenStorMon `2.3.21-osm.1`。安裝前置與完整
+本手冊的映像及一般維運範例以 OpenStorMon `2.3.21-osm.1` 為基準。2.4.30 的安裝與回退請查閱 [候選版手冊](upgrade/2.4/UPGRADE-ROLLBACK.md)，Hitachi 接入請查閱 [採集方式](../deployment/HITACHI-VSP.md)。安裝前置與完整
 離線匯入步驟見 [`deployment/README-DEPLOYMENT.md`](../deployment/README-DEPLOYMENT.md)。
 
 ## 1. 固定基準
@@ -81,7 +81,7 @@ sudo ./backup.sh
 
 ## 5. 還原演練與正式還原
 
-先在隔離測試環境演練。正式還原屬可能覆寫資料的操作，執行前必須確認正確的備份
+下列為 2.3.21 的既有還原流程；2.4 升級回退請依 [新目錄還原流程](upgrade/2.4/UPGRADE-ROLLBACK.md)。先在隔離測試環境演練。正式還原屬可能覆寫資料的操作，執行前必須確認正確的備份
 時間戳、變更核准、目前資料的保全方式及回復點。
 
 1. 驗證備份：
@@ -183,9 +183,13 @@ docker compose --env-file .env -f compose.yml exec -T timescaledb \
 4. 避免立刻提高設備帳號權限；先找出缺少的確切權限或連線條件。
 5. 修復後確認歷史缺口、告警恢復及 Dashboard 最新時間。
 
-### Hitachi VSP Export Tool／Java 採集故障與版本維護
+### Hitachi VSP 的 Ops Center 與 Direct 採集
 
-此項為選用設備接入方式，操作與掛載範例見 [部署文件的 Hitachi VSP 章節](../deployment/README-DEPLOYMENT.md#hitachi-vsp-選用接入外部-java-與-export-tool)。
+2.4.30 的 **Ops Center** 採集異常時，先檢查 Common Services 登入、Analyzer 是否有新資料、Configuration Manager 的設備 ID 與權限。既有 **Direct** 設備則使用下列 Java／Export Tool 排查步驟。切換前保存原設備設定與工具，切換後在同一設備確認歷史資料及新資料。[中英對照操作說明](../deployment/HITACHI-VSP.md)
+
+#### Direct：Export Tool／Java 採集故障與版本維護
+
+此項為選用設備接入方式，操作與掛載範例見 [部署文件的 Hitachi VSP 章節](../deployment/README-DEPLOYMENT.md#direct外部-java-與-export-tool)。
 
 1. **設備韌體變更或新增設備**：記錄機型、Microcode、Export Tool／Export Tool 2 與 Java 版本，先取得相容工具、保留舊版本目錄與可回復設定；不可假定新 Export Tool 向下相容。確認效能監控授權、必要設備角色與網路連線。
 2. **Runtime 無法執行**：使用 `docker compose --env-file .env -f compose.yml exec -T openstormon /opt/hitachi/java/jre8/bin/java -version`（依實際路徑調整）；核對 Java 架構、完整目錄、符號連結、相依函式庫及權限。遇 `UnsupportedClassVersionError`，先比對設備／Export Tool 的 Java 要求，不直接改用最新版 Java。

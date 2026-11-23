@@ -66,10 +66,11 @@ func reverseHexBytes(s string) string {
 	return b.String()
 }
 
-func (ls *LinuxServiceServer) GetMappingURL(hw_type string, serial string, label string, item_id string, bigEndian bool) string {
+func (ls *LinuxServiceServer) GetMappingURL(hw_type string, serial string, label string, lparID string, item_id string, bigEndian bool) string {
 	base := strings.TrimRight(ls.appConfig.MappingURL, "/")
 	if hw_type == "power" && label != "" && serial != "" {
-		return fmt.Sprintf("%s/power/%s/%s", base, serial, label)
+		// metrics-server route: /power/:serial/:label/:lpar_id (findPowerVm)
+		return fmt.Sprintf("%s/power/%s/%s/%s", base, url.PathEscape(serial), url.PathEscape(label), url.PathEscape(lparID))
 	}
 	//split item_id by _ and take the last part as the id (drops the "Linux_" prefix)
 	parts := strings.Split(item_id, "_")
@@ -125,13 +126,7 @@ func (ls *LinuxServiceServer) ResolveAgentItemID(ctx context.Context, agentId st
 	return resp.Data
 }
 
-// FindMappedItem resolves the backend item mapped to an agent. When bigEndian
-// is true the UUID portion of the item_id is byte-swapped via
-// uuidBigEndianFormat before the lookup, to cope with VMware reporting the UUID
-// in the opposite byte order to what the agent reads from DMI.
-func (ls *LinuxServiceServer) FindMappedItem(ctx context.Context, req *pb.MappingRequest, bigEndian bool) (*MappingItem, error) {
-	//send http request to mapping service to get mapped item by serial and label
-	url := fmt.Sprintf("https://localhost:%s%s", ls.appConfig.MetricsServerPort, ls.GetMappingURL(req.HwType, req.ServerSerial, req.VmLabel, req.AgentId, bigEndian))
+func (ls *LinuxServiceServer) fetchMappingItem(ctx context.Context, url string, subject string) (*MappingItem, error) {
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create mapping request: %v", err)
@@ -154,10 +149,40 @@ func (ls *LinuxServiceServer) FindMappedItem(ctx context.Context, req *pb.Mappin
 
 	// data is null (with a 200 status) when the agent isn't mapped yet.
 	if resp.Data == nil || resp.Data.ItemID == "" {
-		return nil, fmt.Errorf("no mapping found for agent %s", req.AgentId)
+		return nil, fmt.Errorf("no mapping found for %s", subject)
 	}
 
-	fmt.Printf("Mapping found for agent %s: item_id=%s, label=%s\n", req.AgentId, resp.Data.ItemID, resp.Data.Label)
-
 	return &MappingItem{item_id: resp.Data.ItemID, label: resp.Data.Label}, nil
+}
+
+func (ls *LinuxServiceServer) FindMappedItem(ctx context.Context, req *pb.MappingRequest, bigEndian bool) (*MappingItem, error) {
+	url := fmt.Sprintf("https://localhost:%s%s", ls.appConfig.MetricsServerPort, ls.GetMappingURL(req.HwType, req.ServerSerial, req.VmLabel, req.LparId, req.AgentId, bigEndian))
+	item, err := ls.fetchMappingItem(ctx, url, fmt.Sprintf("agent %s", req.AgentId))
+	if err != nil {
+		return nil, err
+	}
+
+	fmt.Printf("Mapping found for agent %s: item_id=%s, label=%s\n", req.AgentId, item.item_id, item.label)
+
+	return item, nil
+}
+
+func cloudProviderFor(cloudInstanceID string) string {
+	if strings.HasPrefix(strings.ToLower(cloudInstanceID), "i-") {
+		return "aws"
+	}
+	return "ibmcloud"
+}
+
+func (ls *LinuxServiceServer) FindMappedItemByCloudId(ctx context.Context, cloudInstanceID string) (*MappingItem, error) {
+	hwType := cloudProviderFor(cloudInstanceID)
+	url := fmt.Sprintf("https://localhost:%s%s", ls.appConfig.MetricsServerPort, ls.GetMappingURL(hwType, "", "", "", cloudInstanceID, false))
+	item, err := ls.fetchMappingItem(ctx, url, fmt.Sprintf("cloud instance %s", cloudInstanceID))
+	if err != nil {
+		return nil, err
+	}
+
+	fmt.Printf("Mapping found for cloud instance %s: item_id=%s, label=%s\n", cloudInstanceID, item.item_id, item.label)
+
+	return item, nil
 }

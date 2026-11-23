@@ -1,9 +1,13 @@
+@import './RuleVars.less';
+
 @gap: .5em;
+// one-row height of rule items: small control + vertical padding
+@rule-row-height: calc(var(--ant-control-height-sm) + 2 * @gap);
 @disableColor: var(--ant-color-text-secondary); // #d9d9d9;
 
 .mixin-border-with-radius() {
   border: 1px solid var(--ant-color-border);
-  border-radius: 2px;
+  border-radius: var(--ant-border-radius);
 }
 
 .xm-rule {
@@ -20,8 +24,16 @@
 
     .xm-select-wrapper {
 
-      &.ant-form-item-has-error {
-        border: 1px solid #ff4d4f;
+      position: relative;
+
+      &.ant-form-item-has-error::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        border: 1px solid var(--ant-color-error);
+        border-radius: 0 0 var(--ant-border-radius) var(--ant-border-radius);
+        pointer-events: none;
       }
     }
 
@@ -33,9 +45,14 @@
       padding-right: 0.25em;
 
       .xm-radio-select {
-        margin-right: 1.9em;
+        margin-right: @rule-delete-width;
         gap: 1em;
         display: flex;
+
+        .xm-btn-controller {
+          width: @rule-preview-width;
+          margin-left: calc((1em - @rule-preview-width) / 2);
+        }
       }
 
       .xm-radio-select,
@@ -80,17 +97,50 @@
       flex-direction: column;
       background: var(--ant-color-bg-container); //white;
       padding: @gap;
-      min-height: 2.5em;
+      box-sizing: border-box;
+      min-height: @rule-row-height;
       padding: @gap 0;
       padding-left: .5em;
+      justify-content: center;
+
+      // delete button column
+      .xm-regex-item>.ant-btn,
+      .xm-tag-item>.ant-btn {
+        flex: none;
+        width: @rule-delete-width;
+      }
 
       .xm-regex-item,
       .xm-tag-item .xm-tag-item-container {
         display: flex;
         padding-right: .25em;
 
-        .ant-input-group-compact {
+        .ant-space-compact {
           display: flex;
+          // stretch controls with different small-size heights to one row height
+          align-items: stretch;
+          height: var(--ant-control-height-sm);
+
+          // collapse adjacent borders - antd compact overlap lands on the input inside Form.Item, not on the flex item
+          &>.ant-form-item:not(:last-child) {
+            margin-inline-end: -1px;
+          }
+
+          // keep the overlapped border of focused or invalid control on top of its neighbour
+          // follows antd compact item z-index scale: base 2, focus 3, hover 4
+          &>.ant-form-item {
+            position: relative;
+            z-index: 2;
+
+            &.ant-form-item-has-error,
+            &:focus-within {
+              z-index: 3;
+            }
+
+            &:hover {
+              z-index: 4;
+            }
+          }
 
           .ant-form-item {
             width: 100%;
@@ -98,19 +148,35 @@
 
             .ant-form-item-row {
               flex: 1 1 auto;
+              height: 100%;
+
+              .ant-form-item-control {
+                height: 100%;
+              }
 
               .ant-form-item-control-input {
                 min-height: unset;
+                height: 100%;
+
+                .ant-form-item-control-input-content {
+                  height: 100%;
+                }
 
                 input {
                   z-index: 1;
+                  height: 100%;
+                }
+
+                .ant-select {
+                  height: 100%;
                 }
               }
             }
           }
 
           button {
-            width: 2.5em;
+            width: @rule-preview-width;
+            height: auto;
             background-color: var(--xm-bg-color-base); // #f7fafb;
           }
 
@@ -130,10 +196,6 @@
         }
 
         .xm-disabled-input button {
-          color: @disableColor;
-        }
-
-        .xm-disabled-delete {
           color: @disableColor;
         }
       }
@@ -181,15 +243,28 @@
           .ant-form-item-control-input-content {
             display: flex;
 
+            // full borders in antd state color, neighbours overlap by 1px like in the regex compact row
             .xm-tag-select {
               flex: 1;
-              border-top: 1px solid var(--ant-color-border);
-              border-bottom: 1px solid var(--ant-color-border);
-              border-left: 1px solid var(--ant-color-border);
+              position: relative;
+              z-index: 2;
+              border: 1px solid var(--ant-select-border-color);
 
-              &:first-child {
-                border-top-left-radius: 2px;
-                border-bottom-left-radius: 2px;
+              &:not(.xm-tag-select ~ .xm-tag-select) {
+                border-top-left-radius: var(--ant-border-radius-sm);
+                border-bottom-left-radius: var(--ant-border-radius-sm);
+              }
+
+              &~.xm-tag-select {
+                margin-left: -1px;
+              }
+
+              &.ant-select-focused {
+                z-index: 3;
+              }
+
+              &:hover {
+                z-index: 4;
               }
             }
 
@@ -197,12 +272,19 @@
           }
 
           button {
+            position: relative;
+            z-index: 2;
+            margin-left: -1px;
             height: 100%;
             border: 1px solid var(--ant-color-border);
-            border-top-right-radius: 2px;
-            border-bottom-right-radius: 2px;
-            width: 2.5em;
+            border-top-right-radius: var(--ant-border-radius-sm);
+            border-bottom-right-radius: var(--ant-border-radius-sm);
+            width: @rule-preview-width;
             background-color: var(--xm-bg-color-base); // var(--xm-bg-color-light); // #f7fafb;
+
+            &:hover {
+              z-index: 4;
+            }
           }
 
         }
@@ -211,13 +293,24 @@
           border: none;
 
           .ant-form-item-control-input-content {
-            .xm-normal-state {
-              border-left: 1px solid var(--ant-color-border);
+
+            // only empty selects and tag value are marked as invalid (antd status-error colors incl. hover/focus),
+            .xm-normal-state:not(.xm-error-able) {
+              --ant-select-border-color: var(--ant-color-border);
+
+              &:hover {
+                --ant-select-border-color: var(--ant-select-hover-border-color);
+              }
+
+              &.ant-select-focused {
+                --ant-select-border-color: var(--ant-select-active-border-color);
+                box-shadow: 0 0 0 var(--ant-control-outline-width) var(--ant-select-active-outline-color);
+              }
             }
 
             .xm-unset,
             .xm-error-able {
-              border: 1px solid #ff4d4f;
+              z-index: 3;
             }
           }
 
@@ -241,31 +334,78 @@
 
 .xm-items-loading,
 .xm-tags-container {
-  min-height: 2.8em;
+  // same as .xm-rule-filter-regex row to avoid layout shift on mode switch
+  min-height: @rule-row-height;
 }
 
 // --- Closeable Tags Container  --- //
 .xm-tags-container {
+  box-sizing: border-box;
   display: flex;
   gap: .25em;
   flex-wrap: wrap;
   padding: .5em;
+  background-color: var(--xm-bg-secondary);
+
+
+  .ant-tag {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    border: 1px solid var(--ant-color-border);
+    background-color: var(--xm-bg-secondary);
+    height: fit-content;
+    line-height: calc(var(--ant-control-height-sm) - 2px);
+    margin-right: 0;
+
+    // ellipsized label + a non-truncating '(deleted)' marker + close button
+    .xm-tag-content {
+      display: flex;
+      align-items: center;
+      min-width: 0;
+
+      // the '(deleted)' marker lives outside the ellipsized label so it stays visible
+      &.deleted::after {
+        flex: none;
+        margin-left: .25em;
+        color: var(--ant-color-error);
+        content: '(deleted)';
+        white-space: nowrap;
+      }
+    }
+
+    .xm-tag-label {
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    // avoid a second marker from the label's own ::after inside tags
+    .xm-item-label.deleted::after {
+      content: none;
+    }
+  }
 
   .xm-item-tag.disabled {
     color: @disableColor;
-  }
-
-  .ant-tag {
-    height: fit-content;
-    margin-right: 0;
   }
 }
 
 // --- Modals --- //
 .xm-select-modal form {
   .xm-select-controls {
+    position: relative;
     display: flex;
+    gap: @gap;
     margin-bottom: 1em;
+
+    // dropdown stretches from the input to just before the modal OK/Cancel buttons
+    // !important - antd sets inline inset and min-width (= input width)
+    .xm-tree-select-popup {
+      right: 9em !important;
+      min-width: 0 !important;
+    }
 
     div:first-of-type {
       min-width: 12em;
@@ -279,7 +419,6 @@
   .xm-tags-container {
     .mixin-border-with-radius();
     width: 100%;
-    min-width: 30em;
     padding: .5em;
     min-height: 2.5em;
   }
@@ -298,6 +437,11 @@
 
 .xm-item-root-parent {
   color: var(--ant-color-text-secondary); // rgba(0, 0, 0, 0.25)
+}
+
+.xm-item-label.deleted::after {
+  color: var(--ant-color-error);
+  content: ' (deleted)';
 }
 
 // --- Buttons --- //

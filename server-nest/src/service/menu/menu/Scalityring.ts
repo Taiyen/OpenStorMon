@@ -1,12 +1,12 @@
-import { Page, Tab, TextBox } from '@xormon/common/pageResponse.dto';
+import { Page, Tab, TextBox } from '@dto/pageResponse.dto';
 import { getDataSource } from "@xormon/config/dataSource";
 import { StorConfigurationPage } from "./Stor";
-import { BOX_TYPE, TEXT_STYLE_CLASS, UNIT_PREFIX } from "@xormon/common/constants/pageResponse.constants";
+import { BOX_TYPE, TEXT_STYLE_CLASS, UNIT_PREFIX } from "@const/pageResponse.constants";
 import { Table } from "./Table";
-import { ItemProperty } from "@xormon/entity/itemProperty.entity";
-import { HwTypeKey } from "@xormon/common/constants/hwTypeKey.constants";
+import { ItemProperty } from "@entity/itemProperty.entity";
+import { HwTypeKey } from "@const/hwTypeKey.constants";
 import { URL } from './URL';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 
 function makeHeader(text): TextBox {
   return {
@@ -73,7 +73,7 @@ export class ScalityringConfigurationPage extends StorConfigurationPage {
       .addHeader({ value: 'Scality Version' })
       .addHeader({ value: 'CPU Count' })
       .addHeader({ value: 'CPU Model' })
-      .addHeader({ value: 'RAM', unit: UNIT.bytes, number: true, decimal: 1, prefix: UNIT_PREFIX.gibi, multiplier: 1024 })      
+      .addHeader({ value: 'RAM', unit: UNIT.bytes, number: true, decimal: 1, prefix: UNIT_PREFIX.gibi, multiplier: 1024 })
       .addHeader({ value: 'Server Type' })
 
     const diskTable = new Table()

@@ -1,11 +1,11 @@
 import { CommvaultPage } from '../../base/CommvaultPage';
-import { Tab, Box, TextBox } from '@xormon/common/pageResponse.dto';
-import { BOX_TYPE } from '@xormon/common/constants/pageResponse.constants';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
+import { BOX_TYPE } from '@const/pageResponse.constants';
 import { Table, ITableColumn } from '@xormon/service/menu/menu/Table';
 import { URL } from '@xormon/service/menu/menu/URL';
 import { Request } from 'express';
 import { agentSubsystem, instanceSubsystem, clientSubsystem } from '../../config';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 
 /**
  * Client Item Page - displays tabs for individual client

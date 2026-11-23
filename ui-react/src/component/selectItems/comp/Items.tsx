@@ -1,5 +1,5 @@
 import { FormProviderProps } from 'antd/es/form/context';
-import { useContext } from 'react';
+import { useContext, type JSX } from 'react';
 import { GLOB } from 'src/util/Glob';
 import useSelectModal from '../hook/useSelectModal';
 import { RuleContext } from '../XmRule';

@@ -132,10 +132,26 @@ sub collect {
   debug_print("1","connection status: END");
 
   #
-  # perf data
+  # collect perf and conf data (conf only once per hour)
   #
   collect_perf();
-  check_ports();
+  if ( $cfg_time ) {
+    collect_conf();
+  }
+  check_ports(); # after collect_conf, so duplicate ports are removed including their conf data
+
+  #
+  # send conf data before perf data
+  #
+  if ( $cfg_time ) {
+    send_conf();
+
+    $device_data->{last_conf_timestamp} = time();
+  }
+
+  #
+  # send perf data
+  #
   my $perf_out = prepare_perf();
   my $rc       = $xormon->saveJSON2($perf_out);
   my $status   = "error";
@@ -171,16 +187,6 @@ sub collect {
   # health status
   #
   health_status();
-
-  #
-  # conf data
-  #
-  if ( $cfg_time ) {
-    collect_conf();
-    send_conf();
-
-    $device_data->{last_conf_timestamp} = time();
-  }
 
   #
   # events

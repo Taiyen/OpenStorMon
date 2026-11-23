@@ -1,4 +1,4 @@
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { RedfishMenu, RedfishPage } from './Redfish';
 
 export namespace Didrac {

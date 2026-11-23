@@ -1,50 +1,33 @@
-# syntax=docker/dockerfile:1.7
-ARG XORMON_BASE_IMAGE=xormon:2.3.21
-
-FROM node:24-bookworm AS builder
-ARG SOURCE_DATE_EPOCH=1788307200
-ARG OPENSTORMON_BUILD_VERSION=2.3.21-osm.1
+# syntax=docker/dockerfile:1
+ARG XORMON_BASE_IMAGE=xorux/xormon-ng@sha256:7b7a0960e5476fd5b01b049c78a5fc98e63056ab3798d88e2c2be32cac5589c5
+FROM ${XORMON_BASE_IMAGE} AS builder
+USER 0
+ARG OPENSTORMON_BUILD_VERSION
+ARG SOURCE_DATE_EPOCH
 WORKDIR /src
-
 COPY common ./common
 COPY server-nest ./server-nest
 COPY ui-react ./ui-react
+RUN --mount=type=cache,target=/root/.npm cd server-nest && npm ci --include=dev --no-audit --no-fund && npm run build
+RUN --mount=type=cache,target=/root/.npm cd ui-react && npm ci --include=dev --no-audit --no-fund && npm run build
 
-RUN --mount=type=cache,target=/root/.npm \
-    cd /src/server-nest \
-    && npm ci \
-    && npm run build
-
-RUN --mount=type=cache,target=/root/.npm \
-    cd /src/ui-react \
-    && npm ci \
-    && SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
-       OPENSTORMON_BUILD_VERSION="$OPENSTORMON_BUILD_VERSION" \
-       npm run build
-
-RUN install -d -m 0750 /runtime-home \
-    && install -d -m 0700 /runtime-home/.pm2 /runtime-home/.ssh
-
-FROM ${XORMON_BASE_IMAGE} AS runtime
-
-ARG OPENSTORMON_BUILD_VERSION=2.3.21-osm.1
+FROM ${XORMON_BASE_IMAGE}
+ARG XORMON_BASE_IMAGE
+ARG OPENSTORMON_BUILD_VERSION
 LABEL org.opencontainers.image.title="OpenStorMon" \
       org.opencontainers.image.version="$OPENSTORMON_BUILD_VERSION" \
       org.opencontainers.image.licenses="GPL-3.0-or-later" \
-      org.opencontainers.image.description="Independent GPLv3-or-later derivative of XorMon; no official Xorux support" \
       org.opencontainers.image.source="https://github.com/Taiyen/OpenStorMon" \
-      org.opencontainers.image.authors="Taiyen H" \
-      org.opencontainers.image.base.name="xormon:2.3.21"
-
+      org.opencontainers.image.base.name="$XORMON_BASE_IMAGE"
 ENV OPENSTORMON_DISTRIBUTION=independent
-
-COPY --from=builder --chown=1001:1001 /runtime-home/ /home/xormon/
-RUN rm -rf /app/server-nest/dist /app/server-nest/client
-COPY --from=builder /src/server-nest/dist /app/server-nest/dist
-COPY --from=builder /src/ui-react/build /app/server-nest/client
-COPY LICENSE /app/LICENSE
-COPY COPYRIGHT /app/COPYRIGHT
-COPY NOTICE /app/NOTICE
-COPY MODIFICATIONS.md /app/MODIFICATIONS.md
-COPY PROVENANCE.md /app/PROVENANCE.md
-COPY THIRD_PARTY_NOTICES.md /app/THIRD_PARTY_NOTICES.md
+RUN rm -rf /app/server-nest/dist /app/server-nest/client \
+    && rm -rf /app/server-nest/node_modules/handlebars \
+    && install -d -m 0700 -o 1001 -g 1001 /home/xormon/.ssh
+COPY --from=builder /src/server-nest/dist/ /app/server-nest/dist/
+COPY --from=builder --chown=1001:0 /src/ui-react/build/ /app/server-nest/client/
+# Keep upstream native dependencies and the process manager.
+# Install the narrowly scoped Handlebars security update from the locked builder.
+COPY --from=builder /src/server-nest/node_modules/handlebars/ /app/server-nest/node_modules/handlebars/
+RUN node -e 'const assert=require("node:assert/strict"); const h=require("./node_modules/handlebars"); assert.equal(h.VERSION,"4.7.10"); assert.equal(h.compile("ready {{name}}")({name:"OpenStorMon"}),"ready OpenStorMon")'
+COPY --from=builder /src/server-nest/package.json /app/server-nest/package.json
+COPY LICENSE COPYRIGHT NOTICE MODIFICATIONS.md PROVENANCE.md THIRD_PARTY_NOTICES.md /app/

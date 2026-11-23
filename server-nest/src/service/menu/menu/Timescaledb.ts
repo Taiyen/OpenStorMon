@@ -1,16 +1,17 @@
-import { BOX_TYPE, CHART_TYPE, GRAPH_INTERVAL, UNIT_PREFIX } from '@xormon/common/constants/pageResponse.constants';
-import { MenuItem, MenuLink } from '@xormon/common/menuResponse.dto';
-import { ChartType, FourGraphBox, GraphBaseInterval, HtmlTextBox, Metric, MultiGraphBox, Page, Tab, TableBox } from '@xormon/common/pageResponse.dto';
+import { BOX_TYPE, CHART_TYPE, GRAPH_INTERVAL, UNIT_PREFIX } from '@const/pageResponse.constants';
+import { MenuItem, MenuLink } from '@dto/menuResponse.dto';
+import { ChartType, FourGraphBox, GraphBaseInterval, HtmlTextBox, Metric, MultiGraphBox, Page, SubTab, Tab, TableBox } from '@dto/pageResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { Color } from '@const/color.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants';import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
+import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { In, Not } from 'typeorm';
 import { HeaderDefinition, Table } from './Table';
-import { SHORTCUT, UNIT } from "../../../common/constants/subsystemMetricsResponse.constants";
+import { SHORTCUT, UNIT } from "@const/subsystemMetricsResponse.constants";
 
 // menu folders
 export class TimescaledbFolder {
@@ -180,14 +181,24 @@ export class TimescaledbSelfmonitoringPage extends TimescaledbSingleItemPage {
         } as FourGraphBox,
       ],
     });
-    let tabs = [];
-    tabs.push({
-      title: 'Size',
+    sizeSubtabs.push({
+      title: 'Disk',
+      tabId: 'db-disk',
       content: [
+        {
+          type: BOX_TYPE.FourGraphBox,
+          metrics: [
+            await new TimescaledbMetrics.Metric('db', 'diskused').getGraph(CHART_TYPE.area, true, 0, Color.metric.data.capacity.used),
+            await new TimescaledbMetrics.Metric('db', 'diskfree').getGraph(CHART_TYPE.area, true, 1, Color.metric.data.capacity.free),
+            await new TimescaledbMetrics.Metric('db', 'disktotal').getGraph(CHART_TYPE.line, false, 2, Color.metric.data.capacity.total),
+          ],
+          uuids: [uuid],
+          aggregated: false,
+        } as FourGraphBox,
       ],
-      subTabs: sizeSubtabs
     });
-    tabs.push({
+    let dbSubtabs: SubTab[] = [...sizeSubtabs];
+    dbSubtabs.push({
       title: 'Sessions',
       content: [
         {
@@ -204,9 +215,37 @@ export class TimescaledbSelfmonitoringPage extends TimescaledbSingleItemPage {
           uuids: [uuid],
           aggregated: false,
         } as FourGraphBox,
+        {
+          type: BOX_TYPE.FourGraphBox,
+          metrics: [
+            await new TimescaledbMetrics.Metric('db', 'sessions').getGraph(CHART_TYPE.line, false, 3),
+            await new TimescaledbMetrics.Metric('db', 'sessionsabandoned').getGraph(CHART_TYPE.line, false, 2),
+            await new TimescaledbMetrics.Metric('db', 'sessionsfatal').getGraph(CHART_TYPE.line, false, 1),
+            await new TimescaledbMetrics.Metric('db', 'sessionskilled').getGraph(CHART_TYPE.line, false, 0),
+          ],
+          uuids: [uuid],
+          aggregated: false,
+        } as FourGraphBox,
+        {
+          type: BOX_TYPE.FourGraphBox,
+          metrics: [
+            await new TimescaledbMetrics.Metric('db', 'activetime').getGraph(CHART_TYPE.line, false, 1),
+            await new TimescaledbMetrics.Metric('db', 'idleintransactiontime').getGraph(CHART_TYPE.line, false, 0),
+          ],
+          uuids: [uuid],
+          aggregated: false,
+        } as FourGraphBox,
+        {
+          type: BOX_TYPE.FourGraphBox,
+          metrics: [
+            await new TimescaledbMetrics.Metric('db', 'connectionratio').getGraph(CHART_TYPE.area, false, 0),
+          ],
+          uuids: [uuid],
+          aggregated: false,
+        } as FourGraphBox,
       ],
     });
-    tabs.push({
+    dbSubtabs.push({
       title: 'Txn',
       content: [
         {
@@ -220,7 +259,7 @@ export class TimescaledbSelfmonitoringPage extends TimescaledbSingleItemPage {
         } as FourGraphBox,
       ],
     });
-    tabs.push({
+    dbSubtabs.push({
       title: 'Locks',
       content: [
         {
@@ -233,6 +272,187 @@ export class TimescaledbSelfmonitoringPage extends TimescaledbSingleItemPage {
             await new TimescaledbMetrics.Metric('db', 'tuple').getGraph(CHART_TYPE.line, false, 4, Color.timescaleDb.metric.locks.tuple),
             await new TimescaledbMetrics.Metric('db', 'object').getGraph(CHART_TYPE.line, false, 5, Color.timescaleDb.metric.locks.object),
             await new TimescaledbMetrics.Metric('db', 'userlock').getGraph(CHART_TYPE.line, false, 6, Color.timescaleDb.metric.locks.userlock),
+            await new TimescaledbMetrics.Metric('db', 'lockwaiters_max').getGraph(CHART_TYPE.line, false, 7),
+          ],
+          uuids: [uuid],
+          aggregated: false,
+        } as FourGraphBox,
+      ],
+    });
+    dbSubtabs.push({
+      title: 'Tuples',
+      content: [
+        {
+          type: BOX_TYPE.FourGraphBox,
+          metrics: [
+            await new TimescaledbMetrics.Metric('db', 'tupreturned').getGraph(CHART_TYPE.line, false, 4),
+            await new TimescaledbMetrics.Metric('db', 'tupfetched').getGraph(CHART_TYPE.line, false, 3),
+            await new TimescaledbMetrics.Metric('db', 'tupinserted').getGraph(CHART_TYPE.line, false, 2),
+            await new TimescaledbMetrics.Metric('db', 'tupupdated').getGraph(CHART_TYPE.line, false, 1),
+            await new TimescaledbMetrics.Metric('db', 'tupdeleted').getGraph(CHART_TYPE.line, false, 0),
+          ],
+          uuids: [uuid],
+          aggregated: false,
+        } as FourGraphBox,
+      ],
+    });
+    dbSubtabs.push({
+      title: 'IO',
+      content: [
+        {
+          type: BOX_TYPE.FourGraphBox,
+          metrics: [
+            await new TimescaledbMetrics.Metric('db', 'blksread').getGraph(CHART_TYPE.line, false, 1),
+            await new TimescaledbMetrics.Metric('db', 'blkshit').getGraph(CHART_TYPE.line, false, 0),
+          ],
+          uuids: [uuid],
+          aggregated: false,
+        } as FourGraphBox,
+        {
+          type: BOX_TYPE.FourGraphBox,
+          metrics: [
+            await new TimescaledbMetrics.Metric('db', 'blkreadtime').getGraph(CHART_TYPE.line, false, 1),
+            await new TimescaledbMetrics.Metric('db', 'blkwritetime').getGraph(CHART_TYPE.line, false, 0),
+          ],
+          uuids: [uuid],
+          aggregated: false,
+        } as FourGraphBox,
+        {
+          type: BOX_TYPE.FourGraphBox,
+          metrics: [
+            await new TimescaledbMetrics.Metric('db', 'checkpointwritetime').getGraph(CHART_TYPE.line, false, 1),
+            await new TimescaledbMetrics.Metric('db', 'checkpointsynctime').getGraph(CHART_TYPE.line, false, 0),
+          ],
+          uuids: [uuid],
+          aggregated: false,
+        } as FourGraphBox,
+        // block IO latency, disabled until track_io_timing=on is on, waiting for nex appliance to force these metrics
+        // {
+        //   type: BOX_TYPE.FourGraphBox,
+        //   metrics: [
+        //     await new TimescaledbMetrics.Metric('db', 'readlatency').getGraph(CHART_TYPE.line, false, 2, Color.metric.data.latency.read),
+        //     await new TimescaledbMetrics.Metric('db', 'writelatency').getGraph(CHART_TYPE.line, false, 1, Color.metric.data.latency.write),
+        //     await new TimescaledbMetrics.Metric('db', 'totallatency').getGraph(CHART_TYPE.line, false, 0),
+        //   ],
+        //   uuids: [uuid],
+        //   aggregated: false,
+        // } as FourGraphBox,
+      ],
+    });
+    dbSubtabs.push({
+      title: 'WAL',
+      content: [
+        {
+          type: BOX_TYPE.FourGraphBox,
+          metrics: [
+            await new TimescaledbMetrics.Metric('db', 'walbytes').getGraph(CHART_TYPE.area, false, 1),
+            await new TimescaledbMetrics.Metric('db', 'slotretainedbytes').getGraph(CHART_TYPE.line, false, 0),
+          ],
+          uuids: [uuid],
+          aggregated: false,
+        } as FourGraphBox,
+        {
+          type: BOX_TYPE.FourGraphBox,
+          metrics: [
+            await new TimescaledbMetrics.Metric('db', 'archiverfailedcount').getGraph(CHART_TYPE.line, false, 1),
+            await new TimescaledbMetrics.Metric('db', 'inactiveslots').getGraph(CHART_TYPE.line, false, 0),
+          ],
+          uuids: [uuid],
+          aggregated: false,
+        } as FourGraphBox,
+      ],
+    });
+    dbSubtabs.push({
+      title: 'Activity age',
+      content: [
+        {
+          type: BOX_TYPE.FourGraphBox,
+          metrics: [
+            await new TimescaledbMetrics.Metric('db', 'maxqueryage_max').getGraph(CHART_TYPE.line, false, 2),
+            await new TimescaledbMetrics.Metric('db', 'maxtxnage_max').getGraph(CHART_TYPE.line, false, 1),
+            await new TimescaledbMetrics.Metric('db', 'maxidletxnage_max').getGraph(CHART_TYPE.line, false, 0),
+          ],
+          uuids: [uuid],
+          aggregated: false,
+        } as FourGraphBox,
+      ],
+    });
+    dbSubtabs.push({
+      title: 'Vacuum',
+      content: [
+        {
+          type: BOX_TYPE.FourGraphBox,
+          metrics: [
+            await new TimescaledbMetrics.Metric('db', 'deadtuples').getGraph(CHART_TYPE.line, false, 0),
+          ],
+          uuids: [uuid],
+          aggregated: false,
+        } as FourGraphBox,
+        {
+          type: BOX_TYPE.FourGraphBox,
+          metrics: [
+            await new TimescaledbMetrics.Metric('db', 'oldestxminage').getGraph(CHART_TYPE.line, false, 0),
+          ],
+          uuids: [uuid],
+          aggregated: false,
+        } as FourGraphBox,
+        {
+          type: BOX_TYPE.FourGraphBox,
+          metrics: [
+            await new TimescaledbMetrics.Metric('db', 'vacuumsrunning').getGraph(CHART_TYPE.line, false, 0),
+          ],
+          uuids: [uuid],
+          aggregated: false,
+        } as FourGraphBox,
+        {
+          type: BOX_TYPE.FourGraphBox,
+          metrics: [
+            await new TimescaledbMetrics.Metric('db', 'frozenxidage').getGraph(CHART_TYPE.line, false, 0),
+          ],
+          uuids: [uuid],
+          aggregated: false,
+        } as FourGraphBox,
+        (await gen_table('deadtuples', 'selfmonitdb', {
+          'Namespace': 'Namespace',
+          'Name': 'Name',
+          'Dead tuples': 'Dead tuples',
+          'Live tuples': 'Live tuples',
+          'Last vacuum': 'Last vacuum'
+        })).generateBox(),
+      ],
+    });
+    dbSubtabs.push({
+      title: 'Health',
+      content: [
+        {
+          type: BOX_TYPE.FourGraphBox,
+          metrics: [
+            await new TimescaledbMetrics.Metric('db', 'checksumfailures').getGraph(CHART_TYPE.line, false, 3),
+            await new TimescaledbMetrics.Metric('db', 'invalidindexes').getGraph(CHART_TYPE.line, false, 2),
+            await new TimescaledbMetrics.Metric('db', 'preparedxacts').getGraph(CHART_TYPE.line, false, 1),
+            await new TimescaledbMetrics.Metric('db', 'resetdetected').getGraph(CHART_TYPE.line, false, 0),
+          ],
+          uuids: [uuid],
+          aggregated: false,
+        } as FourGraphBox,
+      ],
+    });
+    dbSubtabs.push({
+      title: 'Timescale jobs',
+      content: [
+        {
+          type: BOX_TYPE.FourGraphBox,
+          metrics: [
+            await new TimescaledbMetrics.Metric('db', 'failedjobs').getGraph(CHART_TYPE.line, false, 1),
+            await new TimescaledbMetrics.Metric('db', 'runningjobs').getGraph(CHART_TYPE.line, false, 0),
+          ],
+          uuids: [uuid],
+          aggregated: false,
+        } as FourGraphBox,
+        {
+          type: BOX_TYPE.FourGraphBox,
+          metrics: [
+            await new TimescaledbMetrics.Metric('db', 'totalfailures').getGraph(CHART_TYPE.line, false, 0),
           ],
           uuids: [uuid],
           aggregated: false,
@@ -246,10 +466,11 @@ export class TimescaledbSelfmonitoringPage extends TimescaledbSingleItemPage {
       'Type': 'Type',
       'Size': 'Size[MiB]',
       'Pages': 'Pages',
-      'Rows': 'Rows'
+      'Rows': 'Rows',
+      'Dead tuples': 'Dead tuples'
     });
 
-    tabs.push({
+    dbSubtabs.push({
       title: 'Relations',
       content: [serverTable.generateBox()],
     });
@@ -271,7 +492,7 @@ export class TimescaledbSelfmonitoringPage extends TimescaledbSingleItemPage {
       'wal_sync_method': 'WAL sync method',
     });
 
-    tabs.push({
+    dbSubtabs.push({
       title: 'DB configuration',
       content: [mainConf.generatePivotBox()],
     });
@@ -279,7 +500,7 @@ export class TimescaledbSelfmonitoringPage extends TimescaledbSingleItemPage {
 
     let result = await getXormonDBAdvisor();
 
-    tabs.push({
+    dbSubtabs.push({
       title: 'Advisor',
       content: [
         result.table,
@@ -299,7 +520,11 @@ export class TimescaledbSelfmonitoringPage extends TimescaledbSingleItemPage {
       ],
     });
 
-
+    const tabs: Tab[] = [{
+      title: 'Database',
+      content: [],
+      subTabs: dbSubtabs,
+    }];
     this.page = new Page(title, tabs);
     return this.page;
   }
@@ -380,7 +605,7 @@ async function getXormonDBAdvisor(): Promise<{ table: TableBox, psql: string; }>
     const presentableRecommended = makeValuePresentable(param.recommended);
     const presentabeCurrent = makeValuePresentable(parsedCurrent);
     const differs = presentabeCurrent !== presentableRecommended;
-    const rawBg = differs ? '#f8d7da' : undefined;
+    const rawBg = differs ? Color.table.background.differs : undefined;
     table.addRow([
       { order: 0, value: param.parameter },
       { order: 1, value: presentabeCurrent, bgColor: rawBg },
@@ -452,7 +677,7 @@ function parsePGValue(value: string): number | string {
   return trimmed;
 }
 
-async function gen_table(tableType: string, id: string, dict) {
+async function gen_table(tableType: string, id: string, dict, sortIndex: number = 0, sortRev: boolean = true) {
   const itemsPropertiesRepository = getDataSource().getRepository(ItemProperty);
 
   // Server
@@ -487,7 +712,7 @@ async function gen_table(tableType: string, id: string, dict) {
       }
       serverTable.addRow(row);
     }
-    serverTable.sortByIndex(0, true);
+    serverTable.sortByIndex(sortIndex, sortRev);
     return serverTable;
   } else {
     let row = [];

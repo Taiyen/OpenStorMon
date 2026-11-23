@@ -1,7 +1,7 @@
 import { TapeLibraryChartGanttPage, ChartConfig } from './TapeLibraryChartGanttPage';
 import { Request } from 'express';
-import { Metric, FourGraphBox } from '@xormon/common/pageResponse.dto';
-import { CHART_TYPE } from '@xormon/common/constants/pageResponse.constants';
+import { Metric, FourGraphBox } from '@dto/pageResponse.dto';
+import { CHART_TYPE } from '@const/pageResponse.constants';
 import { Color } from '@const/color.constants';
 
 /**

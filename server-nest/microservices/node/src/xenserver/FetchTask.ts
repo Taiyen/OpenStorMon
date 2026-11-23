@@ -52,7 +52,7 @@ export class FetchTask extends Task {
       const savedPoolData = await this.loadPoolData(logger);
 
       // Resolve the current pool master ────────────────────────────
-      const configuredHost = xenserverProps.host;
+      const configuredHost = +xenserverProps.port && +xenserverProps.port !== 443 ? `${xenserverProps.host}:${xenserverProps.port}` : xenserverProps.host;
       const resolvedMaster = await this.resolveCurrentMaster(
         configuredHost,
         savedPoolData,

@@ -1,20 +1,24 @@
 {
   "name": "openstormon-backend",
-  "version": "2.3.21-osm.1",
-  "description": "OpenStorMon backend, derived from XorMon 2.3.21",
+  "version": "2.4.30-osm.1",
+  "description": "OpenStorMon, based on XorMon 2.4.30",
   "author": "Taiyen H; original work by Xorux",
   "private": true,
-  "license": "GPL-3.0-or-later",
+  "license": "GPLv3",
   "bin": "./dist/main.js",
   "scripts": {
     "prebuild": "rimraf dist",
     "build": "nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
-    "start": "pm2 start ecosystem.config.js",
+    "start": "node dist/process-manager/index.js",
+    "pm:status": "node dist/process-manager/cli.js status",
+    "pm:watch": "node dist/process-manager/cli.js watch",
+    "pm:stop": "node dist/process-manager/cli.js stop",
+    "pm:logs": "node dist/process-manager/cli.js logs",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch --inspect",
-    "start:prod": "node dist/verify.js && ((pm2 delete all && pm2 start production.config.js) || pm2 start production.config.js) && pm2 save && pm2 startup",
-    "start:runtime": "node dist/verify.js && pm2-runtime production.config.js",
+    "start:prod": "node dist/verify.js && node dist/process-manager/cli.js start-bg",
+    "start:runtime": "node dist/verify.js && mkdir -p logs files && XORMON_LOG_STDOUT=1 node dist/process-manager/index.js",
     "typeorm": "node --require ts-node/register ./node_modules/typeorm/cli.js -d */config/migration.config.js",
     "typeorm:migration:run": "npm run typeorm -- migration:run -t each",
     "typeorm:migration:revert": "npm run typeorm -- migration:revert",
@@ -29,6 +33,12 @@
     "redocly:build": "npx redocly build-docs openapi.yaml --output=client/openapi.html"
   },
   "dependencies": {
+    "@aws-sdk/client-api-gateway": "^3.1064.0",
+    "@aws-sdk/client-cloudwatch": "^3.1064.0",
+    "@aws-sdk/client-ec2": "^3.1064.0",
+    "@aws-sdk/client-lambda": "^3.1064.0",
+    "@aws-sdk/client-rds": "^3.1064.0",
+    "@aws-sdk/client-sts": "^3.1064.0",
     "@cfworker/json-schema": "^4.1.1",
     "@modelcontextprotocol/sdk": "^1.25.2",
     "@nestjs/axios": "^4.0.1",
@@ -48,7 +58,7 @@
     "@nestjs/websockets": "^11.1.12",
     "@types/socket.io": "^3.0.2",
     "@types/ws": "^8.18.1",
-    "axios": "^1.17.0",
+    "axios": "^1.19.0",
     "bcryptjs": "^3.0.3",
     "canvas": "^3.2.1",
     "class-transformer": "^0.5.1",
@@ -63,17 +73,18 @@
     "express-session": "^1.18.2",
     "fast-xml-parser": "^5.3.6",
     "fs-extra": "^11.3.3",
-    "handlebars": "^4.7.8",
+    "handlebars": "4.7.10",
+    "http-proxy": "^1.18.1",
     "joi": "^18.0.2",
     "jsonwebtoken": "^9.0.3",
     "ldapts": "^8.1.3",
     "mongodb": "^6.21.0",
     "net-snmp": "^3.26.0",
-    "nodemailer": "^7.0.12",
-    "openid-client": "^6.8.1",
+    "nodemailer": "^10.0.15",
+    "openid-client": "^6.8.4",
     "pdfmake": "^0.2.18",
     "pg": "^8.17.1",
-    "pm2": "^6.0.14",
+    "pm2": "^7.0.4",
     "read-last-lines": "^1.8.0",
     "reflect-metadata": "^0.2.2",
     "rimraf": "^6.1.2",
@@ -90,7 +101,8 @@
     "vega-lite": "^5.23.0",
     "wide-align": "^1.1.5",
     "winston": "^3.19.0",
-    "ws": "^8.19.0"
+    "ws": "^8.19.0",
+    "xml2js": "^0.6.2"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.16",
@@ -101,15 +113,16 @@
     "@types/cron": "^2.4.0",
     "@types/express": "^5.0.6",
     "@types/express-session": "^1.18.2",
+    "@types/http-proxy": "^1.17.17",
     "@types/jest": "^30.0.0",
     "@types/lodash": "^4.17.23",
     "@types/multer": "^2.0.0",
     "@types/node": "^24.10.9",
     "@types/node-fetch": "^2.6.13",
-    "@types/nodemailer": "^7.0.5",
     "@types/pdfmake": "^0.2.12",
     "@types/socket.io-client": "^3.0.0",
     "@types/supertest": "^6.0.3",
+    "@types/xml2js": "^0.4.14",
     "@typescript-eslint/eslint-plugin": "^8.53.1",
     "@typescript-eslint/parser": "^8.53.1",
     "eslint": "^9.39.2",
@@ -146,11 +159,31 @@
     "coverageDirectory": "../coverage",
     "testEnvironment": "node",
     "moduleNameMapper": {
-      "^@xormon/(.*)$": "<rootDir>/../src/$1",
-      "^@dto/(.*)$": "<rootDir>/src/common/$1"
+      "^@xormon/(.*)$": "<rootDir>/src/$1",
+      "^@const/(.*)$": "<rootDir>/src/common/constants/$1",
+      "^@hostcfgs/(.*)$": "<rootDir>/src/common/hostcfgs/$1",
+      "^@dto/(.*)$": "<rootDir>/src/common/$1",
+      "^@resolve/(.*)$": "<rootDir>/src/resolve/$1",
+      "^@menu/(.*)$": "<rootDir>/src/service/menu/$1",
+      "^@metrics/(.*)$": "<rootDir>/src/service/metrics/$1",
+      "^@entity/(.*)$": "<rootDir>/src/entity/$1",
+      "^@config/(.*)$": "<rootDir>/src/config/$1",
+      "^@common/(.*)$": "<rootDir>/src/common/$1"
     }
   },
   "engines": {
     "node": ">=24"
+  },
+  "overrides": {
+    "exceljs": {
+      "uuid": "^11.1.1"
+    },
+    "pm2": {
+      "js-yaml": "^4.3.2",
+      "basic-ftp": "^6.2.2"
+    },
+    "@nestjs/swagger": {
+      "js-yaml": "^5.4.3"
+    }
   }
 }

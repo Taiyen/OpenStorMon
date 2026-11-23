@@ -2,9 +2,10 @@ import { TopologyRequestItem } from '@dto/pageResponse.dto';
 import { create, StateCreator } from 'zustand';
 import { apiSlice, ApiSlice, fetchTopologyData } from './slice/api';
 import { sideMenuSlice, SideMenuSlice } from './slice/sideMenu';
+import { summarySlice, SummarySlice } from './slice/summary';
 import { setTopologyDataNewData, TopologySlice, topologySlice } from './slice/topology';
 
-export type TopologyState = TopologySlice & ApiSlice & SideMenuSlice & {
+export type TopologyState = TopologySlice & ApiSlice & SideMenuSlice & SummarySlice & {
   reset: (data?: Partial<TopologyState>) => void;
   set: Parameters<StateCreator<TopologyState>>[0];
 };
@@ -18,6 +19,7 @@ export const createTopologyStore = (topologies: TopologyRequestItem[]) => {
     ...apiSlice(...parm),
     ...sideMenuSlice(topologies, ...parm),
     ...topologySlice(...parm),
+    ...summarySlice(...parm),
     reset: data => {
       const [set, , store] = parm;
       set({
@@ -28,10 +30,12 @@ export const createTopologyStore = (topologies: TopologyRequestItem[]) => {
     set: parm[0]
   }));
 
-  // First load on topology data
-  void fetchTopologyData(topologies[0], store.setState, store.getState, setTopologyDataNewData(store.setState, store.getState));
-
   return store;
+};
+
+export const loadTopologyData = ({ setState, getState }: ReturnType<typeof createTopologyStore>) => {
+  void fetchTopologyData(getState().topologies[0], setState, getState, setTopologyDataNewData(setState, getState));
+  return () => getState()._abortController?.abort();
 };
 
 export default createTopologyStore;

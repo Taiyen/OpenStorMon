@@ -1,17 +1,49 @@
 import { HwEventsHistory, HwEventsHistoryDTO } from "@dto/healthStatus.dto";
+import { Export } from "@dto/pageResponse.dto";
+import { DateUtil } from "@dto/util/DateUtil";
 import { Tabs } from "antd";
+import { RangePickerProps } from "antd/es/date-picker";
 import axios from "axios";
-import dayjs, { Dayjs } from "dayjs";
+import { Dayjs } from "dayjs";
 import { useEffect, useState } from "react";
+import XmRangeDatePicker from "src/component/dataTimePicker/XmRangeDatePicker";
+import XmTableUtil from "src/component/tableUtil/XmTableUtil";
+import { Const } from "src/data/Const";
 import { Log } from "src/service/log.service";
 import { HwEventsHistoryAPI } from "./HwEventsHistoryAPI";
 import HwEventsHistoryTable from "./HwEventsHistoryTable";
 
+const ALL_KEY = 'all';
 
-export interface Tab {
+const EXPORT_HEADERS = ["Status", "Item", "Type", "Start Triggers", "End Triggers", "Created", "Ended", "Duration (hours)", "Status reason"];
+
+function mapValues(values: HwEventsHistory[]) {
+  return values.map(cfg => [
+    cfg.status, cfg.label, cfg.type,
+    cfg.startTriggers.map(i => i.label).join(", "),
+    cfg.endTriggers.map(i => i.label).join(", "),
+    cfg.createdAt, cfg.endedAt, cfg.duration, cfg.reason
+  ]);
+}
+
+function buildExport(values: HwEventsHistory[]): Export {
+  return { ...Const.DEFAULT_EXPORT, fileName: "hwevents_history", body: { headers: EXPORT_HEADERS, values: mapValues(values) } };
+}
+
+interface Tab {
   label: string;
   key: string;
   items: HwEventsHistory[];
+}
+
+function groupByHwType(data: HwEventsHistory[]): Tab[] {
+  const byType = new Map<string, HwEventsHistory[]>();
+  for (const item of data) {
+    const bucket = byType.get(item.hw_type_label);
+    if (bucket) bucket.push(item);
+    else byType.set(item.hw_type_label, [item]);
+  }
+  return [...byType].map(([key, items]) => ({ key, label: key, items }));
 }
 
 const HwEventsHistoryComp = () => {
@@ -19,81 +51,108 @@ const HwEventsHistoryComp = () => {
   const [items, setItems] = useState<HwEventsHistory[]>([]);
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  //const [selectedTab, setSelectedTab] = useState<string>('all');
-
-
   const [range, setRange] = useState<[Dayjs, Dayjs]>([
-    dayjs().subtract(7, 'days'),
-    dayjs()
+    DateUtil.now().subtract(7, 'days'),
+    DateUtil.now()
   ]);
 
-  const getHwEventsHistory = async () => {
-    if (range[0] && range[1]) {
-      setIsLoading(true);
-      try {
-        const response = await axios.get<HwEventsHistoryDTO>(`${HwEventsHistoryAPI.GET}?from=${range[0].toISOString()}&to=${range[1].toISOString()}`, {
-          method: 'GET',
-          headers: {
-            'Content-Type': 'application/json',
-          }
-        });
+  const [activeKey, setActiveKey] = useState(ALL_KEY);
+  const [tableKey, setTableKey] = useState(() => Math.random().toString());
+  const [useReset, setUseReset] = useState(false);
+  const [exportProp, setExport] = useState<Export>(() => buildExport([]));
 
-        const data = response.data.data;
-
-        const hwTypeSet = new Set<string>();
-        const allTab = {
-          key: 'all',
-          label: 'All',
-          items: data,
-        };
-        const dataMap = {};
-        for (const item of data) {
-          const hwType = item.hw_type_label;
-          if (!hwTypeSet.has(hwType)) {
-            hwTypeSet.add(hwType);
-            dataMap[hwType] = [];
-          }
-          dataMap[hwType].push(item);
-        }
-
-        const tabs = Object.keys(dataMap).map((key) => ({
-          key,
-          label: key,
-          items: dataMap[key],
-        }));
-        setTabs([allTab, ...tabs]);
-        setItems(data);
-
-      } catch (error) {
-        Log.error("Error fetching HW Events history", error);
-      } finally {
-        setIsLoading(false);
-      }
+  const getHwEventsHistory = async (signal: AbortSignal) => {
+    setIsLoading(true);
+    try {
+      const url = `${HwEventsHistoryAPI.GET}?from=${range[0].toISOString()}&to=${range[1].toISOString()}`;
+      const data = (await axios.get<HwEventsHistoryDTO>(url, { signal })).data.data;
+      const allTab: Tab = { key: ALL_KEY, label: 'All', items: data };
+      const hwTypeTabs = groupByHwType(data);
+      setTabs([allTab, ...hwTypeTabs]);
+      // resolved from the fetched data, not from state — the setters above land next render
+      const nextActiveKey = activeKey === ALL_KEY || hwTypeTabs.some(t => t.key === activeKey) ? activeKey : ALL_KEY;
+      setActiveKey(nextActiveKey);
+      setItems(data);
+      const activeTab = nextActiveKey === ALL_KEY ? allTab : hwTypeTabs.find(t => t.key === nextActiveKey);
+      setExport(buildExport(activeTab?.items ?? data));
+      setUseReset(false);
+    } catch (error) {
+      if (axios.isCancel(error)) return;
+      Log.error("Error fetching HW Events history", error);
+    } finally {
+      // An aborted request was superseded by a newer range — its successor owns the loading flag.
+      if (!signal.aborted) setIsLoading(false);
     }
   };
 
   useEffect(() => {
-    void getHwEventsHistory();
+    const controller = new AbortController();
+    void getHwEventsHistory(controller.signal);
+    return () => controller.abort();
   }, [range]);
 
+  const activeItems = tabs.find(tab => tab.key === activeKey)?.items ?? items;
+
+  const resetFilters = (key: string) => {
+    setTableKey(key);
+    setExport(buildExport(activeItems));
+    setUseReset(false);
+  };
+
+  const onFilteredChange = (values: HwEventsHistory[], hasFilters: boolean) => {
+    setUseReset(hasFilters);
+    setExport(buildExport(values));
+  };
+
+  const onRangeChange: RangePickerProps['onChange'] = values => {
+    if (values?.[0] && values[1]) setRange([values[0], values[1]]);
+  };
+
+  const onTabChange = (key: string) => {
+    setActiveKey(key);
+    setExport(buildExport(tabs.find(tab => tab.key === key)?.items ?? items));
+    setUseReset(false);
+  };
+
   return (
-    <Tabs
-      defaultActiveKey='all'
-      className='xm-cfg-tracker-left-menu'
-      tabPlacement="start"
-      items={tabs.map(tab => ({
-        key: tab.key,
-        label: tab.label,
-        children: <HwEventsHistoryTable
-          items={tab.items}
-          isLoading={isLoading}
-          range={range}
-          onRangeChange={(newRange) => {
-            setRange(newRange);
-          }}
+    <div className='xm-hwevents-history'>
+      <div className='xm-alerting-buttons-header'>
+        <XmRangeDatePicker
+          value={range}
+          showTime
+          allowClear={false}
+          onChange={onRangeChange}
+          aria-label="Event time range"
         />
-      }))}
-    />
+        <XmTableUtil
+          useReset={true}
+          useExport={true}
+          exportableTypes={{ PDF: false }}
+          export={exportProp}
+          setTableKey={resetFilters}
+          size={"medium"}
+          activeReset={useReset}
+        />
+      </div>
+      <div className='xm-alerting-panel'>
+        <Tabs
+          activeKey={activeKey}
+          onChange={onTabChange}
+          className='xm-alerting-cfg'
+          tabPlacement="start"
+          items={tabs.map(tab => ({
+            key: tab.key,
+            label: tab.label,
+            children: <HwEventsHistoryTable
+              items={tab.items}
+              isLoading={isLoading}
+              tableKey={tableKey}
+              onFilteredChange={onFilteredChange}
+            />
+          }))}
+        />
+      </div>
+    </div>
   );
 };
 

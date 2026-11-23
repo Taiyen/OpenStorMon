@@ -1,6 +1,6 @@
 /**
  * Job Handler for VeeamBR
- * Handles jobs from /jobs, /jobs/states and /sessions endpoints
+ * Handles jobs from /jobs and /jobs/states endpoints
  */
 
 import { VeeamBRCollectedData, ArchitectureNode, HealthStatusItem, VeeamBRJob, VeeamBRJobState } from '../Types';

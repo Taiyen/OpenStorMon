@@ -1,14 +1,14 @@
 import { GRAPH_INTERVAL } from "@const/pageResponse.constants";
 import { GraphBase, GraphInterval, Metric, SyncGraphBox } from "@dto/pageResponse.dto";
-import { uniqueArrayFilterFce } from "@dto/util/util";
+import { sameMembers, uniqueArrayFilterFce } from "@dto/util/util";
 import SummaryFlexbox from "@parts/summary/SummaryFlexbox";
 import { debounce } from "lodash-es";
 import React, { FC } from "react";
 import { LazyLoadComponent } from "react-lazy-load-image-component";
 import { GraphPlotUtil, GraphRangeState } from "src/component/graph/GraphPlotUtil";
-import { CommonGraphProps, GraphType, RegroupContext, RegroupProps, StartEnd } from "src/component/graph/GraphTypes";
+import { CommonGraphProps, GraphType, RegroupContext, RegroupProps, SharedYRangeContext, StartEnd } from "src/component/graph/GraphTypes";
 import { GLOB } from "src/util/Glob";
-import { SyncBoxCtx, useAppGlobStore } from "../../appGlobalStore";
+import { SyncBoxSlice, useAppGlobStore } from "../../appGlobalStore";
 import { XmGraph } from "../../component/graph/XmGraph";
 import { AbstractGraphPart, AbstractGraphPartState, ColorMap, GraphPartProps } from "./AbstractGraphPart";
 import './GraphPart.less';
@@ -18,21 +18,26 @@ interface SyncGraphState extends AbstractGraphPartState {
   syncProps: RegroupProps;
 }
 
-type SyncBoxSlice = Pick<SyncBoxCtx, 'interval' | 'showLegend' | 'start' | 'end'>;
-
 interface SyncGraphPartInnerProps extends GraphPartProps<SyncGraphBox> {
   syncSlice: SyncBoxSlice;
 }
 
-const DAY_RANGE = 24 * 60 * 60 * 1000;
+/** Seconds, matching syncBoxCtx start/end */
+const DAY_RANGE_SEC = 24 * 60 * 60;
 
 class SyncGraphPartInner extends AbstractGraphPart<SyncGraphBox, SyncGraphState> {
 
   declare props: Readonly<SyncGraphPartInnerProps>;
 
+  /** Per graph; a graph opted out of color sync gets a view with its own color map, other fields stay shared live. */
+  private readonly graphCommons: CommonGraphProps[];
+
   constructor(props: SyncGraphPartInnerProps) {
     super(props);
     this.common = this.createCommmon();
+    this.graphCommons = props.box.graphs.map(g => g.noSyncColors
+      ? Object.create(this.common, { colorMap: { value: undefined, writable: true } }) as CommonGraphProps
+      : this.common);
   }
 
   private createCommmon(): CommonGraphProps {
@@ -40,6 +45,7 @@ class SyncGraphPartInner extends AbstractGraphPart<SyncGraphBox, SyncGraphState>
     const metricGraphs: GraphBase[] = [];
     const itemGraphs: GraphBase[] = [];
     for (const g of this.props.box.graphs) {
+      if (g.noSyncColors) continue;
       if (GraphPlotUtil.isMetricItems(g.metrics, g.aggregated)) {
         metricGraphs.push(g);
       } else {
@@ -82,16 +88,7 @@ class SyncGraphPartInner extends AbstractGraphPart<SyncGraphBox, SyncGraphState>
   }
 
   private setHiddenItemsIf(itemKeys: string[]) {
-    const hiddenItems = this.state.syncProps.hiddenItems;
-    if (itemKeys.length === hiddenItems.length) {
-      for (const ik of itemKeys) {
-        if (hiddenItems.includes(ik))
-          continue;
-        this.setState(prev => ({ syncProps: { ...prev.syncProps, hiddenItems: itemKeys } }));
-        return;
-      }
-      return;
-    }
+    if (sameMembers(itemKeys, this.state.syncProps.hiddenItems)) return;
     this.setState(prev => ({ syncProps: { ...prev.syncProps, hiddenItems: itemKeys } }));
   }
 
@@ -117,29 +114,31 @@ class SyncGraphPartInner extends AbstractGraphPart<SyncGraphBox, SyncGraphState>
     let rangeInterval: GraphInterval;
     let custom = false;
     if (interval === "custom") {
-      rangeInterval = end - start > DAY_RANGE ? GRAPH_INTERVAL.month : GRAPH_INTERVAL.day;
+      rangeInterval = end - start > DAY_RANGE_SEC ? GRAPH_INTERVAL.month : GRAPH_INTERVAL.day;
       custom = true;
     }
     else rangeInterval = interval;
     return <div className="xm-graph-part">
       <RegroupContext.Provider value={this.state.syncProps}>
-        <SummaryFlexbox>
-          {this.props.box.graphs.map((g, i) => {
-            const graphProps = {
-              box: g,
-              interval: rangeInterval,
-              common: this.common,
-              showLegend,
-              start: custom ? start : this.getStart(rangeInterval),
-              end: custom ? end : this.getEnd(rangeInterval),
-              title: g.graphLabel || `Last ${interval}`,
-            };
+        <SharedYRangeContext.Provider value={this.state.sharedY}>
+          <SummaryFlexbox>
+            {this.props.box.graphs.map((g, i) => {
+              const graphProps = {
+                box: g,
+                interval: rangeInterval,
+                common: this.graphCommons[i],
+                showLegend,
+                start: custom ? start : this.getStart(rangeInterval),
+                end: custom ? end : this.getEnd(rangeInterval),
+                title: g.graphLabel || `Last ${interval}`,
+              };
 
-            return <LazyLoadComponent key={g.graphLabel || i}>
-              <XmGraph {...graphProps} type={GraphType.regular} />
-            </LazyLoadComponent>;
-          })}
-        </SummaryFlexbox>
+              return <LazyLoadComponent key={g.graphLabel || i}>
+                <XmGraph {...graphProps} type={GraphType.regular} />
+              </LazyLoadComponent>;
+            })}
+          </SummaryFlexbox>
+        </SharedYRangeContext.Provider>
       </RegroupContext.Provider>
     </div>;
   }

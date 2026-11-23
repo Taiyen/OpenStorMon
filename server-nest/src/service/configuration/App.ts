@@ -1,22 +1,22 @@
 import { getDataSource } from "@xormon/config/dataSource";
-import { Backend, backendType } from "@xormon/entity/backend.entity";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
+import { Backend, backendType } from "@entity/backend.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
 import { resolve } from "path";
 import { v5 as uuidv5 } from 'uuid';
-import { PM2 } from "./PM2";
 import { License } from "@xormon/config/License";
-import { MicroserviceVariables } from "@xormon/entity/microserviceVariables.entity";
+import { MicroserviceVariables } from "@entity/microserviceVariables.entity";
 import { IsNull, Not } from "typeorm";
 import { Settings } from "./Settings";
-import { Audit } from "@xormon/entity/audit.entity";
-import { auditEventId } from "@xormon/entity/auditEvent.entity";
-import { Version } from "@xormon/entity/version.entity";
-import { HwTypeKey } from "@xormon/common/constants/hwTypeKey.constants";
-import { isNewerVersion } from "@xormon/common/publicUrl";
+import { Audit } from "@entity/audit.entity";
+import { auditEventId } from "@entity/auditEvent.entity";
+import { Version } from "@entity/version.entity";
+import { HwTypeKey } from "@const/hwTypeKey.constants";
+import { isNewerVersion } from "@common/publicUrl";
 import { X509Certificate } from "crypto";
-import { Setting } from "@xormon/entity/setting.entity";
-import { SettingKey, SettingsItem, WelcomeMessageSettings } from "@xormon/common/settings.dto";
+import { Setting } from "@entity/setting.entity";
+import { SettingKey, SettingsItem, WelcomeMessageSettings } from "@dto/settings.dto";
 import { Tape as TapeConfig } from "@xormon/service/metrics/class/Tape";
+import { MANAGER_LOG_FILE } from "../../process-manager/config";
 
 require('dotenv').config({ quiet: true });
 const fs = require('fs');
@@ -39,6 +39,10 @@ export class App {
     }
     static isProduction(): boolean {
         return this.checkEnv('NODE_ENV', "production");
+    }
+    /** Cross-site cookies are needed only in development, where the UI runs on another origin than the API. */
+    static cookieSameSite(): 'lax' | 'none' {
+        return this.isProduction() ? 'lax' : 'none';
     }
     static async getDevelopVersion(): Promise<string> {
         if (!fs.existsSync(this.ROOT_PATH + "/server-nest/.develop")) {
@@ -115,26 +119,38 @@ export class App {
         console.log("[SetMaster]: restarting...");
         this.restart();
     }
+    /**
+     * Restarts the whole application (xormon-manager and all workers) via `xormon.sh restart`.
+     * A full restart is needed e.g. after a certificate change - restarting only the backend worker
+     * would keep the old certificate in the env of the linux microservice registered in the manager.
+     */
     static async restart(): Promise<void> {
-        //await PM2.restartService('backend');
-
-        const { spawn } = require("child_process");
-        try {
-            spawn('./xormon.sh', ['start'], {
-                cwd: App.ROOT_PATH,
-                detached: true,
-                stdio: 'inherit'
-            }, (err, stdout, stderr) => {
-                if (err) {
-                    console.error('Error occurred while starting the app: ', err);
-                    return;
+        // let the caller finish its HTTP response before xormon.sh stops the manager (and this worker)
+        setTimeout(() => {
+            const { spawn } = require("child_process");
+            let out: number | undefined;
+            try {
+                // The script must not inherit our stdout/stderr: they are pipes read by xormon-manager, which the
+                // script stops first - its next write would then kill it with SIGPIPE before the new manager starts.
+                out = fs.openSync(MANAGER_LOG_FILE, 'a');
+                const child = spawn('./xormon.sh', ['restart'], {
+                    cwd: App.ROOT_PATH,
+                    detached: true, // own session, so stopping the worker's process group doesn't kill the script
+                    stdio: ['ignore', out, out]
+                });
+                child.on('error', (error: Error) => {
+                    console.error('[App] Error occurred while restarting: ', error);
+                });
+                child.unref();
+                console.log('[App] Restart started, see ' + MANAGER_LOG_FILE);
+            } catch (error) {
+                console.error('[App] Error occurred while restarting: ', error);
+            } finally {
+                if (out !== undefined) {
+                    fs.closeSync(out);
                 }
-                console.log('App start script output: ', stdout);
-            });
-
-        } catch (error) {
-            console.error('[App] Error occurred while restarting: ', error);
-        }
+            }
+        }, 2000);
     }
     static async registerNode(): Promise<void> {
         const node = await getDataSource().getRepository(Backend).findOneBy({ uuid: this.getId() });
@@ -236,8 +252,15 @@ export class App {
         );
         return edition[0]['timescaledb.license'];
     }
+    static async getPostgresVersion(): Promise<string> {
+        const version = await getDataSource().query(
+            "show server_version;"
+        );
+        return version[0]['server_version'];
+    }
     static allowedHwTypes(): HwTypeKey[] {
         return [
+            HwTypeKey.CUSTOMIP,
             HwTypeKey.VMWARE, HwTypeKey.PROXMOX, HwTypeKey.NUTANIX, HwTypeKey.POWER, HwTypeKey.POSTGRES, HwTypeKey.SQLSERVER,
             HwTypeKey._3PAR, HwTypeKey.COMPELLENT, HwTypeKey.DATADOMAIN, HwTypeKey.DOTHILL, HwTypeKey.ESERIES, HwTypeKey.IBMCOSS,
             HwTypeKey.ISILON, HwTypeKey.POWERFLEX, HwTypeKey.RUBRIK, HwTypeKey.STOREONCE, HwTypeKey.SWIZ, HwTypeKey.QNAP,
@@ -245,14 +268,14 @@ export class App {
             HwTypeKey.PURE, HwTypeKey.XIV, HwTypeKey.DB2, HwTypeKey.NIMBLE, HwTypeKey.NETAPP, HwTypeKey.STORAGEGRID, HwTypeKey.INFINIBOX,
             HwTypeKey.VSPG, HwTypeKey.COHESITY, HwTypeKey.OCEANSTOR, HwTypeKey.XTREMIO, HwTypeKey.POWERSTORE, HwTypeKey.ECS,
             HwTypeKey.AWS, HwTypeKey.AZURE, HwTypeKey.GCLOUD, HwTypeKey.LINUX, HwTypeKey.ORACLEVM, HwTypeKey.OVIRT, HwTypeKey.WINDOWS,
-            HwTypeKey.DOCKER, HwTypeKey.OPENSHIFT, HwTypeKey.HCP, HwTypeKey.DDNINTELLIFLASH, HwTypeKey.LANCISCO, HwTypeKey.LANOTHERS, HwTypeKey.FORTIGATE, HwTypeKey.FORTISWITCH,
+            HwTypeKey.DOCKER, HwTypeKey.OPENSHIFT, HwTypeKey.HCP, HwTypeKey.DDNINTELLIFLASH, HwTypeKey.LANCISCO, HwTypeKey.LANOTHERS, HwTypeKey.FORTIGATE, HwTypeKey.FORTISWITCH, HwTypeKey.PALOALTO, HwTypeKey.F5LOADBALANCER,
             HwTypeKey.OCEANSTORPACIFIC, HwTypeKey.OCEANSTORPACIFICNAS, HwTypeKey.OCEANSTORNAS, HwTypeKey.SANNAV, HwTypeKey.UNITY,
-            HwTypeKey.SYNOLOGY, HwTypeKey.SOLARIS, HwTypeKey.DATACORE, HwTypeKey.IBMTSM, HwTypeKey.DS8K, HwTypeKey.CEPH, HwTypeKey.IBMCLOUD, HwTypeKey.VEEAM, HwTypeKey.VEEAMBR,
-            HwTypeKey.AS400, HwTypeKey.MAINFRAME, HwTypeKey.MORPHEUS, HwTypeKey.NETBACKUP, HwTypeKey.COMMVAULT, HwTypeKey.EXAGRID, HwTypeKey.ETERNUS,
-            HwTypeKey.TRUENAS, HwTypeKey.SKYTAP, HwTypeKey.PUREBLADE, HwTypeKey.HPEILO, HwTypeKey.DIDRAC, HwTypeKey.LXCLARITY, HwTypeKey.TANZU, HwTypeKey.GPFS,
+            HwTypeKey.SYNOLOGY, HwTypeKey.SOLARIS, HwTypeKey.DATACORE, HwTypeKey.IBMTSM, HwTypeKey.DS8K, HwTypeKey.CEPH, HwTypeKey.CLOUDIAN, HwTypeKey.IBMCLOUD, HwTypeKey.VEEAM, HwTypeKey.VEEAMBR,
+            HwTypeKey.AS400, HwTypeKey.MAINFRAME, HwTypeKey.MORPHEUS, HwTypeKey.FUSIONCOMPUTE, HwTypeKey.NETBACKUP, HwTypeKey.COMMVAULT, HwTypeKey.EXAGRID, HwTypeKey.ETERNUS,
+            HwTypeKey.TRUENAS, HwTypeKey.TRUENAS_SCALE, HwTypeKey.SKYTAP, HwTypeKey.PUREBLADE, HwTypeKey.HPEILO, HwTypeKey.DIDRAC, HwTypeKey.LXCLARITY, HwTypeKey.SUPERMICRO, HwTypeKey.CUCSMANAGER, HwTypeKey.TANZU, HwTypeKey.GPFS,
             HwTypeKey.QUMULO, HwTypeKey.SCALITYRING, HwTypeKey.SANBRCDRESTAPI, HwTypeKey.HNAS, HwTypeKey.SWIZFLASH,
             ...TapeConfig.supportedHwTypes, HwTypeKey.MONGODB, HwTypeKey.GPU, HwTypeKey.HPEONEVIEW, HwTypeKey.XENSERVER, HwTypeKey.VPLEX, HwTypeKey.METRONODE,
-            HwTypeKey.FIREWALLCISCO
+            HwTypeKey.FIREWALLCISCO, HwTypeKey.DELLOME, HwTypeKey.JUNIPER
         ];
     }
     static async getApplianceVersion(): Promise<string> {

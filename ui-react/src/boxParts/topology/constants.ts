@@ -1,31 +1,43 @@
-import { TMode } from "@const/topology.constants";
 import { ThemeUtil } from "src/util/ThemeUtil";
+import { Status } from "../../common/healthStatus.dto";
 
-export type TModeWithoutCustom = Exclude<TMode, 'custom'>;
 export type EdgProps = Record<'color' | 'className', string>;
-type EdgeStateType = "disabled" | "ok" | "warn" | "error" | "noWwn";
+type EdgeStateType = Status | "disabled" | "default";
+
+const defaultEdgeColor: EdgProps = {
+  get color() {
+    return ThemeUtil.isDarkMode() ? '#939393' : "#3c6c84";
+  },
+  className: "no-wwn-edge",
+};
+
+const disabledEdgeColor: EdgProps = {
+  get color() {
+    return ThemeUtil.isDarkMode() ? '#303030' : "#cfcfcf";
+  },
+  className: "disabled-edge",
+};
 
 export const edgeProps: Record<EdgeStateType, EdgProps> = {
-  noWwn: {
-    color: ThemeUtil.isDarkMode() ? '#939393' : "#3c6c84",
-    className: "no-wwn-edge",
-  },
-  disabled: {
-    color: ThemeUtil.isDarkMode() ? '#303030' : "#cfcfcf",
-    className: "disabled-edge",
-  },
+  default: defaultEdgeColor,
+  disabled: disabledEdgeColor,
   ok: {
     color: "#398912",
     className: "ok-edge",
   },
-  warn: {
+  warning: {
     color: "#faad14",
     className: "warn-edge",
   },
   error: {
     color: "#d9363e",
     className: "error-edge",
-  }
+  },
+  test: disabledEdgeColor,
+  ignored: disabledEdgeColor,
+  unknown: disabledEdgeColor,
+  unsupported: disabledEdgeColor,
+  undefined: defaultEdgeColor
 };
 
 export const location = {

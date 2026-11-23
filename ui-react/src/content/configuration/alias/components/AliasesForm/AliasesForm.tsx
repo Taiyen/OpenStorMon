@@ -18,6 +18,8 @@ import { XmSelect } from "src/component/select/XmSelect";
 import XmRule, { defaultRule } from "src/component/selectItems/XmRule";
 import { RuleGroup } from "src/component/selectItems/XmRuleList";
 import { getClasses } from "src/content/tools/alerting/alertingService";
+import { useAbortController } from "src/hook/useAbortController";
+import { useLatestGet } from "src/hook/useLatestRequest";
 import { postApi } from "src/util/apiCalls";
 import { AliasesContext, Iitem } from "../../Aliases";
 import "./AliasesForm.less";
@@ -44,6 +46,8 @@ const layout = {
 };
 
 const AliasesForm: FC = () => {
+  // xmRule resets form data on change
+  'use no memo';
   const { isModalOpen, setIsModalOpen, setAliasesData, maxNumberOfNewItem } =
     useContext(AliasesContext);
 
@@ -59,10 +63,11 @@ const AliasesForm: FC = () => {
   const [classOptions, setClassOptions] = useState<Class[]>([]);
   const [isLoadingClasses, setIsLoadingClasses] = useState(false);
   const [hwTypeOptions, setHwTypeOptions] = useState<OptionsHwtypes[]>([]);
-  const [isLoadingHyTypes, setIsLoadingHyTypes] = useState(false);
   const [subsystemOptions, setSubsystemOptions] = useState<Subsystem[]>([]);
-  const [isLoadingSubsystem, setIsLoadingSubsystem] = useState(false);
   const [isLoadingForm, setIsLoadingForm] = useState(false);
+  const { signal: classesSignal } = useAbortController();
+  const [requestHwTypes, isLoadingHyTypes] = useLatestGet<OptionsHwtypesResponseDTO>();
+  const [requestSubsystems, isLoadingSubsystem] = useLatestGet<SubsystemsResponseDTO>();
 
   useEffect(() => {
     void getDataClasses();
@@ -86,10 +91,11 @@ const AliasesForm: FC = () => {
   const getDataClasses = async () => {
     setIsLoadingClasses(true);
     try {
-      const response = await getClasses();
+      const response = await getClasses({ signal: classesSignal });
       const { data } = response.data;
       setClassOptions(data);
     } catch (error) {
+      if (axios.isCancel(error)) return;
       const axiosError = error as AxiosError<BasicResponseDTO>;
       console.error(axiosError);
     } finally {
@@ -98,45 +104,18 @@ const AliasesForm: FC = () => {
   };
 
   const getDataHwTypes = async (value: string) => {
-    try {
-      if (isHwType(value)) {
-        setIsLoadingHyTypes(true);
-        const response = await axios.get<OptionsHwtypesResponseDTO>(
-          `/api/architecture/v1/hw_types?active=true&class=${value}`
-        );
-        const { data } = response.data;
-        setHwTypeOptions(data);
-      } else {
-        setIsLoadingSubsystem(true);
-        const response = await axios.get<SubsystemsResponseDTO>(
-          `/api/architecture/v1/subsystems?class=${value}&type=aliases`
-        );
-        const { data } = response.data;
-        setSubsystemOptions(data);
-      }
-    } catch (error) {
-      const axiosError = error as AxiosError<BasicResponseDTO>;
-      console.error(axiosError);
-    } finally {
-      setIsLoadingHyTypes(false);
-      setIsLoadingSubsystem(false);
+    if (isHwType(value)) {
+      const hwTypes = await requestHwTypes(`/api/architecture/v1/hw_types?active=true&class=${value}&managed=true`);
+      if (hwTypes) setHwTypeOptions(hwTypes);
+    } else {
+      const subsystems = await requestSubsystems(`/api/architecture/v1/subsystems?class=${value}&type=aliases`);
+      if (subsystems) setSubsystemOptions(subsystems);
     }
   };
 
   const getDataSubsystem = async (value: string) => {
-    try {
-      setIsLoadingSubsystem(true);
-      const response = await axios.get<SubsystemsResponseDTO>(
-        `/api/architecture/v1/hw_types/${value}/subsystems?type=aliases`
-      );
-      const { data } = response.data;
-      setSubsystemOptions(data);
-    } catch (error) {
-      const axiosError = error as AxiosError<BasicResponseDTO>;
-      console.error(axiosError);
-    } finally {
-      setIsLoadingSubsystem(false);
-    }
+    const subsystems = await requestSubsystems(`/api/architecture/v1/hw_types/${value}/subsystems?type=aliases`);
+    if (subsystems) setSubsystemOptions(subsystems);
   };
 
   const handleCancel = () => {
@@ -148,7 +127,7 @@ const AliasesForm: FC = () => {
     form.setFieldsValue({
       hw_type: undefined,
       subsystem: undefined,
-      ...defaultRule,
+      rule: defaultRule,
     });
     void getDataHwTypes(value);
   };
@@ -156,14 +135,12 @@ const AliasesForm: FC = () => {
   const handleHwType = (value: string) => {
     form.setFieldsValue({
       subsystem: undefined,
-      ...defaultRule,
+      rule: defaultRule,
     });
     void getDataSubsystem(value);
   };
   const handleSubsystem = () => {
-    form.setFieldsValue({
-      ...defaultRule,
-    });
+    form.setFieldValue('rule', defaultRule);
   };
 
   const getItemsLabel = async (item_ids: string[]) => {
@@ -200,7 +177,16 @@ const AliasesForm: FC = () => {
 
   const handleSubmit = async (values: IAliasesForm) => {
     setIsLoadingForm(true);
+    try {
+      await addAliases(values);
+      handleCancel();
+    } finally {
+      setIsLoadingForm(false);
+    }
+  };
 
+  /** Appends the items matched by the form rule as new aliases; a failed request leaves the modal open */
+  const addAliases = async (values: IAliasesForm) => {
     if (values?.rule?.items) {
       const objectOfNewLabels = await getItemsLabel(values.rule.items.map((el) => el.item_id));
       const tmpSubsystemLabel = subsystemOptions.find(
@@ -264,9 +250,6 @@ const AliasesForm: FC = () => {
 
       setAliasesData((prevData) => filterDuplicates([...prevData, ...newAliases]));
     }
-
-    setIsLoadingForm(false);
-    handleCancel();
   };
 
   return (
@@ -279,7 +262,7 @@ const AliasesForm: FC = () => {
       width={470}
       footer={false}
     >
-      <Form form={form} onFinish={handleSubmit} autoComplete='off' disabled={isLoadingForm}>
+      <Form form={form} onFinish={handleSubmit} autoComplete='off' disabled={isLoadingForm} initialValues={{ rule: defaultRule }}>
         <Form.Item
           {...layout}
           label='Device class'
@@ -333,7 +316,7 @@ const AliasesForm: FC = () => {
             ignoreReadonly
           />
         </Form.Item>
-        <XmRule cls={classValue} hw_type={form.getFieldValue('hw_type')} subsystem={form.getFieldValue('subsystem')} mountPoint={['rule']} />
+        <XmRule cls={form.getFieldValue('class')} hw_type={form.getFieldValue('hw_type')} subsystem={form.getFieldValue('subsystem')} mountPoint={['rule']} />
         <XmPreviewRuleForm />
         <Form.Item className='xm-aliases-form-footer'>
           <Space size={10}>

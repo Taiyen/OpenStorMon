@@ -1,6 +1,6 @@
 import { STATUS } from '@const/healthStatus.constants';
 import { PortHealthStatusBox } from '@dto/pageResponse.dto';
-import { createContext, useLayoutEffect, useState } from 'react';
+import { createContext, type JSX, useLayoutEffect, useState } from 'react';
 import { XmBreadcrumb } from 'src/component/breadcrumb/XmBreadcrumb';
 import XmTabsSticky from 'src/component/stickyTab/XmTabsSticky';
 import { resolveBoxComponents } from 'src/content/basePage/BoxPage';
@@ -10,7 +10,7 @@ import TypeStatus from './horizontal/TypeStatus';
 import HealthStatusTable from './vertical/HealthStatusTable';
 
 export interface Prop {
-  hwType: string;
+  device: string;
   key: string;
   val: string[];
 }
@@ -25,7 +25,7 @@ interface ContextSanHS {
   filterSet: React.Dispatch<React.SetStateAction<Filters>>;
 }
 
-export const ContextSanHS = createContext<ContextSanHS>(undefined)
+export const ContextSanHS = createContext<ContextSanHS>(undefined);
 
 interface Props {
   box: PortHealthStatusBox;
@@ -50,7 +50,7 @@ const SanHealthStatus = ({ box, tabName, url }: Props) => {
           </>
         },
         ...box.hwTypes.map(type => ({ label: type.label, key: type.label, children: <HealthStatusTable key={type.label} data={type} filters={filters.type === type.label ? filters.filter : []} /> })),
-        ...box.tabs.map(tab => { return { label: tab.title, key: tab.title, children: resolveBoxComponents(tab.content, tab.title, url) } })
+        ...box.tabs.map(tab => { return { label: tab.title, key: tab.title, children: resolveBoxComponents(tab.content, tab.title, url) }; })
       ]);
     } else {
       setTabs([
@@ -76,7 +76,7 @@ const SanHealthStatus = ({ box, tabName, url }: Props) => {
   const handleOnTab = (key: string) => {
     setFilters({ type: '', filter: [] });
     setActivTab(key);
-  }
+  };
 
   return (
     <ContextSanHS.Provider value={{ tabActivSet: setActivTab, filterSet: setFilters }}>

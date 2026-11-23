@@ -263,11 +263,18 @@ export class UtilityFunctions {
       }
     }
     if (data !== undefined) {
-      data = JSON.stringify(data);
+      if (opts["Content-Type"] === undefined) {
+        data = JSON.stringify(data);
+        Object.assign(
+          opts.headers,
+          {
+            'Content-Type': 'application/json',
+          }
+        );
+      }
       Object.assign(
         opts.headers,
         {
-          'Content-Type': 'application/json',
           'Content-Length': Buffer.byteLength(data),
         }
       );

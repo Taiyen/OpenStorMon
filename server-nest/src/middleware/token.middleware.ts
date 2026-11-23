@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable, Logger, NestMiddleware } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
 import { ConfigService } from '@nestjs/config';
+import { XORMON_TOKEN } from '@xormon/service/token/tokenCookie';
 import { App } from '@xormon/service/configuration/App';
 
 @Injectable()
@@ -25,8 +26,8 @@ export class TokenMiddleware implements NestMiddleware {
       //jwt
       const jwt = require('jsonwebtoken');
 
-      if (req.cookies && req.cookies['xormon-token'] || (req.header('authorization') && req.header('authorization').includes('Bearer'))) {
-        const codedToken = req.cookies && req.cookies['xormon-token'] ? req.cookies['xormon-token'] : req.header('authorization').replace('Bearer ', '');
+      if (req.cookies && req.cookies[XORMON_TOKEN] || (req.header('authorization') && req.header('authorization').includes('Bearer'))) {
+        const codedToken = req.cookies && req.cookies[XORMON_TOKEN] ? req.cookies[XORMON_TOKEN] : req.header('authorization').replace('Bearer ', '');
 
         try {
           const decoded = await jwt.verify(codedToken, secret);

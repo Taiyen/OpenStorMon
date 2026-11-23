@@ -1,18 +1,19 @@
 import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { PM } from '../service/configuration/PM';
+import { ALERT_ACTION } from '../service/messages/messages.gateway';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { JOB_STATUS } from '@xormon/common/constants/microserviceJob.constants';
-import { HostCfgDTO } from '@xormon/common/hostCfgResponse.dto';
+import { JOB_STATUS } from '@const/microserviceJob.constants';
+import { HostCfgDTO } from '@dto/hostCfgResponse.dto';
 import { License } from '@xormon/config/License';
-import { HostCfg } from '@xormon/entity/hostcfg.entity';
-import { Microservice as MicroserviceEntity } from '@xormon/entity/microservice.entity';
-import { MicroserviceJob } from '@xormon/entity/microserviceJobs.entity';
-import { MicroserviceJobStatus } from '@xormon/entity/microserviceJobsStatus.entity';
-import { MicroserviceVariables } from '@xormon/entity/microserviceVariables.entity';
-import { TargetDestination } from '@xormon/entity/targetDestination.entity';
-import { TargetDestinationHostcfg } from '@xormon/entity/targetDestinationHostcfg.entity';
+import { HostCfg } from '@entity/hostcfg.entity';
+import { Microservice as MicroserviceEntity } from '@entity/microservice.entity';
+import { MicroserviceJob } from '@entity/microserviceJobs.entity';
+import { MicroserviceJobStatus } from '@entity/microserviceJobsStatus.entity';
+import { MicroserviceVariables } from '@entity/microserviceVariables.entity';
+import { TargetDestination } from '@entity/targetDestination.entity';
+import { TargetDestinationHostcfg } from '@entity/targetDestinationHostcfg.entity';
 import { App } from '@xormon/service/configuration/App';
 import { MappedVariables, Variables } from '@xormon/service/configuration/Variables';
 import { LoggerFactory } from '@xormon/service/log/WinstonLogger';
@@ -20,7 +21,7 @@ import { Microservice } from '@xormon/service/microservices/Microservice';
 import { In, IsNull, MoreThan, Not, Repository } from 'typeorm';
 import * as winston from 'winston';
 import { MicroserviceTaskDataDTO } from "@dto/microserviceTaskData.dto";
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { ClassKey } from '@const/class.constants';
 import { HwTypeKey } from "../common/constants/hwTypeKey.constants";
 
 type HostcfgWithDestinations = HostCfgDTO & { destinations?: { _target_destination: TargetDestination }[] };
@@ -62,7 +63,6 @@ export class MicroservicesTask implements OnApplicationShutdown {
     @InjectRepository(TargetDestination) private targetDestinationRepository: Repository<TargetDestination>,
     @InjectRepository(TargetDestinationHostcfg) private targetDestinationHostcfgRepository: Repository<TargetDestinationHostcfg>,
     @InjectRepository(MicroserviceVariables) private microserviceVariablesRepository: Repository<MicroserviceVariables>,
-    private eventEmitter: EventEmitter2
   ) {
     this.winstonLogger = LoggerFactory('microservices');
   }
@@ -74,7 +74,7 @@ export class MicroservicesTask implements OnApplicationShutdown {
   @Cron(CronExpression.EVERY_MINUTE)
   async handleInterval() {
 
-    if (!App.isProduction() && !(await App.isMaster())) {
+    if ((!App.isProduction() && !(await App.isMaster())) || App.isDemo()) {
       return;
     }
 
@@ -151,8 +151,8 @@ export class MicroservicesTask implements OnApplicationShutdown {
                   continue;
                 }
 
-                // Add licensed technology info to variables if hw_type is HPE OneView
-                if (microservice.hw_type == HwTypeKey.HPEONEVIEW) {
+                // Add licensed technology info to variables if hw_type is HPE OneView or Dell OME
+                if (([HwTypeKey.HPEONEVIEW, HwTypeKey.DELLOME] as string[]).includes(microservice.hw_type)) {
                   hwTypeVariables['limit'] = `${technologies[ClassKey.SERVERSP]?.limit}` || undefined;
                 }
 
@@ -163,9 +163,9 @@ export class MicroservicesTask implements OnApplicationShutdown {
             }
           } else if (microservices[microserviceIndex].onStartup && !microservice.isActive()) {
             this.winstonLogger.log('info', `Microservice: ${microservice.microservice} is not active!`);
-            this.eventEmitter.emit('message.created', {
-              event: 'message',
-              message: {
+            PM.sendMessage('backend', {
+              action: ALERT_ACTION,
+              data: {
                 url: 'localhost:8443',
                 header: 'Microservice',
                 text: `Microservice: ${microservice.microservice} is not active!`,

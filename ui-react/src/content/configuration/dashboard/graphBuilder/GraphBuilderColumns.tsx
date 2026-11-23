@@ -9,11 +9,21 @@ import { XmButton } from 'src/component/button/XmButton';
 import { TreeMenuConfig, withContextMenu } from 'src/component/dashboardTree/TreeContextMenu';
 import { hierarchySome } from 'src/component/dashboardTree/hierarchyMutations';
 import XmSaveButton from 'src/component/saveButton/XmSaveButton';
+import { XmHwTypeSelect } from 'src/component/select/XmHwTypeSelect';
 import { XmSelect } from 'src/component/select/XmSelect';
+import { isLegacyLanSelection } from 'src/data/Class';
+import { DomUtil } from 'src/util/DomUtil';
 import { defaultRule } from 'src/component/selectItems/XmRule';
 import { Log } from 'src/service/log.service';
 import { GLOB } from 'src/util/Glob';
 import { FormGraph, GROUPS_DIVIDER_KEY, SubsPromise, subTypes, type GbTreeNode as TreeNode } from './graphBuilderTypes';
+
+const LIST_HEIGHT_MAX = 600;
+const LIST_HEIGHT_MIN = 100;
+const LIST_HEIGHT_RESERVE = 50;
+
+const fitListHeight = () =>
+  Math.min(LIST_HEIGHT_MAX, Math.max(LIST_HEIGHT_MIN, window.innerHeight - LIST_HEIGHT_RESERVE));
 
 export function NameCell() {
   const { readonly } = GLOB.userInfo;
@@ -46,7 +56,14 @@ function getNodeIcon(node: TreeNode): ReactNode {
 const nodeText = (n: TreeNode) => typeof n.label === 'string' ? n.label : '';
 
 const resetRuleAndMetrics = () => ({ rule: { ...defaultRule }, metrics: [] });
-const popupToBody = () => document.body;
+
+/** Whether the row is a LAN graph saved before LAN HW types, i.e. class-wide. */
+function useLegacyLanRow(cls: string) {
+  const form = Form.useFormInstance<FormGraph>();
+  const hwType = Form.useWatch('hw_type', form);
+  const subsystem = Form.useWatch('subsystem', form);
+  return { hwType, legacy: isLegacyLanSelection({ class: cls, hw_type: hwType, subsystem }) };
+}
 
 function decorateNodes(nodes: TreeNode[], cfg: TreeMenuConfig<TreeNode> | undefined, readonly: boolean): TreeNode[] {
   return nodes.map(n => {
@@ -97,6 +114,7 @@ export function DashboardGroupCell({ treeData, ancestorsByGroupId, treeComplete,
 
   const [searchValue, setSearchValue] = useState('');
   const [open, setOpen] = useState(false);
+  const [listHeight, setListHeight] = useState(fitListHeight);
   const dialogOpen = useRef(false);
   const cellMenu = useMemo(() => treeMenu ? {
     ...treeMenu,
@@ -128,12 +146,16 @@ export function DashboardGroupCell({ treeData, ancestorsByGroupId, treeComplete,
   return (
     <Form.Item name="dashboard_group_id" rules={[{ required: true, message: 'Select dashboard group' }]}>
       <TreeSelect
-        showSearch
+        showSearch={{ searchValue, onSearch: setSearchValue, filterTreeNode: filterByLabel }}
         treeNodeLabelProp="label"
         virtual={false}
-        listHeight={600}
+        listHeight={listHeight}
         open={open}
-        onOpenChange={next => { if (!next && dialogOpen.current) return; setOpen(next); }}
+        onOpenChange={next => {
+          if (!next && dialogOpen.current) return;
+          if (next) setListHeight(fitListHeight());
+          setOpen(next);
+        }}
         popupRender={cellMenu && !readonly ? menu => (
           <div>
             {menu}
@@ -141,9 +163,6 @@ export function DashboardGroupCell({ treeData, ancestorsByGroupId, treeComplete,
             <div style={{ margin: '0 0.5em' }}>Right click to create folder, dashboard or group.</div>
           </div>
         ) : undefined}
-        searchValue={searchValue}
-        onSearch={setSearchValue}
-        filterTreeNode={filterByLabel}
         treeDefaultExpandedKeys={defaultExpandedKeys}
         treeData={displayedTree}
         disabled={readonly}
@@ -152,7 +171,7 @@ export function DashboardGroupCell({ treeData, ancestorsByGroupId, treeComplete,
         popupMatchSelectWidth={false}
         classNames={{ popup: { root: 'xm-graph-builder-tree-popup' } }}
         styles={{ popup: { root: { width: 'max-content', maxWidth: 290 } } }}
-        getPopupContainer={popupToBody}
+        getPopupContainer={DomUtil.popupToBody}
       />
     </Form.Item>
   );
@@ -182,7 +201,7 @@ export function SubsystemCell({ cls }: Readonly<{ cls: string; }>) {
         disabled={readonly}
         className="xm-borderless"
         placeholder="Select subsystem"
-        getPopupContainer={popupToBody}
+        getPopupContainer={DomUtil.popupToBody}
         options={options}
         onChange={handleChange}
       />
@@ -191,13 +210,15 @@ export function SubsystemCell({ cls }: Readonly<{ cls: string; }>) {
 }
 
 interface HwTypeCellProps {
+  cls: string;
   hwTypes: IHwTypeBase[] | undefined;
   loading: boolean;
 }
 
-export function HwTypeCell({ hwTypes, loading }: Readonly<HwTypeCellProps>) {
+export function HwTypeCell({ cls, hwTypes, loading }: Readonly<HwTypeCellProps>) {
   const { readonly } = GLOB.userInfo;
   const form = Form.useFormInstance<FormGraph>();
+  const { legacy } = useLegacyLanRow(cls);
 
   const handleChange = () => {
     form.setFieldsValue({
@@ -209,15 +230,16 @@ export function HwTypeCell({ hwTypes, loading }: Readonly<HwTypeCellProps>) {
   const options = (hwTypes ?? []).map(({ label, hw_type }) => ({ value: hw_type, label }));
 
   return (
-    <Form.Item name="hw_type" rules={[{ required: true, message: 'Select type' }]}>
-      <XmSelect
+    <Form.Item name="hw_type" rules={[{ required: !legacy, message: 'Select type' }]}>
+      <XmHwTypeSelect
         showSearch
         disabled={readonly}
         loading={loading}
         className="xm-borderless"
         placeholder="Select type"
-        getPopupContainer={popupToBody}
+        getPopupContainer={DomUtil.popupToBody}
         options={options}
+        legacyCls={legacy ? cls : undefined}
         labelRender={o => hwTypes ? o.label : null}
         onChange={handleChange}
       />
@@ -226,14 +248,15 @@ export function HwTypeCell({ hwTypes, loading }: Readonly<HwTypeCellProps>) {
 }
 
 interface SubsystemLparCellProps {
+  cls: string;
   getSubsPromise: (hwType: string) => SubsPromise | undefined;
   onSubsystemsLoaded?: (subs: Subsystem[]) => void;
 }
 
-export function SubsystemLparCell({ getSubsPromise, onSubsystemsLoaded }: Readonly<SubsystemLparCellProps>) {
+export function SubsystemLparCell({ cls, getSubsPromise, onSubsystemsLoaded }: Readonly<SubsystemLparCellProps>) {
   const { readonly } = GLOB.userInfo;
   const form = Form.useFormInstance<FormGraph>();
-  const hwType = Form.useWatch('hw_type', form);
+  const { hwType, legacy } = useLegacyLanRow(cls);
   const [subsystems, setSubsystems] = useState<Subsystem[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
 
@@ -260,33 +283,38 @@ export function SubsystemLparCell({ getSubsPromise, onSubsystemsLoaded }: Readon
     form.setFieldsValue(resetRuleAndMetrics());
   };
 
+  // A legacy row keeps the class-wide list.
+  const entries: readonly Pick<Subsystem, 'subsystem' | 'label'>[] = legacy ? subTypes[cls] ?? [] : subsystems;
+
   return (
     <Form.Item name="subsystem" rules={[{ required: true, message: 'Select subsystem' }]}>
       <XmSelect
         showSearch
-        disabled={readonly || !hwType}
+        disabled={readonly || !hwType && !legacy}
         loading={loading}
         className="xm-borderless"
         placeholder="Select subsystem"
-        getPopupContainer={popupToBody}
-        options={subsystems.map(({ label, subsystem }) => ({ value: subsystem, label }))}
-        labelRender={o => subsystems.length ? o.label : null}
+        getPopupContainer={DomUtil.popupToBody}
+        options={entries.map(({ label, subsystem: value }) => ({ value, label }))}
+        labelRender={o => entries.length ? o.label : null}
         onChange={handleChange}
       />
     </Form.Item>
   );
 }
 
-export function ActionsCell(props: Readonly<ButtonProps & { onClone?: (live: FormGraph) => void }>) {
+export function ActionsCell(props: Readonly<ButtonProps & { onClone?: (live: FormGraph) => void; }>) {
+  // react compiler cannot track form.isFieldsTouched()
+  'use no memo';
   const { readonly } = GLOB.userInfo;
   const form = Form.useFormInstance<FormGraph>();
 
   const label = Form.useWatch('label', form);
-  Form.useWatch('subsystem', form);
-  Form.useWatch('dashboard_group_id', form);
-  Form.useWatch('metrics', form);
-  Form.useWatch('hw_type', form);
-  Form.useWatch('dashboard_custom_graph_id', form);
+  // Form.useWatch('subsystem', form);
+  // Form.useWatch('dashboard_group_id', form);
+  // Form.useWatch('metrics', form);
+  // Form.useWatch('hw_type', form);
+  // Form.useWatch('dashboard_custom_graph_id', form);
   const graphId = (form.getFieldsValue(true) as FormGraph).dashboard_custom_graph_id;
 
   return (

@@ -1,43 +1,32 @@
-import { OnEvent } from '@nestjs/event-emitter';
-import { MessageBody, OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit, SubscribeMessage, WebSocketGateway, WebSocketServer, WsResponse } from '@nestjs/websockets';
-import { WebsocketMessage } from '@xormon/common/websocketMessage.dto';
-import { Server } from 'ws';
+import { OnModuleInit } from '@nestjs/common';
+import { MessageBody, OnGatewayConnection, SubscribeMessage, WebSocketServer, WsResponse } from '@nestjs/websockets';
+import { AlertWS } from '@dto/websocketMessage.dto';
+import { PM } from '../configuration/PM';
+import { Namespace, Socket } from 'socket.io';
+import { SOCKET_IO_OPTIONS, SocketIoGateway } from '../configuration/StickySession';
+import { WS_LOG } from '@xormon/gateway/WsLog';
+import { wsUserId } from '@xormon/gateway/WsAuth';
 
-@WebSocketGateway({ path: '/websocket' })
-export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit {
+/** IPC action an alert travels under, so any worker can deliver it. */
+export const ALERT_ACTION = 'alert';
+
+@SocketIoGateway({ ...SOCKET_IO_OPTIONS, namespace: '/' })
+export class MessagesGateway implements OnGatewayConnection, OnModuleInit {
   @WebSocketServer()
-  server: Server;
+  server: Namespace;
 
-  private wsClients = [];
-  afterInit() {
-    //setInterval(async ()=> {
-    //  this.broadcast('interval',{});
-    //}, 30 * 1000);
-  }
-
-  @OnEvent('message.created')
-  handleWebsocketMessageEvent(payload: WebsocketMessage) {
-    this.broadcast(payload.event, payload);
-  }
-
-  handleConnection(client: any) {
-    this.wsClients.push(client);
-  }
-
-  handleDisconnect(client) {
-    for (let i = 0; i < this.wsClients.length; i++) {
-      if (this.wsClients[i] === client) {
-        this.wsClients.splice(i, 1);
-        break;
-      }
+  // alerts name microservices and hosts, so an anonymous socket must not get the broadcast
+  async handleConnection(client: Socket) {
+    if (!await wsUserId(client)) {
+      WS_LOG.warn(`[MessagesGateway] rejected client ${client.id}, ws token unknown or expired`);
+      client.disconnect();
     }
   }
 
-  private broadcast(event, message: any) {
-    const broadCastMessage = JSON.stringify(message);
-    for (let c of this.wsClients) {
-      c.send(broadCastMessage);
-    }
+  // tasks run on the master worker only, so the alert arrives over IPC and every
+  // worker emits it to the sockets it holds — the in-memory adapter reaches no further
+  onModuleInit() {
+    PM.onAction(ALERT_ACTION, d => this.server.emit('message', d.data as AlertWS));
   }
 
   @SubscribeMessage('events')

@@ -23,6 +23,7 @@ export class Architecture {
   target_wwns: string[];
   agent_type?: string;
   interfaces?: ArchItemInterface[];
+  mapping_value?: string;
 }
 
 export interface ArchItemInterface {
@@ -96,6 +97,7 @@ export class Item {
   _class?: {
     label: string;
   };
+  /** Direct parents visible to the caller, sorted by label. */
   parents?: Item[];
   root_parent?: Item;
   url?: string;
@@ -103,7 +105,10 @@ export class Item {
 
   hostcfg_id?: string;
   tags_labels?: string[];
+  is_dynamic?: boolean;
   ip_addresses?: string[];
+  /** Addresses that matched the search (only with ip_op). */
+  matched_ips?: string[];
   mac_addresses?: string[];
   lun_id?: string[];
   wwn?: string[];
@@ -116,6 +121,8 @@ export class Item {
     version?: string;
   };
 
+  deleted?: boolean;
+
   // deprecated
   subsystem_detail?: Subsystem;
 }
@@ -127,6 +134,7 @@ export class ItemProperties {
   wwn?: string[];
   host_wwns?: string[];
   health_status?: string;
+  power_state?: string;
 }
 
 export class OverlimitItem extends Item {
@@ -163,6 +171,12 @@ export interface SearchResult {
     max: number;
     page: number;
     info?: string;
+    /** Exact IP-search metadata; absent for legacy searches. */
+    total?: number;
+    limit?: number;
+    ip_filter?: { version: number; op: string; value?: string; from?: string; to?: string; cidr?: string };
+    /** The name operation the search applied; absent when the request gave no name_op (the legacy "contains"). */
+    name_filter?: { version: number; op: PublicNameOp; value: string };
   };
   items: Item[];
 }
@@ -289,3 +303,7 @@ export class VendorKeysResponseDTO extends BasicResponseDTO {
 export class HwTypeKeysResponseDTO extends BasicResponseDTO {
   data: string[];
 }
+
+// name_op matching is case-insensitive; without it, search stays the legacy "contains" with wildcards
+export const PUBLIC_NAME_OPS = ['eq', 'prefix', 'suffix', 'contains'] as const;
+export type PublicNameOp = typeof PUBLIC_NAME_OPS[number];

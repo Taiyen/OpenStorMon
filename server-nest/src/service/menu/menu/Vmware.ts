@@ -4,36 +4,39 @@ import {
     GRAPH_INTERVAL,
     METRIC_AGGREGATE,
     UNIT_PREFIX,
-} from '@xormon/common/constants/pageResponse.constants';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { MenuFolder, MenuItem, MenuLink, Newable } from '@xormon/common/menuResponse.dto';
+} from '@const/pageResponse.constants';
+import { SHORTCUT, UNIT } from '@const/subsystemMetricsResponse.constants';
+import { MenuClassFolder, MenuFolder, MenuItem, MenuLink, Newable } from '@dto/menuResponse.dto';
 import { GraphBuilder } from './GraphBuilder';
 import {
     ChartType,
-    FourGraphBox,
     GraphBaseInterval,
+    GraphTableProperty,
     HtmlTextBox,
     Metric,
     MetricAggregate,
     MultiGraphBox,
     Page,
+    PerformanceBox,
     Tab,
     TableBox,
     TextBox,
     TopologyBox,
     TopologyRequestBox,
-} from '@xormon/common/pageResponse.dto';
+} from '@dto/pageResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import { Color } from '@const/color.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
 import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { Request } from 'express';
 import { In, IsNull, Not } from 'typeorm';
+import { HttpStatus } from '@nestjs/common';
+import { XormonException } from '@xormon/exception/xormon.exception';
 import { ConfigurationTable } from './ConfigurationTable';
 import { CustomTop } from './CustomTop';
 import { Heatmap } from './Heatmap';
@@ -53,8 +56,8 @@ import { createLazyContentURL } from './MenuDefinitions';
 import { LogWrapper } from './LogWrapper';
 import { generateHistoricalReportPage } from '@xormon/service/reporter/Reporter';
 import { Advisor, errorNoAvailablePerfData } from './Advisor';
-import { TopInterval } from '@xormon/common/exporter.dto';
-import { TabFactory, MPDefault } from './TabFactory';
+import { TopInterval } from '@dto/exporter.dto';
+import { TabFactory, MPDefault, MetricWithDefault } from './TabFactory';
 import { CapacityTableBuilder } from "./CapacityTableBuilder";
 
 const cpu_peak_help = {
@@ -210,16 +213,23 @@ export class VmwareRootFolder extends VmwareFolder {
         menuItems.push(new MenuLink('Configuration', this.hwType + '/configuration', 'configuration'));
         menuItems.push(new MenuLink('Capacity', this.hwType + '/global-capacity', 'capacity'));
         menuItems.push(new MenuLink('Advisor', this.hwType + '/advisor', 'advisor'));
-        menuItems.push(new MenuLink('Datastore TOP', this.hwType + '/datastore-top', 'datastore-top'));
-        menuItems.push(new MenuLink('VM TOP', this.hwType + '/vm-top', 'vm-top'));
         menuItems.push(new MenuLink('Topology', this.hwType + '/topology', 'topology'));
-        menuItems.push(new MenuLink('Mapping', this.hwType + '/mapping', 'mapping'));
-        menuItems.push(new MenuLink('Overview', this.hwType + '/overview', 'overview'));
-        menuItems.push(new MenuLink('Historical Reports', this.hwType + '/historical-reports', 'historical-reports'));
 
         if (await LogWrapper.checkOsAgentLogPage(this.hwType)) {
             menuItems.push(new MenuLink(LogWrapper.LOG_PAGE_TITLE, this.hwType + '/logs', 'logs'));
         }
+
+        const reportsFolder = new MenuClassFolder('Reports', 'reports', true, this.hwType + '-reports');
+        reportsFolder.children = [
+            new MenuLink('Overview', this.hwType + '/overview', 'overview'),
+            new MenuLink('Performance View', this.hwType + '/vm-performance', 'vm-performance'),
+            new MenuLink('VM TOP', this.hwType + '/vm-top', 'vm-top'),
+            new MenuLink('Datastore TOP', this.hwType + '/datastore-top', 'datastore-top'),
+            new MenuLink('Mapping', this.hwType + '/mapping', 'mapping'),
+            new MenuLink('Historical Reports', this.hwType + '/historical-reports', 'historical-reports'),
+        ];
+        menuItems.push(reportsFolder);
+        menuItems.push(new MenuLink('divider', 'divider-' + this.hwType + '-reports', 'divider', 'divider-' + this.hwType + '-reports'));
 
         let vCenters = await this.objectItemsRepository.findBy({
             hw_type: this.hwType,
@@ -346,6 +356,7 @@ export class VmwareVcenterFolder extends VmwareSubsystemFolder {
         //menuItems.push(new MenuLink('vMotion TOP', this.hwType + '/vcenter-vmotion-top?item_id=' + this.itemId, 'vmotion-top'));
         menuItems.push(new MenuLink('Topology', this.hwType + '/vcenter-topology?item_id=' + this.itemId, 'vcenter-topology', this.itemId));
         menuItems.push(new MenuLink('Mapping', this.hwType + '/vcenter-mapping?item_id=' + this.itemId, 'vcenter-mapping', this.itemId));
+        menuItems.push(new MenuLink('Performance View', this.hwType + '/vcenter-performance?item_id=' + this.itemId, 'vcenter-performance', this.itemId));
 
         let datacenters = await this.objectItemsRepository.find({
             where: {
@@ -992,203 +1003,56 @@ export class VmwareVmPage extends VmwareSingleItemPage {
             tabs.push(summary);
         }
 
-        const cpuTab: Tab = {
-            title: 'CPU',
-            subTabs: [],
-            content: [],
-        };
+        const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.VMWARE, 'vm', [this.itemId]);
 
-        cpuTab.subTabs.push({
-            title: 'CPU',
-            tabId: 'cpu-cores',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'cpu_utilization_cores')
-                            .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used),
-                        new VmwareMetrics.Metric('vm', 'vcpu')
-                            .getGraph(CHART_TYPE.line, false, 1, Color.metric.cpu.available),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                } as FourGraphBox,
-                await Prediction.generatePredictionBox({
-                    item_id: this.itemId,
-                    metric: new VmwareMetrics.Metric('vm', 'cpu_utilization_cores')
-                        .getGraph(CHART_TYPE.line, false, 1, Color.metric.cpu.used),
-                    other_metrics: [],
-                    frequency: '6h',
-                    command: 'predict_vm',
-                    interval: 'year',
-                    max: +maxCpuCores,
-                }),
-                await Prediction.generatePredictionBox({
-                    item_id: this.itemId,
-                    metric: new VmwareMetrics.Metric('vm', 'cpu_utilization_cores')
-                        .getGraph(CHART_TYPE.line, false, 1, Color.metric.cpu.used),
-                    other_metrics: [],
-                    frequency: '5m',
-                    command: 'predict_vm',
-                    interval: 'month',
-                    max: +maxCpuCores,
-                }),
-            ],
-        });
-
-        cpuTab.subTabs.push({
-            title: 'CPU %',
-            tabId: 'cpu-percent',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'cpu_utilization_percent')
-                            .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used),
-                        new VmwareMetrics.Metric('vm', 'vm_cpu_ready')
-                            .getGraph(CHART_TYPE.line, false, 0, Color.metric.secondary),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                } as FourGraphBox,
-                await Prediction.generatePredictionBox({
-                    item_id: this.itemId,
-                    metric: new VmwareMetrics.Metric('vm', 'cpu_utilization_percent')
-                        .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used),
-                    other_metrics: [],
-                    frequency: '6h',
-                    command: 'predict_vm',
-                    interval: 'year',
-                    max: 100,
-                }),
-                await Prediction.generatePredictionBox({
-                    item_id: this.itemId,
-                    metric: new VmwareMetrics.Metric('vm', 'cpu_utilization_percent')
-                        .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used),
-                    other_metrics: [],
-                    frequency: '5m',
-                    command: 'predict_vm',
-                    interval: 'month',
-                    max: 100,
-                }),
-            ], help: {
+        await tabFactory.addSubtabWithPredictions('CPU', 'cpu-percent', 'CPU %', [
+            { metric: 'cpu_utilization_percent', order: 0, color: Color.metric.cpu.used },
+            { metric: 'vm_cpu_ready', order: 0, color: Color.metric.secondary },
+        ], [
+            { metric: 'cpu_utilization_percent', order: 0, color: Color.metric.cpu.used, frequency: '20m', command: 'predict_vm', interval: 'month', max: 100 },
+            { metric: 'cpu_utilization_percent', order: 0, color: Color.metric.cpu.used, frequency: '6h', command: 'predict_vm', interval: 'year', max: 100 },
+        ], {
+            help: {
                 url: 'https://xormon.com/VMware-CPU-monitoring.php#CPUReady',
                 text: 'How it works?',
             },
-
         });
 
-        cpuTab.subTabs.push({
-            title: 'CPU Hz',
-            tabId: 'cpu-hz',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'cpu_alloc')
-                            .getGraph(CHART_TYPE.area, false, 0, Color.vmware.metric.cpu.allocated),
-                        new VmwareMetrics.Metric('vm', 'cpu_usage')
-                            .getGraph(CHART_TYPE.line, false, 1, Color.vmware.metric.cpu.usage),
-                        new VmwareMetrics.Metric('vm', 'cpu_usage_max')
-                            .getGraph(CHART_TYPE.line, false, 1, Color.vmware.metric.cpu.usageMax),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                } as FourGraphBox,
-            ],
-            help: cpu_peak_help,
-        });
+        tabFactory.addSubtab('CPU', 'cpu-hz', 'CPU Hz', [
+            { metric: 'cpu_alloc', type: CHART_TYPE.area, order: 0, color: Color.vmware.metric.cpu.allocated },
+            { metric: 'cpu_usage', order: 1, color: Color.vmware.metric.cpu.usage },
+            { metric: 'cpu_usage_max', order: 1, color: Color.vmware.metric.cpu.usageMax },
+        ], { help: cpu_peak_help });
 
-        tabs.push(cpuTab);
+        await tabFactory.addSubtabWithPredictions('CPU', 'cpu-cores', 'CPU', [
+            { metric: 'cpu_utilization_cores', order: 0, color: Color.metric.cpu.used },
+            { metric: 'vcpu', order: 1, color: Color.metric.cpu.available },
+        ], [
+            { metric: 'cpu_utilization_cores', order: 1, color: Color.metric.cpu.used, frequency: '20m', command: 'predict_vm', interval: 'month', max: +maxCpuCores },
+            { metric: 'cpu_utilization_cores', order: 1, color: Color.metric.cpu.used, frequency: '6h', command: 'predict_vm', interval: 'year', max: +maxCpuCores },
+        ]);
 
-        const memoryTab: Tab = {
-            title: 'Memory',
-            subTabs: [],
-            content: [],
-        };
+        tabFactory.addSubtab('Memory', 'memory', 'Memory', [
+            { metric: 'memory_total', order: 0, color: Color.vmware.metric.memory.total },
+            { metric: 'memory_granted', order: 1, color: Color.vmware.metric.memory.granted },
+            { metric: 'memory_baloon', order: 2, color: Color.vmware.metric.memory.baloon },
+            { metric: 'memory_active', order: 3, color: Color.vmware.metric.memory.active },
+        ]);
 
-        memoryTab.subTabs.push({
-            title: 'Memory',
-            tabId: 'memory',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'memory_total')
-                            .getGraph(CHART_TYPE.line, false, 0, Color.vmware.metric.memory.total),
-                        new VmwareMetrics.Metric('vm', 'memory_granted')
-                            .getGraph(CHART_TYPE.line, false, 1, Color.vmware.metric.memory.granted),
-                        new VmwareMetrics.Metric('vm', 'memory_baloon')
-                            .getGraph(CHART_TYPE.line, false, 2, Color.vmware.metric.memory.baloon),
-                        new VmwareMetrics.Metric('vm', 'memory_active')
-                            .getGraph(CHART_TYPE.line, false, 3, Color.vmware.metric.memory.active),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                } as FourGraphBox,
-            ],
-        });
+        tabFactory.addSubtab('Memory', 'swap', 'Swap', [
+            { metric: 'memory_swapout', order: -1, color: Color.vmware.metric.swap.out },
+            { metric: 'memory_swapin', order: 1, color: Color.vmware.metric.swap.in },
+        ]);
 
-        memoryTab.subTabs.push({
-            title: 'Swap',
-            tabId: 'swap',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'memory_swapout')
-                            .getGraph(CHART_TYPE.line, false, -1, Color.vmware.metric.swap.out),
-                        new VmwareMetrics.Metric('vm', 'memory_swapin')
-                            .getGraph(CHART_TYPE.line, false, 1, Color.vmware.metric.swap.in),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                } as FourGraphBox,
-            ],
-        });
-        memoryTab.subTabs.push({
-            title: 'Comp',
-            tabId: 'comp',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'memory_decompres')
-                            .getGraph(CHART_TYPE.line, false, -1, Color.vmware.metric.compression.decompress),
-                        new VmwareMetrics.Metric('vm', 'memory_compres')
-                            .getGraph(CHART_TYPE.line, false, 1, Color.vmware.metric.compression.compress),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                } as FourGraphBox,
-            ],
-        });
+        tabFactory.addSubtab('Memory', 'comp', 'Comp', [
+            { metric: 'memory_decompres', order: -1, color: Color.vmware.metric.compression.decompress },
+            { metric: 'memory_compres', order: 1, color: Color.vmware.metric.compression.compress },
+        ]);
 
-        tabs.push(memoryTab);
-
-        const diskTab: Tab = {
-            title: 'Disk',
-            subTabs: [],
-            content: [],
-        };
-
-        diskTab.subTabs.push({
-            title: 'Disk',
-            tabId: 'disk',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'disk_read')
-                            .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.throughput.read),
-                        new VmwareMetrics.Metric('vm', 'disk_write')
-                            .getGraph(CHART_TYPE.line, false, -1, Color.metric.data.throughput.write),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                } as FourGraphBox,
-            ],
-        });
+        tabFactory.addSubtab('Disk', 'disk', 'Disk', [
+            { metric: 'disk_read', order: 1, color: Color.metric.data.throughput.read },
+            { metric: 'disk_write', order: -1, color: Color.metric.data.throughput.write },
+        ]);
 
         let datastores = await this.objectItemsRepository.find({
             where: {
@@ -1204,92 +1068,31 @@ export class VmwareVmPage extends VmwareSingleItemPage {
             withDeleted: true,
         });
         // console.log("990 datastores",datastores)
-        diskTab.subTabs.push({
-            title: 'IO',
-            tabId: 'datastore-io',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('datastore_vm', 'iops_read')
-                            .getAggrGraph(CHART_TYPE.line, false, -1),
-                        new VmwareMetrics.Metric('datastore_vm', 'iops_write')
-                            .getAggrGraph(CHART_TYPE.line, false, 0),
-                    ],
-                    uuids: datastores.map(ds => ds.item_id),
-                    aggregated: true,
-                } as FourGraphBox,
-            ],
-        });
+        tabFactory.setSubsystem('datastore_vm');
+        tabFactory.setItems(datastores.map(ds => ds.item_id));
+        tabFactory.addSubtab('Disk', 'datastore-io', 'IO', [
+            { metric: 'iops_read', order: -1, aggregate: METRIC_AGGREGATE.items },
+            { metric: 'iops_write', order: 0, aggregate: METRIC_AGGREGATE.items },
+        ], { setAggregated: true });
 
-        tabs.push(diskTab);
+        tabFactory.setSubsystem('vm');
+        tabFactory.setItems([this.itemId]);
+        tabFactory.addTab('LAN', [
+            { metric: 'network_received', order: -1, color: Color.metric.network.throughput.read },
+            { metric: 'network_transmitted', order: 1, color: Color.metric.network.throughput.write },
+        ], { tabId: 'lan' });
 
-        tabs.push({
-            title: 'LAN',
-            tabId: 'lan',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'network_received')
-                            .getGraph(CHART_TYPE.line, false, -1, Color.metric.network.throughput.read),
-                        new VmwareMetrics.Metric('vm', 'network_transmitted')
-                            .getGraph(CHART_TYPE.line, false, 1, Color.metric.network.throughput.write),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                } as FourGraphBox,
-            ],
-        });
-        cpuTab.subTabs.push({
-            title: 'CPU Ready',
-            tabId: 'cpu-ready',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'cpu_ready')
-                            .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                } as FourGraphBox,
-            ],
-        });
+        tabFactory.addSubtab('CPU', 'cpu-ready', 'CPU Ready', [
+            { metric: 'cpu_ready', order: 0, color: Color.metric.primary },
+        ]);
 
-        cpuTab.subTabs.push({
-            title: 'CPU Co-Stop',
-            tabId: 'cpu-co-stop',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'cpu_costop_sec')
-                            .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                } as FourGraphBox,
-            ],
-            help: cpu_co_stop_help,
-        });
+        tabFactory.addSubtab('CPU', 'cpu-co-stop', 'CPU Co-Stop', [
+            { metric: 'cpu_costop_sec', order: 0, color: Color.metric.primary },
+        ], { help: cpu_co_stop_help });
 
-        cpuTab.subTabs.push({
-            title: 'CPU Co-Stop %',
-            tabId: 'cpu-co-stop-percent',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'cpu_costop_percent')
-                            .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                } as FourGraphBox,
-            ],
-            help: cpu_co_stop_help,
-        });
+        tabFactory.addSubtab('CPU', 'cpu-co-stop-percent', 'CPU Co-Stop %', [
+            { metric: 'cpu_costop_percent', order: 0, color: Color.metric.primary },
+        ], { help: cpu_co_stop_help });
 
         let vm_cpu = await this.objectItemsRepository.find({
             where: {
@@ -1304,75 +1107,44 @@ export class VmwareVmPage extends VmwareSingleItemPage {
             },
             withDeleted: true,
         });
-        tabs.push({
-            title: 'vMotion',
+        tabFactory.setSubsystem('esxi_vm');
+        tabFactory.setItems(vm_cpu.map(vm => vm.item_id));
+        tabFactory.addTab('vMotion', [
+            { metric: 'cpu_usage_proc', order: 0, aggregate: METRIC_AGGREGATE.items },
+        ], {
             tabId: 'vmotion',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('esxi_vm', 'cpu_usage_proc')
-                            .getAggrGraph(CHART_TYPE.line, false, 0),
-                    ],
-                    uuids: vm_cpu.map(vm => vm.item_id),
-                    aggregated: true,
-                    parent: {
-                        label: 'ESXi',
-                        subsystem: 'esxi',
-                    },
-                } as FourGraphBox,
-            ],
+            setAggregated: true,
+            parent: {
+                label: 'ESXi',
+                subsystem: 'esxi',
+            },
         });
 
-        const spaceTab: Tab = {
-            title: 'Space',
-            subTabs: [],
-            content: [],
-        };
-
-        spaceTab.subTabs.push({
-            title: 'Space Provisioned',
-            tabId: 'space-provisioned',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('datastore_vm', 'provisioned_space')
-                            .getAggrGraph(CHART_TYPE.area, true, 1, METRIC_AGGREGATE.items),
-                    ],
-                    uuids: datastores.map(ds => ds.item_id),
-                    aggregated: true,
-                    parent: {
-                        label: 'Datastore',
-                        subsystem: 'datastore',
-                    },
-                    label: 'VM',
-                } as FourGraphBox,
-            ],
+        tabFactory.setSubsystem('datastore_vm');
+        tabFactory.setItems(datastores.map(ds => ds.item_id));
+        tabFactory.addSubtab('Space', 'space-provisioned', 'Space Provisioned', [
+            { metric: 'provisioned_space', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+        ], {
+            setAggregated: true,
+            label: 'VM',
+            parent: {
+                label: 'Datastore',
+                subsystem: 'datastore',
+            },
         });
 
-        spaceTab.subTabs.push({
-            title: 'Space Used',
-            tabId: 'space-used',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('datastore_vm', 'used_space')
-                            .getAggrGraph(CHART_TYPE.area, true, 1, METRIC_AGGREGATE.items),
-                    ],
-                    uuids: datastores.map(ds => ds.item_id),
-                    aggregated: true,
-                    parent: {
-                        label: 'Datastore',
-                        subsystem: 'datastore',
-                    },
-                    label: 'VM',
-                } as FourGraphBox,
-            ],
+        tabFactory.addSubtab('Space', 'space-used', 'Space Used', [
+            { metric: 'used_space', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+        ], {
+            setAggregated: true,
+            label: 'VM',
+            parent: {
+                label: 'Datastore',
+                subsystem: 'datastore',
+            },
         });
 
-        tabs.push(spaceTab);
+        tabs.push(...tabFactory.getTabs());
 
         let content: Array<HtmlTextBox | TopologyRequestBox> = [];
         const isFree = !(await License.checkTechnology('vmware'));
@@ -1426,20 +1198,12 @@ export class VmwareVmPage extends VmwareSingleItemPage {
             ],
         });
 
+        const snapshotsSizeTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.VMWARE, 'vm', [this.itemId]);
+        snapshotsSizeTabFactory.addTab('Snapshots Size', [
+            { metric: 'total_snapshots_size', order: 0, color: Color.metric.primary },
+        ], { tabId: 'snapshots-size' });
         snapshotTab.subTabs.push({
-            title: 'Snapshots Size',
-            tabId: 'snapshots-size',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'total_snapshots_size')
-                            .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                } as FourGraphBox,
-            ],
+            ...snapshotsSizeTabFactory.getTabs()[0],
         });
 
         tabs.push(snapshotTab);
@@ -1464,40 +1228,19 @@ export class VmwareDatastorePage extends VmwareSingleItemPage {
         let title = 'Datastore ' + (item !== null ? item.label : this.itemId);
 
         let tabs: Tab[] = [];
-        tabs.push({
-            title: 'Data',
-            tabId: 'data',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('datastore', 'read')
-                            .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.throughput.read),
-                        new VmwareMetrics.Metric('datastore', 'write')
-                            .getGraph(CHART_TYPE.line, false, -1, Color.metric.data.throughput.write),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                } as FourGraphBox,
-            ],
-        });
-        tabs.push({
-            title: 'IO',
-            tabId: 'io',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('datastore', 'read_avg')
-                            .getGraph(CHART_TYPE.line, false, 1, Color.metric.iops.read),
-                        new VmwareMetrics.Metric('datastore', 'write_avg')
-                            .getGraph(CHART_TYPE.line, false, -1, Color.metric.iops.write),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                } as FourGraphBox,
-            ],
-        });
+
+        const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.VMWARE, 'datastore', [this.itemId]);
+
+        tabFactory.addTab('Data', [
+            { metric: 'read', order: 1, color: Color.metric.data.throughput.read },
+            { metric: 'write', order: -1, color: Color.metric.data.throughput.write },
+        ], { tabId: 'data' });
+
+        tabFactory.addTab('IO', [
+            { metric: 'read_avg', order: 1, color: Color.metric.iops.read },
+            { metric: 'write_avg', order: -1, color: Color.metric.iops.write },
+        ], { tabId: 'io' });
+
         let datastores = await this.objectItemsRepository.find({
             where: {
                 hw_type: this.hwType,
@@ -1511,133 +1254,67 @@ export class VmwareDatastorePage extends VmwareSingleItemPage {
             },
         });
 
-        tabs.push({
-            title: 'IO/VM',
+        tabFactory.setSubsystem('datastore_vm');
+        tabFactory.setItems(datastores.map(ds => ds.item_id));
+        tabFactory.addTab('IO/VM', [
+            { metric: 'iops_read', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+            { metric: 'iops_write', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+        ], {
             tabId: 'io-vm',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('datastore_vm', 'iops_read')
-                            .getAggrGraph(CHART_TYPE.area, true, -1, METRIC_AGGREGATE.items),
-                        new VmwareMetrics.Metric('datastore_vm', 'iops_write')
-                            .getAggrGraph(CHART_TYPE.area, true, 0, METRIC_AGGREGATE.items),
-                    ],
-                    uuids: datastores.map(ds => ds.item_id),
-                    aggregated: true,
-                    parent: {
-                        label: 'Datastore',
-                        subsystem: 'datastore',
-                    },
-                    label: 'VM',
-                } as FourGraphBox,
-            ],
+            setAggregated: true,
+            label: 'VM',
+            parent: {
+                label: 'Datastore',
+                subsystem: 'datastore',
+            },
         });
 
-        tabs.push({
-            title: 'Latency',
-            tabId: 'latency',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('datastore', 'read_latency')
-                            .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.latency.read),
-                        new VmwareMetrics.Metric('datastore', 'write_latency')
-                            .getGraph(CHART_TYPE.line, false, -1, Color.metric.data.latency.write),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                } as FourGraphBox,
-            ],
-        });
+        tabFactory.setSubsystem('datastore');
+        tabFactory.setItems([this.itemId]);
+        tabFactory.addTab('Latency', [
+            { metric: 'read_latency', order: 1, color: Color.metric.data.latency.read },
+            { metric: 'write_latency', order: -1, color: Color.metric.data.latency.write },
+        ], { tabId: 'latency' });
 
-        tabs.push({
-            title: 'Capacity',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('datastore', 'disk_capacity')
-                            .getGraph(CHART_TYPE.area, false, 0, Color.vmware.metric.datastore.capacity),
-                        new VmwareMetrics.Metric('datastore', 'disk_used')
-                            .getGraph(CHART_TYPE.area, false, 1, Color.vmware.metric.datastore.used),
-                        new VmwareMetrics.Metric('datastore', 'disk_provisioned')
-                            .getGraph(CHART_TYPE.line, false, 2, Color.vmware.metric.datastore.provisioned),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                } as FourGraphBox,
-            ],
-        });
+        tabFactory.addTab('Capacity', [
+            { metric: 'disk_capacity', type: CHART_TYPE.area, order: 0, color: Color.vmware.metric.datastore.capacity },
+            { metric: 'disk_used', type: CHART_TYPE.area, order: 1, color: Color.vmware.metric.datastore.used },
+            { metric: 'disk_provisioned', order: 2, color: Color.vmware.metric.datastore.provisioned },
+        ]);
 
-        tabs.push({
-            title: 'Capacity Used %',
-            tabId: 'capacity-used-percent',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('datastore', 'disk_percent_used')
-                            .getAggrGraph(CHART_TYPE.line, false, 0, METRIC_AGGREGATE.items),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                } as FourGraphBox,
-                await Prediction.generatePredictionBox({
-                    item_id: this.itemId,
-                    metric: new VmwareMetrics.Metric('datastore', 'disk_percent_used')
-                        .getGraph(CHART_TYPE.line, false, 0, Color.vmware.metric.datastore.used),
-                    other_metrics: [],
-                    frequency: '1d',
-                    command: 'predict_capacity',
-                    interval: 'year',
-                    max: 100,
-                }),
-            ],
-        });
+        await tabFactory.addTabWithPredictions('Capacity Used %', [
+            { metric: 'disk_percent_used', order: 0, aggregate: METRIC_AGGREGATE.items },
+        ], [
+            { metric: 'disk_percent_used', order: 0, color: Color.vmware.metric.datastore.used, frequency: '1d', command: 'predict_capacity', interval: 'year', max: 100 },
+        ], { tabId: 'capacity-used-percent' });
 
-        tabs.push({
-            title: 'VM Capacity Provisioned',
+        tabFactory.setSubsystem('datastore_vm');
+        tabFactory.setItems(datastores.map(ds => ds.item_id));
+        tabFactory.addTab('VM Capacity Provisioned', [
+            { metric: 'provisioned_space', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+        ], {
             tabId: 'space-vm-provisioned',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('datastore_vm', 'provisioned_space')
-                            .getAggrGraph(CHART_TYPE.area, true, 1, METRIC_AGGREGATE.items),
-                    ],
-                    uuids: datastores.map(ds => ds.item_id),
-                    aggregated: true,
-                    parent: {
-                        label: 'Datastore',
-                        subsystem: 'datastore',
-                    },
-                    label: 'VM',
-                } as FourGraphBox,
-            ],
+            setAggregated: true,
+            label: 'VM',
+            parent: {
+                label: 'Datastore',
+                subsystem: 'datastore',
+            },
         });
 
-        tabs.push({
-            title: 'VM Capacity Used',
+        tabFactory.addTab('VM Capacity Used', [
+            { metric: 'used_space', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+        ], {
             tabId: 'space-vm-used',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('datastore_vm', 'used_space')
-                            .getAggrGraph(CHART_TYPE.area, true, 1, METRIC_AGGREGATE.items),
-                    ],
-                    uuids: datastores.map(ds => ds.item_id),
-                    aggregated: true,
-                    parent: {
-                        label: 'Datastore',
-                        subsystem: 'datastore',
-                    },
-                    label: 'VM',
-                } as FourGraphBox,
-            ],
+            setAggregated: true,
+            label: 'VM',
+            parent: {
+                label: 'Datastore',
+                subsystem: 'datastore',
+            },
         });
+
+        tabs.push(...tabFactory.getTabs());
 
         let vms = await this.objectItemsRepository.find({
             where: {
@@ -1823,81 +1500,32 @@ export class VmwareEsxicpuPage extends VmwareEsxiPage {
         const maxCpuCore = metricsWrapper[this.itemId]?.['cpu_total_cores'];
 
         let tabs: Tab[] = [];
-        tabs.push({
-            title: 'CPU',
-            tabId: 'cpu',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('esxi', 'cpu_total_cores')
-                            .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.available),
-                        new VmwareMetrics.Metric('esxi', 'cpu_utilization_cores')
-                            .getGraph(CHART_TYPE.line, false, 1, Color.metric.cpu.used),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                    label: 'Cluster',
-                } as FourGraphBox,
-                await Prediction.generatePredictionBox({
-                    item_id: this.itemId,
-                    metric: new VmwareMetrics.Metric('esxi', 'cpu_utilization_cores').getGraph(CHART_TYPE.line, false, 0, Color.palette.redDark),
-                    other_metrics: [],
-                    frequency: '6h',
-                    command: 'predict_cpu',
-                    interval: 'year',
-                    max: maxCpuCore,
-                }),
-                await Prediction.generatePredictionBox({
-                    item_id: this.itemId,
-                    metric: new VmwareMetrics.Metric('esxi', 'cpu_utilization_cores').getGraph(CHART_TYPE.line, false, 0, Color.palette.redDark),
-                    other_metrics: [],
-                    frequency: '5m',
-                    command: 'predict_cpu',
-                    interval: 'month',
-                    max: maxCpuCore,
-                }),
-            ],
-        });
 
-        tabs.push({
-            title: 'CPU Hz',
-            tabId: 'cpu-hz',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('esxi', 'cpu_alloc')
-                            .getGraph(CHART_TYPE.line, false, 0, Color.vmware.metric.cpu.allocated),
-                        new VmwareMetrics.Metric('esxi', 'cpu_usage')
-                            .getGraph(CHART_TYPE.line, false, 1, Color.vmware.metric.cpu.usage),
-                        new VmwareMetrics.Metric('esxi', 'cpu_usage_max')
-                            .getGraph(CHART_TYPE.line, false, 2, Color.vmware.metric.cpu.usageMax),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                } as FourGraphBox,
-                await Prediction.generatePredictionBox({
-                    item_id: this.itemId,
-                    metric: new VmwareMetrics.Metric('esxi', 'cpu_usage').getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used),
-                    other_metrics: [],
-                    frequency: '6h',
-                    command: 'predict_cpu',
-                    interval: 'year',
-                    max: maxCpuHz,
-                }),
-                await Prediction.generatePredictionBox({
-                    item_id: this.itemId,
-                    metric: new VmwareMetrics.Metric('esxi', 'cpu_usage').getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used),
-                    other_metrics: [],
-                    frequency: '5m',
-                    command: 'predict_cpu',
-                    interval: 'month',
-                    max: maxCpuHz,
-                }),
-            ],
-            help: cpu_peak_help,
-        });
+        const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.VMWARE, 'esxi', [this.itemId]);
+
+        await tabFactory.addTabWithPredictions('CPU', [
+            { metric: 'cpu_total_cores', order: 0, color: Color.metric.cpu.available },
+            { metric: 'cpu_utilization_cores', order: 1, color: Color.metric.cpu.used },
+        ], [
+            { metric: 'cpu_utilization_cores', order: 0, frequency: '20m', command: 'predict_cpu', interval: 'month', max: maxCpuCore },
+            { metric: 'cpu_utilization_cores', order: 0, frequency: '6h', command: 'predict_cpu', interval: 'year', max: maxCpuCore },
+        ], { tabId: 'cpu', label: 'Cluster' });
+
+        await tabFactory.addTabWithPredictions('CPU %', [
+            { metric: 'cpu_utilization_percent', order: 0, color: Color.metric.cpu.used },
+        ], [
+            { metric: 'cpu_utilization_percent', order: 0, color: Color.metric.cpu.used, frequency: '20m', command: 'predict_cpu', interval: 'month', max: 100 },
+            { metric: 'cpu_utilization_percent', order: 0, color: Color.metric.cpu.used, frequency: '6h', command: 'predict_cpu', interval: 'year', max: 100 },
+        ], { tabId: 'cpu-percent' });
+
+        await tabFactory.addTabWithPredictions('CPU Hz', [
+            { metric: 'cpu_alloc', order: 0, color: Color.vmware.metric.cpu.allocated },
+            { metric: 'cpu_usage', order: 1, color: Color.vmware.metric.cpu.usage },
+            { metric: 'cpu_usage_max', order: 2, color: Color.vmware.metric.cpu.usageMax },
+        ], [
+            { metric: 'cpu_usage', order: 0, color: Color.metric.cpu.used, frequency: '20m', command: 'predict_cpu', interval: 'month', max: maxCpuHz },
+            { metric: 'cpu_usage', order: 0, color: Color.metric.cpu.used, frequency: '6h', command: 'predict_cpu', interval: 'year', max: maxCpuHz },
+        ], { tabId: 'cpu-hz', help: cpu_peak_help });
 
         let vms = await this.objectItemsRepository.find({
             where: {
@@ -1912,37 +1540,19 @@ export class VmwareEsxicpuPage extends VmwareEsxiPage {
             },
         });
 
-        tabs.push({
-            title: 'VM aggregated',
-            tabId: 'vm-aggregated',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'cpu_usage')
-                            .getAggrGraph(CHART_TYPE.area, true, 0),
-                    ],
-                    uuids: vms.map(item => item.item_id),
-                    aggregated: true,
-                } as FourGraphBox,
-            ],
-        });
+        tabFactory.setSubsystem('vm');
+        tabFactory.setItems(vms.map(item => item.item_id));
+        tabFactory.addTab('VM aggregated', [
+            { metric: 'cpu_usage', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+        ], { tabId: 'vm-aggregated', setAggregated: true });
 
-        tabs.push({
-            title: 'Power',
-            tabId: 'power',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('esxi', 'power_usage')
-                            .getGraph(CHART_TYPE.line, false, 1, Color.metric.primary),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                } as FourGraphBox,
-            ],
-        });
+        tabFactory.setSubsystem('esxi');
+        tabFactory.setItems([this.itemId]);
+        tabFactory.addTab('Power', [
+            { metric: 'power_usage', order: 1, color: Color.metric.primary },
+        ], { tabId: 'power' });
+
+        tabs.push(...tabFactory.getTabs());
 
         const configurationTable = new ConfigurationTable(
             vms.map(vm => vm.item_id),
@@ -1972,27 +1582,14 @@ export class VmwareEsximemoryPage extends VmwareEsxiPage {
         let title = 'ESXi ' + (item !== null ? item.label : this.itemId);
 
         let tabs: Tab[] = [];
-        tabs.push({
-            title: 'Allocation',
-            tabId: 'memory-allocation',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('esxi', 'memory_host_size')
-                            .getGraph(CHART_TYPE.line, false, 0, Color.vmware.metric.memory.total),
-                        new VmwareMetrics.Metric('esxi', 'memory_granted')
-                            .getGraph(CHART_TYPE.line, false, 1, Color.vmware.metric.memory.granted),
-                        new VmwareMetrics.Metric('esxi', 'memory_active')
-                            .getGraph(CHART_TYPE.line, false, 2, Color.vmware.metric.memory.active),
-                        new VmwareMetrics.Metric('esxi', 'memory_baloon')
-                            .getGraph(CHART_TYPE.line, false, 3, Color.vmware.metric.memory.baloon),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                } as FourGraphBox,
-            ],
-        });
+
+        const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.VMWARE, 'esxi', [this.itemId]);
+        tabFactory.addTab('Allocation', [
+            { metric: 'memory_host_size', order: 0, color: Color.vmware.metric.memory.total },
+            { metric: 'memory_granted', order: 1, color: Color.vmware.metric.memory.granted },
+            { metric: 'memory_active', order: 2, color: Color.vmware.metric.memory.active },
+            { metric: 'memory_baloon', order: 3, color: Color.vmware.metric.memory.baloon },
+        ], { tabId: 'memory-allocation' });
 
         let vms = await this.objectItemsRepository.find({
             where: {
@@ -2007,21 +1604,13 @@ export class VmwareEsximemoryPage extends VmwareEsxiPage {
             },
         });
 
-        tabs.push({
-            title: 'Aggregated',
-            tabId: 'memory-vm-aggregated',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'memory_granted')
-                            .getAggrGraph(CHART_TYPE.area, true, 0),
-                    ],
-                    uuids: vms.map(item => item.item_id),
-                    aggregated: true,
-                } as FourGraphBox,
-            ],
-        });
+        tabFactory.setSubsystem('vm');
+        tabFactory.setItems(vms.map(item => item.item_id));
+        tabFactory.addTab('Aggregated', [
+            { metric: 'memory_granted', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+        ], { tabId: 'memory-vm-aggregated', setAggregated: true });
+
+        tabs.push(...tabFactory.getTabs());
 
         this.page = new Page(title, tabs);
         return this.page;
@@ -2039,23 +1628,13 @@ export class VmwareEsxidiskPage extends VmwareEsxiPage {
         let title = 'ESXi ' + (item !== null ? item.label : this.itemId);
 
         let tabs: Tab[] = [];
-        tabs.push({
-            title: 'Vmdiskrw',
-            tabId: 'vmdiskrw',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('esxi', 'disk_read')
-                            .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.throughput.read),
-                        new VmwareMetrics.Metric('esxi', 'disk_write')
-                            .getGraph(CHART_TYPE.line, false, -1, Color.metric.data.throughput.write),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                } as FourGraphBox,
-            ],
-        });
+
+        const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.VMWARE, 'esxi', [this.itemId]);
+        tabFactory.addTab('Vmdiskrw', [
+            { metric: 'disk_read', order: 1, color: Color.metric.data.throughput.read },
+            { metric: 'disk_write', order: -1, color: Color.metric.data.throughput.write },
+        ], { tabId: 'vmdiskrw' });
+        tabs.push(...tabFactory.getTabs());
 
         let vms = await this.objectItemsRepository.find({
             where: {
@@ -2095,23 +1674,13 @@ export class VmwareEsxilanPage extends VmwareEsxiPage {
         let title = 'ESXi ' + (item !== null ? item.label : this.itemId);
 
         let tabs: Tab[] = [];
-        tabs.push({
-            title: 'LAN',
-            tabId: 'lan',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'network_received')
-                            .getGraph(CHART_TYPE.line, false, -1, Color.metric.network.throughput.read),
-                        new VmwareMetrics.Metric('vm', 'network_transmitted')
-                            .getGraph(CHART_TYPE.line, false, 1, Color.metric.network.throughput.write),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                } as FourGraphBox,
-            ],
-        });
+
+        const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.VMWARE, 'vm', [this.itemId]);
+        tabFactory.addTab('LAN', [
+            { metric: 'network_received', order: -1, color: Color.metric.network.throughput.read },
+            { metric: 'network_transmitted', order: 1, color: Color.metric.network.throughput.write },
+        ], { tabId: 'lan' });
+        tabs.push(...tabFactory.getTabs());
 
         this.page = new Page(title, tabs);
         return this.page;
@@ -2160,23 +1729,21 @@ export class VmwareEsxiviewPage extends VmwareEsxiPage {
         });
         const vmIds = vms.map(item => item.item_id);
 
+        const esxiTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.VMWARE, 'esxi', [item.item_id]);
+        const vmTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.VMWARE, 'vm', vmIds);
+
         for (const interval of intervals) {
 
-            let vmsGraphs: GraphBaseInterval[] = [];
-            for (const vm of vms) {
-                vmsGraphs.push({
-                    interval: interval.interval,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'cpu_alloc')
-                            .getGraph(CHART_TYPE.line, false, 0, Color.vmware.metric.cpu.allocated),
-                        new VmwareMetrics.Metric('vm', 'cpu_usage')
-                            .getGraph(CHART_TYPE.line, false, 1, Color.vmware.metric.cpu.usage),
-                    ],
-                    uuids: [vm.item_id],
-                    aggregated: false,
-                    graphLabel: vm.label,
-                } as GraphBaseInterval);
-            }
+            const vmsGraphs: GraphBaseInterval[] = vms.map(vm => {
+                vmTabFactory.setItems([vm.item_id]);
+                const graph = vmTabFactory.buildIntervalGraph([
+                    { metric: 'cpu_alloc', type: CHART_TYPE.line, order: 0, color: Color.vmware.metric.cpu.allocated },
+                    { metric: 'cpu_usage', type: CHART_TYPE.line, order: 1, color: Color.vmware.metric.cpu.usage },
+                ], interval.interval);
+                graph.graphLabel = vm.label;
+                return graph;
+            });
+            vmTabFactory.setItems(vmIds);
 
             tabs.push({
                 title: interval.label,
@@ -2185,50 +1752,26 @@ export class VmwareEsxiviewPage extends VmwareEsxiPage {
                         type: BOX_TYPE.MultiGraphBox,
                         sync: true,
                         graphs: [
-                            {
-                                interval: interval.interval,
-                                metrics: [
-                                    new VmwareMetrics.Metric('esxi', 'cpu_alloc')
-                                        .getGraph(CHART_TYPE.line, false, 0, Color.vmware.metric.cpu.allocated),
-                                    new VmwareMetrics.Metric('esxi', 'cpu_usage')
-                                        .getGraph(CHART_TYPE.line, false, 1, Color.vmware.metric.cpu.usage),
-                                ],
-                                uuids: [item.item_id],
-                                aggregated: false,
-                            } as GraphBaseInterval,
-                            {
-                                interval: interval.interval,
-                                metrics: [
-                                    new VmwareMetrics.Metric('esxi', 'memory_host_size')
-                                        .getGraph(CHART_TYPE.line, false, 0, Color.vmware.metric.memory.total),
-                                    new VmwareMetrics.Metric('esxi', 'memory_granted')
-                                        .getGraph(CHART_TYPE.line, false, 1, Color.vmware.metric.memory.granted),
-                                    new VmwareMetrics.Metric('esxi', 'memory_active')
-                                        .getGraph(CHART_TYPE.line, false, 2, Color.vmware.metric.memory.active),
-                                    new VmwareMetrics.Metric('esxi', 'memory_baloon')
-                                        .getGraph(CHART_TYPE.line, false, 3, Color.vmware.metric.memory.baloon),
-                                ],
-                                uuids: [item.item_id],
-                                aggregated: false,
-                            } as GraphBaseInterval,
-                            {
-                                interval: interval.interval,
-                                metrics: [
-                                    new VmwareMetrics.Metric('vm', 'cpu_usage')
-                                        .getAggrGraph(CHART_TYPE.area, true, 0),
-                                ],
-                                uuids: vmIds,
-                                aggregated: true,
-                            } as GraphBaseInterval,
-                            {
-                                interval: interval.interval,
-                                metrics: [
-                                    new VmwareMetrics.Metric('vm', 'memory_granted')
-                                        .getGraph(CHART_TYPE.area, true, 0),
-                                ],
-                                uuids: vmIds,
-                                aggregated: true,
-                            } as GraphBaseInterval,
+                            esxiTabFactory.buildIntervalGraph([
+                                { metric: 'cpu_alloc', type: CHART_TYPE.line, order: 0, color: Color.vmware.metric.cpu.allocated },
+                                { metric: 'cpu_usage', type: CHART_TYPE.line, order: 1, color: Color.vmware.metric.cpu.usage },
+                            ], interval.interval),
+                            esxiTabFactory.buildIntervalGraph([
+                                { metric: 'memory_host_size', type: CHART_TYPE.line, order: 0, color: Color.vmware.metric.memory.total },
+                                { metric: 'memory_granted', type: CHART_TYPE.line, order: 1, color: Color.vmware.metric.memory.granted },
+                                { metric: 'memory_active', type: CHART_TYPE.line, order: 2, color: Color.vmware.metric.memory.active },
+                                { metric: 'memory_baloon', type: CHART_TYPE.line, order: 3, color: Color.vmware.metric.memory.baloon },
+                            ], interval.interval),
+                            vmTabFactory.buildIntervalGraph(
+                                { metric: 'cpu_usage', type: CHART_TYPE.area, stacked: true, order: 0 },
+                                interval.interval,
+                                { setAggregated: true },
+                            ),
+                            vmTabFactory.buildIntervalGraph(
+                                { metric: 'memory_granted', type: CHART_TYPE.area, stacked: true, order: 0 },
+                                interval.interval,
+                                { setAggregated: true },
+                            ),
                         ].concat(vmsGraphs),
                     } as MultiGraphBox<GraphBaseInterval>,
                 ],
@@ -2253,25 +1796,13 @@ export class VmwareResourcepoolPage extends VmwareSingleItemPage {
         let title = 'Resource Pool ' + (item !== null ? item.label : this.itemId);
 
         let tabs: Tab[] = [];
-        tabs.push({
-            title: 'CPU',
-            tabId: 'cpu',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('respool', 'cpu_reservation')
-                            .getGraph(CHART_TYPE.area, false, 0, Color.vmware.metric.cpu.reservation),
-                        new VmwareMetrics.Metric('respool', 'cpu_usage')
-                            .getGraph(CHART_TYPE.line, false, 1, Color.vmware.metric.cpu.usage),
-                        new VmwareMetrics.Metric('respool', 'cpu_limit')
-                            .getGraph(CHART_TYPE.line, false, 2, Color.vmware.metric.cpu.total),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                } as FourGraphBox,
-            ],
-        });
+
+        const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.VMWARE, 'respool', [this.itemId]);
+        tabFactory.addTab('CPU', [
+            { metric: 'cpu_reservation', type: CHART_TYPE.area, order: 0, color: Color.vmware.metric.cpu.reservation },
+            { metric: 'cpu_usage', order: 1, color: Color.vmware.metric.cpu.usage },
+            { metric: 'cpu_limit', order: 2, color: Color.vmware.metric.cpu.total },
+        ], { tabId: 'cpu' });
 
         let vms = await this.objectItemsRepository.find({
             where: {
@@ -2286,49 +1817,25 @@ export class VmwareResourcepoolPage extends VmwareSingleItemPage {
             },
         });
 
-        tabs.push({
-            title: 'CPU VM',
-            tabId: 'cpu-vm',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'cpu_usage')
-                            .getAggrGraph(CHART_TYPE.area, true, 0),
-                    ],
-                    uuids: vms.map(item => item.item_id),
-                    aggregated: true,
-                } as FourGraphBox,
-            ],
-        });
+        tabFactory.setSubsystem('vm');
+        tabFactory.setItems(vms.map(item => item.item_id));
+        tabFactory.addTab('CPU VM', [
+            { metric: 'cpu_usage', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+        ], { tabId: 'cpu-vm', setAggregated: true });
 
-        tabs.push({
-            title: 'Memory',
-            tabId: 'memory',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('respool', 'memory_reservation')
-                            .getGraph(CHART_TYPE.line, false, 0, Color.vmware.metric.memory.reservation),
-                        new VmwareMetrics.Metric('respool', 'memory_granted')
-                            .getGraph(CHART_TYPE.line, false, 1, Color.vmware.metric.memory.granted),
-                        new VmwareMetrics.Metric('respool', 'memory_consumed')
-                            .getGraph(CHART_TYPE.line, false, 2, Color.vmware.metric.memory.consumed),
-                        new VmwareMetrics.Metric('respool', 'memory_active')
-                            .getGraph(CHART_TYPE.line, false, 3, Color.vmware.metric.memory.active),
-                        new VmwareMetrics.Metric('respool', 'memory_baloon')
-                            .getGraph(CHART_TYPE.line, false, 4, Color.vmware.metric.memory.baloon),
-                        new VmwareMetrics.Metric('respool', 'memory_swap')
-                            .getGraph(CHART_TYPE.line, false, 5, Color.vmware.metric.memory.swap),
-                        new VmwareMetrics.Metric('respool', 'memory_limit')
-                            .getGraph(CHART_TYPE.line, false, 6, Color.vmware.metric.memory.total),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                } as FourGraphBox,
-            ],
-        });
+        tabFactory.setSubsystem('respool');
+        tabFactory.setItems([this.itemId]);
+        tabFactory.addTab('Memory', [
+            { metric: 'memory_reservation', order: 0, color: Color.vmware.metric.memory.reservation },
+            { metric: 'memory_granted', order: 1, color: Color.vmware.metric.memory.granted },
+            { metric: 'memory_consumed', order: 2, color: Color.vmware.metric.memory.consumed },
+            { metric: 'memory_active', order: 3, color: Color.vmware.metric.memory.active },
+            { metric: 'memory_baloon', order: 4, color: Color.vmware.metric.memory.baloon },
+            { metric: 'memory_swap', order: 5, color: Color.vmware.metric.memory.swap },
+            { metric: 'memory_limit', order: 6, color: Color.vmware.metric.memory.total },
+        ], { tabId: 'memory' });
+
+        tabs.push(...tabFactory.getTabs());
 
         this.page = new Page(title, tabs);
         return this.page;
@@ -2348,295 +1855,153 @@ export class VmwareVcentertotalsPage extends VmwareSingleItemPage {
         });
         let title = 'vCenter ' + (item !== null ? item.label : this.itemId);
 
-        let tabs: Tab[] = [];
-        let esxis = await this.objectItemsRepository.find({
+        let tabs: Tab[] = [
+            { title: 'Cluster', subsystem: 'cluster', lazyContent: createLazyContentURL(this.hwType, 'vcenter-totals', 'cluster', this.itemId) },
+            { title: 'Server', subsystem: 'esxi', lazyContent: createLazyContentURL(this.hwType, 'vcenter-totals', 'server', this.itemId) },
+            { title: 'VM', subsystem: 'vm', lazyContent: createLazyContentURL(this.hwType, 'vcenter-totals', 'vm', this.itemId) },
+            { title: 'Power', tabId: 'esxi-power', subsystem: 'esxi', lazyContent: createLazyContentURL(this.hwType, 'vcenter-totals', 'power', this.itemId) },
+        ];
+
+        if ((await this.findVsanClusters()).length) {
+            tabs.push({ title: 'vSAN', subsystem: 'cluster', lazyContent: createLazyContentURL(this.hwType, 'vcenter-totals', 'vsan', this.itemId) });
+        }
+
+        tabs.push(
+            { title: 'Configuration', lazyContent: createLazyContentURL(this.hwType, 'vcenter-totals', 'configuration', this.itemId) },
+            { title: 'vMotion TOP', lazyContent: createLazyContentURL(this.hwType, 'vcenter-totals', 'vmotion-top', this.itemId) },
+            { title: 'Datastore List', lazyContent: createLazyContentURL(this.hwType, 'vcenter-totals', 'datastore-list', this.itemId) },
+            { title: 'Snapshots', subsystem: 'vm', lazyContent: createLazyContentURL(this.hwType, 'vcenter-totals', 'snapshots', this.itemId) },
+        );
+
+        this.page = new Page(title, tabs);
+        return this.page;
+    }
+
+    private async findChildren(subsystem: string, withProperties = false): Promise<ObjectItem[]> {
+        return this.objectItemsRepository.find({
             where: {
                 hw_type: this.hwType,
-                subsystem: 'esxi',
+                subsystem,
                 parents: {
                     parent: this.itemId,
                 },
             },
             relations: {
                 parents: true,
+                properties: withProperties,
             },
         });
+    }
 
-        tabs.push({
-            title: 'Server',
-            tabId: 'server-cpu',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('esxi', 'cpu_usage')
-                            .getAggrGraph(CHART_TYPE.area, true, 0, METRIC_AGGREGATE.items),
-                    ],
-                    uuids: esxis.map(esxi => esxi.item_id),
-                    aggregated: true,
-                    label: 'ESXi',
-                    parent: {
-                        label: 'Cluster',
-                        subsystem: 'cluster',
-                    },
-                } as FourGraphBox,
-            ],
-        });
+    private async findVsanClusters(): Promise<ObjectItem[]> {
+        const clusters = await this.findChildren('cluster', true);
+        return clusters.filter(cluster => cluster.properties && cluster.properties.length);
+    }
 
-        tabs.push({
-            title: 'Server %',
-            tabId: 'server-cpu-percent',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('esxi', 'cpu_utilization_percent')
-                            .getAggrGraph(CHART_TYPE.line, false, 0, METRIC_AGGREGATE.items),
-                    ],
-                    uuids: esxis.map(esxi => esxi.item_id),
-                    aggregated: true,
-                    label: 'ESXi',
-                    parent: {
-                        label: 'Cluster',
-                        subsystem: 'cluster',
-                    },
-                } as FourGraphBox,
-            ],
-        });
+    async getTab(tab: string): Promise<Tab> {
+        if (tab === 'cluster') {
+            const clusters = await this.findChildren('cluster');
+            const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.VMWARE, 'cluster', []);
 
-        tabs.push({
-            title: 'Server Cores',
-            tabId: 'server-cpu-cores',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('esxi', 'cpu_utilization_cores')
-                            .getAggrGraph(CHART_TYPE.area, true, 0, METRIC_AGGREGATE.items),
-                    ],
-                    uuids: esxis.map(esxi => esxi.item_id),
-                    aggregated: true,
-                    label: 'ESXi',
-                    parent: {
-                        label: 'Cluster',
-                        subsystem: 'cluster',
-                    },
-                } as FourGraphBox,
-            ],
-        });
+            tabFactory.setItems(clusters.map(cluster => cluster.item_id));
+            tabFactory.addSubtab('Cluster', 'cluster-cpu-percent', 'CPU %', [
+                { metric: 'cpu_usage_proc', order: 0, aggregate: METRIC_AGGREGATE.items },
+            ], { setAggregated: true, label: 'Cluster' });
 
-        let vms = await this.objectItemsRepository.find({
-            where: {
-                hw_type: this.hwType,
-                subsystem: 'vm',
-                parents: {
-                    parent: this.itemId,
+            tabFactory.addSubtab('Cluster', 'cluster-cpu', 'CPU Hz', [
+                { metric: 'cpu_usage', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+            ], { setAggregated: true, label: 'Cluster' });
+
+            tabFactory.addSubtab('Cluster', 'cluster-cpu-cores', 'CPU Cores', [
+                { metric: 'cpu_utilization_cores', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+            ], { setAggregated: true, label: 'Cluster' });
+            return tabFactory.getTabs()[0];
+        }
+
+        if (tab === 'server') {
+            const esxis = await this.findChildren('esxi');
+            const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.VMWARE, 'esxi', esxis.map(esxi => esxi.item_id));
+
+            tabFactory.addSubtab('Server', 'server-cpu-percent', 'CPU %', [
+                { metric: 'cpu_utilization_percent', order: 0, aggregate: METRIC_AGGREGATE.items },
+            ], {
+                setAggregated: true, label: 'ESXi',
+                parent: { label: 'Cluster', subsystem: 'cluster' },
+            });
+
+            tabFactory.addSubtab('Server', 'server-cpu', 'CPU Hz', [
+                { metric: 'cpu_usage', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+            ], {
+                setAggregated: true, label: 'ESXi',
+                parent: { label: 'Cluster', subsystem: 'cluster' },
+            });
+
+            tabFactory.addSubtab('Server', 'server-cpu-cores', 'CPU Cores', [
+                { metric: 'cpu_utilization_cores', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+            ], {
+                setAggregated: true, label: 'ESXi',
+                parent: { label: 'Cluster', subsystem: 'cluster' },
+            });
+            return tabFactory.getTabs()[0];
+        }
+
+        if (tab === 'vm') {
+            const vms = await this.findChildren('vm');
+            const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.VMWARE, 'vm', vms.map(vm => vm.item_id));
+
+            tabFactory.addSubtab('VM', 'vm-cpu', 'CPU Hz', [
+                { metric: 'cpu_usage', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+            ], {
+                setAggregated: true, label: 'VM',
+                parent: { label: 'Cluster', subsystem: 'cluster' },
+            });
+
+            tabFactory.addSubtab('VM', 'vm-cpu-percent', 'CPU %', [
+                { metric: 'cpu_utilization_percent', order: 0, aggregate: METRIC_AGGREGATE.items },
+            ], {
+                setAggregated: true, label: 'VM',
+                parent: { label: 'Cluster', subsystem: 'cluster' },
+            });
+
+            tabFactory.addSubtab('VM', 'vm-cpu-ready', 'CPU Ready', [
+                { metric: 'cpu_ready', order: 0, aggregate: METRIC_AGGREGATE.items },
+            ], {
+                setAggregated: true, label: 'VM',
+                parent: { label: 'ESXi', subsystem: 'esxi' },
+            });
+
+            tabFactory.addSubtab('VM', 'vm-memory-granted', 'Memory Granted', [
+                { metric: 'memory_granted', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+            ], {
+                setAggregated: true, label: 'VM',
+                parent: { label: 'Cluster', subsystem: 'cluster' },
+            });
+
+            tabFactory.addSubtab('VM', 'vm-memory-active', 'Memory Active', [
+                { metric: 'memory_active', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+            ], {
+                setAggregated: true, label: 'VM',
+                parent: { label: 'Cluster', subsystem: 'cluster' },
+                help: {
+                    url: 'https://xormon.com/VMware-VM-active-memory.php',
+                    text: 'Active Memory',
                 },
-            },
-            relations: {
-                parents: true,
-            },
-        });
+            });
+            return tabFactory.getTabs()[0];
+        }
 
-        tabs.push({
-            title: 'CPU VM',
-            tabId: 'vm-cpu',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'cpu_usage')
-                            .getAggrGraph(CHART_TYPE.area, true, 0, METRIC_AGGREGATE.items),
-                    ],
-                    uuids: vms.map(vm => vm.item_id),
-                    aggregated: true,
-                    label: 'VM',
-                    parent: {
-                        label: 'Cluster',
-                        subsystem: 'cluster',
-                    },
-                } as FourGraphBox,
-            ],
-        });
+        if (tab === 'power') {
+            const esxis = await this.findChildren('esxi');
+            const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.VMWARE, 'esxi', esxis.map(esxi => esxi.item_id));
 
-        tabs.push({
-            title: 'CPU VM %',
-            tabId: 'vm-cpu-percent',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'cpu_utilization_percent')
-                            .getAggrGraph(CHART_TYPE.line, false, 0, METRIC_AGGREGATE.items),
-                    ],
-                    uuids: vms.map(vm => vm.item_id),
-                    aggregated: true,
-                    label: 'VM',
-                    parent: {
-                        label: 'Cluster',
-                        subsystem: 'cluster',
-                    },
-                } as FourGraphBox,
-            ],
-        });
+            tabFactory.addTab('Power', [
+                { metric: 'power_usage', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+            ], { tabId: 'esxi-power', setAggregated: true, label: 'ESXi' });
+            return tabFactory.getTabs()[0];
+        }
 
-        tabs.push({
-            title: 'Memory VM Active',
-            tabId: 'vm-memory-active',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'memory_active')
-                            .getAggrGraph(CHART_TYPE.area, true, 0),
-                    ],
-                    uuids: vms.map(vm => vm.item_id),
-                    aggregated: true,
-                    label: 'VM',
-                    parent: {
-                        label: 'Cluster',
-                        subsystem: 'cluster',
-                    },
-                } as FourGraphBox,
-            ], help: {
-                url: 'https://xormon.com/VMware-VM-active-memory.php',
-                text: 'Active Memory',
-            },
-        });
-
-        tabs.push({
-            title: 'Memory VM Granted',
-            tabId: 'vm-memory-granted',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'memory_granted')
-                            .getAggrGraph(CHART_TYPE.area, true, 0),
-                    ],
-                    uuids: vms.map(vm => vm.item_id),
-                    aggregated: true,
-                    label: 'VM',
-                    parent: {
-                        label: 'Cluster',
-                        subsystem: 'cluster',
-                    },
-                } as FourGraphBox,
-            ],
-        });
-
-        let clusters = await this.objectItemsRepository.find({
-            where: {
-                hw_type: this.hwType,
-                subsystem: 'cluster',
-                parents: {
-                    parent: this.itemId,
-                },
-            },
-            relations: {
-                parents: true,
-            },
-        });
-
-        tabs.push({
-            title: 'CPU Clusters',
-            tabId: 'cluster-cpu',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('cluster', 'cpu_usage')
-                            .getAggrGraph(CHART_TYPE.area, true, 0, METRIC_AGGREGATE.items),
-                    ],
-                    uuids: clusters.map(cluster => cluster.item_id),
-                    aggregated: true,
-                    label: 'Cluster',
-                } as FourGraphBox,
-            ],
-        });
-
-        tabs.push({
-            title: 'CPU Clusters %',
-            tabId: 'cluster-cpu-percent',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('cluster', 'cpu_usage_proc')
-                            .getAggrGraph(CHART_TYPE.line, false, 0, METRIC_AGGREGATE.items),
-                    ],
-                    uuids: clusters.map(cluster => cluster.item_id),
-                    aggregated: true,
-                    label: 'Cluster',
-                } as FourGraphBox,
-            ],
-        });
-
-        tabs.push({
-            title: 'CPU Ready',
-            tabId: 'vm-cpu-ready',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'cpu_ready')
-                            .getAggrGraph(CHART_TYPE.line, false, 0, METRIC_AGGREGATE.items),
-                    ],
-                    uuids: vms.map(vm => vm.item_id),
-                    aggregated: true,
-                    label: 'VM',
-                    parent: {
-                        label: 'ESXi',
-                        subsystem: 'esxi',
-                    },
-                } as FourGraphBox,
-            ],
-        });
-
-        tabs.push({
-            title: 'Power',
-            tabId: 'esxi-power',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('esxi', 'power_usage')
-                            .getAggrGraph(CHART_TYPE.area, true, 0, METRIC_AGGREGATE.items),
-                    ],
-                    uuids: esxis.map(esxi => esxi.item_id),
-                    aggregated: true,
-                    label: 'ESXi',
-                } as FourGraphBox,
-            ],
-        });
-
-        let cluster_vsans = await this.objectItemsRepository.find({
-            where: {
-                hw_type: this.hwType,
-                subsystem: 'cluster',
-                parents: {
-                    parent: this.itemId,
-                },
-            },
-            relations: {
-                parents: true,
-                properties: true,
-            },
-        });
-        cluster_vsans = cluster_vsans.filter(cluster => cluster.properties && cluster.properties.length);
-
-        if (cluster_vsans?.length) {
-            // console.log("moje",cluster_vsans);
-
-
-            //console.log("moje_cluster_vsans_po",cluster_vsans);
-
-            const configurationTableClusters = new ConfigurationTable(cluster_vsans.map(cluster => cluster.item_id), ['vcente_name', 'Total_MD_Capacity', 'Total_MD_Capacity_Reserved', 'Total_MD_Capacity_Reserved_Proc', 'Total_MD_Capacity_Used', 'Total_MD_Capacity_Used_Proc', 'Total_SSD_Capacity', 'Total_SSD_Capacity_Reserved', 'Total_SSD_Capacity_Reserved_Proc', 'Total_SSD_Capacity_Used', 'Total_SSD_Capacity_Used_Proc']);
-            configurationTableClusters.setItemLabel("vSAN Cluster");
-            configurationTableClusters.setAcl(this.request);
-            if (cluster_vsans.length === 1) {
-            }
-
+        if (tab === 'vsan') {
+            const cluster_vsans = await this.findVsanClusters();
             const tabFactoryVsans = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.VMWARE, "cluster", cluster_vsans.map(cluster => cluster.item_id));
 
             //tohle předělej, viděl jsem, že máš definice ve virtualization.ts jiné než v entitě
@@ -2644,162 +2009,131 @@ export class VmwareVcentertotalsPage extends VmwareSingleItemPage {
             tabFactoryVsans.addSubtab("vSAN", 'vsan-io', 'IO', [
                 { metric: "vsan_iops_read", default: MPDefault.READ_LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
                 { metric: "vsan_iops_write", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items }
-            ], undefined, undefined, true);
+            ], { setAggregated: true });
             tabFactoryVsans.addSubtab("vSAN", 'vsan-throughput', 'Data', [
                 { metric: "vsan_throughput_read", default: MPDefault.READ_LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
                 { metric: "vsan_throughput_write", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items }
-            ], undefined, undefined, true);
+            ], { setAggregated: true });
             tabFactoryVsans.addSubtab("vSAN", 'vsan-latency', 'Latency', [
                 { metric: "vsan_latency_avg_read", default: MPDefault.READ_LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
                 { metric: "vsan_latency_avg_write", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items }
-            ], undefined, undefined, true);
+            ], { setAggregated: true });
             tabFactoryVsans.addSubtab("vSAN", "vsan-congestion", "Congestion", [
-				{ metric: "vsan_congestion", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items }
-			], undefined, undefined, true);
+                { metric: "vsan_congestion", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items }
+            ], { setAggregated: true });
             tabFactoryVsans.addSubtab("vSAN", "vsan-oio", "Outstanding IO", [
-				{ metric: "vsan_oio", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items }
-			], undefined, undefined, true);
+                { metric: "vsan_oio", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items }
+            ], { setAggregated: true });
             tabFactoryVsans.addSubtab("vSAN", "md-capacity", "MD capacity", [
                 { metric: "md_capacity", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
                 { metric: "md_capacity_reserved", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
                 { metric: "md_capacity_used", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items }
-            ], undefined, undefined, true);
+            ], { setAggregated: true });
             tabFactoryVsans.addSubtab("vSAN", "md-capacity-percent", "MD Capacity %", [
                 { metric: "md_capacity_used_proc", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
                 { metric: "md_capacity_reserved_proc", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items }
-            ], undefined, undefined, true);
+            ], { setAggregated: true });
             tabFactoryVsans.addSubtab("vSAN", "ssd-capacity", "SSD Capacity", [
                 { metric: "ssd_capacity", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
                 { metric: "ssd_capacity_reserved", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
                 { metric: "ssd_capacity_used", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items }
-            ], undefined, undefined, true);
+            ], { setAggregated: true });
             tabFactoryVsans.addSubtab("vSAN", "ssd-capacity-percent", "SSD Capacity %", [
                 { metric: "ssd_capacity_used_proc", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
                 { metric: "ssd_capacity_reserved_proc", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items }
-            ], undefined, undefined, true);
-            const vsanTabs = tabFactoryVsans.getSubtabs();
-            if (vsanTabs.length) {
-                vsanTabs[0].subTabs.push({
-                    title: 'Configuration',
-                    content: [
-                        await configurationTableClusters.generate(cluster_vsans.length === 1),
-                    ],
-                });
-
-                tabs.push(vsanTabs[0]);
-            }
+            ], { setAggregated: true });
+            const vsanTab = tabFactoryVsans.getTabs()[0];
+            vsanTab.subTabs?.push({
+                title: 'Configuration',
+                lazyContent: createLazyContentURL(this.hwType, 'vcenter-totals', 'vsan-configuration', this.itemId),
+            });
+            return vsanTab;
         }
 
-        // vCenter table
-        let vcenter = await this.objectItemsRepository.findOne({
-            where: {
-                hw_type: 'vmware',
-                subsystem: 'vcenter',
-                item_id: this.itemId,
-            },
-        });
-        // console.log(vcenter);
-        const configurationTableVcenter = new ConfigurationTable([vcenter.item_id], ['host', 'vcenter_ghz', 'vcenter_overallCpuUsage_ghz', 'vcenter_memorySize_gb', 'vcenter_overallMemoryUsage_gb', 'fullName_top', 'vcenter_last_update', 'clusters', 'esxis', 'vcenter_vms_count']);
-        configurationTableVcenter.setItemLabel('Alias');
-        configurationTableVcenter.setAcl(this.request);
+        if (tab === 'snapshots') {
+            const vms = await this.findChildren('vm');
+            const snapshots = await this.itemPropertiesRepository.find({
+                where: {
+                    property_name: 'snapshot_list',
+                    item_id: In(vms.map(vm => vm.item_id)),
+                    property_value: Not('[]')
+                }
+            });
 
-        //    // ESXi table
-        //    let esxis = await this.objectItemsRepository.find({
-        //      where: {
-        //        hw_type: 'vmware',
-        //        subsystem: 'esxi',
-        //        parents: {
-        //          parent: this.itemId
-        //        }
-        //      },
-        //      relations: {
-        //        parents: true
-        //      }
-        //    });
-        // console.log(esxis);
+            const snapshotsTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.VMWARE, 'vm', snapshots.map(snapshot => snapshot.item_id));
+            snapshotsTabFactory.addTab('Snapshots', [
+                { metric: 'total_snapshots_size', order: 0, aggregate: METRIC_AGGREGATE.items },
+            ], { setAggregated: true, label: 'VM', parent: { label: 'Cluster', subsystem: 'cluster' } });
+            return snapshotsTabFactory.getTabs()[0];
+        }
 
-        const configurationTableEsxis = new ConfigurationTable(esxis.map(esxi => esxi.item_id), ['vcente_name', 'cluste_name', 'host_ghz', 'overallCpuUsage_ghz', 'host_memorySize_gb', 'overallMemoryUsage_gb', 'hw_numCpuCores', 'hw_numCpuThreads', 'sw_fullName', 'esxi_uptime_days', 'hw_vendor', 'hw_model', 'hw_cpuModel', 'config_status', 'overall_status', 'serial']);
-        configurationTableEsxis.setItemLabel('ESXi');
-        configurationTableEsxis.setAcl(this.request);
+        if (tab === 'vsan-configuration') {
+            const cluster_vsans = await this.findVsanClusters();
 
-        // following is OK but if there is no vsan cluster it writes "No items found"
+            const configurationTableClusters = new ConfigurationTable(cluster_vsans.map(cluster => cluster.item_id), ['vcente_name', 'Total_MD_Capacity', 'Total_MD_Capacity_Reserved', 'Total_MD_Capacity_Reserved_Proc', 'Total_MD_Capacity_Used', 'Total_MD_Capacity_Used_Proc', 'Total_SSD_Capacity', 'Total_SSD_Capacity_Reserved', 'Total_SSD_Capacity_Reserved_Proc', 'Total_SSD_Capacity_Used', 'Total_SSD_Capacity_Used_Proc']);
+            configurationTableClusters.setItemLabel("vSAN Cluster");
+            configurationTableClusters.setAcl(this.request);
 
-        tabs.push({
-            title: 'Configuration',
-            content: [
-                await configurationTableVcenter.generate(),
-                await configurationTableEsxis.generate(),
-            ],
-        });
+            return {
+                title: 'Configuration',
+                content: [
+                    await configurationTableClusters.generate(cluster_vsans.length === 1),
+                ],
+            };
+        }
 
-
-        tabs.push({
-            title: 'vMotion TOP',
-            content: [await getVmotionTop(this.request, this.itemId)],
-        });
-
-        let dstrvms = await this.objectItemsRepository.find({
-            where: {
-                hw_type: this.hwType,
-                subsystem: 'datastore_vm',
-                parents: {
-                    parent: this.itemId,
+        if (tab === 'configuration') {
+            // vCenter table
+            let vcenter = await this.objectItemsRepository.findOne({
+                where: {
+                    hw_type: 'vmware',
+                    subsystem: 'vcenter',
+                    item_id: this.itemId,
                 },
-            },
-            relations: {
-                parents: true,
-                properties: true,
-            },
-        });
-        // console.log("moje",dstrvms);
+            });
+            const configurationTableVcenter = new ConfigurationTable([vcenter.item_id], ['host', 'vcenter_ghz', 'vcenter_overallCpuUsage_ghz', 'vcenter_memorySize_gb', 'vcenter_overallMemoryUsage_gb', 'fullName_top', 'vcenter_last_update', 'clusters', 'esxis', 'vcenter_vms_count']);
+            configurationTableVcenter.setItemLabel('Alias');
+            configurationTableVcenter.setAcl(this.request);
 
-        dstrvms = dstrvms.filter(datastore_vm => datastore_vm.properties && datastore_vm.properties.length);
+            // ESXi table
+            const esxis = await this.findChildren('esxi');
+            const configurationTableEsxis = new ConfigurationTable(esxis.map(esxi => esxi.item_id), ['vcente_name', 'cluste_name', 'host_ghz', 'overallCpuUsage_ghz', 'host_memorySize_gb', 'overallMemoryUsage_gb', 'hw_numCpuCores', 'hw_numCpuThreads', 'sw_fullName', 'esxi_uptime_days', 'hw_vendor', 'hw_model', 'hw_cpuModel', 'config_status', 'overall_status', 'serial']);
+            configurationTableEsxis.setItemLabel('ESXi');
+            configurationTableEsxis.setAcl(this.request);
 
-        //console.log("moje_dstrvm_po",dstrvms);
+            return {
+                title: 'Configuration',
+                content: [
+                    await configurationTableVcenter.generate(),
+                    await configurationTableEsxis.generate(),
+                ],
+            };
+        }
 
-        const configurationTable = new ConfigurationTable(dstrvms.map(datastore_vm => datastore_vm.item_id), ['provisioned', 'used'], ['vm', 'vcenter', 'cluster']);
-        configurationTable.setItemLabel('Datastore name');
-        configurationTable.setAcl(this.request);
+        if (tab === 'vmotion-top') {
+            return {
+                title: 'vMotion TOP',
+                content: [await getVmotionTop(this.request, this.itemId)],
+            };
+        }
 
-        tabs.push({
-            title: 'Datastore List',
-            content: [
-                await configurationTable.generate(),
-            ],
-        });
+        if (tab === 'datastore-list') {
+            let dstrvms = await this.findChildren('datastore_vm', true);
+            dstrvms = dstrvms.filter(datastore_vm => datastore_vm.properties && datastore_vm.properties.length);
 
-        const snapshots = await this.itemPropertiesRepository.find({
-            where: {
-                property_name: 'snapshot_list',
-                item_id: In(vms.map(vm => vm.item_id)),
-                property_value: Not('[]')
-            }
-        });
+            const configurationTable = new ConfigurationTable(dstrvms.map(datastore_vm => datastore_vm.item_id), ['provisioned', 'used'], ['vm', 'vcenter', 'cluster']);
+            configurationTable.setItemLabel('Datastore name');
+            configurationTable.setAcl(this.request);
 
-        tabs.push({
-            title: 'Snapshots',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric(
-                            'vm',
-                            'total_snapshots_size'
-                        ).getAggrGraph(CHART_TYPE.line, false, 0, METRIC_AGGREGATE.items)
-                    ],
-                    uuids: snapshots.map(snapshot => snapshot.item_id),
-                    aggregated: true,
-                    label: 'VM',
-                    parent: {
-                        label: 'Cluster',
-                        subsystem: 'cluster',
-                    },
-                } as FourGraphBox
-            ]
-        });
+            return {
+                title: 'Datastore List',
+                content: [
+                    await configurationTable.generate(),
+                ],
+            };
+        }
 
-        this.page = new Page(title, tabs);
-        return this.page;
+        throw new XormonException('Unknown tab', HttpStatus.NOT_FOUND, `vcenter-totals has no tab "${tab}"`);
     }
 
 }
@@ -2820,80 +2154,8 @@ export class VmwareClustertotalsPage extends VmwareSingleItemPage {
         let maxValue = +metricsWrapperP[this.itemId]?.['total_cluster_cores'];
 
         let tabs: Tab[] = [];
-        tabs.push({
-            title: 'CPU',
-            tabId: 'cpu',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('cluster', 'cpu_utilization_cores')
-                            .getGraph(CHART_TYPE.line, false, 0, Color.vmware.metric.cpu.usage),
-                        new VmwareMetrics.Metric('cluster', 'total_cluster_cores')
-                            .getGraph(CHART_TYPE.line, false, 1, Color.vmware.metric.cpu.total),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                    label: 'Cluster',
-                } as FourGraphBox,
-                await Prediction.generatePredictionBox({
-                    item_id: this.itemId,
-                    metric: new VmwareMetrics.Metric('cluster', 'cpu_utilization_cores'),
-                    other_metrics: [],
-                    frequency: '6h',
-                    command: 'predict_cpu',
-                    interval: 'year',
-                    max: maxValue
-                }),
-                await Prediction.generatePredictionBox({
-                    item_id: this.itemId,
-                    metric: new VmwareMetrics.Metric('cluster', 'cpu_utilization_cores'),
-                    other_metrics: [],
-                    frequency: '5m',
-                    command: 'predict_cpu',
-                    interval: 'month',
-                    max: maxValue
-                }),
-            ],
-        });
 
-        tabs.push({
-            title: 'CPU %',
-            tabId: 'cpu-percent',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('cluster', 'cpu_usage_proc')
-                            .getGraph(CHART_TYPE.line, false, 0, Color.vmware.metric.cpu.usage),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                    label: 'Cluster',
-                } as FourGraphBox,
-            ],
-        });
-
-        tabs.push({
-            title: 'CPU Hz',
-            tabId: 'cpu-hz',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('cluster', 'cpu_total')
-                            .getGraph(CHART_TYPE.line, false, 0, Color.vmware.metric.cpu.total),
-                        new VmwareMetrics.Metric('cluster', 'cpu_total_eff')
-                            .getGraph(CHART_TYPE.line, false, 1, Color.vmware.metric.cpu.effective),
-                        new VmwareMetrics.Metric('cluster', 'cpu_usage')
-                            .getGraph(CHART_TYPE.line, false, 2, Color.vmware.metric.cpu.usage),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                    label: 'Cluster',
-                } as FourGraphBox,
-            ],
-        });
+        const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.VMWARE, 'cluster', [this.itemId]);
 
         let vms = await this.objectItemsRepository.find({
             where: {
@@ -2906,120 +2168,6 @@ export class VmwareClustertotalsPage extends VmwareSingleItemPage {
             relations: {
                 parents: true,
             },
-        });
-
-        tabs.push({
-            title: 'CPU VM',
-            tabId: 'vm-cpu',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'cpu_usage')
-                            .getAggrGraph(CHART_TYPE.area, true, 0, METRIC_AGGREGATE.items),
-                    ],
-                    uuids: vms.map(vm => vm.item_id),
-                    aggregated: true,
-                    label: 'VM',
-                    parent: {
-                        label: 'ESXi',
-                        subsystem: 'esxi',
-                    },
-                } as FourGraphBox,
-            ],
-        });
-
-        tabs.push({
-            title: 'CPU VM %',
-            tabId: 'vm-cpu-percent',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'cpu_utilization_percent')
-                            .getAggrGraph(CHART_TYPE.line, false, 0, METRIC_AGGREGATE.items),
-                    ],
-                    uuids: vms.map(vm => vm.item_id),
-                    aggregated: true,
-                    label: 'VM',
-                    parent: {
-                        label: 'ESXi',
-                        subsystem: 'esxi',
-                    },
-                } as FourGraphBox,
-            ],
-        });
-
-        tabs.push({
-            title: 'Memory VM Active',
-            tabId: 'vm-memory-active',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'memory_active')
-                            .getAggrGraph(CHART_TYPE.area, true, 0),
-                    ],
-                    uuids: vms.map(vm => vm.item_id),
-                    aggregated: true,
-                    label: 'VM',
-                    parent: {
-                        label: 'Cluster',
-                        subsystem: 'cluster',
-                    },
-                } as FourGraphBox,
-            ], help: {
-                url: 'https://xormon.com/VMware-VM-active-memory.php',
-                text: 'Active Memory',
-            },
-        });
-
-        tabs.push({
-            title: 'Memory VM Granted',
-            tabId: 'vm-memory-granted',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'memory_granted')
-                            .getAggrGraph(CHART_TYPE.area, true, 0),
-                    ],
-                    uuids: vms.map(vm => vm.item_id),
-                    aggregated: true,
-                    label: 'VM',
-                    parent: {
-                        label: 'Cluster',
-                        subsystem: 'cluster',
-                    },
-                } as FourGraphBox,
-            ],
-        });
-
-        tabs.push({
-            title: 'Memory',
-            tabId: 'cluster-memory',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('cluster', 'memory_total')
-                            .getGraph(CHART_TYPE.line, false, 0, Color.vmware.metric.memory.total),
-                        new VmwareMetrics.Metric('cluster', 'memory_granted')
-                            .getGraph(CHART_TYPE.line, false, 1, Color.vmware.metric.memory.granted),
-                        new VmwareMetrics.Metric('cluster', 'memory_consumed')
-                            .getGraph(CHART_TYPE.line, false, 2, Color.vmware.metric.memory.consumed),
-                        new VmwareMetrics.Metric('cluster', 'memory_active')
-                            .getGraph(CHART_TYPE.line, false, 3, Color.vmware.metric.memory.active),
-                        new VmwareMetrics.Metric('cluster', 'memory_baloon')
-                            .getGraph(CHART_TYPE.line, false, 4, Color.vmware.metric.memory.baloon),
-                        new VmwareMetrics.Metric('cluster', 'memory_swap')
-                            .getGraph(CHART_TYPE.line, false, 5, Color.vmware.metric.memory.swap),
-                    ],
-                    uuids: [this.itemId],
-                    aggregated: false,
-                    label: 'Cluster',
-                } as FourGraphBox,
-            ],
         });
 
         let esxis = await this.objectItemsRepository.find({
@@ -3035,96 +2183,102 @@ export class VmwareClustertotalsPage extends VmwareSingleItemPage {
             },
         });
 
-        tabs.push({
-            title: 'Server',
-            tabId: 'server-cpu',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('esxi', 'cpu_usage')
-                            .getAggrGraph(CHART_TYPE.area, true, 0, METRIC_AGGREGATE.items),
-                    ],
-                    uuids: esxis.map(esxi => esxi.item_id),
-                    aggregated: true,
-                    label: 'ESXi',
-                } as FourGraphBox,
-            ],
+        tabFactory.addSubtab('Cluster', 'cpu-percent', 'CPU %', [
+            { metric: 'cpu_usage_proc', order: 0, color: Color.vmware.metric.cpu.usage },
+        ], { label: 'Cluster' });
+
+        tabFactory.addSubtab('Cluster', 'cpu-hz', 'CPU Hz', [
+            { metric: 'cpu_total', order: 0, color: Color.vmware.metric.cpu.total },
+            { metric: 'cpu_total_eff', order: 1, color: Color.vmware.metric.cpu.effective },
+            { metric: 'cpu_usage', order: 2, color: Color.vmware.metric.cpu.usage },
+        ], { label: 'Cluster' });
+
+        await tabFactory.addSubtabWithPredictions('Cluster', 'cpu', 'CPU', [
+            { metric: 'cpu_utilization_cores', order: 0, color: Color.vmware.metric.cpu.usage },
+            { metric: 'total_cluster_cores', order: 1, color: Color.vmware.metric.cpu.total },
+        ], [
+            { metric: 'cpu_utilization_cores', frequency: '20m', command: 'predict_cpu', interval: 'month', max: maxValue },
+            { metric: 'cpu_utilization_cores', frequency: '6h', command: 'predict_cpu', interval: 'year', max: maxValue },
+        ], { label: 'Cluster' });
+
+        tabFactory.setSubsystem('esxi');
+        tabFactory.setItems(esxis.map(esxi => esxi.item_id));
+        tabFactory.addSubtab('Server', 'server-cpu-percent', 'CPU %', [
+            { metric: 'cpu_utilization_percent', order: 0, aggregate: METRIC_AGGREGATE.items },
+        ], { setAggregated: true, label: 'ESXi' });
+
+        tabFactory.addSubtab('Server', 'server-cpu', 'CPU Hz', [
+            { metric: 'cpu_usage', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+        ], { setAggregated: true, label: 'ESXi' });
+
+        tabFactory.addSubtab('Server', 'server-cpui-cores', 'CPU', [
+            { metric: 'cpu_utilization_cores', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+        ], { setAggregated: true, label: 'ESXi' });
+
+        tabFactory.setSubsystem('vm');
+        tabFactory.setItems(vms.map(vm => vm.item_id));
+        tabFactory.addSubtab('VM', 'vm-cpu', 'CPU Hz', [
+            { metric: 'cpu_usage', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+        ], {
+            setAggregated: true, label: 'VM',
+            parent: { label: 'ESXi', subsystem: 'esxi' },
         });
 
-        tabs.push({
-            title: 'Server %',
-            tabId: 'server-cpu-percent',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('esxi', 'cpu_utilization_percent')
-                            .getAggrGraph(CHART_TYPE.line, false, 0, METRIC_AGGREGATE.items),
-                    ],
-                    uuids: esxis.map(esxi => esxi.item_id),
-                    aggregated: true,
-                    label: 'ESXi',
-                } as FourGraphBox,
-            ],
+        tabFactory.addSubtab('VM', 'vm-cpu-percent', 'CPU %', [
+            { metric: 'cpu_utilization_percent', order: 0, aggregate: METRIC_AGGREGATE.items },
+        ], {
+            setAggregated: true, label: 'VM',
+            parent: { label: 'ESXi', subsystem: 'esxi' },
         });
 
-        tabs.push({
-            title: 'CPU Ready',
-            tabId: 'vm-cpu-ready',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'cpu_ready')
-                            .getAggrGraph(CHART_TYPE.line, false, 0, METRIC_AGGREGATE.items),
-                    ],
-                    uuids: vms.map(vm => vm.item_id),
-                    aggregated: true,
-                    label: 'VM',
-                    parent: {
-                        label: 'ESXi',
-                        subsystem: 'esxi',
-                    },
-                } as FourGraphBox,
-            ],
+        tabFactory.addSubtab('VM', 'vm-cpu-ready', 'CPU Ready', [
+            { metric: 'cpu_ready', order: 0, aggregate: METRIC_AGGREGATE.items },
+        ], {
+            setAggregated: true, label: 'VM',
+            parent: { label: 'ESXi', subsystem: 'esxi' },
         });
 
-        tabs.push({
-            title: 'LAN',
-            tabId: 'esxi-lan',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('vm', 'network_received')
-                            .getAggrGraph(CHART_TYPE.area, true, -1, METRIC_AGGREGATE.items),
-                        new VmwareMetrics.Metric('vm', 'network_transmitted')
-                            .getAggrGraph(CHART_TYPE.area, true, 1, METRIC_AGGREGATE.items),
-                    ],
-                    uuids: esxis.map(esxi => esxi.item_id),
-                    aggregated: true,
-                    label: 'ESXi',
-                } as FourGraphBox,
-            ],
+        tabFactory.addSubtab('VM', 'vm-memory-granted', 'Memory Granted', [
+            { metric: 'memory_granted', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+        ], {
+            setAggregated: true, label: 'VM',
+            parent: { label: 'Cluster', subsystem: 'cluster' },
         });
 
-        tabs.push({
-            title: 'Power',
-            tabId: 'esxi-power',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('esxi', 'power_usage')
-                            .getAggrGraph(CHART_TYPE.area, true, 0, METRIC_AGGREGATE.items),
-                    ],
-                    uuids: esxis.map(esxi => esxi.item_id),
-                    aggregated: true,
-                    label: 'ESXi',
-                } as FourGraphBox,
-            ],
+        tabFactory.addSubtab('VM', 'vm-memory-active', 'Memory Active', [
+            { metric: 'memory_active', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+        ], {
+            setAggregated: true, label: 'VM',
+            parent: { label: 'Cluster', subsystem: 'cluster' },
+            help: {
+                url: 'https://xormon.com/VMware-VM-active-memory.php',
+                text: 'Active Memory',
+            },
         });
+
+        tabFactory.setSubsystem('cluster');
+        tabFactory.setItems([this.itemId]);
+        tabFactory.addTab('Memory', [
+            { metric: 'memory_total', order: 0, color: Color.vmware.metric.memory.total },
+            { metric: 'memory_granted', order: 1, color: Color.vmware.metric.memory.granted },
+            { metric: 'memory_consumed', order: 2, color: Color.vmware.metric.memory.consumed },
+            { metric: 'memory_active', order: 3, color: Color.vmware.metric.memory.active },
+            { metric: 'memory_baloon', order: 4, color: Color.vmware.metric.memory.baloon },
+            { metric: 'memory_swap', order: 5, color: Color.vmware.metric.memory.swap },
+        ], { tabId: 'cluster-memory', label: 'Cluster' });
+
+        tabFactory.setSubsystem('esxi');
+        tabFactory.setItems(esxis.map(esxi => esxi.item_id));
+        tabFactory.addTab('LAN', [
+            { metric: 'network_received', type: CHART_TYPE.area, stacked: true, order: -1, aggregate: METRIC_AGGREGATE.items },
+            { metric: 'network_transmitted', type: CHART_TYPE.area, stacked: true, order: 1, aggregate: METRIC_AGGREGATE.items },
+        ], { tabId: 'esxi-lan', setAggregated: true, label: 'ESXi' });
+
+        tabFactory.addTab('Power', [
+            { metric: 'power_usage', type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items },
+        ], { tabId: 'esxi-power', setAggregated: true, label: 'ESXi' });
+
+        tabs.push(...tabFactory.getTabs());
 
         const configurationTable = new ConfigurationTable(vms.map(vm => vm.item_id), ['Provisioned_Space_GB', 'Used_Space_GB']);
         configurationTable.setItemLabel('VM');
@@ -3225,6 +2379,150 @@ export class VmwareVmtopPage extends VmwarePage {
     }
 }
 
+const VMWARE_PERFORMANCE_SERVER_TAB = 'Server';
+const VMWARE_PERFORMANCE_VM_TAB = 'VM';
+
+export class VmwareVmperformancePage extends VmwarePage {
+    title: string = 'Performance View';
+    withItemId: boolean = false;
+
+    protected async getVmIds(): Promise<string[]> {
+        const vms = await this.objectItemsRepository.find({
+            where: {
+                hw_type: 'vmware',
+                subsystem: 'vm',
+            },
+        });
+        return vms.map(vm => vm.item_id);
+    }
+
+    protected async getServerIds(): Promise<string[]> {
+        const servers = await this.objectItemsRepository.find({
+            where: {
+                hw_type: 'vmware',
+                subsystem: 'esxi',
+            },
+        });
+        return servers.map(server => server.item_id);
+    }
+
+    async buildBoxIngredients(tab?: string): Promise<{ itemIds: string[]; properties: GraphTableProperty[]; filterProperties: string[]; builder: GraphBuilder }> {
+        return tab === VMWARE_PERFORMANCE_SERVER_TAB ? this.buildServerIngredients() : this.buildVmIngredients();
+    }
+
+    protected async buildServerIngredients(): Promise<{ itemIds: string[]; properties: GraphTableProperty[]; filterProperties: string[]; builder: GraphBuilder }> {
+        const serverIds = await this.getServerIds();
+
+        const clusterProperty = await GraphBuilder.addParentAsProperty('Cluster', serverIds, 'cluster');
+        const vcenterProperty = await GraphBuilder.addParentAsProperty('vCenter', serverIds, 'vcenter');
+
+        const filterProperties = ['Cluster', 'vCenter'];
+        const properties = [clusterProperty, vcenterProperty];
+
+        const builder = new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.VMWARE, 'esxi')
+            .addMetric('cpu_utilization_percent')
+            .addMetric('cpu_usage')
+            .addMetric('memory_granted')
+            .addItems(serverIds)
+            .setAggregated()
+            .setItemLabel('Servers')
+            .setTab(VMWARE_PERFORMANCE_SERVER_TAB)
+            .addProperty(clusterProperty)
+            .addProperty(vcenterProperty)
+            .setFilterProperties(filterProperties)
+            .addUrl();
+
+        return { itemIds: serverIds, properties, filterProperties, builder };
+    }
+
+    protected async buildVmIngredients(): Promise<{ itemIds: string[]; properties: GraphTableProperty[]; filterProperties: string[]; builder: GraphBuilder }> {
+        const vmIds = await this.getVmIds();
+
+        const esxiProperty = await GraphBuilder.addParentAsProperty('ESXi Host', vmIds, 'esxi');
+        const clusterProperty = await GraphBuilder.addParentAsProperty('Cluster', vmIds, 'cluster');
+        const vcenterProperty = await GraphBuilder.addParentAsProperty('vCenter', vmIds, 'vcenter');
+        const ipProperty = await GraphBuilder.addPropertyAsProperty('IP', vmIds, 'ip_address');
+        const macProperty = await GraphBuilder.addPropertyAsProperty('MAC', vmIds, 'mac_address');
+        const vcpuProperty = await GraphBuilder.addPropertyAsProperty('vCPU', vmIds, 'vCPU');
+        const memoryProperty = await GraphBuilder.addPropertyAsProperty('Memory', vmIds, 'Memory_size', true, {
+            unit: UNIT.bytes,
+            shortcut: SHORTCUT.bytes,
+            defaultPrefix: UNIT_PREFIX.gibi,
+            decimal: 0,
+        });
+
+        const filterProperties = ['ESXi Host', 'Cluster', 'vCenter'];
+        const properties = [esxiProperty, clusterProperty, vcenterProperty, ipProperty, macProperty, vcpuProperty, memoryProperty];
+
+        const builder = new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.VMWARE, 'vm')
+            .addMetric('cpu_utilization_percent')
+            .addMetric('cpu_usage')
+            .addMetric('mem_util')
+            .addItems(vmIds)
+            .setAggregated()
+            .setItemLabel('VMs')
+            .setTab(VMWARE_PERFORMANCE_VM_TAB)
+            .addProperty(esxiProperty)
+            .addProperty(clusterProperty)
+            .addProperty(vcenterProperty)
+            .addProperty(ipProperty)
+            .addProperty(macProperty)
+            .addProperty(vcpuProperty)
+            .addProperty(memoryProperty)
+            .setFilterProperties(filterProperties)
+            .addUrl();
+
+        return { itemIds: vmIds, properties, filterProperties, builder };
+    }
+
+    async getPage() {
+        const server = await this.buildServerIngredients();
+        const vm = await this.buildVmIngredients();
+
+        const tabs: Tab[] = [
+            { title: VMWARE_PERFORMANCE_SERVER_TAB, content: [await server.builder.generatePerformanceBox()] },
+            { title: VMWARE_PERFORMANCE_VM_TAB, content: [await vm.builder.generatePerformanceBox()] },
+        ];
+
+        this.page = new Page(this.title, tabs);
+        return this.page;
+    }
+}
+
+export class VmwareVcenterperformancePage extends VmwareVmperformancePage {
+    withItemId: boolean = true;
+
+    private async getChildIds(subsystem: string): Promise<string[]> {
+        const items = await this.objectItemsRepository.find({
+            where: {
+                hw_type: 'vmware',
+                subsystem,
+                parents: {
+                    parent: this.itemId,
+                },
+            },
+            relations: {
+                parents: true,
+            },
+        });
+        return items.map(item => item.item_id);
+    }
+
+    protected async getVmIds(): Promise<string[]> {
+        return this.getChildIds('vm');
+    }
+
+    protected async getServerIds(): Promise<string[]> {
+        return this.getChildIds('esxi');
+    }
+
+    protected async buildServerIngredients(): Promise<{ itemIds: string[]; properties: GraphTableProperty[]; filterProperties: string[]; builder: GraphBuilder }> {
+        const ingredients = await super.buildServerIngredients();
+        ingredients.builder.addMetric('memory_host_size', undefined, undefined, undefined, undefined, undefined, true);
+        return ingredients;
+    }
+}
+
 export class VmwareMappingPage extends VmwarePage {
     title: string = 'Mapping';
     withItemId: boolean = true;
@@ -3260,30 +2558,7 @@ export class VmwareTopologyPage extends VmwarePage {
             : undefined;
         const topologyTab = await Topology.getTopologyRequestTab(this.hwType, item?.subsystem, this.itemId);
 
-        const fcs = await this.objectItemsRepository.find({
-            where: {
-                subsystem: 'fibrechannel',
-                hw_type: 'vmware',
-                parents: this.itemId ? { parent: this.itemId } : undefined,
-            }, relations: {
-                parents: this.itemId ? true : undefined,
-            },
-        });
-
-        const fcTable = new ConfigurationTable(fcs.map(fibrechannel => fibrechannel.item_id), undefined, ['vcenter', 'cluster', 'esxi']);
-        fcTable.setItemLabel('FibreChannel');
-        fcTable.setAcl(this.request);
-        fcTable.sortByColumn(0, 'desc', true);
-
-        tabs.push({
-            title: 'Topology',
-            content: topologyTab.content,
-        }, {
-            title: 'Table',
-            content: [
-                await fcTable.generate(),
-            ],
-        });
+        tabs.push(topologyTab);
 
         this.page = new Page(title, tabs);
         return this.page;
@@ -3375,180 +2650,28 @@ export class VmwareDatastoretopPage extends VmwarePage {
             subsystem: 'datastore',
         })).map(item => item.item_id);
 
-        tabs.push({
-            title: 'IO Read',
-            tabId: 'io-read',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('datastore', 'read_avg')
-                            .getAggrGraph(CHART_TYPE.area, true),
-                    ],
-                    uuids: datastoresIds,
-                    aggregated: true,
-                    label: 'Datastore',
-                    parent: {
-                        label: 'vCenter',
-                        subsystem: 'vcenter',
-                    },
-                    sort: {
-                        metric: 'read_avg',
-                        order: 'max',
-                    },
-                } as FourGraphBox,
-            ],
-        });
+        const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.VMWARE, 'datastore', datastoresIds);
+        const datastoreOptions = {
+            label: 'Datastore',
+            parent: { label: 'vCenter', subsystem: 'vcenter' },
+            setAggregated: true,
+        };
 
-        tabs.push({
-            title: 'IO Write',
-            tabId: 'io-write',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('datastore', 'write_avg')
-                            .getAggrGraph(CHART_TYPE.area, true),
-                    ],
-                    uuids: datastoresIds,
-                    aggregated: true,
-                    label: 'Datastore',
-                    parent: {
-                        label: 'vCenter',
-                        subsystem: 'vcenter',
-                    },
-                    sort: {
-                        metric: 'write_avg',
-                        order: 'max',
-                    },
-                } as FourGraphBox,
-            ],
-        });
+        const addSortedTab = (title: string, tabId: string, metric: string, mp: MetricWithDefault) => {
+            const box = tabFactory.buildBox(mp, BOX_TYPE.FourGraphBox, undefined, datastoreOptions);
+            box.sort = { metric, order: 'max' };
+            tabFactory.addContentTab(title, [box], { tabId });
+        };
 
-        tabs.push({
-            title: 'Data Read',
-            tabId: 'data-read',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('datastore', 'read')
-                            .getAggrGraph(CHART_TYPE.area, true),
-                    ],
-                    uuids: datastoresIds,
-                    aggregated: true,
-                    label: 'Datastore',
-                    parent: {
-                        label: 'vCenter',
-                        subsystem: 'vcenter',
-                    },
-                    sort: {
-                        metric: 'read',
-                        order: 'max',
-                    },
-                } as FourGraphBox,
-            ],
-        });
+        addSortedTab('IO Read', 'io-read', 'read_avg', { metric: 'read_avg', type: CHART_TYPE.area, stacked: true, order: 0 });
+        addSortedTab('IO Write', 'io-write', 'write_avg', { metric: 'write_avg', type: CHART_TYPE.area, stacked: true, order: 0 });
+        addSortedTab('Data Read', 'data-read', 'read', { metric: 'read', type: CHART_TYPE.area, stacked: true, order: 0 });
+        addSortedTab('Data Write', 'data-write', 'write', { metric: 'write', type: CHART_TYPE.area, stacked: true, order: 0 });
+        addSortedTab('Used Space', 'used-space', 'disk_used', { metric: 'disk_used', type: CHART_TYPE.area, stacked: true, order: 0 });
+        addSortedTab('Used Space %', 'used-space-percent', 'disk_percent_used', { metric: 'disk_percent_used', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items });
+        addSortedTab('Provisioned Space %', 'provisioned-space-percent', 'disk_percent_provisioned', { metric: 'disk_percent_provisioned', type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items });
 
-        tabs.push({
-            title: 'Data Write',
-            tabId: 'data-write',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('datastore', 'write')
-                            .getAggrGraph(CHART_TYPE.area, true),
-                    ],
-                    uuids: datastoresIds,
-                    aggregated: true,
-                    label: 'Datastore',
-                    parent: {
-                        label: 'vCenter',
-                        subsystem: 'vcenter',
-                    },
-                    sort: {
-                        metric: 'write',
-                        order: 'max',
-                    },
-                } as FourGraphBox,
-            ],
-        });
-
-        tabs.push({
-            title: 'Used Space',
-            tabId: 'used-space',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('datastore', 'disk_used')
-                            .getAggrGraph(CHART_TYPE.area, true),
-                    ],
-                    uuids: datastoresIds,
-                    aggregated: true,
-                    label: 'Datastore',
-                    parent: {
-                        label: 'vCenter',
-                        subsystem: 'vcenter',
-                    },
-                    sort: {
-                        metric: 'disk_used',
-                        order: 'max',
-                    },
-                } as FourGraphBox,
-            ],
-        });
-
-        tabs.push({
-            title: 'Used Space %',
-            tabId: 'used-space-percent',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('datastore', 'disk_percent_used')
-                            .getAggrGraph(CHART_TYPE.line, false, 0, METRIC_AGGREGATE.items),
-                    ],
-                    uuids: datastoresIds,
-                    aggregated: true,
-                    label: 'Datastore',
-                    parent: {
-                        label: 'vCenter',
-                        subsystem: 'vcenter',
-                    },
-                    sort: {
-                        metric: 'disk_percent_used',
-                        order: 'max',
-                    },
-                } as FourGraphBox,
-            ],
-        });
-
-        tabs.push({
-            title: 'Provisioned Space %',
-            tabId: 'provisioned-space-percent',
-            content: [
-                {
-                    type: BOX_TYPE.FourGraphBox,
-                    metrics: [
-                        new VmwareMetrics.Metric('datastore', 'disk_percent_provisioned')
-                            .getAggrGraph(CHART_TYPE.line, false, 0, METRIC_AGGREGATE.items),
-                    ],
-                    uuids: datastoresIds,
-                    aggregated: true,
-                    label: 'Datastore',
-                    parent: {
-                        label: 'vCenter',
-                        subsystem: 'vcenter',
-                    },
-                    sort: {
-                        metric: 'disk_percent_provisioned',
-                        order: 'max',
-                    },
-                } as FourGraphBox,
-            ],
-        });
+        tabs.push(...tabFactory.getTabs());
 
         this.page = new Page(this.title, tabs);
         return this.page;
@@ -4086,24 +3209,24 @@ const getClusterSummary = async (request?: Request, vcenter_id?: string): Promis
                     .reduce((sum, prop) => sum + Number(prop.property_value), 0);
             });
 
-        let config_status = "";
-        const property = await getDataSource().getRepository(ItemProperty).findOneBy({
-            item_id: cluster.item_id,
-            property_name: 'config_status',
-        });
-        if (property) {
-            config_status = property.property_value;
-            //console.log("4081 config_status", config_status);
-		}
-		let overall_status = "";
-        const property1 = await getDataSource().getRepository(ItemProperty).findOneBy({
-            item_id: cluster.item_id,
-            property_name: 'overall_status',
-        });
-        if (property1) {
-            overall_status = property1.property_value;
-            //console.log("4081 overall_status", overall_status);
-		}
+            let config_status = "";
+            const property = await getDataSource().getRepository(ItemProperty).findOneBy({
+                item_id: cluster.item_id,
+                property_name: 'config_status',
+            });
+            if (property) {
+                config_status = property.property_value;
+                //console.log("4081 config_status", config_status);
+            }
+            let overall_status = "";
+            const property1 = await getDataSource().getRepository(ItemProperty).findOneBy({
+                item_id: cluster.item_id,
+                property_name: 'overall_status',
+            });
+            if (property1) {
+                overall_status = property1.property_value;
+                //console.log("4081 overall_status", overall_status);
+            }
 
             clusterTable.addRow([
                 { order: 1, value: cluster.label, url: URL.generate('vmware', 'cluster', cluster.item_id) },
@@ -4117,7 +3240,7 @@ const getClusterSummary = async (request?: Request, vcenter_id?: string): Promis
                 { order: 8, value: resultSums['hw_numCpuCores'] ? resultSums['hw_numCpuCores'] : 0 },
                 { order: 9, value: resultSums['hw_numCpuThreads'] ? resultSums['hw_numCpuThreads'] : 0 },
                 { order: 10, value: config_status },
-                { order: 11, value: overall_status},
+                { order: 11, value: overall_status },
             ]);
         }
 
@@ -4256,6 +3379,7 @@ export class VmwareCapacityPage extends VmwarePage {
                     .addDefaultMetrics()
                     .addMetric('disk_provisioned')
                     .addUrl()
+                    .hideParentColumn()
                     .addPrediction(true)
                     .addGrowth()
                     .addUsed()
@@ -4286,6 +3410,7 @@ export class VmwareGlobalcapacityPage extends VmwarePage {
                     .addDefaultMetrics()
                     .addMetric('disk_provisioned')
                     .addUrl()
+                    .setUrlParentSubsystem('vcenter', 'vCenter')
                     .addPrediction(true)
                     .addGrowth()
                     .addUsed()

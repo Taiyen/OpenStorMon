@@ -17,6 +17,7 @@ use Sort::Naturally;
 use Test;
 use XormonLogger;
 use Encode qw(encode_utf8);
+use List::Util qw(uniq);
 
 $SIG{CHLD} = 'IGNORE';
 
@@ -89,7 +90,7 @@ while ( $client = $server->accept() ) {
     my $data = "";
     $client->recv( $data, 2048 );
 
-    my $decoded = Xormon::from_json($data);
+    my $decoded = Xormon::decode_json($data);
 
     Xormon::log( "Received task: " . $decoded->{task} );
     my $cfg = $decoded->{data};
@@ -245,7 +246,7 @@ sub process {
   }
 
   # snapmirrors
-  if ( ! $cfg->{exclude_snapshots} ) {
+  if ( $cfg->{show_snapshot_table} ) {
     $apiResponse = $netapp->readRestApi( { path => "/snapmirror/relationships", fields => "source,destination,state,healthy,lag_time,group_type,exported_snapshot,transfer" } );
     if ( $apiResponse->{status} && $apiResponse->{records} ) {
       $readCounters->{snapmirror} = $apiResponse->{content};
@@ -258,10 +259,10 @@ sub process {
     #Xormon::log( Dumper $apiResponse->{content} );
     foreach my $online_vol ( @{ $onlineVolumes->{content} } ) {
       my $vol_uuid = $online_vol->{uuid};
-      my $volume = $netapp->readRestApi( { path => "/storage/volumes/$vol_uuid", fields => "statistics,space,aggregates,svm,autosize,snapshot_count,flexgroup" } );
+      my $volume = $netapp->readRestApi( { path => "/storage/volumes/$vol_uuid", fields => "statistics,space,aggregates,svm,autosize,snapshot_count,flexgroup,nas" } );
       if ( $volume->{status} ) {
         push @{ $readCounters->{volume} }, $volume->{content};
-        if ( ! $cfg->{exclude_snapshots} ) {
+        if ( $cfg->{show_snapshot_table} ) {
           if ( $volume->{content}{snapshot_count} ) {
             # get volume snapshots if exist
             my $fields = "name,volume.uuid,create_time,size,delta";
@@ -571,10 +572,16 @@ sub process {
             $props->{snap_reserved_size} = $item->{space}{snapshot}{reserve_size} if defined $item->{space}{snapshot}{reserve_size};
             $config->{ $item->{uuid} } = $props if $props;
           }
+          if ( defined $item->{nas}{path} ) {
+            $config->{ $item->{uuid} }{junction_path} = $item->{nas}{path};
+          }
         }
         elsif ( $subsys eq "lun" ) {
           my $props;
-          $props->{serial}  = $item->{serial_number} if defined $item->{serial_number};
+          if ( defined $item->{serial_number} ) {
+            $props->{serial}  = $item->{serial_number};
+            $props->{lun_id}  = Xormon::formatWWN( lun_serial_to_naa( $item->{serial_number}) );
+          }
           $props->{os_type} = $item->{os_type} if defined $item->{os_type};
           if ( exists $item->{location}{node} ) {
             push @parents, $item->{location}{node}{uuid};
@@ -641,6 +648,11 @@ sub process {
         elsif ( $subsys eq "qtree" ) {
           # push @parents, $item->{svm}{uuid};
           push @parents, $item->{volume}{uuid};
+          my $props;
+          $props->{svm_name} = $item->{svm}{name};
+          $props->{svm_uuid} = $item->{svm}{uuid};
+          $props->{mount_path} = $item->{path};
+          $config->{ $item->{uuid} } = $props;
         }
         elsif ( $subsys eq "snapmirror" ) {
           my $props;
@@ -679,7 +691,8 @@ sub process {
           # extent (naa.<id>) to the backing NetApp LUN.
           if ( $subsys eq "lun" && defined $item->{serial_number} ) {
             my $naa = lun_serial_to_naa( $item->{serial_number} );
-            $arch->{wwn} = $naa if defined $naa;
+            $arch->{lun_id} = Xormon::formatWWN($naa) if defined $naa;
+            $arch->{wwn} = ($arch->{lun_id}) if defined $naa;
           }
           push( @architecture, $arch );
         }
@@ -737,6 +750,8 @@ sub process {
   if ( ! $service_data_in->{last_conf_timestamp} || ( time() - $service_data_in->{last_conf_timestamp} > 1800 ) || $debug ) {
     $service_data_out->{last_conf_timestamp} = time();
 
+    getExtendedConfig( $cfg, $config, $netapp );
+
     #save architecture (must be FIRST — creates object_items needed by conf/events FK)
     my $rc_arch = $xormon->saveArchitecture( \@architecture );
     $logger->info("save architecture: $rc_arch");
@@ -779,6 +794,7 @@ sub process {
   $xormon->endJob( 'fetch', $cfg->{hostalias}, $status );
 
   Xormon::log( "Task [fetch] for " . $cfg->{hostalias} . " is done" );
+
 }
 
 sub apitest {
@@ -1362,6 +1378,57 @@ sub countDeltas {
     return "";
   }
 }
+
+
+sub getExtendedConfig {
+  my ( $cfg, $config, $netapp ) = @_;
+  my $apiResponse;
+
+  # CIFS shares
+  $apiResponse = $netapp->readRestApi( { path => "/protocols/cifs/shares", fields => "svm,volume,name,path" } );
+  if ( $apiResponse->{status} && $apiResponse->{records} ) {
+    my @records;
+    foreach my $item ( @{ $apiResponse->{content} } ) {
+      push @records, { name => $item->{name}, path => $item->{path}, svm_name => $item->{svm}{name}, svm_uuid => $item->{svm}{uuid}, volume_name => $item->{volume}{name}, volume_uuid => $item->{volume}{uuid} };
+    }
+    $config->{ $cfg->{hostcfg_id} }{cifs_shares} = encode_json(\@records) ;
+  }
+
+  # CIFS sessions
+  $apiResponse = $netapp->readRestApi( { path => "/protocols/cifs/sessions", fields => "authentication,protocol,client_ip,user,open_shares,open_files,connected_duration,idle_duration" } );
+  if ( $apiResponse->{status} && $apiResponse->{records} ) {
+    my @records;
+    foreach my $item ( @{ $apiResponse->{content} } ) {
+      push @records, { user => $item->{user}, client_ip => $item->{client_ip}, protocol => $item->{protocol}, connected_duration => iso8601_to_seconds( $item->{connected_duration} ), idle_duration => iso8601_to_seconds( $item->{idle_duration} ), open_shares => $item->{open_shares}, open_files => $item->{open_files} };
+    }
+    $config->{ $cfg->{hostcfg_id} }{cifs_sessions} = encode_json(\@records);
+  }
+
+  # NFS export policies
+  $apiResponse = $netapp->readRestApi( { path => "/protocols/nfs/export-policies", fields => "name,rules.clients,rules.protocols,svm&rules.protocols=nfs*|any" } );
+  if ( $apiResponse->{status} && $apiResponse->{records} ) {
+    my @records;
+    foreach my $item ( @{ $apiResponse->{content} } ) {
+      my @matches   = map { $_->{match} } map { @{ $_->{clients} } } @{ $item->{rules} };
+      my @protocols = map { @{ $_->{protocols} } } @{ $item->{rules} };
+      @protocols    = uniq @protocols;
+
+      push @records, { name => $item->{name}, protocols => join( ", ", @protocols ), clients => join( ", ", @matches ), svm_name => $item->{svm}{name}, svm_uuid => $item->{svm}{uuid} };
+    }
+    $config->{ $cfg->{hostcfg_id} }{nfs_export_policies} = encode_json(\@records);
+  }
+
+  # NFS connected
+  $apiResponse = $netapp->readRestApi( { path => "/protocols/nfs/connected-clients", fields => "client_ip,volume,svm,protocol,idle_duration,export_policy" } );
+  if ( $apiResponse->{status} && $apiResponse->{records} ) {
+    my @records;
+    foreach my $item ( @{ $apiResponse->{content} } ) {
+      push @records, { client_ip => $item->{client_ip}, protocol => $item->{protocol}, export_policy => $item->{export_policy}{name}, idle_duration => iso8601_to_seconds( $item->{idle_duration} ),  svm_name => $item->{svm}{name}, svm_uuid => $item->{svm}{uuid}, volume_name => $item->{volume}{name}, volume_uuid => $item->{volume}{uuid} };
+    }
+    $config->{ $cfg->{hostcfg_id} }{nfs_sessions} = encode_json(\@records);
+  }
+}
+
 
 sub calculate_block_size {
   my ( $io_rate, $data_rate ) = @_;

@@ -2,10 +2,11 @@ import { TapeLibrarySectionPage } from '../../base/TapeLibrarySectionPage';
 import { TapeLibraryMenuType } from '../../constants/types';
 import { TapeLibraryRepository } from '../../repositories/TapeLibraryRepository';
 import { Request } from 'express';
-import { Tab, Box, TextBox } from '@xormon/common/pageResponse.dto';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
 import { Table } from '@xormon/service/menu/menu/Table';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { BOX_TYPE, TABLE_STYLE_CLASS, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
+import { BOX_TYPE, TABLE_STYLE_CLASS, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
+import { Color } from '@const/color.constants';
 
 /**
  * Abstract base class for tape library cartridges configuration pages
@@ -166,14 +167,14 @@ export abstract class TapeLibraryCartridgesPage extends TapeLibrarySectionPage {
    */
   protected getStateColor(state: string): string | undefined {
     const stateColors = {
-      'normal': '#d4edda',           // Light green
-      'unknown': '#f8f9fa',          // Light gray
-      'atEndOfLife': '#f8d7da',      // Light red
-      'failedVerification': '#f8d7da', // Light red
-      'exportQueued': '#fff3cd',     // Light yellow
-      'importing': '#d1ecf1',        // Light blue
-      'verifying': '#e2e3e5',        // Gray
-      'assignmentRequired': '#ffeaa7' // Light orange
+      'normal': Color.tape.cartridge.state.normal,           // Light green
+      'unknown': Color.tape.cartridge.state.unknown,          // Light gray
+      'atEndOfLife': Color.tape.cartridge.state.atEndOfLife,      // Light red
+      'failedVerification': Color.tape.cartridge.state.failedVerification, // Light red
+      'exportQueued': Color.tape.cartridge.state.exportQueued,     // Light yellow
+      'importing': Color.tape.cartridge.state.importing,        // Light blue
+      'verifying': Color.tape.cartridge.state.verifying,        // Gray
+      'assignmentRequired': Color.tape.cartridge.state.assignmentRequired // Light orange
     };
 
     return stateColors[state?.toLowerCase()] || undefined;
@@ -184,9 +185,9 @@ export abstract class TapeLibraryCartridgesPage extends TapeLibrarySectionPage {
    */
   protected getAccessibleColor(accessible: string): string | undefined {
     const accessibleColors = {
-      'normal': '#d4edda',    // Light green
-      'limited': '#fff3cd',   // Light yellow
-      'no': '#f8d7da'         // Light red
+      'normal': Color.tape.cartridge.accessibleStatus.normal,    // Light green
+      'limited': Color.tape.cartridge.accessibleStatus.limited,   // Light yellow
+      'no': Color.tape.cartridge.accessibleStatus.no         // Light red
     };
 
     return accessibleColors[accessible?.toLowerCase()] || undefined;

@@ -17,6 +17,10 @@ use JSON qw(encode_json decode_json);
 use Test;
 use XormonLogger;
 use Cwd qw(cwd);
+use POSIX ();
+
+# step of the metrics requested from /metrics/generate (interval => "Five_Mins")
+my $PERF_INTERVAL = 300;
 
 # microservice's directory
 my $act_dir = cwd;
@@ -170,12 +174,12 @@ sub connection_test {
   $url_paths = {
     conf => [
       { path   => 'appliance',
-        select => [ 'eth_ports', 'express_service_code', 'fc_ports', 'hardware', 'id', 'ip_pool_addresses', 'maintenance_windows', 'model', 'name', 'nodes', 'sas_ports', 'service_tag', 'software_installed', 'veth_ports', 'virtual_volumes', 'volumes' ],
+        select => [ 'eth_ports', 'express_service_code', 'fc_ports', 'hardware', 'id', 'ip_pool_addresses', 'maintenance_windows', 'model', 'name', 'nodes', 'sas_ports', 'service_tag', 'software_installed(id,release_version,build_version)', 'veth_ports', 'virtual_volumes', 'volumes' ],
       }
     ],
     perf => [
       { path   => 'appliance',
-        select => [ 'eth_ports', 'express_service_code', 'fc_ports', 'hardware', 'id', 'ip_pool_addresses', 'maintenance_windows', 'model', 'name', 'nodes', 'sas_ports', 'service_tag', 'software_installed', 'veth_ports', 'virtual_volumes', 'volumes' ],
+        select => [ 'eth_ports', 'express_service_code', 'fc_ports', 'hardware', 'id', 'ip_pool_addresses', 'maintenance_windows', 'model', 'name', 'nodes', 'sas_ports', 'service_tag', 'software_installed(id,release_version,build_version)', 'veth_ports', 'virtual_volumes', 'volumes' ],
         entity => [
           { 'performance_metrics_by_appliance' => [
               { "appliance_id"                    => "appliance_id" },
@@ -280,6 +284,26 @@ sub print_conf {
       if ( $first_appliance ) {
         if ( defined $hash_ref->{model} )       { $conf{ $cfg->{'hostcfg_id'} }{model}    = $hash_ref->{model}; }
         if ( defined $hash_ref->{service_tag} ) { $conf{ $cfg->{'hostcfg_id'} }{serial}   = $hash_ref->{service_tag}; }
+        # 17/09/26 Dumla: software_installed(id,release_version,build_version) changed for version saving, it works
+        # software_installed => [
+        #     {
+        #         id              => "1d99cadd-ad53-4d4f-b919-a1926f3a1f4c",
+        #         release_version => "3.6.0.0",
+        #         build_version   => "2012345"
+        #     }
+        # ]
+        my $sw = ( ref($hash_ref->{software_installed}) eq "ARRAY" ) ? $hash_ref->{software_installed}[0] : undef;
+        if ( ref($sw) eq "HASH" && defined $sw->{release_version} && $sw->{release_version} ne "" ) {
+          my $release = $sw->{release_version};
+          my $build   = ( defined $sw->{build_version} ) ? $sw->{build_version} : "";
+          # in the tested example relase and build were same, show just release
+          if ( $build ne "" && $build ne $release ) {
+            $conf{ $cfg->{'hostcfg_id'} }{version} = "$release build $build";
+          }
+          else {
+            $conf{ $cfg->{'hostcfg_id'} }{version} = $release;
+          }
+        }
         $conf{ $cfg->{'hostcfg_id'} }{'ip_address'} = $cfg->{'apiHost'};
         $first_appliance = 0;
       }
@@ -292,13 +316,13 @@ sub print_conf {
         my $values = $capacity{appliance}{$app_id};
         if ( exists $values->{physical_total}      && Xormon::isdigit( $values->{physical_total} ) )      { $conf{$hash_key}{capacity_total}         = $values->{physical_total}; }
         if ( exists $values->{physical_used}       && Xormon::isdigit( $values->{physical_used} ) )       { $conf{$hash_key}{capacity_used}          = $values->{physical_used}; }
-        if ( exists $values->{logical_provisioned} && Xormon::isdigit( $values->{logical_provisioned} ) ) { $conf{$hash_key}{virtual_capacity_total} = $values->{logical_provisioned}; }
-        if ( exists $values->{logical_used}        && Xormon::isdigit( $values->{logical_used} ) )        { $conf{$hash_key}{virtual_capacity_used}  = $values->{logical_used}; }
+        if ( exists $values->{logical_provisioned} && Xormon::isdigit( $values->{logical_provisioned} ) ) { $conf{$hash_key}{logical_capacity_total} = $values->{logical_provisioned}; }
+        if ( exists $values->{logical_used}        && Xormon::isdigit( $values->{logical_used} ) )        { $conf{$hash_key}{logical_capacity_used}  = $values->{logical_used}; }
         if ( Xormon::isdigit($conf{$hash_key}{capacity_total}) && Xormon::isdigit($conf{$hash_key}{capacity_used}) ) {
           $conf{$hash_key}{capacity_free} = $conf{$hash_key}{capacity_total} - $conf{$hash_key}{capacity_used};
         }
-        if ( Xormon::isdigit($conf{$hash_key}{virtual_capacity_total}) && Xormon::isdigit($conf{$hash_key}{virtual_capacity_used}) ) {
-          $conf{$hash_key}{virtual_capacity_free} = $conf{$hash_key}{virtual_capacity_total} - $conf{$hash_key}{virtual_capacity_used};
+        if ( Xormon::isdigit($conf{$hash_key}{logical_capacity_total}) && Xormon::isdigit($conf{$hash_key}{logical_capacity_used}) ) {
+          $conf{$hash_key}{logical_capacity_free} = $conf{$hash_key}{logical_capacity_total} - $conf{$hash_key}{logical_capacity_used};
         }
       }
 
@@ -738,12 +762,6 @@ sub prepare_perf {
             }
           }
         }
-        ## VOLUME CAPACITY FROM CONF
-        if ($subsystem eq "volume") {
-          if ( exists $data{conf}{volume}{$id}{'size'} && Xormon::isdigit($data{conf}{volume}{$id}{'size'})) {
-            $data_out{powerstore}{volume}{$hash_key}{$timestamp}{'capacity_total'} = $data{conf}{volume}{$id}{'size'};
-          }
-        }
         ## BLOCK SIZE FOR VOLUME AND APPLIANCE(POOL)
         if ($subsystem eq "volume" || $subsystem eq "pool") {
           if ( Xormon::isdigit($data_out{powerstore}{$subsystem}{$hash_key}{$timestamp}{'io_rate'}) && Xormon::isdigit($data_out{powerstore}{$subsystem}{$hash_key}{$timestamp}{'data_rate'}) ) {
@@ -810,14 +828,18 @@ sub prepare_perf {
             $data_out{powerstore}{$subsystem}{$hash_key}{$timestamp}{'capacity_used_percent'} = Xormon::formatNumberByType("float4", $used / ($total / 100) );
           }
         }
-        if ( Xormon::isdigit($data_out{powerstore}{$subsystem}{$hash_key}{$timestamp}{'virtual_capacity_total'}) && Xormon::isdigit($data_out{powerstore}{$subsystem}{$hash_key}{$timestamp}{'virtual_capacity_used'}) ) {
-          my $total = $data_out{powerstore}{$subsystem}{$hash_key}{$timestamp}{'virtual_capacity_total'};
-          my $used  = $data_out{powerstore}{$subsystem}{$hash_key}{$timestamp}{'virtual_capacity_used'};
-          $data_out{powerstore}{$subsystem}{$hash_key}{$timestamp}{'virtual_capacity_free'} = $total - $used;
+        if ( Xormon::isdigit($data_out{powerstore}{$subsystem}{$hash_key}{$timestamp}{'logical_capacity_total'}) && Xormon::isdigit($data_out{powerstore}{$subsystem}{$hash_key}{$timestamp}{'logical_capacity_used'}) ) {
+          my $total = $data_out{powerstore}{$subsystem}{$hash_key}{$timestamp}{'logical_capacity_total'};
+          my $used  = $data_out{powerstore}{$subsystem}{$hash_key}{$timestamp}{'logical_capacity_used'};
+          $data_out{powerstore}{$subsystem}{$hash_key}{$timestamp}{'logical_capacity_free'} = $total - $used;
+          if ($total != 0) {
+            $data_out{powerstore}{$subsystem}{$hash_key}{$timestamp}{'logical_capacity_used_percent'} = Xormon::formatNumberByType("float4", $used / ($total / 100) );
+          }
         }
 
-        ## oversubscr calculation
-        if ( Xormon::isdigit($data_out{powerstore}{$subsystem}{$hash_key}{$timestamp}{'capacity_total'}) && Xormon::isdigit($data_out{powerstore}{$subsystem}{$hash_key}{$timestamp}{'virtual_capacity_total'}) ) {
+        ## oversubscr calculation - only where the columns exist (pool, cluster)
+        if ( ($subsystem eq "pool" || $subsystem eq "cluster")
+             && Xormon::isdigit($data_out{powerstore}{$subsystem}{$hash_key}{$timestamp}{'capacity_total'}) && Xormon::isdigit($data_out{powerstore}{$subsystem}{$hash_key}{$timestamp}{'virtual_capacity_total'}) ) {
           $data_out{powerstore}{$subsystem}{$hash_key}{$timestamp}{'capacity_oversubscr'} = $data_out{powerstore}{$subsystem}{$hash_key}{$timestamp}{'virtual_capacity_total'} - $data_out{powerstore}{$subsystem}{$hash_key}{$timestamp}{'capacity_total'};
           if ($data_out{powerstore}{$subsystem}{$hash_key}{$timestamp}{'capacity_oversubscr'} < 0){$data_out{powerstore}{$subsystem}{$hash_key}{$timestamp}{'capacity_oversubscr'} = 0;}
           if ($data_out{powerstore}{$subsystem}{$hash_key}{$timestamp}{'capacity_total'} != 0) {
@@ -1343,6 +1365,23 @@ sub parse_perf {
         $data{perf}{ $hash_ref->{timestamp} }{$type}{$id}{$entity} = $hash_ref;
         $last_date_time = $hash_ref->{timestamp};
         $stat_found = 1;
+
+        # repeat_count = N means the same values are valid for N intervals starting at timestamp
+        # typical for idle volumes or unchanged volume capacity
+        # without this, only first interval is saved
+        my $repeat_count = $hash_ref->{repeat_count};
+        if ( defined $repeat_count && $repeat_count =~ /^\d+$/ && $repeat_count > 1 ) {
+          my $start_ts = str2time_ntz( $hash_ref->{timestamp} );
+          next unless defined $start_ts;
+          foreach my $i ( 1 .. $repeat_count - 1 ) {
+            my $date_time = POSIX::strftime( "%Y-%m-%dT%H:%M:%SZ", gmtime( $start_ts + $i * $PERF_INTERVAL ) );
+            # never overwrite a real sample
+            unless ( exists $data{perf}{$date_time}{$type}{$id}{$entity} ) {
+              $data{perf}{$date_time}{$type}{$id}{$entity} = $hash_ref;
+            }
+            $last_date_time = $date_time;
+          }
+        }
       }
     }
   }
@@ -1513,7 +1552,8 @@ sub set_url_paths {
     ],
     perf => [
       { path   => 'appliance',
-        select => [ 'eth_ports', 'express_service_code', 'fc_ports', 'hardware', 'id', 'ip_pool_addresses', 'maintenance_windows', 'model', 'name', 'nodes', 'sas_ports', 'service_tag', 'software_installed', 'veth_ports', 'virtual_volumes', 'volumes' ],
+      # 17/09/26 Dumla: 'software_installed(id,release_version,build_version) changed for version saving, it works
+        select => [ 'eth_ports', 'express_service_code', 'fc_ports', 'hardware', 'id', 'ip_pool_addresses', 'maintenance_windows', 'model', 'name', 'nodes', 'sas_ports', 'service_tag', 'software_installed(id,release_version,build_version)', 'veth_ports', 'virtual_volumes', 'volumes' ],
         entity => [
           { 'performance_metrics_by_appliance' => [
               { "appliance_id"                    => "appliance_id" },
@@ -1536,7 +1576,8 @@ sub set_url_paths {
               { "physical_total"                  => "capacity_total" },
               { "physical_used"                   => "capacity_used" },
               { "logical_provisioned"             => "virtual_capacity_total" },
-              { "logical_used"                    => "virtual_capacity_used" },
+              { "logical_provisioned"             => "logical_capacity_total" },
+              { "logical_used"                    => "logical_capacity_used" },
               { "shared_logical_used"             => "shared_logical_used" },
               { "data_reduction"                  => "data_reduction" },
               { "data_physical_used"              => "data_physical_used" },
@@ -1577,7 +1618,8 @@ sub set_url_paths {
               { "physical_total"      => "capacity_total" },
               { "physical_used"       => "capacity_used" },
               { "logical_provisioned" => "virtual_capacity_total" },
-              { "logical_used"        => "virtual_capacity_used" },
+              { "logical_provisioned" => "logical_capacity_total" },
+              { "logical_used"        => "logical_capacity_used" },
               { "shared_logical_used" => "shared_logical_used" },
               { "data_reduction"      => "data_reduction" },
               { "data_physical_used"  => "data_physical_used" },
@@ -1818,8 +1860,9 @@ sub set_url_paths {
             ]
           },
           { 'space_metrics_by_volume' => [
-              { "logical_provisioned" => "virtual_capacity_total" },
-              { "logical_used"        => "virtual_capacity_used" },
+              { "logical_provisioned" => "capacity_total" },
+              { "logical_provisioned" => "logical_capacity_total" },
+              { "logical_used"        => "capacity_used" },
               # { "thin_savings"        => "thin_savings" },
             ]
           },

@@ -70,6 +70,13 @@ export const vendorsTape: Vendors = {
       QUANTUMSCALAR: { label: 'Scalar Tape Library', hwType: HwTypeKey.QUANTUMSCALAR }
     }
   },
+  CYBERNETICS: {
+    label: 'Cybernetics',
+    helpUrl: 'https://xormon.com/install-tape-library.php#Cybernetics',
+    devices: {
+      VTL: { label: 'Virtual Tape Library', hwType: HwTypeKey.CYBERNETICSVTL }
+    }
+  },
   DELL: {
     label: 'Dell',
     helpUrl: 'https://xormon.com/install-tape-library.php#Dell',
@@ -161,6 +168,27 @@ export const vendorsLan: Vendors = {
     devices: {
       FORTIGATE: { label: 'FortiGate', hwType: HwTypeKey.FORTIGATE }
     }
+  },
+  F5: {
+    label: 'F5',
+    helpUrl: 'https://xormon.com/install-network-LAN.php#F5',
+    devices: {
+      F5LOADBALANCER: { label: 'F5 BIG-IP', hwType: HwTypeKey.F5LOADBALANCER }
+    }
+  },
+  PALO_ALTO: {
+    label: 'Palo Alto Networks',
+    helpUrl: 'https://xormon.com/install-network-LAN.php#PaloAlto',
+    devices: {
+      PALOALTO: { label: 'Palo Alto Firewall', hwType: HwTypeKey.PALOALTO }
+    }
+  },
+  JUNIPER: {
+    label: 'HPE',
+    helpUrl: 'https://xormon.com/install-network-LAN.php',
+    devices: {
+      Juniper: { label: 'Juniper', hwType: HwTypeKey.JUNIPER }
+    }
   }
 } as const;
 
@@ -206,7 +234,7 @@ export const vendorsStorage: Vendors = {
       ELASTIC: { label: "Elastic Cloud Storage", hwType: HwTypeKey.ECS, helpUrl: 'https://xormon.com/EMC-PowerMax-VMAX-VNX-Unity-VPLEX-DataDomain-Isilon-XtremIO-CLARiiON-Celerra-monitoring.php#ECS' },
       EQUALOGIC: { label: "EqualLogic", hwType: HwTypeKey.EQUALOGIC },
       ISILON: { label: 'Isilon', hwType: HwTypeKey.ISILON, helpUrl: 'https://xormon.com/EMC-PowerMax-VMAX-VNX-Unity-VPLEX-DataDomain-Isilon-XtremIO-CLARiiON-Celerra-monitoring.php#ISILON' },
-      METRO_NODE: {label: 'Metro node', hwType: HwTypeKey.METRONODE, helpUrl: 'https://xormon.com/storage/monitoring/EMC/EMC-PowerMax-VMAX-VNX-Unity-VPLEX-DataDomain-Isilon-XtremIO-CLARiiON-Celerra-monitoring.php#Metronode' },
+      METRO_NODE: { label: 'Metro node', hwType: HwTypeKey.METRONODE, helpUrl: 'https://xormon.com/storage/monitoring/EMC/EMC-PowerMax-VMAX-VNX-Unity-VPLEX-DataDomain-Isilon-XtremIO-CLARiiON-Celerra-monitoring.php#Metronode' },
       POWERFLEX: { label: "PowerFlex", hwType: HwTypeKey.POWERFLEX, helpUrl: 'https://xormon.com/EMC-PowerMax-VMAX-VNX-Unity-VPLEX-DataDomain-Isilon-XtremIO-CLARiiON-Celerra-monitoring.php#POWERFLEX' },
       POWERMAX: { label: "PowerMAX", hwType: HwTypeKey.VMAX, helpUrl: 'https://xormon.com/EMC-PowerMax-VMAX-VNX-Unity-VPLEX-DataDomain-Isilon-XtremIO-CLARiiON-Celerra-monitoring.php#VMAX' },
       POWERSCALE: { label: "PowerScale", hwType: HwTypeKey.ISILON, helpUrl: 'https://xormon.com/EMC-PowerMax-VMAX-VNX-Unity-VPLEX-DataDomain-Isilon-XtremIO-CLARiiON-Celerra-monitoring.php#ISILON' },
@@ -345,7 +373,8 @@ export const vendorsStorage: Vendors = {
     helpUrl: 'https://xormon.com/storage/monitoring/iXsystems/FreeNAS-TrueNAS-monitoring.php',
     devices: {
       FREE_NAS: { label: 'FreeNAS', hwType: HwTypeKey.TRUENAS },
-      TRUE_NAS: { label: 'TrueNAS', hwType: HwTypeKey.TRUENAS }
+      TRUE_NAS: { label: 'TrueNAS Core', hwType: HwTypeKey.TRUENAS },
+      TRUE_NAS_SCALE: { label: 'TrueNAS SCALE', hwType: HwTypeKey.TRUENAS_SCALE }
     }
   },
   LENOVO: {
@@ -470,6 +499,7 @@ export const vendorsServerSP: Vendors = {
     helpUrl: 'https://xormon.com/Server-service-processor-monitoring-installation.php#DelliDRAC',
     devices: {
       IDRAC: { label: 'Dell iDRAC', hwType: HwTypeKey.DIDRAC },
+      OPENMANAGE: { label: 'Dell OpenManage', hwType: HwTypeKey.DELLOME, helpUrl: 'https://xormon.com/Server-service-processor-monitoring-installation.php#DellOpenManage' }
     }
   },
   HPE: {
@@ -486,5 +516,20 @@ export const vendorsServerSP: Vendors = {
     devices: {
       XCLARITY: { label: 'Lenovo XClarity', hwType: HwTypeKey.LXCLARITY }
     }
+  },
+  SUPERMICRO: {
+    label: 'Supermicro',
+    helpUrl: 'https://xormon.com/Server-service-processor-monitoring-installation.php#Supermicro',
+    devices: {
+      SUPERMICRO: { label: 'Supermicro', hwType: HwTypeKey.SUPERMICRO }
+    }
+  },
+  CISCO: {
+    label: 'Cisco',
+    helpUrl: 'https://xormon.com/Server-service-processor-monitoring-installation.php#CiscoUCS',
+    devices: {
+      CUCSMANAGER: { label: 'Cisco UCS Manager', hwType: HwTypeKey.CUCSMANAGER }
+    }
   }
+
 } as const;

@@ -1,11 +1,11 @@
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { MenuFolder, MenuItem } from '@xormon/common/menuResponse.dto';
-import { HostCfg } from '@xormon/entity/hostcfg.entity';
-import { HwType } from '@xormon/entity/hwType.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { StorageGroup } from '@xormon/entity/storageGroup.entity';
-import { Subsystem } from '@xormon/entity/subsystem.entity';
+import { MenuFolder, MenuItem } from '@dto/menuResponse.dto';
+import { HostCfg } from '@entity/hostcfg.entity';
+import { HwType } from '@entity/hwType.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { StorageGroup } from '@entity/storageGroup.entity';
+import { Subsystem } from '@entity/subsystem.entity';
 import { Architecture, IHwType } from '@xormon/service/architecture/Architecture';
 import { And, ILike, In, IsNull, Like, Not, Repository } from 'typeorm';
 
@@ -14,9 +14,9 @@ import * as Menu from './menu/Menu';
 import { LanRootFolder, SanRootFolder } from './menu/Menu';
 import { FolderDefinition, PageDefinition } from './menu/MenuDefinitions';
 import { AbstractFolder } from './menu/AbstractMenu';
-import { Class } from '@xormon/entity/class.entity';
-import { MenuFavorites } from '@xormon/entity/menuFavorites.entity';
-import { MenuFavorites as MenuFavoritesDTO } from '@xormon/common/menuFavorites.dto';
+import { Class } from '@entity/class.entity';
+import { MenuFavorites } from '@entity/menuFavorites.entity';
+import { MenuFavorites as MenuFavoritesDTO } from '@dto/menuFavorites.dto';
 @Injectable()
 export class MenuService {
   constructor(
@@ -247,6 +247,14 @@ export class MenuService {
             page = new (<any>Menu)['SanItemPage'](hwTypeName, type, itemId);
           }
         }
+
+        // Lan
+        const lanHwTypes = await Architecture.getHwTypes(false, 'lan');
+        if (lanHwTypes.map(hwType => hwType.hw_type).includes(hw_type)) {
+          if ((<any>Menu)['Lan' + typeName + 'Page']) {
+            page = new (<any>Menu)['Lan' + typeName + 'Page'](itemId, request);
+          }
+        }
       }
 
       let outPage = await page.getPage();
@@ -292,6 +300,14 @@ export class MenuService {
             page = new (<any>Menu)['San' + typeName + 'Page'](hwTypeName, type, itemId);
           } else {
             page = new (<any>Menu)['SanItemPage'](hwTypeName, type, itemId);
+          }
+        }
+
+        // Lan
+        const lanHwTypes = await Architecture.getHwTypes(false, 'lan');
+        if (lanHwTypes.map(hwType => hwType.hw_type).includes(hw_type)) {
+          if ((<any>Menu)['Lan' + typeName + 'Page']) {
+            page = new (<any>Menu)['Lan' + typeName + 'Page'](itemId);
           }
         }
       }

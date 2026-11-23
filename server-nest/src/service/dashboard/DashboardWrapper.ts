@@ -11,16 +11,17 @@ import { MenuHandler } from '../menu/MenuHandler';
 import { ObjectItem } from '../../entity/objectItem.entity';
 import { Architecture } from '../architecture/Architecture';
 import { License } from '@xormon/config/License';
-import { AgentMapping } from '@xormon/entity/agentMapping.entity';
-import { CustomGroup } from '@xormon/entity/customGroup.entity';
+import { AgentMapping } from '@entity/agentMapping.entity';
+import { CustomGroup } from '@entity/customGroup.entity';
 import { IChangeDashboardTab } from '@xormon/config/DatabaseHelper';
 import { mergeAgentTabs } from '../menu/menu/Linux';
-import { rootSubsystems } from "../metrics/Definitions";
+import { findRootSubsystem, rootSubsystems } from "../metrics/Definitions";
 import { HwType } from "../../entity/hwType.entity";
 import { DashboardCustomGraph } from "../../entity/dashboardCustomGraph.entity";
 import { ItemGroupWrapper } from "../custom_group/ItemGroupWrapper";
 import { DashboardPageItem } from "../../entity/dashboardPageItem.entity";
 import { BOX_TYPE } from "../../common/constants/pageResponse.constants";
+import { Subsystem } from "../../entity/subsystem.entity";
 
 export interface DashboardGraphContent extends FourGraphBox {
   graphLabel: string;
@@ -45,6 +46,21 @@ export class DashboardWrapper {
       return hwType ?? null;
     }
     return null;
+  }
+
+  static async getAlertTable(
+    dashboardItem: DashboardItem,
+    request: Request
+  ) {
+    return {
+      width: dashboardItem.width,
+      height: dashboardItem.height,
+      x: dashboardItem.x,
+      y: dashboardItem.y,
+      dashboard_item_id: dashboardItem.dashboard_item_id,
+      label: "Alerts",
+      type: 'alerting_table'
+    } as DashboardTable | null;
   }
 
   static async getTable(
@@ -98,7 +114,8 @@ export class DashboardWrapper {
       tab: dashboardTable.tab,
       subtab: dashboardTable.subtab,
       tabId: dashboardTable.tabId,
-      id: dashboardTable.id
+      id: dashboardTable.id,
+      type: 'capacity_table'
     } as DashboardTable | null;
   }
 
@@ -136,6 +153,17 @@ export class DashboardWrapper {
       }
     }
 
+    // root subsystem
+    const [_class, hwType, subsystem] = await ItemGroupWrapper.getTechnology(customDashboardGraph.item_group_id, 'dashboard_graph');
+    const rootSubsystem = findRootSubsystem(_class, hwType);
+    let rootSubsystemDefinition: Subsystem | null = null;
+    if (subsystem !== rootSubsystem) {
+      rootSubsystemDefinition = rootSubsystem ? await getDataSource().getRepository(Subsystem).findOneBy({
+        subsystem: rootSubsystem,
+        hw_type: hwType
+      }) : null;
+    }
+
     return [{
       uuids: items.map(i => i.item_id),
       graphLabel: customDashboardGraph.label,
@@ -146,7 +174,12 @@ export class DashboardWrapper {
       height: dashboardItem.height,
       x: dashboardItem.x,
       y: dashboardItem.y,
+      url: dashboardItem.options?.url,
       dashboard_item_id: dashboardItem.dashboard_item_id,
+      parent: rootSubsystemDefinition ? {
+        label: rootSubsystemDefinition.label,
+        subsystem: rootSubsystemDefinition.subsystem,
+      } : undefined,
       interval: customDashboardGraph.interval as GraphInterval,
       labels: customDashboardGraph.per_item ? items.map(i => i.label) : undefined
     }, customDashboardGraph.per_item];
@@ -297,7 +330,7 @@ export class DashboardWrapper {
         return {
           ...(tab.content[0] as FourGraphBox),
           graphLabel: 'Custom group : ' + customGroup.label + ' : ' + metric.label,
-          type: BOX_TYPE.FourGraphBox
+          type: 'graph'
         };
       }
     }
@@ -326,7 +359,7 @@ export class DashboardWrapper {
 
     return {
       ...(tab.content.find((con) => con.type === 'FourGraphBox') as FourGraphBox),
-      type: BOX_TYPE.FourGraphBox,
+      type: 'graph',
       graphLabel: 'Storage Group : ' + sgroup.label + ' : ' + tabLabel,
     };
   }
@@ -458,7 +491,12 @@ export class DashboardWrapper {
 
   private static async findGraphInPage(url: string, tabLabel: string, request: Request, interval: GraphInterval, subTabLabel?: string, tabId?: string): Promise<Partial<DashboardGraphType>> {
     const { type, itemId, hwType } = this.parsePageUrl(url);
-    const [page, tab, agentMapping] = await this.findTab(url, tabLabel, request, subTabLabel, tabId);
+    const found = await this.findTab(url, tabLabel, request, subTabLabel, tabId);
+    if (!found) {
+      console.error('[DashboardWrapper] Page ' + url[6] + ' no tab found');
+      return null;
+    }
+    const [page, tab, agentMapping] = found;
 
     if (tab) {
       let box: FourGraphBox = tab.content?.find((box) => box.type === 'FourGraphBox') as FourGraphBox;
@@ -470,7 +508,7 @@ export class DashboardWrapper {
 
       return {
         ...box,
-        type: BOX_TYPE.FourGraphBox,
+        type: 'graph',
         graphLabel: await this.handleGraphLabel(type, itemId, hwType, page.title, tab.title, subTabLabel, interval)
       };
 
@@ -486,8 +524,9 @@ export class DashboardWrapper {
             continue; // skip if agent mapping is not present
           }
 
-          if (!tabId && this.TAB_MIGRATED[cType.hwType]?.[cType.type]?.find((tab) => (tab.tab === tabLabel && !tab.subTab) || (tab.tab === tabLabel && tab.subTab === subTabLabel))) {
-            const newTabId = this.TAB_MIGRATED[cType.hwType][cType.type].find((tab) => (tab.tab === tabLabel && !tab.subTab)).newTabId;
+          const migratedTabs = [...(this.TAB_MIGRATED[cType.hwType]?.[cType.type] ?? []), ...(this.TAB_MOVED[cType.hwType]?.[cType.type] ?? [])];
+          if (!tabId && migratedTabs.find((tab) => (tab.tab === tabLabel && !tab.subTab) || (tab.tab === tabLabel && tab.subTab === subTabLabel))) {
+            const newTabId = migratedTabs.find((tab) => (tab.tab === tabLabel && !tab.subTab))?.newTabId;
             if (newTabId) {
               return await this.findGraphInPage(url, tabLabel, request, interval, subTabLabel, newTabId);
             }
@@ -587,6 +626,36 @@ export class DashboardWrapper {
         { tab: 'FS', subTab: 'Used', newTabId: 'os-fs-used' },
         { tab: 'FS', subTab: 'Available', newTabId: 'os-fs-available' },
         { tab: 'FS', subTab: 'Usage %', newTabId: 'os-fs-usage' }
+      ]
+    }
+  }
+
+  /**
+   * Tabs moved under a parent tab as subtabs: dashboard items saved before the move keep the
+   * old tab label and are redirected to the subtab by tabId at runtime only. Kept apart from
+   * TAB_MIGRATED, which the 1.9 migration ChangePowerVmwareLinuxTabs replays on upgrade and
+   * which rewrites Grafana panels without checking their page URL - generic labels like
+   * 'Capacity' would get a swiz tabId on panels of other hw_types.
+   */
+  public static TAB_MOVED: { [hwType: string]: { [subsystem: string]: IChangeDashboardTab[] } } = {
+    swiz: {
+      // Totals capacity tabs grouped into Capacity / Data Reduction subtabs, see StorDevicetotalPage
+      device: [
+        { tab: 'Capacity', newTabId: 'storage-device-capacity-total' },
+        { tab: 'Capacity used %', newTabId: 'storage-device-capacity-used-percent' },
+        { tab: 'Logical Capacity', newTabId: 'storage-device-capacity-logical' },
+        { tab: 'Logical Used %', newTabId: 'storage-device-capacity-logical-used-percent' },
+        { tab: 'Logical Provisioned', newTabId: 'storage-device-capacity-logical-provisioned' },
+        { tab: 'Logical Overprovisioned', newTabId: 'storage-device-capacity-logical-overprovisioned' },
+        { tab: 'Capacity Overallocation', newTabId: 'storage-device-capacity-overallocation' },
+        { tab: 'SW Compression Ratio', newTabId: 'storage-device-data_reduction-sw-compression-ratio' },
+        { tab: 'SW Compression Savings', newTabId: 'storage-device-data_reduction-sw-compression-saving' },
+        { tab: 'HW Compression Ratio', newTabId: 'storage-device-data_reduction-hw-compression-ratio' },
+        { tab: 'HW Compression Savings', newTabId: 'storage-device-data_reduction-hw-compression-saving' },
+        { tab: 'Deduplication', newTabId: 'storage-device-data_reduction-dedupe-ratio' },
+        { tab: 'Deduplication %', newTabId: 'storage-device-data_reduction-dedupe-saving-percent' },
+        { tab: 'Thin Provisioning', newTabId: 'storage-device-data_reduction-thin-saving' },
+        { tab: 'Total Savings', newTabId: 'storage-device-data_reduction-total-saving' },
       ]
     }
   }

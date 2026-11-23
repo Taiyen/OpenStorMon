@@ -1,35 +1,39 @@
 import { Device, DevicesResponseDTO, Pool, TiersResponseDTO } from "@dto/heatmap.dto";
 import { Button, Col, Row, Typography } from "antd";
 import { DefaultOptionType } from "antd/es/select";
-import axios, { AxiosError } from "axios";
+import { AxiosError, AxiosResponse } from "axios";
 import { FC, useContext, useEffect, useMemo, useState } from "react";
-import { GridScope } from "src/component/grid/Grid";
-import { IGridEntry } from "src/component/grid/gridTypes";
 import { XmHelp } from "src/component/help/XmHelp";
 import { XmSelect } from "src/component/select/XmSelect";
+import { XmTableScope } from "src/component/table/XmTable";
+import { XmTableEntry } from "src/component/table/tableTypes";
 import { API_URL } from "src/data/Api";
+import { useLatestRequest } from "src/hook/useLatestRequest";
 import { Log } from "src/service/log.service";
 import { GLOB } from "src/util/Glob";
-import { postApi } from "src/util/apiCalls";
+import { getApi, postApi } from "src/util/apiCalls";
 import { DataTiers } from "../../HeatmapTierHome";
 import "./HeatmapTiers.less";
 
 export const HeatmapTiers: FC = props => {
   const { dataTiers } = useContext(DataTiers);
-  const [gs] = useState(() => new GridScope<Device>());
-  const [state, setState] = useState<(Device & IGridEntry)[]>([]);
+  const [tscope] = useState(() => new XmTableScope<Device>());
+  const [state, setState] = useState<(Device & XmTableEntry)[]>([]);
   //const [tiers, setTiers] = useState<Tier[]>([]);
   const [tierOptions, setTierOptions] = useState<DefaultOptionType[]>();
+  const [requestConfig, isLoadingConfig] = useLatestRequest<[AxiosResponse<TiersResponseDTO>, AxiosResponse<DevicesResponseDTO>]>();
 
   useEffect(() => {
-    const tierPromise = axios.get<TiersResponseDTO>(API_URL.HEATMAP + '/tiers');
-    const devicePromise = axios.get<DevicesResponseDTO>(API_URL.HEATMAP + '/devices');
-    Promise.all([tierPromise, devicePromise]).then(responses => {
+    void requestConfig(signal => Promise.all([
+      getApi<TiersResponseDTO>(API_URL.HEATMAP + '/tiers', signal),
+      getApi<DevicesResponseDTO>(API_URL.HEATMAP + '/devices', signal)
+    ]), { errorMessage: 'Failed to get heatmap configuration!' }).then(responses => {
+      if (!responses) return;
       setTierOptions([{ label: 'Without Tier', value: null }, ...responses[0].data.data.map(t => ({ label: t.label, value: t.heatmap_tier_id }))]);
       setState(responses[1].data.data.map(d => ({ ...d, pools: d.pools.map(p => ({ ...p, key: p.item_id })), key: d.label }))
         .sort((l, r) => (GLOB.naturalSort(l.label, r.label))));
-    }, (reason: AxiosError) => Log.error('Failed to get heatmap configuration!', reason));
-  }, [dataTiers]);
+    });
+  }, [dataTiers, requestConfig]);
 
   const tableData = useMemo(() => state?.filter(obj => obj.pools && obj.pools.length > 0).map(obj => ({
     ...obj,
@@ -46,34 +50,22 @@ export const HeatmapTiers: FC = props => {
     <XmHelp title="Heatmap documentation" style={{ float: 'right', fontSize: '1.5em' }} href="https://xormon.com/heatmap.php" />
     <Row>
       <Col lg={12}>
-        <gs.Grid className='xm-table-fill' pagination={false}
+        <tscope.XmTable stretch pagination={false} loading={isLoadingConfig}
           dataSource={tableData}
           expandable={{
             expandRowByClick: true,
             // childrenColumnName: "pools",
-            //expandedRowRender: expandedRowRender,
-            // expandedRowKeys: this.state.expandedRowKeys, onExpand: (expanded, record) => {
-            //   if (expanded) this.state.expandedRowKeys.push(record.key);
-            //   else this.state.expandedRowKeys.splice(this.state.expandedRowKeys.indexOf(record.key), 1);
-            // }
           }}
-          topOffset={190}
-        // components={{
-        //   body: {
-        //     //wrapper: BodyForm,
-        //     row: EditableRow,
-        //   },
-        // }}
-        //onRow={(record) => ({ record, "aria-disabled": true })}
+          fillHeight
         >
-          <gs.Col title="Pool" dataIndex="label" sorter={(l, r) => (GLOB.naturalSort(l.label, r.label))} />
-          <gs.Col title="Tier" dataIndex="heatmap_tier_id" render={(val, record, index) => {
+          <tscope.Col title="Pool" dataIndex="label" sorter={(l, r) => (GLOB.naturalSort(l.label, r.label))} />
+          <tscope.Col title="Tier" dataIndex="heatmap_tier_id" render={(val, record, index) => {
             return isChild(record) ? <XmSelect ignoreReadonly size="small" value={val} options={tierOptions} onChange={val => {
               (record as unknown as Pool).heatmap_tier_id = val;
               setState([...state]);
             }} /> : null;
           }} />
-        </gs.Grid>
+        </tscope.XmTable>
         <br />
         <Button type="primary" onClick={() => saveCfg()}>Save Heatmap Configuration</Button>
         <br /><br />

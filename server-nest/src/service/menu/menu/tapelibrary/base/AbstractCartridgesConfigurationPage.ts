@@ -1,6 +1,6 @@
 import { AbstractTapeLibraryPage } from './AbstractTapeLibraryPage';
 import { TapeLibraryRepository } from '../repositories/TapeLibraryRepository';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { Request } from 'express';
 import { URL } from '../../URL';
 

@@ -1,6 +1,6 @@
 import { QuestionCircleOutlined, ReloadOutlined } from '@ant-design/icons';
 import { BasicResponseDTO } from '@dto/basicResponse.dto';
-import { Popconfirm, Space, Upload } from 'antd';
+import { Popconfirm, Space, Switch, Upload } from 'antd';
 import { UploadChangeParam, UploadFile, UploadProps } from 'antd/es/upload';
 import axios, { AxiosError } from 'axios';
 import { FC, useContext, useMemo, useState } from 'react';
@@ -10,6 +10,8 @@ import { saveBlobToFile } from 'src/component/apiDownloader/XmApiDownloader';
 import { getMenuFavorites } from 'src/component/breadcrumb/menuFavoritesService';
 import { XmButton } from 'src/component/button/XmButton';
 import { XmHelp } from 'src/component/help/XmHelp';
+import { SCOPE_FILTER_LABEL } from 'src/component/scopeLock/XmScopeLock';
+import { useAbortController } from 'src/hook/useAbortController';
 import { Log } from 'src/service/log.service';
 import { postApi } from 'src/util/apiCalls';
 import { GLOB } from 'src/util/Glob';
@@ -30,10 +32,13 @@ const AliasesButtons: FC = () => {
     setSelectedRowKeys,
     isLoadingImport,
     handleFileUpload,
+    hideReadonly,
+    setHideReadonly,
   } = useContext(AliasesContext);
 
   const [isLoadingExport, setIsLoadingExport] = useState(false);
   const [isLoadingData, setIsLoadingData] = useState(false);
+  const { signal } = useAbortController();
 
   const itemsToProcess = useMemo(() => {
     if (selectedRowKeys.length > 0) {
@@ -80,18 +85,25 @@ const AliasesButtons: FC = () => {
   };
 
   const handleFileDownload = async () => {
+    if (useReset && !itemsToProcess.length) {
+      Log.info('No aliases to export');
+      return;
+    }
+
     try {
       setIsLoadingExport(true);
       const response = await axios.get<Blob>(
         `${API_ALIAS.URL}export${itemsToProcess?.length ? `?ids=${itemsToProcess.map((item) => item.item_id).join(',')}` : ''}`,
         {
           responseType: 'blob',
+          signal,
         }
       );
       void saveBlobToFile(response.data, `aliases_${response.data.size}.csv`);
     } catch (error) {
+      if (axios.isCancel(error)) return;
       const axiosError = error as AxiosError<BasicResponseDTO>;
-      console.error(axiosError);
+      Log.error(axiosError.response?.data?.message ?? axiosError.message, axiosError);
     } finally {
       setIsLoadingExport(false);
     }
@@ -118,7 +130,7 @@ const AliasesButtons: FC = () => {
       Log.success(`${newItemsToSave.length} aliases saved successfully`);
     } catch (error) {
       const axiosError = error as AxiosError<BasicResponseDTO>;
-      console.error(axiosError);
+      Log.error(axiosError.response?.data?.message ?? axiosError.message, axiosError);
     } finally {
       setIsLoadingData(false);
     }
@@ -144,7 +156,7 @@ const AliasesButtons: FC = () => {
       Log.success(`${removedKeys.size} aliases deleted successfully`);
     } catch (error) {
       const axiosError = error as AxiosError<BasicResponseDTO>;
-      console.error(axiosError);
+      Log.error(axiosError.response?.data?.message ?? axiosError.message, axiosError);
     }
   };
 
@@ -236,6 +248,12 @@ const AliasesButtons: FC = () => {
           </>
         )}
       </Space>
+      {!GLOB.userInfo.isAdmin && (
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <Switch size='small' checked={hideReadonly} onChange={setHideReadonly} />
+          <span>{SCOPE_FILTER_LABEL}</span>
+        </span>
+      )}
       <XmHelp href='https://xormon.com/aliasing.php' />
     </div>
   );

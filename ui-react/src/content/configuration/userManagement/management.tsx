@@ -15,7 +15,7 @@ const Management = () => {
   const setLoadingData = useManagementStore(s => s.setLoadingData);
 
   useEffect(() => {
-    void getDataUsersGroups()
+    void getDataUsersGroups({ showLoader: true })
   }, [getDataUsersGroups])
 
   const handleTabChange = async (key: string) => {

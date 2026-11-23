@@ -6,6 +6,7 @@ import { MenuDataNode } from "src/content/configuration/FolderContextMenuBase";
 
 export const CLASS_ORDER = [
   ClassKey.VIRTUALIZATION,
+  ClassKey.SERVERSP,
   ClassKey.STORAGE,
   ClassKey.SAN,
   ClassKey.LAN,
@@ -13,14 +14,14 @@ export const CLASS_ORDER = [
   ClassKey.CONTAINER,
   ClassKey.CLOUD,
   ClassKey.BACKUP,
-  ClassKey.TAPE
+  ClassKey.TAPE,
 ] as const;
 
 export interface IndexedCustomGroup extends CustomGroup {
   index: number;
 }
 
-export const FoldersContext = createContext<{ folders: MenuDataNode[]; }>(undefined);
+export const FoldersContext = createContext<{ folders: MenuDataNode[]; deletedFolderIds: string[]; }>(undefined);
 
 export interface FormCg extends Omit<CustomGroup, 'groups'> {
   rules: RuleGroup[];

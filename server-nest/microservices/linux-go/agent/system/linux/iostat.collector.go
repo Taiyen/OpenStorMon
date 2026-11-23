@@ -14,7 +14,7 @@ import (
 
 type LinuxIOStatCollector struct {
 	extendables.SystemUUID
-	prev *IOStatSnapshot
+	prev   *IOStatSnapshot
 	logger *logger.Logger
 }
 
@@ -66,7 +66,7 @@ func (now *DiskCounters) DidCounterReset(before *DiskCounters) bool {
 func (c *LinuxIOStatCollector) takeSnapshot() (*IOStatSnapshot, error) {
 	stats, err := utils.ExecuteAndParse("vmstat -d", c.FormatVmStatCmd)
 	if err != nil {
-		c.logger.Error("Failed to execute vmstat -d command: %w", err)
+		c.logger.Error("Failed to execute vmstat -d command: %v", err)
 		return nil, err
 	}
 
@@ -113,7 +113,7 @@ func (c *LinuxIOStatCollector) Collect() (model.ConfigurationMetricsCollection, 
 	if c.prev == nil {
 		snap, err := c.takeSnapshot()
 		if err != nil {
-			c.logger.Error("Failed to take initial IO stat snapshot: %w", err)
+			c.logger.Error("Failed to take initial IO stat snapshot: %v", err)
 			return nil, nil, nil, err
 		}
 		c.prev = snap
@@ -124,7 +124,7 @@ func (c *LinuxIOStatCollector) Collect() (model.ConfigurationMetricsCollection, 
 	//take current snapshot
 	currentSnap, err := c.takeSnapshot()
 	if err != nil {
-		c.logger.Error("Failed to take current IO stat snapshot: %w", err)
+		c.logger.Error("Failed to take current IO stat snapshot: %v", err)
 		return nil, nil, nil, err
 	}
 
@@ -171,11 +171,11 @@ func (c *LinuxIOStatCollector) Collect() (model.ConfigurationMetricsCollection, 
 	c.logger.Debug("Total Latency Read: %f, Total Latency Write: %f", latency_read_res, latency_write_res)
 
 	if total_iops_read > 0 {
-    latency_read_res = latency_read_res / total_iops_read
+		latency_read_res = latency_read_res / total_iops_read
 	}
 
 	if total_iops_write > 0 {
-			latency_write_res = latency_write_res / total_iops_write
+		latency_write_res = latency_write_res / total_iops_write
 	}
 
 	c.logger.Debug("Average Latency Read: %f ms, Average Latency Write: %f ms", latency_read_res, latency_write_res)

@@ -29,14 +29,15 @@ export function topMenuToMenuItemsRight(menu: MenuNode[], doChildren = true): Me
   });
 }
 
-export function transformTopologyMenu(menu: MenuNode[]): MenuNode[] {
+function transformMenuTree(menu: MenuNode[], pathSuffix: string): MenuNode[] {
   return menu.map(item => {
     return {
       key: item.key,
       title: item.title,
-      path: "/" + (item.title as string || '').toLowerCase() + "_topology",
+      // slashes/whitespace (e.g. "Windows / Hyper-V") would split the path into extra route segments
+      path: "/" + (item.title as string || '').toLowerCase().replace(/[\s/]+/g, '-') + pathSuffix,
       isLeaf: item.children ? false : true,
-      children: item.children?.length ? transformTopologyMenu(item.children) : undefined,
+      children: item.children?.length ? transformMenuTree(item.children, pathSuffix) : undefined,
       component: item.children ? undefined : (
         <Suspense fallback={<XmSpinner />}>
           <BasePage url={item.key as string}></BasePage>
@@ -46,8 +47,17 @@ export function transformTopologyMenu(menu: MenuNode[]): MenuNode[] {
   });
 }
 
+export function transformTopologyMenu(menu: MenuNode[]): MenuNode[] {
+  return transformMenuTree(menu, "_topology");
+}
+
+export function transformTrendsMenu(menu: MenuNode[]): MenuNode[] {
+  return transformMenuTree(menu, "_trends");
+}
+
 export const cmdbChildren = topMenuToMenuItemsRight(useAppGlobStore.getState().topMenu.filter(item => item.key === '/dashboard' || item.key === '/custom'));
 export const topologyChildren = transformTopologyMenu(useAppGlobStore.getState().topologyMenu);
+export const trendsChildren = transformTrendsMenu(useAppGlobStore.getState().trendsMenu);
 
 interface CMDBProps {
   className?: string;

@@ -40,6 +40,9 @@ export class ECS extends AbstractDevice<EcsProps> {
   private validateNodeAddress(vdcIndx: number): Rule {
     const form = this.props.form;
     const validator: RuleObject['validator'] = (rule, value: string) => {
+      if (!value?.trim()) {
+        return Promise.resolve();
+      }
       const vdcs: Vdc[] = form.getFieldValue(this.path(t => t.data.vdc));
       if (vdcs[vdcIndx]?.node1 == vdcs[vdcIndx]?.node2 || vdcs.some((vdc, indx) => vdcIndx != indx && (vdc?.node1 == value || vdc?.node2 == value))) {
         Log.warn(uniqueErrMsg);
@@ -68,7 +71,7 @@ export class ECS extends AbstractDevice<EcsProps> {
   render(): ReactNode {
     return <Form.List name={this.path(t => t.data.vdc)}>
       {(fields: FormListFieldData[], op: FormListOperation, meta: { errors: React.ReactNode[]; warnings: React.ReactNode[]; }) => <Card
-        {...HostCfgCardProps} bodyStyle={{ paddingLeft: '1em' }}
+        {...HostCfgCardProps} styles={{ body: { paddingLeft: '1em' } }}
         title={<Button className="xm-card-button" onClick={() => op.add()}><PlusOutlined /> ECS VDC</Button>}
         extra={<XmHelp href="https://xormon.com/storage/monitoring/EMC/EMC-PowerMax-VMAX-VNX-Unity-VPLEX-DataDomain-Isilon-XtremIO-CLARiiON-Celerra-monitoring.php#ECS" />}>
         {fields.map(({ key, name, ...restField }, indx) => <Space key={key} className="xm-form-smaller xm-form-no-message">

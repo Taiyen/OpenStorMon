@@ -1,11 +1,12 @@
 import { TapeLibrarySectionPage } from '../../base/TapeLibrarySectionPage';
 import { TapeLibraryMenuType } from '../../constants/types';
 import { TapeLibraryRepository } from '../../repositories/TapeLibraryRepository';
-import { Tab, Box, TextBox } from '@xormon/common/pageResponse.dto';
-import { TABLE_STYLE_CLASS, TEXT_STYLE_CLASS, BOX_TYPE } from '@xormon/common/constants/pageResponse.constants';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
+import { TABLE_STYLE_CLASS, TEXT_STYLE_CLASS, BOX_TYPE } from '@const/pageResponse.constants';
 import { Table } from '@xormon/service/menu/menu/Table';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 import { Request } from 'express';
+import { Color } from '@const/color.constants';
 
 /**
  * Base class for tape library frames configuration pages
@@ -336,11 +337,11 @@ export abstract class TapeLibraryFramesPage extends TapeLibrarySectionPage {
    */
   protected getStateColor(state: string): string | undefined {
     const stateColors = {
-      'normal': '#d4edda',      // Light green
-      'warning': '#fff3cd',     // Light yellow
-      'error': '#f8d7da',       // Light red
-      'offline': '#f8f9fa',     // Light gray
-      'maintenance': '#e2e3e5'  // Gray
+      'normal': Color.tape.frame.state.normal,      // Light green
+      'warning': Color.tape.frame.state.warning,     // Light yellow
+      'error': Color.tape.frame.state.error,       // Light red
+      'offline': Color.tape.frame.state.offline,     // Light gray
+      'maintenance': Color.tape.frame.state.maintenance  // Gray
     };
 
     return stateColors[state?.toLowerCase()] || undefined;
@@ -351,13 +352,13 @@ export abstract class TapeLibraryFramesPage extends TapeLibrarySectionPage {
    */
   protected getUtilizationColor(utilization: number): string | undefined {
     if (utilization < 50) {
-      return '#d4edda'; // Light green - low utilization
+      return Color.tape.frame.utilization.low; // Light green - low utilization
     } else if (utilization < 80) {
-      return '#fff3cd'; // Light yellow - medium utilization
+      return Color.tape.frame.utilization.medium; // Light yellow - medium utilization
     } else if (utilization < 95) {
-      return '#f8d7da'; // Light red - high utilization
+      return Color.tape.frame.utilization.high; // Light red - high utilization
     } else {
-      return '#f5c6cb'; // Dark red - critical utilization
+      return Color.tape.frame.utilization.critical; // Dark red - critical utilization
     }
   }
 

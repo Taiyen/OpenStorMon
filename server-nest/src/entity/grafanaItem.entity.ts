@@ -1,5 +1,5 @@
 import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
-import { GRAPH_INTERVAL } from '@dto/constants/pageResponse.constants';
+import { GRAPH_INTERVAL } from '@const/pageResponse.constants';
 import { GraphInterval } from '@dto/pageResponse.dto';
 
 const enumsVersion = 'v' + 1;
@@ -12,10 +12,14 @@ export class GrafanaItem {
   @Column()
   grafana_dashboard_uid: string;
 
-  @Column()
+  @Column({
+    nullable: true
+  })
   url: string;
 
-  @Column()
+  @Column({
+    nullable: true
+  })
   tab: string;
 
   @Column({

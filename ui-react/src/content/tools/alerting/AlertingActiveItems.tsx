@@ -2,29 +2,34 @@ import { getAlertLevelIndex } from "@const/alerting.constants";
 import "@parts/table/table.less";
 import axios from "axios";
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { AlertActivity, AlertActivityDTO } from "src/common/alerting.dto";
 import { Export, Metric } from "src/common/pageResponse.dto";
 import { DateUtil } from "src/common/util/DateUtil";
 import { UnitUtil } from "src/common/util/UnitUtil";
-import { GridScope } from "src/component/grid/Grid";
-import { ColProps, GridProps, IGridEntry } from "src/component/grid/gridTypes";
+import { XmTableScope } from "src/component/table/XmTable";
+import { ColProps, XmTableEntry, XmTableProps } from "src/component/table/tableTypes";
 import XmTableUtil from "src/component/tableUtil/XmTableUtil";
 import { Const } from "src/data/Const";
+import { useAbortController } from "src/hook/useAbortController";
 import { Log } from "src/service/log.service";
+import { getApi } from "src/util/apiCalls";
 import { GLOB } from "src/util/Glob";
 const AlertingActiveItems = () => {
 
-  const mapExportValues = (data: AlertActivity[], columns: ColProps<AlertActivity & IGridEntry>[]) => {
+  const mapExportValues = (data: AlertActivity[], columns: ColProps<AlertActivity & XmTableEntry>[]) => {
     return data.map((item: AlertActivity) => {
       return columns.map((col) => {
         const value = item[col.dataIndex as keyof AlertActivity];
+        if (col.dataIndex === 'triggered') {
+          return DateUtil.getDateISO(value as number);
+        }
         if (col.dataIndex === 'metric') {
           return `${(value as Metric).label}`;
         }
         if (col.dataIndex === 'trigger_value') {
           //convert value
-          let final = UnitUtil.convertSI(Number(value), item.metric.defaultPrefix, item.metric.unit);
+          const final = UnitUtil.convertSI(Number(value), item.metric.defaultPrefix, item.metric.unit);
           return `${item.metric.defaultPrecision ? final.toFixed(item.metric.defaultPrecision) : final.toString().includes('.') ? final.toFixed(2) : final} ${(item.metric.defaultPrefix ? item.metric.defaultPrefix : "") + item.metric.shortcut}`;
         }
         return value;
@@ -32,7 +37,7 @@ const AlertingActiveItems = () => {
     });
   };
 
-  const onChange: GridProps<AlertActivity>['onChange'] = (pagination, filters, sorter, extra) => {
+  const onChange: XmTableProps<AlertActivity>['onChange'] = (pagination, filters, sorter, extra) => {
     if (filters) {
       for (const key in filters) {
         if (filters[key]?.length !== null) {
@@ -46,10 +51,11 @@ const AlertingActiveItems = () => {
 
   const [data, setData] = useState<AlertActivity[]>([]);
   const [isLoadingData, setIsLoading] = useState(false);
-  const [gs] = useState(() => new GridScope<AlertActivity>());
+  const [tscope] = useState(() => new XmTableScope<AlertActivity>());
   const [filteredDS, setFilteredDS] = useState<AlertActivity[]>(null);
+  const { signal } = useAbortController();
 
-  const columns: ColProps<AlertActivity & IGridEntry>[] = [
+  const columns: ColProps<AlertActivity & XmTableEntry>[] = [
     {
       title: 'Alert Time',
       dataIndex: 'triggered',
@@ -106,7 +112,7 @@ const AlertingActiveItems = () => {
       key: 'metric',
       minWidth: 100,
       sorter: (a, b) => GLOB.naturalSort(a.metric.metric, b.metric.metric),
-      render: (metric: Metric) => `${metric.label}`
+      render: (metric: Metric) => `${metric.longLabel ?? metric.label}`
     },
     {
       title: 'Triggered Value',
@@ -116,7 +122,7 @@ const AlertingActiveItems = () => {
       filter: { field: ["trigger_value"], type: "number" },
       sorter: (a, b) => GLOB.naturalSort(a.trigger_value, b.trigger_value),
       render: (value: number, record: AlertActivity) => {
-        let final = UnitUtil.convertSI(value, record.metric.defaultPrefix, record.metric.unit);
+        const final = UnitUtil.convertSI(value, record.metric.defaultPrefix, record.metric.unit);
         return `${record.metric.defaultPrecision ? final.toFixed(record.metric.defaultPrecision) : final.toString().includes('.') ? final.toFixed(2) : final} ${(record.metric.defaultPrefix ? record.metric.defaultPrefix : "") + record.metric.shortcut}`;
       }
     }
@@ -162,10 +168,11 @@ const AlertingActiveItems = () => {
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const response = await axios.get<AlertActivityDTO>('/api/alerting/v1/activity');
+      const response = await getApi<AlertActivityDTO>('/api/alerting/v1/activity', signal);
       setData(response.data.data.sort((a, b) => b.triggered - a.triggered));
       setFilteredDS(response.data.data.sort((a, b) => b.triggered - a.triggered));
     } catch (error) {
+      if (axios.isCancel(error)) return;
       console.error(error);
       Log.error("Failed to load alerting active items", error);
     }
@@ -181,7 +188,7 @@ const AlertingActiveItems = () => {
         metrika + trignutá hodnota
     */
     <>
-      <div className='xm-table-flex-col' style={{ marginTop: 8 }}>
+      <div className='xm-table-with-toolbar' style={{ marginTop: 8 }}>
         <XmTableUtil
           useReset={true}
           useExport={true}
@@ -191,13 +198,14 @@ const AlertingActiveItems = () => {
           size={"medium"}
           activeReset={useReset}
         />
-        <gs.Grid
+        <tscope.XmTable
           dataSource={data}
           rowKey={(record: AlertActivity) => record.item_id + record.alerting_group_label + record.alerting_group_id + record.level + record.metric.metric + record.trigger_value}
           loading={isLoadingData}
           columns={columns}
           key={key}
           onChange={onChange}
+          fillHeight
         />
       </div>
     </>

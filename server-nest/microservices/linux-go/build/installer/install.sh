@@ -115,6 +115,8 @@ if [ -f "$CONFIG" ]; then
   cp -p "$CONFIG" "$SAVE"
   install -m 644 "$HERE/agent.yaml" "$CONFIG"
   sed -i 's/self_monitoring: true/self_monitoring: false/' "$CONFIG"
+  # ps collection is self-monitoring only for now; comment out the ps: section for production
+  awk '/^ps:/{c=1} c&&/^[A-Za-z]/&&!/^ps:/{c=0} {print (c?"#":"")$0}' "$CONFIG" > "$CONFIG.tmp" && mv "$CONFIG.tmp" "$CONFIG"
   if python3 - "$CONFIG" "$SAVE" <<'PYEOF'
 import sys, re
 
@@ -162,6 +164,8 @@ PYEOF
 else
   install -m 644 "$HERE/agent.yaml" "$CONFIG"
   sed -i 's/self_monitoring: true/self_monitoring: false/' "$CONFIG"
+  # ps collection is self-monitoring only for now; comment out the ps: section for production
+  awk '/^ps:/{c=1} c&&/^[A-Za-z]/&&!/^ps:/{c=0} {print (c?"#":"")$0}' "$CONFIG" > "$CONFIG.tmp" && mv "$CONFIG.tmp" "$CONFIG"
   # TARGET_IP accepts one host or a comma-separated list; each entry may carry
   # an optional :port (default 8162). The whole servers: block is regenerated.
   if [ -n "${TARGET_IP:-}" ]; then

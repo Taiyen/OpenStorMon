@@ -96,7 +96,8 @@ export interface IUpdateSavedReport extends Omit<SavedReport, 'report_items'> {
 }
 
 export interface IMetricsConverted {
-  label: JSX.Element;
+  label: string;
+  detail?: string;
   metric: string;
   longLabel?: string;
   unit: Unit;

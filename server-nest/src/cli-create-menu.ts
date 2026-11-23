@@ -30,18 +30,18 @@ class MenuWriter {
 
     private writeImports() {
         const importSection = `
-import { METRIC_AGGREGATE } from '@xormon/common/constants/pageResponse.constants';
+import { METRIC_AGGREGATE } from '@const/pageResponse.constants';
 import { AbstractFolder, AbstractPage } from './AbstractMenu';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { ClassKey, HwTypeKey } from '@const/class.constants';
 import { HwTypeKey } from '@const/hwTypeKey,constants';
 import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { URL } from './URL';
-import { ChartType, FourGraphBox, Metric, MetricAggregate, Page, Tab } from '@xormon/common/pageResponse.dto';
+import { ChartType, FourGraphBox, Metric, MetricAggregate, Page, Tab } from '@dto/pageResponse.dto';
 import { Overview } from './Overview';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import { Table } from './Table';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 import { Top } from './Top';
 import { Heatmap } from './Heatmap';
 import { ConfigurationTable } from './ConfigurationTable';
@@ -60,13 +60,13 @@ import { ConfigurationTable } from './ConfigurationTable';
 
 instructions:
 
-After defining your root folder add the class of the root folder to the 
+After defining your root folder add the class of the root folder to the
 ${this.className}Page class like: rootFolder = ${this.className}RootFolder
 
-Define definition of MetricsWrapper in your hwType Metrics class at the 
+Define definition of MetricsWrapper in your hwType Metrics class at the
 bottom, you need to define your class and hwType
 
-If your file got generated without heatmap and configuration pages, you 
+If your file got generated without heatmap and configuration pages, you
 can add third command line argument for this script (it can by anything)
 
 The heatmap and configuration sections are incomplete and are in need of
@@ -74,8 +74,8 @@ filling inforamtion for them to work. So go through them carefully
 
 ==========================================================================
 ==========================================================================
-==========================================================================   
- 
+==========================================================================
+
 `;
 
 
@@ -111,7 +111,7 @@ export abstract class ${this.className}SingleItemPage extends ${this.className}P
 }
 
 export class ${this.className}RootFolder extends ${this.className}Folder {
-  
+
 
   async getChildren() {
     let menuItems = [];
@@ -122,7 +122,7 @@ export class ${this.className}RootFolder extends ${this.className}Folder {
   }
 
   async getChildrenAcl() {
-    
+
   }
 }
 
@@ -136,23 +136,23 @@ export class ${this.className}RootFolder extends ${this.className}Folder {
         const confSection = `
 export class ${this.className}ConfigurationPage extends ${this.className}Page {
     title: string = 'Configuration';
-  
+
     async getPage() {
       let title = 'Configuration';
       let tabs: Tab[] = [];
-  
+
       let yourSubsystem = await this.objectItemsRepository.findBy({ hw_type: '${this.hwType}', subsystem: null /*subsystem*/ });
       let subsystemTable = new ConfigurationTable(yourSubsystem.map(item => item.item_id), [/*your conf props*/], [/*this subsystem parent subsystems*/]);
       subsystemTable.setItemLabel("ItemLabel");
       subsystemTable.setAcl(this.request);
-  
+
       tabs.push({
         title: 'Your Title',
         content: [await subsystemTable.generate()],
       });
 
       //for more subsystem tabs add the same as above with different susbystem and props
-              
+
       this.page = new Page(title, tabs);
       return this.page;
     }
@@ -166,12 +166,12 @@ export class ${this.className}ConfigurationPage extends ${this.className}Page {
         const heatmapSecion = `
 export class ${this.className}HeatmapPage extends ${this.className}Page {
     title: string = 'Heatmap';
-  
+
     async getPage() {
       let title = 'Heatmap';
-  
+
       let tabs: Tab[] = [];
-  
+
       tabs.push({
         title: 'Your tab title',
         content: [
@@ -179,12 +179,12 @@ export class ${this.className}HeatmapPage extends ${this.className}Page {
           //  .computedHeatmapBox(ClassKey.THIS_HWTYPES_CLASS, this.request) //change heatmapbox type if needed (virtualization)!!
         ],
       });
-  
+
       let heatmapTable = new Table()
         .addHeader({ value: "" })
       //define your heatmapTable headers
 
-  
+
       let items = await this.objectItemsRepository.find({
         where: {
           hw_type: '${this.hwType}',
@@ -205,24 +205,24 @@ export class ${this.className}HeatmapPage extends ${this.className}Page {
           }
         }
       });
-  
+
       // ACL filter
       if (this.request) {
         const ids = await ACLCheck.filterItemsWithRequest(this.request, items.map(item => item.item_id));
         items = items.filter(item => ids.includes(item.item_id));
       }
-  
+
       for (const item of items) {
         //fill your table with data
       }
-  
+
       heatmapTable.sortByIndex(0); //sort table by column
-  
+
       tabs.push({
         title: 'Your table title',
         content: [heatmapTable.generateBox()],
       });
-  
+
       //add more if needed
 
       this.page = new Page(title, tabs);
@@ -241,7 +241,7 @@ export class ${this.menuName}Metrics {
       constructor(subsystem: string, metric: string) {
         super();
         this.metric = metric;
-        
+
         const definition = null;// example: MetricsWrapper.getMetric(ClassKey.CLOUD, HwTypeKey.GCLOUD, subsystem, metric);
         if (definition) {
           Object.assign(this, definition);

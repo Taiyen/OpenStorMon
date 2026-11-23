@@ -1,11 +1,11 @@
 import { PORT_STATUS_TYPE, PortHealthStatusHwType, PortHealthStatusPort, PortStatusType } from '@dto/pageResponse.dto';
 import { Button } from 'antd';
 import { useState } from 'react';
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { XmBreadcrumb } from 'src/component/breadcrumb/XmBreadcrumb';
-import { ColProps, IGridEntry } from "src/component/grid/gridTypes";
+import { ColProps, XmTableEntry } from "src/component/table/tableTypes";
 import { GLOB } from 'src/util/Glob';
-import { GridScope } from '../../../component/grid/Grid';
+import { XmTableScope } from '../../../component/table/XmTable';
 import { getColor, Prop } from '../SanHealthStatus';
 import DrawerLegend from '../drawer/DrawerLegend';
 import './HealthStatusTable.less';
@@ -16,18 +16,19 @@ interface Props {
 }
 
 interface Port extends PortHealthStatusPort {
-  hwType: string;
+  device: string;
+  deviceUrl?: string;
 }
 
 const HealthStatusTable = ({ data, filters }: Props) => {
-  const [gs] = useState(() => new GridScope<Port>());
+  const [tscope] = useState(() => new XmTableScope<Port>());
   const [open, setOpen] = useState(false);
   const showDrawer = () => setOpen(true);
   const [ports] = useState<Port[]>(() => {
     const ports: Port[] = [];
     data.devices.forEach(device => {
       device.ports.forEach((port, i) => {
-        ports.push({ hwType: device.label, ...port });
+        ports.push({ device: device.label, deviceUrl: device.url, ...port });
       });
     });
 
@@ -56,17 +57,19 @@ const HealthStatusTable = ({ data, filters }: Props) => {
     return [];
   };
 
-  const columns: ColProps<Port & IGridEntry>[] = [
+  const columns: ColProps<Port & XmTableEntry>[] = [
     {
-      key: "hwType",
-      title: "HW Type",
-      dataIndex: "hwType",
+      key: "device",
+      title: "Device",
+      dataIndex: "device",
       minWidth: "8em",
-      sorter: (a, b) => GLOB.naturalSort(a.hwType, b.hwType),
-      // filter: { field: ['hwType'] },
-      filters: ports.map(port => port.hwType).filter((element, index) => (ports.map(port => port.hwType).indexOf(element) === index)).map(hwType => ({ text: hwType, value: hwType })),
-      onFilter: (value: string, record) => record.hwType === value,
-      defaultFilteredValue: filters.length ? [filters[0].hwType] : []
+      sorter: (a, b) => GLOB.naturalSort(a.device, b.device),
+      filters: ports.map(port => port.device).filter((element, index) => (ports.map(port => port.device).indexOf(element) === index)).map(device => ({ text: device, value: device })),
+      onFilter: (value: string, record) => record.device === value,
+      defaultFilteredValue: filters.length ? [filters[0].device] : [],
+      render: (val, record) => record.deviceUrl
+        ? <Link to={GLOB.menuService.getRouteLink(record.deviceUrl)}>{record.device}</Link>
+        : record.device
     },
     {
       key: "port",
@@ -126,19 +129,18 @@ const HealthStatusTable = ({ data, filters }: Props) => {
       defaultFilteredValue: defFilterValues("operationalStatusReason")
     });
 
-  const uniqueKey = (rec: Port) => (rec.hwType + "-" + rec.label);
+  const uniqueKey = (rec: Port) => (rec.device + "-" + rec.label);
 
   return <>
     <XmBreadcrumb key='xmBC' />
     <div className='san-hs-type-container' key='san-hs-table'>
       <Button onClick={showDrawer} key='san-hs-legend-btn'>status legend</Button>
-      <gs.Grid
-        className='xm-table-part'
+      <tscope.XmTable
         columns={columns}
         dataSource={ports}
         showSorterTooltip={false}
         rowKey={uniqueKey}
-        topOffset={190}
+        fillHeight
       />
       <DrawerLegend data={data.legends} open={open} setOpen={setOpen} title={data.label} allowedTypes={allowedTypes} />
     </div>

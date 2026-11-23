@@ -1,4 +1,4 @@
-import { Box, Tab, SubTab, TableBox } from '@xormon/common/pageResponse.dto';
+import { Box, Tab, SubTab, TableBox } from '@dto/pageResponse.dto';
 import { VeeamBRRepository } from '../repositories/VeeamBRRepository';
 import { VeeamBRConfigurationHelper, SchemaColumn } from './VeeamBRConfigurationHelper';
 import { VeeamBRTransformHelper } from './VeeamBRTransformHelper';

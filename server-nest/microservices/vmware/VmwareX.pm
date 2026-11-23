@@ -529,9 +529,6 @@ sub vmware_json2ng {
     return 0;
   }
   my $result_del_arch = "no run";
-  # test all files .json X .sent, write only if there is a file length difference, no, it is not good idea
-
-  # $result_del_arch = $xormon->deleteArchitecture($ENV{HOSTCFG_ID});
   # read arch vmware json files
   my @files = sort( grep /^arch_$host_ip.*\.json$/, readdir $dh );
   rewinddir($dh);
@@ -585,7 +582,7 @@ sub save_arch_part {
     if ( open ($FH, "$file")) {
 	  close $FH;
 	  my $file_sent = "$file"."_sent";
-	  if (compare($file,$file_sent) or (time - ( stat($file_sent) )[9] > 86400)) {
+	  if (compare($file,$file_sent) or (time - ( stat($file_sent) )[9] > 600)) { # after more than 30 minutes the relations are deleted
 	    unlink $file_sent;
 	    move $file,$file_sent or Xormon::error( "can't rename $file to $file_sent: $! " . __FILE__ . ":" . __LINE__ ) && next;
         my $json = Xormon::read_json($file_sent,"encode");

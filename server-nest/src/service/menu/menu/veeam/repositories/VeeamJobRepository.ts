@@ -1,4 +1,4 @@
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { VeeamRepository } from './VeeamRepository';
 import { Repository } from 'typeorm';
 

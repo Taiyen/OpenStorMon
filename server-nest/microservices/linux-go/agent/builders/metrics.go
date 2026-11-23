@@ -89,6 +89,38 @@ func ConfCollectionToProtoConfBatch(confs model.ConfigurationMetricsCollection) 
 	return batch
 }
 
+func ProcessSnapshotsToProtoBatch(snaps []model.ProcessSnapshot) *pb.ProcessSnapshotBatch {
+	batch := &pb.ProcessSnapshotBatch{
+		Snapshots: make([]*pb.ProcessSnapshot, len(snaps)),
+	}
+	for i, s := range snaps {
+		procs := make([]*pb.ProcessInfo, len(s.Processes))
+		for j, p := range s.Processes {
+			procs[j] = &pb.ProcessInfo{
+				Pid:     int32(p.Pid),
+				Ppid:    int32(p.Ppid),
+				User:    p.User,
+				Cpu:     p.Cpu,
+				Mem:     p.Mem,
+				Vsz:     p.Vsz,
+				Rss:     p.Rss,
+				Tty:     p.Tty,
+				Stat:    p.Stat,
+				Start:   p.Start,
+				Time:    p.Time,
+				Command: p.Command,
+			}
+		}
+		batch.Snapshots[i] = &pb.ProcessSnapshot{
+			ItemId:    s.ItemId,
+			Timestamp: s.Timestamp,
+			Reason:    s.Reason,
+			Processes: procs,
+		}
+	}
+	return batch
+}
+
 func SysLogEntriesToProtoSysLogBatch(sysLogs []model.SyslogEntry) *pb.SysLogEntryBatch {
 	batch := &pb.SysLogEntryBatch{
 		Entries: make([]*pb.SysLogEntry, len(sysLogs)),
@@ -237,6 +269,40 @@ func (h LinuxNfsIostatHandler) Handle(
 	batch.NfsSamples = append(batch.NfsSamples, msg)
 }
 
+type LinuxSeaHandler struct{}
+
+func (h LinuxSeaHandler) Handle(
+	batch *pb.MetricBatch,
+	uuid string,
+	ts time.Time,
+	metrics *model.MetricSet,
+) {
+	msg := &pb.SeaMetrics{
+		ItemId: uuid,
+		Time:   timestamppb.New(ts),
+	}
+
+	applySeaMetrics(msg, metrics)
+	batch.SeaSamples = append(batch.SeaSamples, msg)
+}
+
+type LinuxSanHandler struct{}
+
+func (h LinuxSanHandler) Handle(
+	batch *pb.MetricBatch,
+	uuid string,
+	ts time.Time,
+	metrics *model.MetricSet,
+) {
+	msg := &pb.SanMetrics{
+		ItemId: uuid,
+		Time:   timestamppb.New(ts),
+	}
+
+	applySanMetrics(msg, metrics)
+	batch.SanSamples = append(batch.SanSamples, msg)
+}
+
 type NvidiaGpuHandler struct{}
 
 func (h NvidiaGpuHandler) Handle(
@@ -347,6 +413,8 @@ var entityHandlers = map[model.EntityType]EntityBatchHandler{
 	model.EntityType(linux.EntityGPU):              NvidiaGpuHandler{},
 	model.EntityType(linux.EntityNFS):              LinuxNfsIostatHandler{},
 	model.EntityType(linux.EntityPgsDevice):        LinuxPagingDeviceHandler{},
+	model.EntityType(linux.EntitySEA):              LinuxSeaHandler{},
+	model.EntityType(linux.EntitySAN):              LinuxSanHandler{},
 	model.EntityType(docker.EntityDockerContainer): LinuxDockerContainerHandler{},
 	model.EntityType(docker.EntityDockerVolume):    LinuxDockerVolumeHandler{},
 	model.EntityType(zfs.EntityZFSPool):            LinuxZFSPoolHandler{},

@@ -15,7 +15,7 @@ const ExporterIntervalForm: FC<Props> = ({ setIsFormEdited, isRecurrence, rangeV
     <Form.Item
       label='Range'
       name={["data", "interval"]}
-      style={{ marginBottom: 6 }}
+      style={{ marginBottom: 8 }}
 
       wrapperCol={{ span: 16 }}
       rules={[

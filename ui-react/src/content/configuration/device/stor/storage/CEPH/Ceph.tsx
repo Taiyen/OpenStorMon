@@ -30,7 +30,7 @@ export class Ceph extends AbstractDevice<CephProps> {
     return <>
       <Form.List name={this.path(t => t.data.cephs)}>
         {(fields: FormListFieldData[], op: FormListOperation, meta: { errors: React.ReactNode[]; warnings: React.ReactNode[]; }) => <Card
-          {...HostCfgCardProps} bodyStyle={{ paddingLeft: '1em' }}
+          {...HostCfgCardProps} styles={{ body: { paddingLeft: '1em' } }}
           title={<Button className="xm-card-button" onClick={() => op.add()}><PlusOutlined /> CEPH</Button>}>
           {fields.map(({ key, name, ...restField }) => <Row key={key} className="xm-form-smaller xm-form-no-message">
             <Col span={11}>

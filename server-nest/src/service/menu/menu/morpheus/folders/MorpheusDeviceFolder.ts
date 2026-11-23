@@ -1,7 +1,7 @@
-import { MenuFolder, MenuItem, MenuLink } from '@xormon/common/menuResponse.dto';
+import { MenuFolder, MenuItem, MenuLink } from '@dto/menuResponse.dto';
 import { MorpheusFolder } from '../base/MorpheusFolder';
 import { MorpheusCloudFolder } from './MorpheusCloudFolder';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 
 const HWTYPE = HwTypeKey.MORPHEUS;
 

@@ -1,16 +1,17 @@
 import { getDataSource } from '@xormon/config/dataSource';
-import { LogAix } from '@xormon/entity/logAix.entity';
+import { LogAix } from '@entity/logAix.entity';
 import { Table } from './Table';
-import { LogRequestBox, Page, Tab, TableBox } from '@xormon/common/pageResponse.dto';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { LogRequestBox, Page, Tab, TableBox } from '@dto/pageResponse.dto';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 import { URL } from './URL';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { Any, In } from 'typeorm';
-import { AgentMapping } from '@xormon/entity/agentMapping.entity';
+import { AgentMapping } from '@entity/agentMapping.entity';
 import { Request } from 'express';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
-import { BOX_TYPE } from '@xormon/common/constants/pageResponse.constants';
-import { Log } from '@xormon/entity/log.entity';
+import { BOX_TYPE } from '@const/pageResponse.constants';
+import { Log } from '@entity/log.entity';
+import { osAgentLogId } from '../../log/os-agent-log-target';
 import { Settings } from "../../configuration/Settings";
 
 export class LogWrapper {
@@ -109,15 +110,26 @@ export class LogWrapper {
     }
 
     static async checkOsAgentLogPage(hwType: string): Promise<boolean> {
-         let items = await getDataSource().getRepository(ObjectItem).find({
-            relations: {
-                agent: true
-            },
-            where: {
-                hw_type: hwType,
-            }
-        });
-        const agentIds = items.filter(item => item.agent && item.agent.agent_id).map(i => i.agent.agent_id);
+        let agentIds: string[];
+        if (hwType === 'solaris') {
+            const items = await getDataSource().getRepository(ObjectItem).find({
+                where: {
+                    hw_type: hwType,
+                    subsystem: 'osagent'
+                }
+            });
+            agentIds = items.map(item => item.item_id);
+        } else {
+            let items = await getDataSource().getRepository(ObjectItem).find({
+                relations: {
+                    agent: true
+                },
+                where: {
+                    hw_type: hwType,
+                }
+            });
+            agentIds = items.filter(item => item.agent && item.agent.agent_id).map(i => i.agent.agent_id);
+        }
 
         const linuxLogs = (await getDataSource().getRepository(Log).findOne({
             where: {
@@ -148,19 +160,24 @@ export class LogWrapper {
         let items = await getDataSource().getRepository(ObjectItem).find({
             relations: hwType === 'linux' ? {
                 agent_host: true
-            } : {
+            } : hwType === 'solaris' ? {} : {
                 agent: true
             },
-            where: {
+            where: hwType === 'solaris' ? {
+                hw_type: hwType,
+                subsystem: 'osagent'
+            } : {
                 hw_type: hwType,
             }
         });
 
         items = hwType === 'linux'
             ? items.filter(item => !item.agent_host)
-            : items.filter(item => item.agent && item.agent.agent_id)
+            : hwType === 'solaris'
+                ? items
+                : items.filter(item => item.agent && item.agent.agent_id)
 
-        if (hwType !== 'linux' && items.length === 0) {
+        if (hwType !== 'linux' && hwType !== 'solaris' && items.length === 0) {
             return null;
         }
 
@@ -170,7 +187,7 @@ export class LogWrapper {
                 title: 'AIX',
                 content: [{
                     type: BOX_TYPE.LogRequestBox,
-                    item_ids: items.map(item => item.agent.agent_id),
+                    item_ids: items.map(item => osAgentLogId(item)).filter(id => id !== null),
                     show: {
                         item: true,
                         parent: true,
@@ -188,7 +205,7 @@ export class LogWrapper {
                 title: 'Linux',
                 content: [{
                     type: BOX_TYPE.LogRequestBox,
-                    item_ids: items.map(item => item.agent.agent_id),
+                    item_ids: items.map(item => osAgentLogId(item)).filter(id => id !== null),
                     show: {
                         item: true,
                         parent: true,
@@ -204,22 +221,20 @@ export class LogWrapper {
                 title: 'Logs',
                 content: [{
                     type: BOX_TYPE.LogRequestBox,
-                    item_ids: hwType === 'linux'
-                        ? items.map(item => item.item_id)
-                        : items.map(item => item.agent.agent_id),
+                    item_ids: items.map(item => osAgentLogId(item)).filter(id => id !== null),
                     show: {
                         item: true,
-                        parent: hwType !== 'linux',
+                        parent: hwType !== 'linux' && hwType !== 'solaris',
                         severity: true
                     },
-                    source: 'linux',
+                    source: hwType === 'solaris' ? 'solaris' : 'linux',
                     interval: logInterval === undefined ? 'day' : undefined,
                     lastSeconds: logInterval
                 } as LogRequestBox],
             }];
         }
 
-        return new Page(this.LOG_PAGE_TITLE, tabs);
+        return new Page(hwType === 'solaris' ? 'Error Log' : this.LOG_PAGE_TITLE, tabs);
     }
 
     static async generateLogPage(title: string, itemIds: string[], showParent: boolean = false): Promise<Page> {
@@ -247,5 +262,24 @@ export class LogWrapper {
             } as LogRequestBox],
         }];
         return new Page(title, tabs);
+    }
+
+    static generateAgentLogTab(agentId: string | undefined, source: string, title: string = 'Logs'): Tab | null {
+        if (!agentId) {
+            return null;
+        }
+        return {
+            title,
+            content: [{
+                type: BOX_TYPE.LogRequestBox,
+                item_ids: [agentId],
+                show: {
+                    item: false,
+                    parent: false,
+                    severity: true
+                },
+                source
+            } as LogRequestBox]
+        };
     }
 }

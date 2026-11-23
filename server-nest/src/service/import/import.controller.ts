@@ -1,12 +1,12 @@
 import { Body, Controller, HttpStatus, Post, Req, UploadedFiles, UseInterceptors, UseGuards } from "@nestjs/common";
 import { UserModifyGuard } from '@xormon/guard/userModify.guard';
 import { ApiTags, ApiBearerAuth } from "@nestjs/swagger";
-import { ImportResultRespnse, LparStorImportAuth } from "@xormon/common/import.dto";
+import { ImportResultRespnse, LparStorImportAuth } from "@dto/import.dto";
 import { ConfigurationDownloadDecoder, DeviceImporter } from "./import";
 import { XormonException } from "@xormon/exception/xormon.exception";
 import { MetricsTableService } from "../metrics/metricsTable.service";
 import { Audit } from "../configuration/Audit";
-import { auditEventId } from "@xormon/entity/auditEvent.entity";
+import { auditEventId } from "@entity/auditEvent.entity";
 import { Request } from "express";
 import { FileFieldsInterceptor } from "@nestjs/platform-express/multer";
 import { memoryStorage } from "multer";

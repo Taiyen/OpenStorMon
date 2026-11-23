@@ -1,7 +1,7 @@
-import { TimeseriesItem } from "@xormon/common/timeseriesResponse.dto";
+import { TimeseriesItem } from "@dto/timeseriesResponse.dto";
 import { URL } from '@xormon/service/menu/menu/URL';
 import { IMetricItem, MetricsWrapper } from './MetricsWrapper';
-import { User } from "@xormon/entity/user.entity";
+import { User } from "@entity/user.entity";
 import { PerformanceBuilder } from "./PerformanceBuilder";
 
 interface PreparedMetricData {
@@ -65,7 +65,7 @@ export class MetricsHelper {
         });
       }
     }
-    return items;  
+    return items;
   }
 
   static prepareData(metrics:IMetricItem) : PreparedItem {
@@ -100,7 +100,7 @@ export class MetricsHelper {
         }
       }
     }
-    
+
     return prepared;
   }
 
@@ -118,7 +118,7 @@ export class MetricsHelper {
         timeseries.push(valueSum / weightSum);
       } else {
         timeseries.push(null);
-      } 
+      }
     }
 
     return timeseries;
@@ -141,7 +141,7 @@ export class MetricsHelper {
     const performanceBuilder = await new PerformanceBuilder([ioMetric], Object.keys(metricsItem)).init();
     const ioData = await performanceBuilder.getTimeseries(start, end);
     const preparedData = this.prepareData(ioData as IMetricItem);
-   
+
     let realStart = null;
     let realEnd = null;
     let interval = null;

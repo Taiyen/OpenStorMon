@@ -1,5 +1,5 @@
 // Scroll table here so tab bars stay fixed #3873
-body .xm-graph-builder.xm-tab-sticky>.ant-tabs-content-holder {
+body .xm-graph-builder.xm-tab-sticky>.ant-tabs-body-holder {
   overflow: auto;
 
   // Header scrolls with rows, not sticky
@@ -34,6 +34,7 @@ body .xm-graph-builder {
 .xm-graph-builder-table-wrap {
   position: relative;
   width: min-content;
+  max-width: 100%;
 
   .xm-graph-builder-btn-help {
     display: flex;
@@ -111,6 +112,12 @@ body .xm-graph-builder {
   // XmRuleList; we render XmRule directly, so reproduce the gap here to match CG.
   .xm-rule {
     gap: 1em;
+  }
+
+  .xm-gb-result-preview {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 4px;
   }
 
   .xm-graph-builder-metrics {
@@ -392,6 +399,13 @@ body .xm-graph-builder {
     color: var(--ant-color-text-secondary);
   }
 
+  .xm-mv-head-drag {
+    display: inline-flex;
+    align-items: center;
+    color: var(--ant-color-text-disabled);
+    cursor: help;
+  }
+
   .xm-mv-row {
     display: grid;
     .xm-mv-cols();
@@ -438,4 +452,19 @@ body .xm-graph-builder {
 
 .xm-mv-color-multi {
   .xm-per-item-gradient();
+}
+
+// replicates deprecated Divider orientationMargin="0" with titlePlacement="start"
+.xm-divider-flush.ant-divider-horizontal.ant-divider-with-text {
+  .ant-divider-rail-start {
+    width: 0;
+  }
+
+  .ant-divider-rail-end {
+    width: 100%;
+  }
+
+  .ant-divider-inner-text {
+    padding-inline-start: 0;
+  }
 }

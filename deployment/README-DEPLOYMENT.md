@@ -1,4 +1,7 @@
-# OpenStorMon 2.3.21-osm.1 容器化部署說明
+# OpenStorMon 2.4.30-osm.1 容器化部署說明
+
+候選版。升級前先讀 [升級、還原及回退](../docs/upgrade/2.4/UPGRADE-ROLLBACK.md)；在部署包內請開啟 `docs/UPGRADE-ROLLBACK.md`。
+準備及驗證方式以該文件為準，先在隔離環境完成演練。
 
 本版提供 Docker Engine 與 Docker Compose 的離線部署方式；不包含 Kubernetes
 manifest、Helm Chart 或 Operator。
@@ -7,7 +10,7 @@ manifest、Helm Chart 或 Operator。
 
 | 元件 | 映像 | 用途與授權 |
 | --- | --- | --- |
-| OpenStorMon | `openstormon:2.3.21-osm.1` | Web、API、資料收集；XorMon 衍生程式碼依 GPL-3.0-or-later |
+| OpenStorMon | `openstormon:2.4.30-osm.1` | Web、API、資料收集；XorMon 衍生程式碼依 GPL-3.0-or-later |
 | TimescaleDB | `timescale/timescaledb:2.29.2-pg16` | 獨立第三方映像；維持原名稱、著作權與授權 |
 | PostgreSQL | 16 | TimescaleDB 映像內的資料庫主版本 |
 
@@ -38,47 +41,28 @@ Timescale community feature set。本部署固定同一 PostgreSQL 16 系列中�
 
 `DB_DATABASE=xormon`、`XORMON_UID=1001`、`XORMON_GID=1001` 及
 `/home/xormon/.ssh` 是繼承自上游執行環境的相容性識別，不是遺漏的品牌名稱。
-UID/GID 依照[上游 Docker SSH-key 文件](https://xormon.com/docker-ssh-key.php)固定為
-`1001:1001`；OpenStorMon 映像已預先建立相同 owner 的 runtime home、PM2 與 SSH
-目錄。`install.sh` 會用同一組 ID 設定 `files/` 與 `ssh-keys/` 的擁有者。未重新
-驗證新版上游 runtime 前不要任意修改，否則可能破壞檔案權限或升級相容性。
+預設 `1001:1001`。上游 entrypoint 用這組身分啟動新版 process manager；
+`install.sh` 會準備 `files/` 與 `ssh-keys/` 的擁有者。`verify.sh` 會核對實際程序身分。
+自訂 UID/GID 需在相同掛載方式的測試環境先驗證。
 
-## Release 檔案
+## 候選版部署檔與離線映像
 
-私人 GitHub Release 應包含：
-
-- `openstormon-2.3.21-osm.1-linux-amd64.tar.gz`
-- `timescaledb-2.29.2-pg16-linux-amd64.tar.xz`
-- `openstormon-deployment-2.3.21-osm.1.tar.gz`
-- `openstormon-source-2.3.21-osm.1.tar.gz`
-- 兩個映像的 SPDX SBOM 與 provenance JSON
-- `VERIFICATION-REPORT.md`
-- `SHA256SUMS`
-
-每次下載後先執行：
+CI 產出部署包、來源 metadata、SHA256SUMS 與映像 SBOM。
+部署包內含 Compose、環境範本、安裝、驗證、備份及還原腳本。
+映像請依升級與回退文件從對應候選 commit 建置、匯出並校驗。
+正式的舊版安裝包仍可從 v2.3.21-osm.1 prerelease 取得。
 
 ```bash
-sha256sum -c SHA256SUMS
+sha256sum -c --strict SHA256SUMS
+docker load -i openstormon-2.4.30-osm.1-linux-amd64.tar.gz
+docker load -i timescaledb-2.29.2-pg16-linux-amd64.tar.gz
 ```
-
-`SHA256SUMS` 由 Release 工作流程針對當次實際產物產生，不在原始碼內保存過期值。
-
-## 離線載入
-
-```bash
-docker load -i openstormon-2.3.21-osm.1-linux-amd64.tar.gz
-docker load -i timescaledb-2.29.2-pg16-linux-amd64.tar.xz
-docker image inspect openstormon:2.3.21-osm.1
-docker image inspect timescale/timescaledb:2.29.2-pg16
-```
-
-Docker 可直接載入 XZ 壓縮映像，不必先解壓。
 
 ## 安裝
 
 ```bash
 sudo mkdir -p /opt/openstormon
-sudo tar -xzf openstormon-deployment-2.3.21-osm.1.tar.gz \
+sudo tar -xzf openstormon-deployment-2.4.30-osm.1.tar.gz \
   -C /opt/openstormon --strip-components=1
 cd /opt/openstormon
 sudo cp .env.example .env
@@ -106,12 +90,16 @@ OPENSTORMON_DISTRIBUTION=independent
 ```bash
 sudo chmod +x install.sh verify.sh backup.sh
 sudo ./install.sh
-sudo ./verify.sh
+sudo OPENSTORMON_VERIFY_URL=https://monitor.example.internal:8443/ ./verify.sh
 ```
 
 管理介面為 `https://<主機位址>:8443/`。第一次登入後變更初始密碼。
 
-## Hitachi VSP 選用接入：外部 Java 與 Export Tool
+## Hitachi VSP 採集方式
+
+2.4.30 可在每台設備選擇 **Ops Center** 或 **Direct**。已部署相容的 Hitachi Ops Center Analyzer 時，可走 REST API 取得效能及組態，OpenStorMon 容器不需掛載 Java、Export Tool 或 CCI。繼續用 **Direct** 時，效能採集仍依賴 Export Tool／Export Tool 2；其中的 REST API 或 Configuration Manager 選項用於組態採集。請先看 [Hitachi VSP 採集方式（中英對照）](HITACHI-VSP.md)。基本 Compose 不含 Hitachi 工具掛載。
+
+### Direct：外部 Java 與 Export Tool
 
 部分 Hitachi VSP 型號的效能資料收集需要 **Hitachi Export Tool／Export Tool 2** 與相容的 **Java Runtime**。這是可選的設備接入步驟；不監控這類設備時不必安裝 Java。依 [XorMon Hitachi VSP 監控說明](https://xormon.com/storage/monitoring/Hitachi/Hitachi-VSPG-VSP-HUS-AMS-HNAS-monitoring.php)，先確認型號、Firmware／Microcode、Export Tool 版本、效能監控授權與必要的設備權限。舊設備可能需 Java 8，部分新設備需 Java 11；**不可用單一 Java 版本套用所有設備**。
 
@@ -160,7 +148,7 @@ docker compose --env-file .env -f compose.yml exec -T openstormon test -r /opt/h
 
 ## 驗收清單
 
-1. License／About 頁面顯示 `OpenStorMon` 與 `2.3.21-osm.1`。
+1. License／About 頁面顯示 `OpenStorMon` 與 `2.4.30-osm.1`。
 2. 顯示無官方 Xorux 支援，且沒有冒充官方發行版的字樣。
 3. TimescaleDB 為 2.29.2、PostgreSQL major 為 16、license GUC 為 `timescale`。
 4. 登入、設備加入、採集、告警、匯出、報表、Topology 與需要的 API 正常。
@@ -175,30 +163,19 @@ docker compose --env-file .env -f compose.yml exec -T openstormon test -r /opt/h
 ```bash
 docker compose --env-file .env -f compose.yml ps
 docker compose --env-file .env -f compose.yml logs -f openstormon
-docker compose --env-file .env -f compose.yml restart openstormon
+docker compose --env-file .env -f compose.yml stop openstormon
 ./backup.sh
+docker compose --env-file .env -f compose.yml start openstormon
 ```
 
 `backup.sh` 會建立 PostgreSQL custom-format dump、`files/` 壓縮檔、部署環境檔與
 SHA-256。GitHub Release 是安裝媒體的第二份備份，不是執行中資料庫的備份位置；
 資料備份仍須進既有企業備份平台並定期做還原演練。
 
-## 還原
+## 還原與應用版本升級
 
-1. 停止 OpenStorMon 應用容器，保留 TimescaleDB 執行。
-2. 驗證備份目錄內的 `SHA256SUMS`。
-3. 以 `pg_restore --clean --if-exists` 還原 `openstormon-db.dump`。
-4. 還原 `openstormon-files.tar.gz` 至 `files/` 並確認 UID/GID 權限。
-5. 啟動 OpenStorMon，執行 `verify.sh` 與功能驗收。
-
-## 應用版本升級
-
-1. 執行 `backup.sh`，保留舊應用映像、部署檔與可還原的資料備份。
-2. 將新版官方 source 匯入獨立 `upstream-vX.Y.Z` tag。
-3. 在 upgrade 分支重新移植 OpenStorMon 修改；不可假設舊 patch 必然適用。
-4. 重新跑 policy test、後端／前端 build、映像驗證與 Compose smoke test。
-5. 匯入新 OpenStorMon 映像並只修改應用 image tag，再重建應用容器。
-6. 驗證 migration、登入、功能、API Key、ACL 與裝置數。
+依升級與回退文件操作。還原使用新目錄和新 Compose project，資料庫、files 與
+環境設定必須配對。現有資料目錄不執行覆蓋式還原。
 
 ## TimescaleDB 升級原則
 

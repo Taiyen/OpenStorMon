@@ -2,6 +2,7 @@ import { BasicResponseDTO } from './basicResponse.dto';
 
 export enum LLM_DEFAULT_URL {
   openai = "https://api.openai.com/v1/chat/completions",
+  anthropic = "https://api.anthropic.com/v1/messages",
   deepseek = "https://api.deepseek.com/chat/completions",
   watsonx = "https://us-south.ml.cloud.ibm.com/ml/v1/text/chat?version=2024-05-31"
 }

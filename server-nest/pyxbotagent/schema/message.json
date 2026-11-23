@@ -1,0 +1,1581 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:xormon:pyxbot:agent:schema:message",
+  "title": "Message - the versioned description of one answer that React draws",
+  "description": "The backend says what, React says how. A message is a list of typed blocks with stable ids; bulk data is behind DataRefs. Every block carries fallback_text so a client that does not know a block type (or a future version) still shows the fact. The claims the blocks rest on ride along for the record and for tests; React may ignore them.",
+  "$defs": {
+    "RefLabel": {
+      "type": "object",
+      "description": "How a block names an object or measure: a label and, when there is one, the ref and a link into NG.",
+      "properties": {
+        "ref": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/AnyRefId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "item_id": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ItemId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "platform": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "platform_label": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "NG's label of the platform (hw_type label); null when NG gives none - the client then shows the key."
+        },
+        "kind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind_label": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "NG's label of the kind (subsystem label); null when NG gives none - the client then shows the key."
+        },
+        "link": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The path of the object's page inside NG's UI (ui_path: root-relative, never a menu URL); null when NG has no page for it. The client opens it behind the chat."
+        }
+      },
+      "required": [
+        "ref",
+        "label",
+        "item_id",
+        "platform",
+        "platform_label",
+        "kind",
+        "kind_label",
+        "link"
+      ],
+      "additionalProperties": false
+    },
+    "MeasureLabel": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/MeasureRefId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "key": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "NG's key of the metric or property; null when the label names none of NG's measures."
+        },
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The unit a person reads after the number (\"%\"), never NG's unit key."
+        },
+        "unit_key": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "NG's key of the unit (\"percent\") when NG gave one; for code, never shown."
+        },
+        "precision": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 12
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How many decimal places NG shows this measure with (the Default Precision of its metric definition). Left out or null when NG gives none; a client then rounds a number by its size, as it always did."
+        }
+      },
+      "required": [
+        "ref",
+        "label",
+        "key",
+        "unit",
+        "unit_key"
+      ],
+      "additionalProperties": false
+    },
+    "WindowLabel": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "from": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+        },
+        "to": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+        },
+        "timezone": {
+          "type": "string"
+        },
+        "assumed": {
+          "type": "boolean",
+          "description": "True when a default stood in; the client marks it."
+        }
+      },
+      "required": [
+        "label",
+        "from",
+        "to",
+        "timezone",
+        "assumed"
+      ],
+      "additionalProperties": false
+    },
+    "Badge": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "alerts",
+            "threshold",
+            "note",
+            "reloaded",
+            "assumed",
+            "stale",
+            "partial"
+          ]
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "additionalProperties": false,
+      "description": "partial: an object the user named in this turn (a determined or confirmed ref of the turn) is covered by no claim; the badge text names it ('app02 was found but not answered'). stale: a state older than the freshness limit or without a time. assumed: a default stood in for something the user did not say. reloaded: data re-read after expiry."
+    },
+    "BlockBase": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/BlockId",
+          "description": "Stable within the message from the first pending event to ready."
+        },
+        "type": {
+          "enum": [
+            "value",
+            "table",
+            "comparison",
+            "timeseries",
+            "distribution",
+            "relations",
+            "text",
+            "question"
+          ]
+        },
+        "state": {
+          "enum": [
+            "pending",
+            "ready",
+            "error"
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fallback_text": {
+          "type": "string",
+          "description": "Plain sentence(s) with the same facts as the block; shown when the block cannot be drawn."
+        },
+        "claim_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ClaimId"
+          }
+        },
+        "badges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Badge"
+          }
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ErrorBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "enum": [
+                "cannot_answer",
+                "nothing_found",
+                "question"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How the block is shown, from the kinds of its claims alone: cannot_answer (a refusal), nothing_found (NG returned nothing: an absence, none passed, a count of 0), question (the answer asks the person). Null for every other block. Set by the composer; a client that does not know the field draws the block as before."
+        },
+        "config": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "state",
+        "title",
+        "fallback_text",
+        "claim_ids",
+        "badges",
+        "error",
+        "config"
+      ]
+    },
+    "ValueConfig": {
+      "type": "object",
+      "properties": {
+        "subject": {
+          "$ref": "#/$defs/RefLabel"
+        },
+        "measure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MeasureLabel"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "window": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WindowLabel"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ValueText"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The value the card says; null only for a card that names a page of NG (its subject is the page's name, linked), which has no value of its own."
+        },
+        "at": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "delta": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Delta"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "NG's own state word when the value is a state; drawn with the palette in status_palette."
+        },
+        "status_palette": {
+          "anyOf": [
+            {
+              "enum": [
+                "health",
+                "advisor",
+                "alerts",
+                "switch"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "page_link": {
+          "type": "boolean",
+          "description": "True for a card that is only the way to a page of NG: its subject's name is the page's name, linked; it has no value and offers nothing to copy or save. Left out on every other card."
+        },
+        "links": {
+          "$ref": "#/$defs/NameLinks",
+          "description": "The names the card's title and sentence say (NameLinks); the card's own subject links through subject.link."
+        }
+      },
+      "required": [
+        "subject",
+        "measure",
+        "window",
+        "value",
+        "at",
+        "delta",
+        "status",
+        "status_palette"
+      ],
+      "additionalProperties": false
+    },
+    "TableConfig": {
+      "type": "object",
+      "properties": {
+        "columns": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:xormon:pyxbot:agent:schema:result#/$defs/Column"
+          }
+        },
+        "rows_inline": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:data-ref#/$defs/Cell"
+            }
+          },
+          "description": "The first rows, so the block draws before any data read: at most 20 of a stored result, whose data_ref pages the rest. A table whose rows are the answer's own claims (it says shown_first) holds every one of them, one per object of the read they were said of - at most 50, the most objects a series read holds - and is never paged."
+        },
+        "offset": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt",
+          "description": "The row of the stored result rows_inline starts at, when it is not the first: the page of the result the answer shows (a follow-up such as show more). Absent means 0."
+        },
+        "data_ref": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:data-ref#/$defs/DataRef"
+        },
+        "total_rows": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        },
+        "order": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status_palette": {
+          "anyOf": [
+            {
+              "enum": [
+                "health",
+                "advisor",
+                "alerts",
+                "switch"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "collapsed": {
+          "type": "boolean"
+        },
+        "window": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WindowLabel"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shown_first": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How many of the rows a person sees before asking for the rest (\"Show all N\" over the rows the block already holds, no data read). Absent or null: all of them."
+        },
+        "links": {
+          "$ref": "#/$defs/NameLinks",
+          "description": "The names the table's title and sentence say (NameLinks); a cell links through its own link."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "shown_first"
+            ],
+            "properties": {
+              "shown_first": {
+                "type": "integer"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "rows_inline": {
+                "maxItems": 20
+              }
+            }
+          }
+        }
+      ],
+      "required": [
+        "columns",
+        "rows_inline",
+        "data_ref",
+        "total_rows",
+        "order",
+        "status_palette",
+        "collapsed",
+        "window"
+      ],
+      "additionalProperties": false
+    },
+    "ComparisonConfig": {
+      "type": "object",
+      "properties": {
+        "measure": {
+          "$ref": "#/$defs/MeasureLabel"
+        },
+        "sides": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "properties": {
+              "subject": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/RefLabel"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "window": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/WindowLabel"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "value": {
+                "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ValueText"
+              }
+            },
+            "required": [
+              "subject",
+              "window",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "delta": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Delta"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "links": {
+          "$ref": "#/$defs/NameLinks",
+          "description": "The names the block's title and sentence say (NameLinks); each side links through its subject."
+        }
+      },
+      "required": [
+        "measure",
+        "sides",
+        "delta"
+      ],
+      "additionalProperties": false
+    },
+    "TimeseriesConfig": {
+      "type": "object",
+      "properties": {
+        "series": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "subject": {
+                "$ref": "#/$defs/RefLabel"
+              },
+              "measure": {
+                "$ref": "#/$defs/MeasureLabel"
+              },
+              "points_inline": {
+                "type": "array",
+                "maxItems": 200,
+                "items": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:data-ref#/$defs/Point"
+                }
+              },
+              "data_ref": {
+                "anyOf": [
+                  {
+                    "$ref": "urn:xormon:pyxbot:agent:schema:data-ref#/$defs/DataRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "hidden": {
+                "type": "boolean",
+                "description": "True for a series the chart holds but does not draw until the person switches it on in the legend (the chart draws its first series only; the answer says so). Absent: drawn."
+              }
+            },
+            "required": [
+              "label",
+              "subject",
+              "measure",
+              "points_inline",
+              "data_ref"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "window": {
+          "$ref": "#/$defs/WindowLabel"
+        },
+        "bucket_minutes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "stats": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "peak": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "value": {
+                          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ValueText"
+                        },
+                        "at": {
+                          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+                        }
+                      },
+                      "required": [
+                        "value",
+                        "at"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "min": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "value": {
+                          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ValueText"
+                        },
+                        "at": {
+                          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+                        }
+                      },
+                      "required": [
+                        "value",
+                        "at"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "avg": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ValueText"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "last": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ValueText"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "peak",
+                "min",
+                "avg",
+                "last"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "links": {
+          "$ref": "#/$defs/NameLinks",
+          "description": "The names the chart's title and sentence say (NameLinks)."
+        }
+      },
+      "required": [
+        "series",
+        "window",
+        "bucket_minutes",
+        "stats"
+      ],
+      "additionalProperties": false
+    },
+    "DistributionConfig": {
+      "type": "object",
+      "properties": {
+        "histograms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "platform": {
+                "type": "string"
+              },
+              "platform_label": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "NG's label of the platform; null when NG gives none."
+              },
+              "kind": {
+                "type": "string"
+              },
+              "kind_label": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "NG's label of the kind; null when NG gives none."
+              },
+              "key": {
+                "type": "string"
+              },
+              "label": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "unit": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "item_count": {
+                "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+              },
+              "measured_count": {
+                "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+              },
+              "missing_count": {
+                "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+              },
+              "bins": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "lower": {
+                      "type": "number"
+                    },
+                    "upper": {
+                      "type": "number"
+                    },
+                    "upper_inclusive": {
+                      "type": "boolean"
+                    },
+                    "count": {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+                    }
+                  },
+                  "required": [
+                    "lower",
+                    "upper",
+                    "upper_inclusive",
+                    "count"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "platform",
+              "platform_label",
+              "kind",
+              "kind_label",
+              "key",
+              "label",
+              "unit",
+              "item_count",
+              "measured_count",
+              "missing_count",
+              "bins"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "window": {
+          "$ref": "#/$defs/WindowLabel"
+        },
+        "items_data_ref": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:data-ref#/$defs/DataRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Per-object values for a heatmap view, when kept."
+        },
+        "links": {
+          "$ref": "#/$defs/NameLinks",
+          "description": "The names the chart's title and the sentence drawn beside it say (NameLinks)."
+        }
+      },
+      "required": [
+        "histograms",
+        "window",
+        "items_data_ref"
+      ],
+      "additionalProperties": false
+    },
+    "RelationsConfig": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/RefLabel"
+        },
+        "direction": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nodes": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "kind": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind_label": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "NG's label of the kind; null when NG gives none."
+              },
+              "platform": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "platform_label": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "NG's label of the platform; null when NG gives none."
+              },
+              "item_id": {
+                "anyOf": [
+                  {
+                    "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ItemId"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "link": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The path of the object's page inside NG's UI; null when there is none."
+              },
+              "asked": {
+                "type": "boolean"
+              },
+              "muted": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "kind",
+              "kind_label",
+              "platform",
+              "platform_label",
+              "item_id",
+              "link",
+              "asked",
+              "muted"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              },
+              "kind": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "from",
+              "to",
+              "kind"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "data_ref": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:data-ref#/$defs/DataRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The whole node list when more than the inline cap."
+        },
+        "links": {
+          "$ref": "#/$defs/NameLinks",
+          "description": "The names the block's title and sentence say (NameLinks); a node links through its own link."
+        }
+      },
+      "required": [
+        "root",
+        "direction",
+        "nodes",
+        "edges",
+        "data_ref"
+      ],
+      "additionalProperties": false
+    },
+    "TextConfig": {
+      "type": "object",
+      "properties": {
+        "markdown": {
+          "type": "string",
+          "description": "Composed sentences only (inline emphasis and lists allowed, no tables, no HTML)."
+        },
+        "citations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "page",
+                  "link"
+                ],
+                "description": "page (the default): a source the text is quoted from; link: an address the quoted text itself links to."
+              }
+            },
+            "required": [
+              "title",
+              "url"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "image_captions": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "description": "Each picture's caption in the manual, in the order of images (empty where it has none)."
+        },
+        "images": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "description": "Pictures of a documentation passage, as root-relative addresses the chat fetches them from (the service's picture route, e.g. /api/pyxbot/v1/doc-image/<file>), in the order the passage shows them. Left out when there are none; a client that does not draw pictures ignores it."
+        },
+        "links": {
+          "$ref": "#/$defs/NameLinks",
+          "description": "The names the block's title, sentence and markdown say (NameLinks)."
+        }
+      },
+      "required": [
+        "markdown",
+        "citations"
+      ],
+      "additionalProperties": false
+    },
+    "NameLink": {
+      "type": "object",
+      "description": "A name a block's words say, and the object it names: its NG item id and the path of its page inside NG's UI (ui_path, as a RefLabel's link). link null keeps the name unlinked there, so a shorter name inside it (\"SIM - compellent\" of \"SIM - compellent - 2\") is never linked.",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 300
+        },
+        "item_id": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ItemId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "link": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Root-relative path of the object's page as NG gave it; null: not linked here."
+        }
+      },
+      "required": [
+        "text",
+        "item_id",
+        "link"
+      ],
+      "additionalProperties": false
+    },
+    "NameLinks": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "$ref": "#/$defs/NameLink"
+      },
+      "description": "The names a block's words say (its title, its sentence and, for a text or a question, the words it shows), each with the page of the object it names, so a client draws them as links. The client finds them in the words longest first, only where one stands whole and outside quotes; the words are never changed for it. Left out when there are none; a client that draws no links ignores it."
+    },
+    "QuestionConfig": {
+      "type": "object",
+      "properties": {
+        "question_id": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/QuestionId"
+        },
+        "question": {
+          "type": "string"
+        },
+        "options": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "hint": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "hint"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "allow_free_text": {
+          "type": "boolean"
+        },
+        "links": {
+          "$ref": "#/$defs/NameLinks",
+          "description": "The names the block's title, sentence and question say (NameLinks); an option is never a link (pressing it answers the question)."
+        }
+      },
+      "required": [
+        "question_id",
+        "question",
+        "options",
+        "allow_free_text"
+      ],
+      "additionalProperties": false
+    },
+    "Block": {
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/BlockBase"
+        }
+      ],
+      "oneOf": [
+        {
+          "properties": {
+            "type": {
+              "const": "value"
+            },
+            "config": {
+              "$ref": "#/$defs/ValueConfig"
+            }
+          }
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "table"
+            },
+            "config": {
+              "$ref": "#/$defs/TableConfig"
+            }
+          }
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "comparison"
+            },
+            "config": {
+              "$ref": "#/$defs/ComparisonConfig"
+            }
+          }
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "timeseries"
+            },
+            "config": {
+              "$ref": "#/$defs/TimeseriesConfig"
+            }
+          }
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "distribution"
+            },
+            "config": {
+              "$ref": "#/$defs/DistributionConfig"
+            }
+          }
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "relations"
+            },
+            "config": {
+              "$ref": "#/$defs/RelationsConfig"
+            }
+          }
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "text"
+            },
+            "config": {
+              "$ref": "#/$defs/TextConfig"
+            }
+          }
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "question"
+            },
+            "config": {
+              "$ref": "#/$defs/QuestionConfig"
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "PendingBlock": {
+      "type": "object",
+      "description": "A block announced before its data: type, id and title only; config empty.",
+      "properties": {
+        "id": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/BlockId"
+        },
+        "type": {
+          "enum": [
+            "value",
+            "table",
+            "comparison",
+            "timeseries",
+            "distribution",
+            "relations",
+            "text",
+            "question"
+          ]
+        },
+        "state": {
+          "const": "pending"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fallback_text": {
+          "type": "string"
+        },
+        "claim_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ClaimId"
+          }
+        },
+        "badges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Badge"
+          }
+        },
+        "error": {
+          "type": "null"
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "enum": [
+                "cannot_answer",
+                "nothing_found",
+                "question"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How the block is shown, from the kinds of its claims alone: cannot_answer (a refusal), nothing_found (NG returned nothing: an absence, none passed, a count of 0), question (the answer asks the person). Null for every other block. Set by the composer; a client that does not know the field draws the block as before."
+        },
+        "config": {
+          "type": "object",
+          "maxProperties": 0
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "state",
+        "title",
+        "fallback_text",
+        "claim_ids",
+        "badges",
+        "error",
+        "config"
+      ],
+      "additionalProperties": false
+    },
+    "TraceStep": {
+      "type": "object",
+      "description": "'What I did': one line per tool call, model call or check, shown collapsed under the answer and kept for measurement.",
+      "properties": {
+        "step": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+        },
+        "kind": {
+          "enum": [
+            "model",
+            "tool",
+            "compose",
+            "check",
+            "condense",
+            "cancel"
+          ]
+        },
+        "tool": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ToolName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "refs_out": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/AnyRefId"
+          }
+        },
+        "ms": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "refusal_code": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:tool-envelope#/$defs/RefusalCode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "refs_in": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/AnyRefId"
+          },
+          "description": "The refs this step used (the tool's arguments): how a follow-up's 'it' was resolved is read here."
+        }
+      },
+      "required": [
+        "step",
+        "kind",
+        "tool",
+        "summary",
+        "refs_in",
+        "refs_out",
+        "ms",
+        "ok",
+        "refusal_code"
+      ],
+      "additionalProperties": false
+    },
+    "Standing": {
+      "type": "object",
+      "description": "One sentence saying what the thread carries into the next message, composed by code from the refs the turn used (subject, measure, window) - never model text.",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "refs": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/AnyRefId"
+          }
+        }
+      },
+      "required": [
+        "text",
+        "refs"
+      ],
+      "additionalProperties": false
+    },
+    "Message": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": "agent.message/1"
+        },
+        "id": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Uuid"
+        },
+        "thread_id": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Uuid"
+        },
+        "turn_seq": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+        },
+        "role": {
+          "const": "assistant"
+        },
+        "state": {
+          "enum": [
+            "pending",
+            "ready",
+            "error",
+            "cancelled"
+          ]
+        },
+        "handler": {
+          "const": "agent",
+          "description": "Which chat produced it; a reopened thread draws V5 messages with their own kinds."
+        },
+        "created_at": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Block"
+              },
+              {
+                "$ref": "#/$defs/PendingBlock"
+              }
+            ]
+          }
+        },
+        "claims": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:xormon:pyxbot:agent:schema:claim#/$defs/Claim"
+          }
+        },
+        "trace": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TraceStep"
+          }
+        },
+        "usage": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:model-profile#/$defs/Usage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "standing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Standing"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "suggestions": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Not produced in P1; when present, composed by code (never model text)."
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ErrorBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "turn_ms": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "language": {
+          "type": "string",
+          "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{1,8})*$",
+          "description": "The language the person reads this answer in (BCP 47), when it is not English: the texts in english were translated into it by the turn's model and checked that every number, name, unit, time and link stayed as written. Left out for an answer in English."
+        },
+        "english": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                }
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The canonical English of every text said in language, by where it stands in this message (keys and list positions). Code reads the message with these put back; a client never shows them. Left out for an answer in English."
+        }
+      },
+      "dependentRequired": {
+        "language": [
+          "english"
+        ],
+        "english": [
+          "language"
+        ]
+      },
+      "required": [
+        "schema_version",
+        "id",
+        "thread_id",
+        "turn_seq",
+        "role",
+        "state",
+        "handler",
+        "created_at",
+        "blocks",
+        "claims",
+        "trace",
+        "usage",
+        "standing",
+        "error",
+        "turn_ms"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$ref": "#/$defs/Message"
+}

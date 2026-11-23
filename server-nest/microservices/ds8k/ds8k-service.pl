@@ -70,7 +70,7 @@ while ($client = $server->accept()) {
     my $data = "";
     $client->recv($data, 2048);
 
-    my $decoded = from_json($data);
+    my $decoded = decode_json($data);
     my $cfg = $decoded->{data};
 
     #
@@ -280,6 +280,21 @@ sub export_device_cfg {
     }
   }
 
+  my $home        = $ENV{HOME} // (getpwuid($<))[7];
+  my $cli_log_dir = "$home/dscli/log";
+  if ( -d $cli_log_dir ) {
+    opendir( my $dir3, $cli_log_dir ) || $logger->error( "Cannot open directory '$cli_log_dir' " . __FILE__ . ":" . __LINE__ ) && return 0;
+    @files = grep !/^\.\.?$/, readdir($dir3);
+    closedir($dir3);
+    my $cli_log_max_age = ( exists $cfg->{ds8_cli_log_max_age} && Xormon::isdigit($cfg->{ds8_cli_log_max_age}) ) ? $cfg->{ds8_cli_log_max_age} : 86400;
+    chomp @files;
+    foreach my $filename (@files) {
+      my $filepath = "$cli_log_dir/$filename";
+      if ( -f $filepath && $filename =~ m/\.log$/ ) {
+        unlink($filepath) if Xormon::file_time_diff($filepath) > $cli_log_max_age;
+      }
+    }
+  }
 
   return 1;
 }

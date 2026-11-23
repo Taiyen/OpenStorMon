@@ -1,14 +1,20 @@
 import { HwTypeKey } from "@const/hwTypeKey.constants";
-import { RubrikProps } from '@hostcfgs/rubrik.data';
-import { Card, Form, Input, Switch } from 'antd';
+import { AuthMethod, RubrikProps } from '@hostcfgs/rubrik.data';
+import { Card, Form, Input, Radio, Space } from 'antd';
 import { XmInputPassword } from 'src/component/inputPassword/XmInputPassword';
 import { Label } from '../../../../../../data/Label';
 import { HostCfgCardProps } from '../../../../../../data/props';
 import { AbstractRestDevice } from '../../AbstractRestDevice';
 import { DeviceRegisterDecorator } from '../../deviceRegister';
 
+const authOptions = [
+  { label: 'Password', value: AuthMethod.PASSWORD },
+  { label: 'Token', value: AuthMethod.TOKEN },
+  { label: 'Service Account', value: AuthMethod.SERVICE_ACCOUNT }
+];
+
 @DeviceRegisterDecorator
-export default class Rubrik extends AbstractRestDevice<RubrikProps, { isToken: boolean }> {
+export default class Rubrik extends AbstractRestDevice<RubrikProps, { authMethod: AuthMethod; }> {
 
   static readonly HW_TYPES = [HwTypeKey.RUBRIK];
 
@@ -16,7 +22,20 @@ export default class Rubrik extends AbstractRestDevice<RubrikProps, { isToken: b
 
   constructor(props) {
     super(props);
-    this.state = { isToken: this.props.cfg.data?.isToken };
+    this.state = {
+      authMethod: this.props.cfg.data?.authMethod
+        || (this.props.cfg.data?.isToken ? AuthMethod.TOKEN : AuthMethod.PASSWORD)
+    };
+  }
+
+  componentDidUpdate(prevProps: typeof this.props, prevState: Readonly<RubrikProps>) {
+    if (this.props?.cfg.data?.isToken !== prevProps?.cfg.data?.isToken
+      || this.props?.cfg.data?.authMethod !== prevProps?.cfg.data?.authMethod) {
+      this.setState({
+        authMethod: this.props?.cfg.data?.authMethod
+          || (this.props.cfg.data?.isToken ? AuthMethod.TOKEN : AuthMethod.PASSWORD)
+      });
+    }
   }
 
   getNewHwType(): HwTypeKey {
@@ -41,14 +60,33 @@ export default class Rubrik extends AbstractRestDevice<RubrikProps, { isToken: b
 
       {this.portSlice()}
 
-      <Form.Item label="Password / Token" name={this.path(t => t.data.isToken)} valuePropName="checked">
-        <Switch className="xm-switch" checkedChildren="Token" unCheckedChildren="Password" onChange={e => this.setState({ ...this.state, isToken: e })} />
-      </Form.Item>
-      {this.state.isToken ?
-        <Form.Item label="API token" name={this.path(t => t.data.apiToken)} rules={[{ required: !this.props.editing, whitespace: true }]}>
-          <XmInputPassword />
-        </Form.Item>
-        : this.userPasSlice()}
+      <Card {...HostCfgCardProps} title={<Space>Auth method: <Form.Item noStyle name={this.path(t => t.data.authMethod)}
+        labelCol={{ span: null }} rules={[{ required: true }]} initialValue={this.state.authMethod}>
+        <Radio.Group
+          options={authOptions}
+          onChange={e => this.setState({ authMethod: e.target.value })}
+          optionType="button"
+          buttonStyle="solid"
+        />
+      </Form.Item></Space>}>
+
+        {this.state.authMethod === AuthMethod.TOKEN &&
+          <Form.Item label="API token" name={this.path(t => t.data.apiToken)} rules={[{ required: !this.props.editing, whitespace: true }]}>
+            <XmInputPassword />
+          </Form.Item>}
+
+        {this.state.authMethod === AuthMethod.PASSWORD && this.userPasSlice()}
+
+        {this.state.authMethod === AuthMethod.SERVICE_ACCOUNT && <>
+          <Form.Item label="Client ID" name={this.path(t => t.data.clientId)} rules={[{ required: !this.props.editing, whitespace: true }]}>
+            <Input />
+          </Form.Item>
+          <Form.Item label="Client Secret" name={this.path(t => t.data.clientSecret)} rules={[{ required: !this.props.editing, whitespace: true }]}>
+            <XmInputPassword />
+          </Form.Item>
+        </>}
+
+      </Card>
 
     </Card>;
   }

@@ -69,6 +69,7 @@ interface SearchState {
   subsystems: Subsystem[];
   isLabelDataLoading: boolean;
   loadLabelData: () => Promise<void>;
+  isSearchResultsLoading: boolean;
 }
 
 export const useSearchStore = create<SearchState>((set, get) => {
@@ -86,6 +87,7 @@ export const useSearchStore = create<SearchState>((set, get) => {
     hwTypes: [],
     subsystems: [],
     isLabelDataLoading: false,
+    isSearchResultsLoading: false,
     setHistoryData: (historyData) => set({ historyData }),
     setSearch: (search) => set({ search, options: [] }),
     setOptions: (options) => set({ options }),

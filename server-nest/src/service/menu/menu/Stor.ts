@@ -1,45 +1,49 @@
-import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE, TABLE_STYLE_CLASS, UNIT_PREFIX, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
-import { SHORTCUT, UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { MenuFolder, MenuItem, MenuLink, Newable } from '@xormon/common/menuResponse.dto';
-import { CapacityTableBox, FourGraphBox, HtmlTextBox, Page, PredictionGraphBox, RegroupButtonBox, Tab, TextBox, HistoricalReportBox, TopologyRequestBox, TopologyRequestItem, TopologyType } from '@xormon/common/pageResponse.dto';
+import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE, TABLE_STYLE_CLASS, UNIT_PREFIX, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
+import { SHORTCUT, UNIT } from '@const/subsystemMetricsResponse.constants';
+import { MenuClassFolder, MenuFolder, MenuItem, MenuLink, Newable } from '@dto/menuResponse.dto';
+import { CapacityTableBox, CapacityTableColumn, CapacityTableHeader, FourGraphBox, GraphTableProperty, HtmlTextBox, Page, PredictionGraphBox, RegroupButtonBox, SubTab, Tab, TextBox, HistoricalReportBox, TopologyRequestBox, TopologyRequestItem, TopologyType } from '@dto/pageResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { HostCfg } from '@xormon/entity/hostcfg.entity';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { StorageGroup } from '@xormon/entity/storageGroup.entity';
+import { HostCfg } from '@entity/hostcfg.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { StorageGroup } from '@entity/storageGroup.entity';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import { IMetric } from '@xormon/service/metrics/Classes';
-import { IMetric as IArchMetric } from "@xormon/common/architecture.dto";
+import { IMetric as IArchMetric } from "@dto/architecture.dto";
 import { ClassKey } from "@const/class.constants";
 import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { Prediction } from '@xormon/service/metrics/Prediction';
-import { IStorageSubsystem, Storage } from '@xormon/service/metrics/class/Storage';
+import { IStorageSubsystem, IStorageSubTab, Storage } from '@xormon/service/metrics/class/Storage';
 import { User } from '@xormon/service/users/User';
 import { Request } from 'express';
 import { In, IsNull, LessThan, Not } from 'typeorm';
-import { CapacityTable } from './CapacityTable';
 import { CustomTop } from './CustomTop';
 import { HealthStatus } from './HealthStatus';
 import { HeatmapStorage, HeatmapStorageCapacity } from './Heatmap';
 import { Overview } from './Overview';
-import { sanDeviceTopologyBox, sanGlobalTopologyBox } from './San';
-import { ITableColumn, Table } from './Table';
+import { buildChildCustomTableBox, buildParentCustomTableBox, ITableColumn, Table } from './Table';
 import { URL } from './URL';
 import { Color } from '@const/color.constants';
 import { NotFoundException } from '@nestjs/common';
 import { TableGenerator } from '@xormon/service/metrics/TableGenerator';
 import { AbstractFolder, AbstractPage, StorAbstractFolder, StorAbstractPage } from './AbstractMenu';
+import { CapacityTable } from './CapacityTable';
 import { CapacityTableBuilder } from './CapacityTableBuilder';
-import { HealthStatusMirrorRel } from '@xormon/entity/healthStatusMirrorRel.entity';
 import { createLazyContentURL } from './MenuDefinitions';
+import { getParentPerItem } from '../../metrics/Definitions';
 import { Summary } from './Summary';
 import { ConfigurationTable } from "./ConfigurationTable";
 import { generateHistoricalReportPage } from '@xormon/service/reporter/Reporter';
-import { License } from "../../../config/License";
+import { License } from "@config/License";
 import { Topology } from "./Topology";
-import { HealthStatusTimelineBuilder, HealthStatusTimeLineTabFactory } from "./HealthStatusTimelineBuilder";
-import { getSchemaOptions } from "../../../entity/metrics/CustomSchema";
+import { getSchemaOptions } from "@entity/metrics/CustomSchema";
+import { TagWrapper } from '@xormon/service/tag/TagWrapper';
+import { GraphBuilder } from './GraphBuilder';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import type { HasPerformanceIngredients } from '../MenuHandler';
+import { HealthStatusMirrorRel } from '@entity/healthStatusMirrorRel.entity';
+import { SnapshotEntity } from '@entity/snapshot.entity';
+import { HealthStatusMirrorService } from '@xormon/service/health_status/healtStatusMirror.service';
 
 export enum StoragePages {
   totals = 'totals',
@@ -51,6 +55,14 @@ export enum StoragePages {
   healthStatus = 'healthStatus',
   copyData = 'copyData',
 }
+
+export const storagePerformanceMetrics = [
+  'io_rate',
+  'data_rate',
+  'resp_t',
+];
+
+export const STORAGE_PERFORMANCE_SUBSYSTEMS = ['pool', 'port', 'host'];
 
 export const storageRegroupTotalMetric = {
   Data: [
@@ -113,23 +125,160 @@ export const storageRegroupPages = {
   ]
 };
 
+// hw_types for which the global "Pool Logical" capacity tab (logical capacity,
+// compression, deduplication per pool) is generated. Currently only SWIZ exposes
+// these pool metrics; add further hw_types here once their pools provide them.
+const logicalCapacityHwTypes = ['swiz'];
+
 const excludeTabHwtype = {
   configuration_pool: {
     "3par": true
   },
+  configuration_tdev: {
+    "vmax": true,  // vmax adds TDEV tab manually in VmaxConfigurationPage
+  },
   configuration_volume: {
-    "netapp": true
+    "netapp": true,
+    "swiz": true,  // swiz uses a dedicated lazy-content Volume tab; skip the subsystem-generated one
+    "vmax": true,  // vmax adds Detail volume tab manually in VmaxConfigurationPage
+  },
+  configuration_volume_lazy: {
+    "netapp": true  // netapp adds its own Volume tab in NetappConfigurationPage
+  },
+  configuration_volume_copy: {
+    "swiz": true  // swiz shows Volume Copy on its dedicated Capacity page
   },
   capacity_pool: {
     "3par": true
   },
   heatmap_volume: {
     "truenas": true,
+    "truenascale": true,
     "gpfs": true,
     "qumulo": true,
     "datadomain": true
   }
 };
+
+/**
+ * A leading (identifying) column for the logical-capacity table that varies per
+ * call site, e.g. "Device", "Pool" or "System". buildLogicalCapacityTable assigns
+ * the column `order`; the caller only supplies the header and a per-item cell.
+ */
+export interface LogicalCapacityLeadingColumn {
+  header: Partial<CapacityTableHeader>;
+  getCell: (item: ObjectItem) => Omit<CapacityTableColumn, 'order'>;
+}
+
+export interface LogicalCapacityTableOptions {
+  id: string;
+  /** Rows of the table (already ACL-filtered). */
+  items: ObjectItem[];
+  /** hw_types used to load metric definitions (formatting), e.g. ['swiz']. */
+  metricHwTypes: string[];
+  /** Subsystem the metrics live in: pools -> 'pool', a whole system/device -> 'device'. */
+  metricSubsystem: 'pool' | 'device';
+  /** Identifying columns rendered before the fixed logical-capacity block. */
+  leadingColumns: LogicalCapacityLeadingColumn[];
+  sort: { index: number; rev?: boolean; isString?: boolean; };
+}
+
+type LogicalCapacityFixedColumn =
+  | { kind: 'metric'; metric: string; label: string; parentHeader?: string; }
+  | { kind: 'property'; propName: string; label: string; parentHeader?: string; };
+
+/**
+ * The shared column block (in order) rendered by every logical-capacity table:
+ * Physical / Logical / HW+SW Compression / Data Deduplication / savings / overallocation.
+ * A single source of truth so headers and row cells can never drift apart.
+ */
+const LOGICAL_CAPACITY_FIXED_COLUMNS: LogicalCapacityFixedColumn[] = [
+  { kind: 'metric', metric: 'capacity_total', label: 'Total', parentHeader: 'Physical' },
+  { kind: 'metric', metric: 'capacity_free', label: 'Free', parentHeader: 'Physical' },
+  { kind: 'metric', metric: 'capacity_used', label: 'Used', parentHeader: 'Physical' },
+  { kind: 'metric', metric: 'logical_capacity_total', label: 'Total', parentHeader: 'Logical' },
+  { kind: 'metric', metric: 'logical_capacity_free', label: 'Free', parentHeader: 'Logical' },
+  { kind: 'metric', metric: 'child_pool_capacity_total', label: 'Child Pool', parentHeader: 'Logical' },
+  { kind: 'metric', metric: 'logical_capacity_used', label: 'Used', parentHeader: 'Logical' },
+  { kind: 'metric', metric: 'logical_capacity_provisioned', label: 'Provisioned', parentHeader: 'Logical' },
+  { kind: 'metric', metric: 'logical_capacity_overprovisioned', label: 'Overprovisioned', parentHeader: 'Logical' },
+  { kind: 'property', propName: 'hw_compression_active', label: 'Active', parentHeader: 'HW Compression' },
+  { kind: 'metric', metric: 'hw_compression_ratio', label: 'Ratio', parentHeader: 'HW Compression' },
+  { kind: 'metric', metric: 'hw_compression_saving', label: 'Savings', parentHeader: 'HW Compression' },
+  { kind: 'property', propName: 'sw_compression_active', label: 'Active', parentHeader: 'SW Compression' },
+  { kind: 'metric', metric: 'sw_compression_ratio', label: 'Ratio', parentHeader: 'SW Compression' },
+  { kind: 'metric', metric: 'sw_compression_saving', label: 'Savings', parentHeader: 'SW Compression' },
+  { kind: 'property', propName: 'data_deduplication_active', label: 'Active', parentHeader: 'Data Deduplication' },
+  { kind: 'metric', metric: 'dedupe_ratio', label: 'Ratio', parentHeader: 'Data Deduplication' },
+  { kind: 'metric', metric: 'dedupe_saving_percent', label: 'Savings', parentHeader: 'Data Deduplication' },
+  { kind: 'metric', metric: 'thin_saving', label: 'Thin savings' },
+  { kind: 'metric', metric: 'total_saving', label: 'Total savings' },
+  { kind: 'metric', metric: 'capacity_overallocation_percent', label: 'Overallocation' },
+];
+
+const LOGICAL_CAPACITY_ACTIVE_PROPERTIES = ['hw_compression_active', 'sw_compression_active', 'data_deduplication_active'];
+
+const LOGICAL_CAPACITY_METRICS = LOGICAL_CAPACITY_FIXED_COLUMNS
+  .filter((c): c is Extract<LogicalCapacityFixedColumn, { kind: 'metric'; }> => c.kind === 'metric')
+  .map(c => c.metric);
+
+/**
+ * Builds the shared "logical capacity" capacity table (Physical / Logical /
+ * compression / deduplication / savings) for a set of pools or a device. Used by
+ * the global "Pool Logical" tab and the per-device SWIZ "Pool Detail" / "System"
+ * tabs so the identical column layout lives in one place.
+ */
+export async function buildLogicalCapacityTable(opts: LogicalCapacityTableOptions): Promise<CapacityTableBox> {
+  const itemIds = opts.items.map(item => item.item_id);
+
+  // Guard: MetricsWrapper.getLastValuesFromTable builds a raw (VALUES ...) clause
+  // that is malformed for an empty id list, so skip the queries when there are no rows.
+  const [metricDefs, lastValues, props] = itemIds.length > 0
+    ? await Promise.all([
+      MetricsWrapper.getMetrics(opts.metricHwTypes, opts.metricSubsystem),
+      new MetricsWrapper(LOGICAL_CAPACITY_METRICS, itemIds).getLastValuesFromTable(),
+      getDataSource().getRepository(ItemProperty).find({
+        where: { item_id: In(itemIds), property_name: In(LOGICAL_CAPACITY_ACTIVE_PROPERTIES) }
+      })
+    ])
+    : [[], {} as Record<string, Record<string, number>>, [] as ItemProperty[]];
+
+  // property_name -> (item_id -> value)
+  const propByName: { [propName: string]: { [itemId: string]: string; }; } = {};
+  for (const name of LOGICAL_CAPACITY_ACTIVE_PROPERTIES) propByName[name] = {};
+  for (const prop of props) {
+    if (propByName[prop.property_name]) propByName[prop.property_name][prop.item_id] = prop.property_value;
+  }
+
+  const mh = (metric: string, label: string, parentHeader?: string): Partial<CapacityTableHeader> => {
+    const def = metricDefs.find(m => m.metric === metric) ?? Storage.metrics[metric];
+    return { value: label, shortcut: def?.shortcut, number: true, prefix: def?.unit === UNIT.percent ? undefined : (def ? def.defaultPrefix : UNIT_PREFIX.tebi), decimal: def?.defaultPrecision ?? 0, parentHeader };
+  };
+
+  const table = new CapacityTable(opts.id);
+  for (const lead of opts.leadingColumns) table.addHeader(lead.header);
+  for (const col of LOGICAL_CAPACITY_FIXED_COLUMNS) {
+    table.addHeader(col.kind === 'metric' ? mh(col.metric, col.label, col.parentHeader) : { value: col.label, parentHeader: col.parentHeader });
+  }
+
+  const leadCount = opts.leadingColumns.length;
+  for (const item of opts.items) {
+    const v = lastValues[item.item_id] ?? {};
+    const row: CapacityTableColumn[] = opts.leadingColumns.map((lead, i) => ({ order: i, ...lead.getCell(item) }));
+    LOGICAL_CAPACITY_FIXED_COLUMNS.forEach((col, i) => {
+      const order = leadCount + i;
+      const value = col.kind === 'metric'
+        ? (v[col.metric] ?? null)
+        : (propByName[col.propName]?.[item.item_id] ?? null);
+      row.push({ order, value });
+    });
+    table.addRow(row);
+  }
+
+  table.sortByIndex(opts.sort.index, opts.sort.rev ?? false, opts.sort.isString ?? false);
+  table.noDashboard();
+  return table.generateBox();
+}
 
 const checkRegroupMetric = (metrics: IMetric[]): string[] | null => {
   for (const storageRegroupMetric in storageRegroupMetrics) {
@@ -146,7 +295,7 @@ const checkRegroupMetric = (metrics: IMetric[]): string[] | null => {
   return null;
 };
 
-const getRegropMetricTab = (metric: string): string | null => {
+const getRegroupMetricTab = (metric: string): string | null => {
   if (metric === 'resp_t' || metric === 'block_size') {
     return 'Average';
   }
@@ -158,7 +307,7 @@ const getRegropMetricTab = (metric: string): string | null => {
   return null;
 };
 
-const getRegropMetricPage = (metric: string): string | null => {
+const getRegroupMetricPage = (metric: string): string | null => {
   for (const storageRegroupPage in storageRegroupPages) {
     if (storageRegroupPages[storageRegroupPage].find(regroupMetric => regroupMetric === metric) !== undefined) {
       return storageRegroupPage;
@@ -174,23 +323,17 @@ const filterDeactivatedDevices = async (itemIds: string[]): Promise<string[]> =>
   return hostcfgs.filter(hostcfg => hostcfg.disabled !== true).map(hostcfg => hostcfg.hostcfg_id);
 };
 
+/** Peak companion `<metric>_max` of the first tab metric with an automatic or declared max column (aggregates from 5m up). */
 const checkPeakMetric = (hwType: string, subsystem: string, metrics: IMetric[]): IMetric => {
-  const metadata = getSchemaOptions(`metrics_${hwType}_${subsystem}`);
-  let incMax = Object.values(metadata.columns).findIndex((c: any) => c.metricType === 'max') !== -1;
-
-  if (incMax) {
-    const mMetrics = Object.keys(metadata.columns).filter(key => metadata.columns[key].metricType === 'max');
-    const metric = metrics.find(m => mMetrics.includes(m.metric));
-    if (metric) {
-      return {
-        ...metric,
-        label: metric.label + " (Peak)",
-        metric: metric.metric + "_max",
-        color: Color.metric.secondary
-      };
-    }
-  }
-  return;
+  const columns = getSchemaOptions(`metrics_${hwType}_${subsystem}`)?.columns;
+  const metric = metrics.find(m => columns?.[m.metric]?.automaticMax || columns?.[m.metric]?.metricType === 'max');
+  if (!metric) return;
+  return {
+    ...metric,
+    label: `${metric.label} (Peak)`,
+    metric: `${metric.metric}_max`,
+    color: Color.metric.secondary
+  };
 };
 
 export const getStorageCustomGroupMetrics = (): IMetric[] => {
@@ -214,19 +357,27 @@ export const getStorageCustomGroupMetrics = (): IMetric[] => {
 
 export const storageGlobalPages = (parent: string): MenuItem[] => {
   let menuItems: MenuItem[] = [];
-  menuItems.push(new MenuLink('Total', parent + '/total', 'total'));
+  menuItems.push(new MenuLink('Totals', parent + '/total', 'total'));
   menuItems.push(new MenuLink('Health Status', parent + '/health-status', 'health-status'));
   menuItems.push(new MenuLink('Heatmap', parent + '/heatmap', 'heatmap'));
   menuItems.push(new MenuLink('Capacity', parent + '/capacity', 'capacity'));
   menuItems.push(new MenuLink('Configuration', parent + '/configuration', 'configuration'));
-  menuItems.push(new MenuLink('Overview', parent + '/overview', 'overview'));
   menuItems.push(new MenuLink('Topology', parent + '/san-topology', 'san-topology'));
-  menuItems.push(new MenuLink('Mapping', parent + '/mapping', 'mapping'));
-  menuItems.push(new MenuLink('Historical Reports', parent + '/historical-reports', 'historical-reports'));
-  menuItems.push(new MenuLink('TOP', parent + '/top'));
-  /* menuItems.push(new MenuLink('Hosts TOP', parent + '/hosts-top', 'configuration'));
-  menuItems.push(new MenuLink('Volumes TOP', parent + '/volumes-top', 'volumes-top')); */
-  menuItems.push(new MenuLink('Volumes Inactive', parent + '/inactive-volumes', 'inactive-volumes'));
+
+  const reportsFolder = new MenuClassFolder('Reports', 'reports', true, parent + '-reports');
+  reportsFolder.children = [
+    new MenuLink('Overview', parent + '/overview', 'overview'),
+    new MenuLink('Performance View', parent + '/global-performance', 'global-performance'),
+    new MenuLink('Mapping', parent + '/mapping', 'mapping'),
+    new MenuLink('Historical Reports', parent + '/historical-reports', 'historical-reports'),
+    new MenuLink('TOP', parent + '/top'),
+    /* new MenuLink('Hosts TOP', parent + '/hosts-top', 'configuration'),
+    new MenuLink('Volumes TOP', parent + '/volumes-top', 'volumes-top'), */
+    new MenuLink('Volumes Inactive', parent + '/inactive-volumes', 'inactive-volumes'),
+  ];
+  menuItems.push(reportsFolder);
+
+  menuItems.push(new MenuLink('divider', 'divider-' + parent + '-reports', 'divider', 'divider-' + parent + '-reports'));
   return menuItems;
 };
 
@@ -351,7 +502,7 @@ export class StorDeviceFolder extends StorSubsystemFolder {
       for (const pageKey in storage.pages) {
         switch (storage.pages[pageKey]) {
           case StoragePages.totals:
-            menuItems.push(new MenuLink('Total', this.hwType + '/device?item_id=' + this.itemId, 'device', this.itemId, true));
+            menuItems.push(new MenuLink('Totals', this.hwType + '/device?item_id=' + this.itemId, 'device', this.itemId, true));
             break;
           case StoragePages.heatmap:
             menuItems.push(new MenuLink('Heatmap', this.hwType + '/heatmap?item_id=' + this.itemId, 'heatmap', this.itemId));
@@ -487,6 +638,18 @@ export class StorSubsystemItemsFolder extends StorSubsystemFolder {
           }
         }
 
+        // per-storage performance view (pool/port/host)
+        if (this.itemId !== null && STORAGE_PERFORMANCE_SUBSYSTEMS.includes(this.subsystem)) {
+          menuItems.push(
+            new MenuLink(
+              'Performance View',
+              this.hwType + '/' + this.subsystem + '-performance?item_id=' + this.itemId,
+              this.subsystem + '-performance',
+              this.itemId
+            )
+          );
+        }
+
         // single item folder
         if (subsystemDefinition['single'] && Object.keys(subsystemDefinition['single']).length >= 1) {
           let path = this.hwType + '/' + this.subsystem + '-items' + (this.itemId !== null ? '?ids=' + this.itemId : '');
@@ -514,16 +677,165 @@ export class SimpleStorPage extends AbstractPage {
   hostCfgRepository = getDataSource().getRepository(HostCfg);
 }
 
+
+export class StorGlobalperformancePage extends SimpleStorPage implements HasPerformanceIngredients {
+  title: string = 'Performance View';
+
+  async buildBoxIngredients() {
+    let devices = await this.objectItemsRepository.find({
+      relations: {
+        hw_type_entity: true
+      },
+      where: {
+        subsystem: 'device',
+        hw_type_entity: {
+          class: 'storage'
+        }
+      }
+    });
+
+    // ACL filter
+    if (this.request) {
+      const user = await User.getUserByRequest(this.request, true);
+      const devicesIds = await ACLCheck.filterItems(user.groups.map(group => group.group_id), devices.map(device => device.item_id));
+
+      devices = devices.filter(device => devicesIds.includes(device.item_id));
+    }
+
+    const itemIds = devices.map(device => device.item_id);
+    const representativeHwType = (devices.length > 0 ? devices[0].hw_type : Object.keys(Storage.technology)[0]) as HwTypeKey;
+
+    const storageTypeProperty: GraphTableProperty = {
+      label: 'Storage Type',
+      search: true,
+      values: Object.fromEntries(devices.map(device => [device.item_id, {
+        value: device.hw_type_entity?.label ?? device.hw_type
+      }]))
+    };
+
+    const builder = new GraphBuilder(ClassKey.STORAGE, representativeHwType, 'device');
+    for (const metric of storagePerformanceMetrics) {
+      builder.addMetric(metric);
+    }
+    builder
+      .addMetric('capacity_total', undefined, undefined, undefined, undefined, undefined, true)
+      .addMetric('capacity_used', undefined, undefined, undefined, undefined, undefined, true)
+      .addMetric('capacity_free', undefined, undefined, undefined, undefined, undefined, true)
+      .addMetric('capacity_used_percent', undefined, undefined, undefined, undefined, undefined, true, true)
+      .addItems(itemIds)
+      .setAggregated()
+      .addProperty(storageTypeProperty)
+      .setFilterProperties(['Storage', 'Storage Type'])
+      .addUrl();
+
+    return { itemIds, properties: [storageTypeProperty], filterProperties: ['Storage', 'Storage Type'], builder };
+  }
+
+  async getPage() {
+    const { builder } = await this.buildBoxIngredients();
+    const performanceBox = await builder.generatePerformanceBox();
+
+    this.page = new Page(this.title, [{ title: 'Performance', content: [performanceBox] }]);
+    return this.page;
+  }
+}
+
+/**
+ * Per-storage PerformanceBox of a single subsystem (pool/port/host) of one storage device.
+ * Resolved by MenuHandler as `Stor<Subsystem>performancePage` from the page slug `<subsystem>-performance`
+ * (item_id = storage device item_id).
+ */
+abstract class StorDeviceSubsystemPerformancePage extends SimpleStorPage implements HasPerformanceIngredients {
+  abstract title: string;
+  abstract subsystem: string;
+  itemId: string;
+
+  // candidate metrics, only those defined for the given hw_type + subsystem are charted
+  private static readonly METRICS = ['io_rate', 'data_rate', 'resp_t'];
+  private static readonly USED_PERCENT_METRIC = 'capacity_used_percent';
+
+  async buildBoxIngredients() {
+    const device = await this.objectItemsRepository.findOneBy({ item_id: this.itemId });
+    if (!device) {
+      throw new NotFoundException(`Storage device ${this.itemId} not found`);
+    }
+
+    let items = await this.objectItemsRepository.find({
+      where: {
+        hw_type: device.hw_type,
+        subsystem: this.subsystem,
+        parents: {
+          parent: this.itemId
+        }
+      },
+      relations: {
+        parents: true
+      }
+    });
+
+    // ACL filter
+    if (this.request) {
+      const user = await User.getUserByRequest(this.request, true);
+      const allowedIds = await ACLCheck.filterItems(user.groups.map(group => group.group_id), items.map(item => item.item_id));
+
+      items = items.filter(item => allowedIds.includes(item.item_id));
+    }
+
+    const itemIds = items.map(item => item.item_id);
+    const hwType = device.hw_type as HwTypeKey;
+
+    const availableMetrics = (await MetricsWrapper.getMetrics(device.hw_type, this.subsystem)).map(metric => metric.metric);
+
+    const builder = new GraphBuilder(ClassKey.STORAGE, hwType, this.subsystem);
+    for (const metric of StorDeviceSubsystemPerformancePage.METRICS) {
+      if (availableMetrics.includes(metric)) {
+        builder.addMetric(metric);
+      }
+    }
+    if (availableMetrics.includes(StorDeviceSubsystemPerformancePage.USED_PERCENT_METRIC)) {
+      builder.addMetric(StorDeviceSubsystemPerformancePage.USED_PERCENT_METRIC, undefined, undefined, undefined, undefined, undefined, true, true);
+    }
+    builder
+      .addItems(itemIds)
+      .setAggregated()
+      .setFilterProperties([])
+      .addUrl();
+
+    return { itemIds, properties: [], filterProperties: [], builder };
+  }
+
+  async getPage() {
+    const { builder } = await this.buildBoxIngredients();
+    const performanceBox = await builder.generatePerformanceBox();
+
+    this.page = new Page(this.title, [{ title: 'Performance', content: [performanceBox] }]);
+    return this.page;
+  }
+}
+
+export class StorPoolperformancePage extends StorDeviceSubsystemPerformancePage {
+  title: string = 'Pool Performance View';
+  subsystem: string = 'pool';
+}
+
+export class StorPortperformancePage extends StorDeviceSubsystemPerformancePage {
+  title: string = 'Port Performance View';
+  subsystem: string = 'port';
+}
+
+export class StorHostperformancePage extends StorDeviceSubsystemPerformancePage {
+  title: string = 'Host Performance View';
+  subsystem: string = 'host';
+}
+
 export class StorHeatmapPage extends SimpleStorPage {
   title: string = 'Heatmap';
   itemId: string;
   request: Request;
 
   async getTab(tab: string): Promise<Tab> {
-    const device = await this.objectItemsRepository.findOneBy({ item_id: this.itemId });
     if (tab === 'pool') {
       const heatmap = new HeatmapStorage(this.request);
-
       return {
         title: 'Pool',
         content: [],
@@ -534,31 +846,54 @@ export class StorHeatmapPage extends SimpleStorPage {
           }, {
             title: 'Table',
             content: [
+              {
+                type: BOX_TYPE.TextBox,
+                text: "Note: Pools below the Tier IOPS limit are not considered",
+                styleClass: "st"
+              } as TextBox,
+              {
+                type: BOX_TYPE.TextBox,
+                text: "Check Settings ➡ Heatmap Tier ➡ Tiers.",
+                styleClass: "st"
+              } as TextBox,
               await heatmap.tableBox('pool')
-            ]
+            ],
           }
         ]
       };
     } else if (tab === 'volume') {
-      if (!excludeTabHwtype["heatmap_volume"][device.hw_type]) {
-        const heatmap = new HeatmapStorage(this.request);
-        return {
-          title: 'Volume',
-          content: [],
-          subTabs: [
-            {
-              title: 'Heatmap',
-              content: Object.values(await heatmap.heatmapBox('volume', this.itemId ? this.itemId : undefined))
-
+      const heatmap = new HeatmapStorage(this.request);
+      return {
+        title: 'Volume',
+        content: [],
+        subTabs: [
+          {
+            title: 'Heatmap',
+            content: Object.values(await heatmap.heatmapBox('volume', this.itemId ? this.itemId : undefined))
             }, {
-              title: 'Table',
-              content: [
-                await heatmap.tableBox('volume')
-              ]
-            }
-          ]
-        };
-      }
+            title: 'Table',
+            content: [
+              {
+                type: BOX_TYPE.TextBox,
+                text: "Note: Pools below the Tier IOPS limit are not considered",
+                styleClass: "st"
+              } as TextBox,
+              {
+                type: BOX_TYPE.TextBox,
+                text: "Check Settings ➡ Heatmap Tier ➡ Tiers.",
+                styleClass: "st"
+              } as TextBox,
+              await heatmap.tableBox('volume')
+            ],
+          }
+        ]
+      };
+    } else if (tab === 'capacity') {
+      return {
+        title: 'Capacity',
+        content:
+          Object.values(await (new HeatmapStorageCapacity(this.request)).gen(this.itemId || undefined))
+      };
     } else {
       throw new NotFoundException();
     }
@@ -569,62 +904,23 @@ export class StorHeatmapPage extends SimpleStorPage {
 
     let tabs: Tab[] = [];
 
-    const heatmap = new HeatmapStorage(this.request);
     const device = await this.objectItemsRepository.findOneBy({ item_id: this.itemId });
 
-    // Pool heatmap
     tabs.push({
       title: 'Pool',
-      content: Object.values(await heatmap.heatmapBox('pool', this.itemId ? this.itemId : undefined)),
+      lazyContent: createLazyContentURL('storage', 'heatmap', 'pool', this.itemId)
     });
 
-    // Table
-    tabs.push({
-      title: 'Pool table',
-      content: [
-        {
-          type: BOX_TYPE.TextBox,
-          text: "Note: Pools below the Tier IOPS limit are not considered",
-          styleClass: "st"
-        } as TextBox,
-        {
-          type: BOX_TYPE.TextBox,
-          text: "Check Settings ➡ Heatmap Tier ➡ Tiers.",
-          styleClass: "st"
-        } as TextBox,
-        await heatmap.tableBox('pool')
-      ],
-    });
-
-    if (!excludeTabHwtype["heatmap_volume"][device.hw_type]) {
+    if (!device || !excludeTabHwtype["heatmap_volume"][device.hw_type]) {
       // Volume heatmap
       tabs.push({
         title: 'Volume',
-        content: Object.values(await heatmap.heatmapBox('volume', this.itemId ? this.itemId : undefined)),
-      });
-
-      // Volume heatmap
-      tabs.push({
-        title: 'Volume table',
-        content: [
-          {
-            type: BOX_TYPE.TextBox,
-            text: "Note: Volumes below the Tier IOPS limit are not considered",
-            styleClass: "st"
-          } as TextBox,
-          {
-            type: BOX_TYPE.TextBox,
-            text: "Check Settings ➡ Heatmap Tier ➡ Tiers.",
-            styleClass: "st"
-          } as TextBox,
-          await heatmap.tableBox('volume')
-        ],
+        lazyContent: createLazyContentURL('storage', 'heatmap', 'volume', this.itemId),
       });
     }
     tabs.push({
       title: 'Capacity',
-      content:
-        Object.values(await (new HeatmapStorageCapacity(this.request)).gen(this.itemId || undefined))
+      lazyContent: createLazyContentURL('storage', 'heatmap', 'capacity', this.itemId)
     });
 
     this.page = new Page(title, tabs);
@@ -998,7 +1294,7 @@ export class StorConfigurationPage extends SimpleStorPage {
           }
         }
       });
-      if (volumes.length > 0 && !excludeTabHwtype['configuration_volume'][device.hw_type]) {
+      if (volumes.length > 0 && !excludeTabHwtype['configuration_volume_lazy'][device.hw_type]) {
         tabs.push({
           title: 'Volume',
           lazyContent: createLazyContentURL('storage', 'configuration', 'volume', this.itemId)
@@ -1126,7 +1422,7 @@ export class StorConfigurationPage extends SimpleStorPage {
                   order: 5,
                   value: version,
                 },
-                { order: 6, value: hostcfg.data?.['managementUrl'] ?? ' ' },
+                { order: 6, value: hostcfg.data?.['managementUrl'] ? 'link' : ' ', url: hostcfg.data?.['managementUrl'] ?? ' ' },
                 { order: 7, value: hostcfg.data?.['description'] ?? ' ' },
               ]);
             }
@@ -1252,6 +1548,7 @@ export class StorConfigurationPage extends SimpleStorPage {
         volumes = volumes.filter(volume => volumesIds.includes(volume.item_id));
       }
       const volumesItemIds = volumes.map(item => item.item_id);
+      const dynamicVolumeTags = await TagWrapper.resolveDynamicTagsForItems(volumesItemIds, 'volume');
       const itemProperties = await this.itemPropertiesRepository.find({ where: { item_id: In(volumesItemIds) } });
       const nguidMap = Object.fromEntries(itemProperties.filter(prop => prop.property_name === 'nguid').map(prop => [prop.item_id, prop.property_value]));
       //const lastValues = await new Metrics('capacity_total', volumes.map(item => item.item_id)).getLastValueFromTable();
@@ -1290,13 +1587,16 @@ export class StorConfigurationPage extends SimpleStorPage {
           { order: 7, value: volume.mappings.length >= 1 ? volume.mappings.map(mapping => mapping.wwn).toString() : ' ' },
           { order: 8, value: nguidMap[volume.item_id] ?? ' ' },
           {
-            order: 9, value: volume.tag_value_items.map(tagItem => {
-              if (tagItem.tagValue.value === 'self') {
-                return tagItem.tagValue.tagLabel.label;
-              } else {
-                return tagItem.tagValue.value + ':' + tagItem.tagValue.tagLabel.label;
-              }
-            })
+            order: 9, value: Array.from(new Set([
+              ...volume.tag_value_items.map(tagItem => {
+                if (tagItem.tagValue.value === 'self') {
+                  return tagItem.tagValue.tagLabel.label;
+                } else {
+                  return tagItem.tagValue.value + ':' + tagItem.tagValue.tagLabel.label;
+                }
+              }),
+              ...(dynamicVolumeTags[volume.item_id] || []).map(t => t.category ? `${t.label}:${t.category}` : t.label)
+            ]))
           }
         ]);
       }
@@ -1608,6 +1908,12 @@ export class StorMappingPage extends SimpleStorPage {
       content: [mapping_hosts.generateBox()],
     });
 
+    // Managed disk tab
+    const managedDiskTab = await this.getManagedDiskTab(volumeRows);
+    if (managedDiskTab) {
+      tabs.push(managedDiskTab);
+    }
+
     if (this.itemId) {
       const isFree = !((await License.checkTechnology('storage')) || (await License.checkTechnology('san')));
       if (isFree) {
@@ -1644,6 +1950,220 @@ export class StorMappingPage extends SimpleStorPage {
 
     this.page = new Page(title, tabs);
     return this.page;
+  }
+
+  /**
+   * Finds item_ids of a subsystem under the device, then reloads them by item_id with the
+   * full `parents` relation. Filtering and eager-loading the *same* relation in one find()
+   * only hydrates the relation rows that satisfied the where clause (TypeORM joins the
+   * relation once and applies the filter to it), which would silently drop e.g. the pool
+   * parent of an mdisk when we filter that same `parents` relation down to subsystem='device'.
+   * Doing it in two passes keeps the device-scoping while loading every parent row.
+   */
+  private async findItemsUnderDevice(subsystem: string): Promise<ObjectItem[]> {
+    const candidates = await this.objectItemsRepository.find({
+      select: { item_id: true },
+      relations: {
+        parents: {
+          _parent: true
+        }
+      },
+      where: {
+        hw_type: 'swiz',
+        subsystem,
+        parents: {
+          _parent: {
+            subsystem: 'device',
+            item_id: this.itemId ? this.itemId : undefined
+          }
+        }
+      }
+    });
+
+    if (candidates.length === 0) {
+      return [];
+    }
+
+    return this.objectItemsRepository.find({
+      relations: {
+        parents: {
+          _parent: true
+        }
+      },
+      where: {
+        item_id: In(candidates.map(item => item.item_id))
+      }
+    });
+  }
+
+  /**
+   * "Drives" tab: one row per (mdisk, volume) pair for every volume in that mdisk's pool
+   * (SVC/Storwize stripes volume extents across all mdisks of a pool, so a volume isn't tied
+   * to one specific mdisk — this rollup is a deliberate simplification). The Drive column is
+   * a rollup of the mdisk's own member drives, since RC/FC/IO group/node/hosts are properties
+   * of the volume, not of any one physical drive, and repeating a volume row per drive would
+   * just duplicate it with no extra information. mdisks with no volumes in their pool still
+   * get one fallback row so their data isn't dropped.
+   */
+  private async getManagedDiskTab(volumeRows: any): Promise<Tab | null> {
+    // The Managed disk tab is swiz-specific for now: other hw_types either don't expose
+    // an mdisk subsystem at all, or will need their own, differently-shaped table later.
+    const mdisks = await this.findItemsUnderDevice('mdisk');
+
+    if (mdisks.length === 0) {
+      return null;
+    }
+
+    // all volumes of the device with their pool/io_group parents (independent of host mapping)
+    const allVolumes = await this.findItemsUnderDevice('volume');
+
+    let allowedVolumeIds = await ACLCheck.filterItemsWithRequest(this.request, allVolumes.map(v => v.item_id));
+    const allowedVolumes = allVolumes.filter(v => allowedVolumeIds.includes(v.item_id));
+
+    const nodes = await this.findItemsUnderDevice('node');
+
+    // Remote Copy relationships touching any of the device's volumes
+    const rcByVolume: { [item_id: string]: Set<string>; } = {};
+    if (allowedVolumeIds.length > 0) {
+      const mirrorRelRepository = getDataSource().getRepository(HealthStatusMirrorRel);
+      const mirrorRels = await mirrorRelRepository.find({
+        relations: {
+          _sourceMirror: { _item: true },
+          _targetMirror: { _item: true },
+        },
+        where: [
+          { _sourceMirror: { item_id: In(allowedVolumeIds) } },
+          { _targetMirror: { item_id: In(allowedVolumeIds) } }
+        ]
+      });
+      for (const mirror of HealthStatusMirrorService.mapMirrors(mirrorRels)) {
+        // type_state carries the actual state/severity (e.g. "metro / inconsistent_stopped")
+        // and must always be shown; the consistency group name alone would hide it.
+        const label = mirror.type_state
+          ? (mirror.consistency_group_label ? `${mirror.type_state} (${mirror.consistency_group_label})` : mirror.type_state)
+          : (mirror.consistency_group_label || 'Remote Copy');
+        for (const volId of [mirror.source_item_id, mirror.target_item_id]) {
+          if (volId) {
+            (rcByVolume[volId] = rcByVolume[volId] || new Set()).add(label);
+          }
+        }
+      }
+    }
+
+    // FlashCopy relationships touching any of the device's volumes
+    const fcByVolume: { [item_id: string]: Set<string>; } = {};
+    if (allowedVolumeIds.length > 0) {
+      const snapshotRepository = getDataSource().getRepository(SnapshotEntity);
+      const snapshots = await snapshotRepository.find({
+        where: [
+          { source_item_id: In(allowedVolumeIds) },
+          { target_item_id: In(allowedVolumeIds) }
+        ]
+      });
+      for (const snapshot of snapshots) {
+        const label = snapshot.name || snapshot.group || 'FlashCopy';
+        for (const volId of [snapshot.source_item_id, snapshot.target_item_id]) {
+          if (volId) {
+            (fcByVolume[volId] = fcByVolume[volId] || new Set()).add(label);
+          }
+        }
+      }
+    }
+
+    // group volumes by pool
+    const volumesByPool: { [pool_item_id: string]: ObjectItem[]; } = {};
+    for (const volume of allowedVolumes) {
+      const pool = volume.parents.find(parent => parent._parent.subsystem === 'pool');
+      if (pool) {
+        (volumesByPool[pool.parent] = volumesByPool[pool.parent] || []).push(volume);
+      }
+    }
+
+    // group nodes by IO group
+    const nodesByIoGroup: { [io_group_item_id: string]: ObjectItem[]; } = {};
+    for (const node of nodes) {
+      const ioGroup = node.parents.find(parent => parent._parent.subsystem === 'io_group');
+      if (ioGroup) {
+        (nodesByIoGroup[ioGroup.parent] = nodesByIoGroup[ioGroup.parent] || []).push(node);
+      }
+    }
+
+    // drives backing each mdisk (SVC/Storwize "Disk" column: the physical member drives
+    // of the array, distinct from the mdisk itself)
+    const drives = await this.findItemsUnderDevice('drive');
+    const drivesByMdisk: { [mdisk_item_id: string]: ObjectItem[]; } = {};
+    for (const drive of drives) {
+      const mdisk = drive.parents.find(parent => parent._parent.subsystem === 'mdisk');
+      if (mdisk) {
+        (drivesByMdisk[mdisk.parent] = drivesByMdisk[mdisk.parent] || []).push(drive);
+      }
+    }
+    for (const mdiskDrives of Object.values(drivesByMdisk)) {
+      mdiskDrives.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+    }
+
+    const managedDiskTable = new Table()
+      .addHeader({ value: 'Drives', trim: false })
+      .addHeader({ value: 'Managed disk' })
+      .addHeader({ value: 'Pool' })
+      .addHeader({ value: 'Volume', trim: false })
+      .addHeader({ value: 'IO group' })
+      .addHeader({ value: 'Node 1' })
+      .addHeader({ value: 'Node 2' })
+      .addHeader({ value: 'Remote Copy', trim: false })
+      .addHeader({ value: 'Flash Copy', trim: false })
+      .addHeader({ value: 'Hosts', trim: false });
+
+    const addRow = (mdisk: ObjectItem, mdiskDrives: ObjectItem[], pool: ObjectItem['parents'][number] | undefined, volume: ObjectItem | undefined) => {
+      const ioGroup = volume?.parents.find(parent => parent._parent.subsystem === 'io_group');
+      const ioGroupNodes = ioGroup
+        ? (nodesByIoGroup[ioGroup.parent] || []).slice().sort((a, b) => a.label.localeCompare(b.label))
+        : [];
+      const node1 = ioGroupNodes[0];
+      const node2 = ioGroupNodes[1];
+      const hosts = volume ? (volumeRows[volume.item_id]?.hosts || []) : [];
+      const rc = volume ? [...(rcByVolume[volume.item_id] || [])] : [];
+      const fc = volume ? [...(fcByVolume[volume.item_id] || [])] : [];
+
+      managedDiskTable.addRow([
+        // mdisks without member drives (e.g. external mdisks) must not produce an empty list – the table is sorted by this column
+        mdiskDrives.length > 0
+          ? { order: 0, value: mdiskDrives.map(drive => drive.label), url: mdiskDrives.map(drive => URL.generate(drive.hw_type, 'drive', drive.item_id)) }
+          : { order: 0, value: ' ' },
+        { order: 1, value: mdisk.label, url: URL.generate(mdisk.hw_type, 'mdisk', mdisk.item_id) },
+        { order: 2, value: pool ? pool._parent.label : ' ', url: pool ? URL.generate(pool._parent.hw_type, 'pool', pool._parent.item_id) : undefined },
+        { order: 3, value: volume ? volume.label : ' ', url: volume ? URL.generate(volume.hw_type, 'volume', volume.item_id) : undefined },
+        { order: 4, value: ioGroup ? ioGroup._parent.label : ' ', url: ioGroup ? URL.generate(ioGroup._parent.hw_type, 'io_group', ioGroup._parent.item_id) : undefined },
+        { order: 5, value: node1 ? node1.label : ' ', url: node1 ? URL.generate(node1.hw_type, 'node', node1.item_id) : undefined },
+        { order: 6, value: node2 ? node2.label : ' ', url: node2 ? URL.generate(node2.hw_type, 'node', node2.item_id) : undefined },
+        { order: 7, value: rc },
+        { order: 8, value: fc },
+        { order: 9, value: hosts.map(host => host.label), url: hosts.map(host => URL.generate(host.hw_type, 'host', host.item_id)) },
+      ]);
+    };
+
+    for (const mdisk of mdisks) {
+      const pool = mdisk.parents.find(parent => parent._parent.subsystem === 'pool');
+      const poolVolumes = pool ? (volumesByPool[pool.parent] || []) : [];
+      const mdiskDrives = drivesByMdisk[mdisk.item_id] || [];
+
+      if (poolVolumes.length === 0) {
+        addRow(mdisk, mdiskDrives, pool, undefined);
+        continue;
+      }
+      for (const volume of poolVolumes) {
+        addRow(mdisk, mdiskDrives, pool, volume);
+      }
+    }
+
+    managedDiskTable.setOrientation('vertical');
+    managedDiskTable.sortByIndex(0, false, true);
+    managedDiskTable.setBoxExport("mapping_managed_disk");
+
+    return {
+      title: 'Drives',
+      content: [managedDiskTable.generateBox()],
+    };
   }
 }
 
@@ -1876,11 +2396,11 @@ export class StorOverviewPage extends SimpleStorPage {
 }
 
 export class StorTotalPage extends SimpleStorPage {
-  title: string = 'Total';
+  title: string = 'Totals';
   itemId: string;
 
   async getPage() {
-    let title = 'Total';
+    let title = 'Totals';
 
     let tabs: Tab[] = [];
     let devicesIds: string[] = [];
@@ -2106,15 +2626,16 @@ export class StorTotalPage extends SimpleStorPage {
 }
 
 export class StorDevicetotalPage extends SimpleStorPage {
-  title: string = 'Total';
+  title: string = 'Totals';
   itemId: string;
 
   async getPage() {
-    let title = 'Total';
+    let title = 'Totals';
 
     let tabs: Tab[] = [];
 
     const device = await this.objectItemsRepository.findOneBy({ item_id: this.itemId });
+    if (!device) return new Page('Totals', []);
 
     const metricsRepository = getDataSource().getRepository("metrics.metrics_" + device.hw_type + "_" + device.subsystem);
     const columns = metricsRepository.metadata.columns.map((column) => {
@@ -2288,90 +2809,130 @@ export class StorDevicetotalPage extends SimpleStorPage {
       });
     }
 
+    const deviceSubsystem: IStorageSubsystem | undefined = Storage.technology[device.hw_type]?.['subsystems']?.['device'];
+
+    // A hw_type can group its capacity tabs into a "capacity" tab with subTabs in its
+    // device single definition - the generic Capacity / Capacity used % tabs then go in
+    // as its first subtabs instead of being separate tabs
+    const capacityTabs: { tab: Tab, subTab: Pick<SubTab, 'title' | 'tabId'> }[] = [];
+
     if (columns.includes("capacity_used") && columns.includes("capacity_free")) {
-      tabs.push({
-        title: 'Capacity',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              {
-                ...Storage.metrics.capacity_used,
-                defaultPrecision: 0,
-                type: CHART_TYPE.area,
-                stacked: true,
-                order: 0,
-                label: 'Used',
-                color: Color.metric.data.capacity.used
-              },
-              {
-                ...Storage.metrics.capacity_free,
-                defaultPrecision: 0,
-                type: CHART_TYPE.area,
-                stacked: true,
-                order: 1,
-                label: 'Free',
-                color: Color.metric.data.capacity.free
-              }
-              // {
-              //   ...Storage.metrics.capacity_total,
-              //   defaultPrecision: 0,
-              //   type: CHART_TYPE.line,
-              //   stacked: false,
-              //   order: 2,
-              //   label: 'Total',
-              //   color: Color.palette.black
-              // },
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
+      capacityTabs.push({
+        subTab: { title: 'Total', tabId: 'storage-device-capacity-total' },
+        tab: {
+          title: 'Capacity',
+          content: [
+            {
+              type: BOX_TYPE.FourGraphBox,
+              metrics: [
+                {
+                  ...Storage.metrics.capacity_used,
+                  defaultPrecision: 0,
+                  type: CHART_TYPE.area,
+                  stacked: true,
+                  order: 0,
+                  label: 'Used',
+                  color: Color.metric.data.capacity.used
+                },
+                {
+                  ...Storage.metrics.capacity_free,
+                  defaultPrecision: 0,
+                  type: CHART_TYPE.area,
+                  stacked: true,
+                  order: 1,
+                  label: 'Free',
+                  color: Color.metric.data.capacity.free
+                }
+                // {
+                //   ...Storage.metrics.capacity_total,
+                //   defaultPrecision: 0,
+                //   type: CHART_TYPE.line,
+                //   stacked: false,
+                //   order: 2,
+                //   label: 'Total',
+                //   color: Color.palette.black
+                // },
+              ],
+              uuids: [this.itemId],
+              aggregated: false,
+            } as FourGraphBox,
+          ],
+        },
       });
     }
 
     if (columns.includes("capacity_used_percent")) {
+      capacityTabs.push({
+        subTab: { title: 'Used %', tabId: 'storage-device-capacity-used-percent' },
+        tab: {
+          title: 'Capacity used %',
+          content: [
+            {
+              type: BOX_TYPE.FourGraphBox,
+              metrics: [
+                {
+                  ...Storage.metrics.capacity_used_percent,
+                  type: CHART_TYPE.line,
+                  stacked: false,
+                  order: 0,
+                  label: 'Used %',
+                  color: Color.metric.data.capacity.used
+                },
+              ],
+              uuids: [this.itemId],
+              aggregated: false,
+            } as FourGraphBox,
+          ],
+        },
+      });
+    }
+
+    const capacityGrouped = !!deviceSubsystem?.single?.['capacity']?.subTabs;
+    if (!capacityGrouped) {
+      tabs.push(...capacityTabs.map((capacityTab) => capacityTab.tab));
+    }
+
+    // custom device pages
+    for (const [tabIndex, tab] of Object.entries(deviceSubsystem?.single ?? {})) {
+      if (tab.subTabs) {
+        // tabIds keep dashboard items pointing at the right subtab, see DashboardWrapper.TAB_MOVED
+        const genericSubTabs: SubTab[] = tabIndex === 'capacity'
+          ? capacityTabs.map((capacityTab) => ({ ...capacityTab.tab, ...capacityTab.subTab }))
+          : [];
+        tabs.push({
+          title: tab.label,
+          tabId: `storage-device-${tabIndex}`,
+          content: [],
+          subTabs: [
+            ...genericSubTabs,
+            ...tab.subTabs.map((subTab, index) => ({
+              title: subTab.label,
+              tabId: `storage-device-${tabIndex}-${subTab.tabId ?? index}`,
+              content: [
+                {
+                  type: BOX_TYPE.FourGraphBox,
+                  metrics: subTab.metrics,
+                  uuids: [this.itemId],
+                  aggregated: false,
+                } as FourGraphBox,
+              ],
+            })),
+          ],
+        });
+        continue;
+      }
+
       tabs.push({
-        title: 'Capacity used %',
+        title: tab.label,
         content: [
           {
             type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              {
-                ...Storage.metrics.capacity_used_percent,
-                type: CHART_TYPE.line,
-                stacked: false,
-                order: 0,
-                label: 'Used %',
-                color: Color.metric.data.capacity.used
-              },
-            ],
+            metrics: tab.metrics,
             uuids: [this.itemId],
             aggregated: false,
           } as FourGraphBox,
         ],
       });
-    }
-
-    // custom device pages
-    if (Storage.technology[device.hw_type] && Storage.technology[device.hw_type]['subsystems']?.['device']) {
-      const subsystem: IStorageSubsystem = Storage.technology[device.hw_type]['subsystems']['device'];
-      if (subsystem.single && Object.keys(subsystem.single).length >= 1) {
-        for (const tabIndex in subsystem['single']) {
-          const tab = subsystem['single'][tabIndex];
-          tabs.push({
-            title: tab.label,
-            content: [
-              {
-                type: BOX_TYPE.FourGraphBox,
-                metrics: tab.metrics,
-                uuids: [this.itemId],
-                aggregated: false,
-              } as FourGraphBox,
-            ],
-          });
-        }
-      }
     }
 
 
@@ -2417,7 +2978,7 @@ export class StorCapacityPage extends SimpleStorPage {
         const devicesIds = sgroup.storage_group_devices.map(device => device.item_id);
 
         tabs.push({
-          title: 'Capacity',
+          title: 'Total',
           tabId: 'storage-group-device-capacity',
           content:
             await new CapacityTableBuilder("storage-group-devices", "device", this.request)
@@ -2480,7 +3041,7 @@ export class StorCapacityPage extends SimpleStorPage {
         }
 
         tabs.push({
-          title: 'Pool Capacity',
+          title: 'Pool',
           tabId: 'pool-capacity',
           content: await capacityTableBuilder.generateContentWithPredictions()
         });
@@ -2523,7 +3084,7 @@ export class StorCapacityPage extends SimpleStorPage {
         .addTotal();
 
       tabs.push({
-        title: 'Capacity',
+        title: 'Total',
         tabId: 'device-capacity',
         content:
           //[ await deviceCapacityTable.generateBox()]
@@ -2583,7 +3144,7 @@ export class StorCapacityPage extends SimpleStorPage {
       const poolsIds = pools.map((device) => device.item_id);
 
       tabs.push({
-        title: 'Capacity Pool',
+        title: 'Pool',
         content: await new CapacityTableBuilder("global-pools", "pool", this.request)
           .setItemLabel("Pool")
           .addItems(poolsIds)
@@ -2596,6 +3157,45 @@ export class StorCapacityPage extends SimpleStorPage {
           .addUrl()
           .generateContentWithPredictions(),
       });
+
+      // pool logical capacity (only for hw_types listed in logicalCapacityHwTypes)
+      const logicalPools = pools.filter(pool => logicalCapacityHwTypes.includes(pool.hw_type) && pool.subsystem === 'pool');
+      if (logicalPools.length > 0) {
+        const logicalPoolHwTypes = [...new Set(logicalPools.map(pool => pool.hw_type))];
+
+        const poolLogicalBox = await buildLogicalCapacityTable({
+          id: 'global-pool-logical',
+          items: logicalPools,
+          metricHwTypes: logicalPoolHwTypes,
+          metricSubsystem: 'pool',
+          leadingColumns: [
+            {
+              header: { value: 'Device' },
+              getCell: (pool) => {
+                const device = pool.parents?.find(rel => rel._parent?.subsystem === 'device')?._parent;
+                return { value: device ? device.label : ' ', url: device ? URL.generate(device.hw_type, 'capacity', device.item_id) : undefined };
+              }
+            },
+            {
+              header: { value: 'Pool' },
+              getCell: (pool) => ({ value: pool.label, url: URL.generate(pool.hw_type, 'pool', pool.item_id) })
+            }
+          ],
+          sort: { index: 0, isString: true }
+        });
+
+        tabs.push({
+          title: 'Pool Logical',
+          tabId: 'pool-logical',
+          content: [
+            {
+              type: BOX_TYPE.HtmlTextBox,
+              html: `Only pools from storage systems that support logical capacity are listed in this table.`
+            } as HtmlTextBox,
+            poolLogicalBox
+          ]
+        });
+      }
 
       // capacity groups
       const storageGroups = await this.storageGroupsRepository.find({
@@ -2613,7 +3213,7 @@ export class StorCapacityPage extends SimpleStorPage {
       deviceCapacityTable.setStorageGroups(storageGroups);
 
       tabs.push({
-        title: 'Capacity Group',
+        title: 'Group',
         tabId: 'storage-group-capacity',
         content: [
           await deviceCapacityTable.generateStorageGroupBox('global-storage-groups'),
@@ -2648,6 +3248,60 @@ export class StorItemPage extends StorSingleItemPage {
   constructor(hwType: string, pageType: string, itemId: string) {
     super(hwType, itemId);
     this.pageType = pageType;
+  }
+
+  /**
+   * Renders a tab that declares subTabs as a nested tab row with one graph per
+   * subTab. Used by the totals and the single path of getPage(), which differ
+   * only in the items the graph defaults to and in the box parts they set.
+   */
+  private async getSubTabs(
+    tab: { label: string; subTabs: IStorageSubTab[]; },
+    tabIndex: string,
+    uuids: string[],
+    aggregated: boolean,
+    box?: Partial<FourGraphBox>,
+  ): Promise<Tab> {
+    const subTabs: Tab[] = [];
+
+    for (const [index, subTab] of tab.subTabs.entries()) {
+      const childItems = subTab.childSubsystem
+        ? (await this.objectItemsRepository.find({
+          relations: { parents: true },
+          where: {
+            hw_type: this.hwType,
+            subsystem: subTab.childSubsystem,
+            parents: { parent: this.itemId.toString() }
+          }
+        })).map(i => i.item_id)
+        : undefined;
+
+      subTabs.push({
+        title: subTab.label,
+        // the parent tab key always prefixes the id - subTab ids are only unique
+        // within their own tab. Without an explicit id the position is used, and
+        // only for aggregating tabs: dashboard items of the single path have no
+        // tabId stored and are matched by label instead
+        tabId: subTab.tabId
+          ? `storage-${tabIndex}-${subTab.tabId}`
+          : (aggregated ? `storage-${tabIndex}-${index}` : undefined),
+        content: [{
+          ...box,
+          type: BOX_TYPE.FourGraphBox,
+          metrics: subTab.metrics,
+          peakMetric: checkPeakMetric(this.hwType, this.subsystem, subTab.metrics),
+          uuids: childItems ? childItems : uuids,
+          aggregated: childItems ? true : aggregated,
+        } as FourGraphBox],
+      });
+    }
+
+    return {
+      title: tab.label,
+      tabId: `storage-${tabIndex}`,
+      content: [],
+      subTabs: subTabs,
+    };
   }
 
   async getPage() {
@@ -2696,13 +3350,24 @@ export class StorItemPage extends StorSingleItemPage {
 
         let parentType = MetricsWrapper.getParent(ClassKey.STORAGE, this.hwType, this.subsystem);
 
+        if (tab.subTabs) {
+          tabs.push(await this.getSubTabs(tab, tabIndex, aggregated ? stor_items : [this.itemId.toString()], aggregated, {
+            label: subsys['label'] ? subsys['label'] : this.subsystem,
+            parent: parentType ? {
+              label: parentType.label,
+              subsystem: parentType.subsystem
+            } : undefined,
+          }));
+          continue;
+        }
+
         // regroup
         let regroupBox: RegroupButtonBox = {
           type: BOX_TYPE.RegroupButtonBox,
           graphs: []
         };
 
-        const regroupCategoryMetrics = checkRegroupMetric(tab.metrics);
+        const regroupCategoryMetrics = checkRegroupMetric(tab.metrics ?? []);
 
         if (regroupCategoryMetrics !== null) {
 
@@ -2729,7 +3394,7 @@ export class StorItemPage extends StorSingleItemPage {
                   label: parentType.label,
                   subsystem: parentType.subsystem
                 } : undefined,
-                url: URL.generate(this.hwType, this.subsystem + "-" + getRegropMetricPage(storageRegroupTotalMetric[totalMetric][0]), this.itemId),
+                url: URL.generate(this.hwType, this.subsystem + "-" + getRegroupMetricPage(storageRegroupTotalMetric[totalMetric][0]), this.itemId),
                 tab: totalMetric === 'Latency' || totalMetric === 'Block Size' ? 'Average' : 'Total',
                 metrics: storageRegroupTotalMetric[totalMetric][1] !== undefined
                   ? [
@@ -2777,8 +3442,8 @@ export class StorItemPage extends StorSingleItemPage {
                   label: parentType.label,
                   subsystem: parentType.subsystem
                 } : undefined,
-                url: URL.generate(this.hwType, this.subsystem + "-" + getRegropMetricPage(regroupMetric), this.itemId),
-                tab: getRegropMetricTab(regroupMetric),
+                url: URL.generate(this.hwType, this.subsystem + "-" + getRegroupMetricPage(regroupMetric), this.itemId),
+                tab: getRegroupMetricTab(regroupMetric),
                 metrics: [
                   {
                     ...Storage.metrics[regroupMetric],
@@ -2812,7 +3477,7 @@ export class StorItemPage extends StorSingleItemPage {
 
         newTab.content.push({
           type: BOX_TYPE.FourGraphBox,
-          metrics: tab.metrics,
+          metrics: tab.metrics ?? [],
           uuids: aggregated ? stor_items : [this.itemId.toString()],
           aggregated: aggregated,
           label: subsys['label'] ? subsys['label'] : this.subsystem,
@@ -2842,6 +3507,40 @@ export class StorItemPage extends StorSingleItemPage {
           const tab = Storage.technology[this.hwType]['subsystems'][this.subsystem]['single'][tabIndex];
           if (!tab) {
             console.warn("No tab definition for " + this.hwType + " " + this.subsystem + " " + this.pageType + " " + tabIndex + " found");
+            continue;
+          }
+
+          if (tab.subTabs) {
+            tabs.push(await this.getSubTabs(tab, tabIndex, [item.item_id], false));
+            continue;
+          }
+
+          // Uses getParentPerItem to find root device from transitive ItemRelation ancestors in one query.
+          if (tab.customTableSubsystem) {
+            const [item] = await this.objectItemsRepository.find({
+              where: { item_id: In([this.itemId]) },
+              relations: { parents: { _parent: true } },
+            });
+            const storageItemId = getParentPerItem(item ? [item] : [])[this.itemId]?.item_id;
+            if (storageItemId) {
+              const box = await buildChildCustomTableBox(this.hwType, tab.customTableSubsystem, this.itemId, storageItemId, this.objectItemsRepository);
+              if (box) tabs.push({ title: tab.label, tabId: `storage-${tabIndex}`, content: [box] });
+            }
+            continue;
+          }
+
+          // Uses getParentPerItem for root device; finds direct parent by subsystem match for the row to display.
+          if (tab.customTableParentSubsystem) {
+            const [item] = await this.objectItemsRepository.find({
+              where: { item_id: In([this.itemId]) },
+              relations: { parents: { _parent: true } },
+            });
+            const storageItemId = getParentPerItem(item ? [item] : [])[this.itemId]?.item_id;
+            const parentItemId = item?.parents?.find(r => r._parent?.subsystem === tab.customTableParentSubsystem)?._parent?.item_id;
+            if (storageItemId && parentItemId) {
+              const box = await buildParentCustomTableBox(this.hwType, tab.customTableParentSubsystem, parentItemId, storageItemId);
+              if (box) tabs.push({ title: tab.label, tabId: `storage-${tabIndex}`, content: [box] });
+            }
             continue;
           }
 

@@ -1,7 +1,7 @@
-import { ItemRelation, RelationOrigin } from "@xormon/entity/itemRelation.entity";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
-import { ServerGroup } from "@xormon/entity/serverGroup.entity";
-import { ServerGroupItems } from "@xormon/entity/serverGroupItems.entity";
+import { ItemRelation, RelationOrigin } from "@entity/itemRelation.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
+import { ServerGroup } from "@entity/serverGroup.entity";
+import { ServerGroupItems } from "@entity/serverGroupItems.entity";
 import { In, MigrationInterface, QueryRunner, TableColumn } from "typeorm";
 
 interface ObjectItemWithParentId extends ObjectItem {

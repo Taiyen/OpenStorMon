@@ -1,5 +1,5 @@
 import { ComponentClass, FC } from "react";
-import { Location, NavigateFunction, useLocation, useNavigate } from "react-router-dom";
+import { Location, NavigateFunction, useLocation, useNavigate } from "react-router";
 
 export interface WithRouter {
   location?: Location;

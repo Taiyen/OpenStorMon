@@ -18,6 +18,7 @@ service LinuxService {
   rpc SendProperties (PropertyMap) returns (google.protobuf.Empty);
   rpc SendItemProperties (ItemPropertyObject) returns (google.protobuf.Empty);
   rpc SendSysLogEntries (SysLogEntryBatch) returns (google.protobuf.Empty);
+  rpc SendProcessSnapshots (ProcessSnapshotBatch) returns (google.protobuf.Empty);
 }
 
 message InitializeRequest {
@@ -42,6 +43,11 @@ message MappingRequest {
   string server_serial = 3;
   string vm_label = 4;
   string lpar_id = 5;
+  // cloud instance id read once at agent startup from
+  // /var/lib/cloud/data/instance-id, used as a fallback lookup when the
+  // primary machine-id based mapping finds nothing (empty when the host
+  // isn't cloud-provisioned or the file doesn't exist).
+  string cloud_instance_id = 6;
 }
 
 message MappingResponse {
@@ -397,4 +403,32 @@ message SysLogEntry {
   string item_id = 2;
   string level = 3;
   string message = 4;
+  //used for aix log mapping rn
+  string metadata = 5;
+}
+
+message ProcessSnapshotBatch {
+  repeated ProcessSnapshot snapshots = 1;
+}
+
+message ProcessSnapshot {
+  string item_id = 1;
+  int64 timestamp = 2;
+  string reason = 3;
+  repeated ProcessInfo processes = 4;
+}
+
+message ProcessInfo {
+  int32 pid = 1;
+  int32 ppid = 2;
+  string user = 3;
+  double cpu = 4;
+  double mem = 5;
+  int64 vsz = 6;
+  int64 rss = 7;
+  string tty = 8;
+  string stat = 9;
+  string start = 10;
+  string time = 11;
+  string command = 12;
 }

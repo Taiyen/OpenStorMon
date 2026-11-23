@@ -1,103 +1,174 @@
-body .xm-alerting.ant-tabs .xm-alerting-cfg {
-  height: auto;
-
-  >.ant-tabs-nav {
-    min-width: 100px;
-  }
-
-  .xm-alert-save {
-    display: block;
-    position: absolute;
-    top: -3.33em;
-    box-shadow: 0 2px 0 rgba(0, 0, 0, 0.015);
-  }
-
-  .xm-alerting-tab-content {
-    display: inline-flex;
+body .xm-alerting {
+  .xm-alerting-cfg-root {
+    display: flex;
     flex-direction: column;
-    width: max-content;
+    gap: 0.5em;
   }
 
-  .xm-alerting-table {
-    // min-width: 95em; - minWidth conflicts with calculations
+  .xm-alerting-warning {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
 
-    tr.ant-table-expanded-row>td {
-      background-color: var(--ant-color-bg-container);
+    svg {
+      flex: 0 0 auto;
     }
+  }
 
-    .xm-alerting-active {
-      display: flex;
-      align-items: baseline;
+  // two layouts share .xm-alerting-cfg: content styles here, grid/frame under .xm-alerting-panel
+  .ant-tabs.xm-alerting-cfg {
 
-      span {
-        margin-left: 0.5em;
+    .xm-alerting-table {
+      // min-width: 95em; - minWidth conflicts with calculations
+
+      tr.ant-table-expanded-row>td {
+        background-color: var(--ant-color-bg-container);
       }
-    }
 
-    .xm-alerting-check {
-      display: flex;
-      justify-content: center;
-    }
-  }
+      .xm-alerting-active {
+        display: flex;
+        align-items: baseline;
 
-  .xm-alerting-nested {
-
-    padding: 2em;
-
-    .xm-first-col-offset {
-      margin-left: 2.25em;
-    }
-
-    // Cap selected tags so one long target name (e.g. email group) cannot
-    // collapse the responsive select into a bare '+N'; the MiddleEllipsisLabel
-    // inside the email option keeps the name tail visible.
-    .ant-select-multiple .ant-select-selection-item {
-      max-width: 24ch;
-    }
-
-    table {
-
-      .ant-table-thead>tr>th {
-        background: none;
-        padding: 0 0.3em;
-
-        &:before {
-          background-color: transparent;
+        span {
+          margin-left: 0.5em;
         }
       }
 
-      th,
-      td {
-        border: none;
+      .xm-alerting-check {
+        display: flex;
+        justify-content: center;
+      }
+    }
+
+    .xm-alerting-nested {
+
+      padding: 2em;
+
+      .xm-first-col-offset {
+        margin-left: 2.25em;
       }
 
+      // Cap selected tags so one long target name (e.g. email group) cannot
+      // collapse the responsive select into a bare '+N'; the MiddleEllipsisLabel
+      // inside the email option keeps the name tail visible.
+      .ant-select-multiple .ant-select-selection-item {
+        max-width: 24ch;
+      }
 
-      >tbody>.ant-table-thead,
-      .ant-table-row>.ant-table-cell {
-        padding: 0.25em;
+      table {
+
+        .ant-table-thead>tr>th {
+          background: none;
+          padding: 0 0.3em;
+
+          &::before {
+            display: none;
+          }
+        }
+
+        th,
+        td {
+          border: none;
+        }
+
+
+        >tbody>.ant-table-thead,
+        .ant-table-row>.ant-table-cell {
+          padding: 0.25em;
+        }
       }
     }
   }
 
-  .xm-select-items {
-    .ant-select-selector {
-      cursor: pointer;
+  .xm-alerting-panel {
+    // antd's .ant-tabs-css-var scope shadows --ant-color-border-secondary; use this instead inside .ant-tabs
+    --divider-color: var(--ant-color-border-secondary);
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-rows: auto 1fr;
+    width: fit-content;
+    max-width: 100%;
+    background: var(--ant-color-bg-container);
+    border: 1px solid var(--divider-color);
+    border-radius: var(--ant-border-radius-lg);
+    overflow: hidden;
+
+    // antd sets padding here at higher specificity; !important is required to override
+    .ant-tabs-content {
+      padding: 6px !important;
     }
 
-    .ant-select-arrow {
-      right: -0.5em;
+    // promotes nav/content-holder into the outer grid so they share its column tracks
+    >.ant-tabs.xm-alerting-cfg {
+      display: contents;
 
-      .ant-badge sup {
-        background-color: var(--xm-color-tertiary);
+      >.ant-tabs-nav {
+        grid-column: 1;
+        grid-row: 2;
+        width: 100%;
+        box-sizing: border-box;
+        border-right: 1px solid var(--divider-color);
+        padding-block: 0.5em;
+      }
+
+      >.ant-tabs-body-holder {
+        grid-column: 2;
+        grid-row: 1 / -1;
+        min-width: 0;
+        overflow-x: auto;
+        // Must be stated: `overflow-x: auto` alone promotes overflow-y to `auto`, so the box
+        // poses as a vertical scroller while its height still comes from its content — and a
+        // fillHeight table then drains away (tableHeight.closestVerticalFillContainer).
+        overflow-y: hidden;
+        // antd's own divider (border-left + -1px overlap) doubles the nav's border-right in this grid
+        margin-left: 0;
+        border-left: none;
+      }
+
+      .ant-tabs-tab {
+        padding: 2px 8px;
       }
     }
   }
+}
 
-  .xm-form-no-message {
-    width: min-content;
+.xm-alert-group-modal {
+  top: 1em;
+
+  .xm-form-smaller .ant-form-item {
+    flex: 1 1 auto;
+  }
+}
+
+// shared by the alert group modal and the IP range modal, both rendered in their own portal
+.xm-custom-ips-message {
+  margin-bottom: 0.5em;
+  color: var(--ant-color-text-description);
+
+  &.xm-custom-ips-error {
+    color: var(--ant-color-error);
+  }
+}
+
+.xm-custom-ips-duplicate .ant-input {
+  border-color: var(--ant-color-error);
+}
+
+.xm-ip-range-modal {
+  .ant-form-item {
+    margin-bottom: 0.6em;
   }
 
-  .ant-tabs-tab {
-    padding: 2px 8px;
+  .ant-input-number {
+    width: 4em;
+  }
+
+  .xm-ip-range-section {
+    font-weight: 600;
+    margin: 0.8em 0 0.5em;
+  }
+
+  .xm-ip-range-preview {
+    margin-bottom: 0.4em;
   }
 }

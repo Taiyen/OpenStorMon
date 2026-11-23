@@ -1,0 +1,72 @@
+{
+  "schema_version": "agent.message/1",
+  "id": "7f3c2a10-5b1e-4c9a-9d2e-1a2b3c4d5e6f",
+  "thread_id": "3b0f8c2e-6d41-4a57-9f0e-2c7d1a5b8e90",
+  "turn_seq": 2,
+  "role": "assistant",
+  "state": "pending",
+  "handler": "agent",
+  "created_at": 1790237704000,
+  "blocks": [
+    {
+      "id": "b_1",
+      "type": "value",
+      "state": "ready",
+      "title": "CPU of app01",
+      "fallback_text": "CPU of app01 today so far: average 25 %.",
+      "claim_ids": [
+        "c_1"
+      ],
+      "badges": [],
+      "error": null,
+      "config": {
+        "subject": {
+          "ref": "o_1",
+          "label": "app01",
+          "item_id": "vm-1001",
+          "platform": "vmware",
+          "kind": "vm",
+          "link": "/virtualization/vmware/vm?item_id=vm-1001"
+        },
+        "measure": {
+          "ref": "m_3",
+          "label": "CPU",
+          "unit": "%"
+        },
+        "window": {
+          "label": "today so far",
+          "from": 1790200800000,
+          "to": 1790237700000,
+          "timezone": "Europe/Prague",
+          "assumed": false
+        },
+        "value": {
+          "number": 25,
+          "unit": "%",
+          "text": "25 %"
+        },
+        "at": null,
+        "delta": null,
+        "status": null,
+        "status_palette": null
+      }
+    },
+    {
+      "id": "b_2",
+      "type": "table",
+      "state": "pending",
+      "title": "Busiest VMs by CPU",
+      "fallback_text": "",
+      "claim_ids": [],
+      "badges": [],
+      "error": null,
+      "config": {}
+    }
+  ],
+  "claims": [],
+  "trace": [],
+  "usage": null,
+  "standing": null,
+  "error": null,
+  "turn_ms": null
+}

@@ -1,6 +1,6 @@
 import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn } from "typeorm";
 import { AlertingGroup } from "./alertingGroup.entity";
-import { ALERT_LEVEL } from "@xormon/common/constants/alerting.constants";
+import { ALERT_LEVEL } from "@const/alerting.constants";
 import { AlertingHistoryItem } from "./alertingHistoryItem.entity";
 
 @Entity({ name: 'alerting_history', synchronize: false })

@@ -1,9 +1,9 @@
-import { ChartType, MetricAggregate, IMetricType, UnitPrefix, GraphBaseParent } from '@xormon/common/pageResponse.dto';
-import { Unit } from '@xormon/common/subsystemMetricsResponse.dto';
+import { ChartType, MetricAggregate, IMetricType, UnitPrefix, GraphBaseParent } from '@dto/pageResponse.dto';
+import { Unit } from '@dto/subsystemMetricsResponse.dto';
 import { IMetrics, ITabsDefinitions } from './class/Storage';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { MetricGranularity } from '@xormon/common/constants/metricGranularity.constants';
-import { MenuItem } from "@xormon/common/menuResponse.dto";
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { MetricGranularity } from '@const/metricGranularity.constants';
+import { MenuItem } from "@dto/menuResponse.dto";
 
 export * from './class/Cloud';
 export * from './class/Container';
@@ -87,6 +87,10 @@ export interface ITopology {
 export interface ITopologyDetail {
   label: string;
   subsystems?: string[];
+  // hw_types this topology never applies to (e.g. SAN-switch topology is meaningless
+  // for Ethernet/iSCSI-only NAS like TrueNAS — their ports have no FC WWN).
+  excludeHwType?: string[];
+  includeHwType?: string[];
 }
 
 export interface IDefaultSubsystem {
@@ -124,6 +128,28 @@ export interface IDefaultSubsystem {
   },
   topologies?: ITopology;
   cleanup?: number; // in seconds
+  template?: DashboardTemplate;
+  // facts about the kind's metrics that don't fit the metric definitions; passed through to the public API
+  metadata?: ISubsystemMetadata;
+}
+
+export interface ISubsystemMetadata {
+  /** Stored columns deliberately not exposed as metrics, with the reason for each. */
+  withheld?: { [column: string]: string | IWithheldColumn };
+  /** Metrics whose unit is not yet confirmed by the source. */
+  unitNeedsEvidence?: { [metric: string]: string | IUnitEvidence };
+}
+
+// label/said for the API consumer, reason for whoever changes the metric definitions
+export interface IWithheldColumn {
+  label: string;
+  said: string;
+  reason: string;
+}
+
+export interface IUnitEvidence {
+  said: string;
+  evidence: string;
 }
 
 export interface IOverviewPerformanceTable {
@@ -132,6 +158,30 @@ export interface IOverviewPerformanceTable {
   metrics: string[];
   displayShortMetricLabel?: boolean; // prefer label instead of longLabel
   hwType?: string;
+}
+
+export interface DashboardTemplate {
+  label?: string; // maybe in future required
+  graphs?: Graph[];
+  inheritFromSummary?: boolean; // if true, graphs are loaded from summary definition
+}
+
+export interface Graph {
+  label: string;
+  fullMetrics?: IFullMetric[]; // from single page tab definition
+  partialMetrics?: Array<{
+    metric: string;
+    label?: string; // legend label override (Summary only)
+    type: ChartType;
+    aggregate?: MetricAggregate;
+    stacked?: boolean;
+    order?: number;
+    color?: string;
+  }>;
+  childSubsystem?: string | string[]; // for children graphs - single subsystem or multiple subsystems
+  overrideInterval?: number; // override interval for timeseries data requests (in minutes)
+  parent?: GraphBaseParent;
+  skipNull?: boolean;
 }
 
 export interface IOverviewDefinition {
@@ -159,22 +209,7 @@ export interface IOverviewDefinition {
     metric: string;
     label: string;
   }>, // simple definition via metric & label (red line graph)
-  graphs?: Array<{
-    label: string;
-    fullMetrics?: IFullMetric[]; // from single page tab definition
-    partialMetrics?: Array<{
-      metric: string;
-      type: ChartType;
-      aggregate?: MetricAggregate;
-      stacked?: boolean;
-      order?: number;
-      color?: string;
-    }>;
-    childSubsystem?: string | string[]; // for children graphs - single subsystem or multiple subsystems
-    overrideInterval?: number; // override interval for timeseries data requests (in minutes)
-    parent?: GraphBaseParent;
-    skipNull?: boolean;
-  }>,
+  graphs?: Array<Graph>; // full definition via Graph interface,
   performanceTable?: IOverviewPerformanceTable,
   configurationTable?: {
     label?: string;
@@ -218,15 +253,26 @@ export interface IConfiguration {
     defaultPrefix?: UnitPrefix;
     decimal?: number;
     shortcut?: string;
-    type?: 'number' | 'string' | 'item' | 'timestamp',
+    type?: 'number' | 'string' | 'item' | 'timestamp' | 'item_id',
     detection?: boolean;
     valueChecker?: IValueChecker;
+    valueMap?: Record<number | string, string>;
     // UI/Rendering hints for menu configuration tables
     number?: boolean;
     trim?: boolean;
     colorFn?: 'percentage' | 'gripperBalance' | 'imbalance' | 'severity';
     source?: string;
+    hide?: boolean;
+    valueMultiplier?: number;
+    metricType?: string;
+    /** Allowed values when a documented source closes the set; free-text properties have none. */
+    values?: IAllowedValue[];
   };
+}
+
+export interface IAllowedValue {
+  value: string;
+  meaning: string;
 }
 
 export interface ISubsystemConfiguration {
@@ -307,4 +353,5 @@ export interface IMetric extends IMetricType {
   overrideInterval?: number;
   customGroupLabel?: string; // if metric should be shown in custom group with different label
   validFor?: string[]; // list of hwTypes for which this metric is valid (if not specified, valid for all hwTypes) - OS Agent specific
+  description?: string; // what the value means, when the label alone does not say it
 }

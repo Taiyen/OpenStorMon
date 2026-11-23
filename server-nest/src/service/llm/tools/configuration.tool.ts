@@ -1,18 +1,18 @@
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { sharedProperties, ToolDefinition } from './ToolDefinition';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
 import { Any, FindOptionsWhere, ILike, In } from 'typeorm';
 import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { LastValueInterval, PerformanceBuilder } from '@xormon/service/metrics/PerformanceBuilder';
-import { ClassKey } from '@xormon/common/constants/class.constants';
-import { StorageMapping } from '@xormon/entity/storageMapping.entity';
+import { ClassKey } from '@const/class.constants';
+import { StorageMapping } from '@entity/storageMapping.entity';
 import { handleTechnology } from './search.tool';
-import { HostCfg } from '@xormon/entity/hostcfg.entity';
-import { vendorsStorage } from '@xormon/common/constants/vendors.constants';
+import { HostCfg } from '@entity/hostcfg.entity';
+import { vendorsStorage } from '@const/vendors.constants';
 import { Request } from 'express';
 import { URL } from '../../menu/menu/URL';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
 
 export const ConfigurationTool: ToolDefinition = {
   NAME: 'configuration',
@@ -63,7 +63,7 @@ export const ConfigurationTool: ToolDefinition = {
     const vendors = items[0].subsystem === 'device'
       ? await getVendors(items)
       : {};
-    
+
     let response = `Configuration data: \n`;
     for (const item of items) {
       let values = '';
@@ -198,11 +198,11 @@ export const findItemByLabel = async (label: string, subsystem?: string): Promis
 
 export const findItemsByLabel = async (labels: string[], subsystem?: string): Promise<ObjectItem[]> => {
     //console.log(`Searching for items with label: ${labels.join(', ')}`);
-    
-    let { subsystems, hwType, _class } = subsystem 
+
+  let { subsystems, hwType, _class } = subsystem
       ? handleTechnology(subsystem, undefined)
       : { subsystems: undefined, hwType: undefined, _class: undefined };
-  
+
     let findOptions: FindOptionsWhere<ObjectItem>[] = [];
     for (const label of labels) {
       findOptions.push({
@@ -213,7 +213,7 @@ export const findItemsByLabel = async (labels: string[], subsystem?: string): Pr
         subsystem: subsystems?.length > 0 ? In(subsystems) : undefined, // add some logic for exclude subsystems
       });
     }
-    
+
     return await getDataSource()
       .getRepository(ObjectItem)
       .find({

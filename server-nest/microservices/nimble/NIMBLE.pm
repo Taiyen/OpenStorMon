@@ -79,7 +79,7 @@ sub collect {
   }
   elsif ($cfg->{'isKeyFile'} == 1 && defined $cfg->{'sshKeyFile'} && $cfg->{'sshKeyFile'} ne "") {
     $logger->info("Using SSH key '$cfg->{'sshKeyFile'}'");
-    $SSH = "ssh -i $cfg->{'sshKeyFile'}";
+    $SSH = "ssh -i " . Xormon::shell_quote( $cfg->{'sshKeyFile'} );
   }
   else {
     $logger->info("Using default SSH key");
@@ -491,29 +491,14 @@ sub save_timestamp {
       }
 
       # BLOCK SIZE
-      if ( Xormon::isdigit($io_rate) && Xormon::isdigit($data_rate) ) {
-        if ( $io_rate == 0 ) {
-          $block_size = 0;
-        }
-        else{
-          $block_size = Xormon::formatNumberByType("float4", ($data_rate / $io_rate));
-        }
+      if ( Xormon::isdigit($io_rate) && Xormon::isdigit($data_rate) && $io_rate != 0 ) {
+        $block_size = Xormon::formatNumberByType("float4", ($data_rate / $io_rate));
       }
-      if ( Xormon::isdigit($read_io) && Xormon::isdigit($read) ) {
-        if ( $read_io == 0 ) {
-          $block_size_r = 0;
-        }
-        else{
-          $block_size_r = Xormon::formatNumberByType("float4", ($read / $read_io));
-        }
+      if ( Xormon::isdigit($read_io) && Xormon::isdigit($read) && $read_io != 0 ) {
+        $block_size_r = Xormon::formatNumberByType("float4", ($read / $read_io));
       }
-      if ( Xormon::isdigit($write_io) && Xormon::isdigit($write) ) {
-        if ( $write_io == 0 ) {
-          $block_size_w = 0;
-        }
-        else{
-          $block_size_w = Xormon::formatNumberByType("float4", ($write / $write_io));
-        }
+      if ( Xormon::isdigit($write_io) && Xormon::isdigit($write) && $write_io != 0 ) {
+        $block_size_w = Xormon::formatNumberByType("float4", ($write / $write_io));
       }
 
       ### VOLUME-FOLDER
@@ -957,29 +942,14 @@ sub save_timestamp {
       $resp_t = Xormon::formatNumberByType("float4", ( $data{'perf'}{$timestamp_act}{'ARRAY'}{'resp_t'} / $io_rate ) );
     }
     # BLOCK SIZE
-    if ( Xormon::isdigit($io_rate) && Xormon::isdigit($data_rate) ) {
-      if ( $io_rate == 0 ) {
-        $block_size = 0;
-      }
-      else{
-        $block_size = Xormon::formatNumberByType("float4", ($data_rate / $io_rate));
-      }
+    if ( Xormon::isdigit($io_rate) && Xormon::isdigit($data_rate) && $io_rate != 0 ) {
+      $block_size = Xormon::formatNumberByType("float4", ($data_rate / $io_rate));
     }
-    if ( Xormon::isdigit($read_io) && Xormon::isdigit($read) ) {
-      if ( $read_io == 0 ) {
-        $block_size_r = 0;
-      }
-      else{
-        $block_size_r = Xormon::formatNumberByType("float4", ($read / $read_io));
-      }
+    if ( Xormon::isdigit($read_io) && Xormon::isdigit($read) && $read_io != 0 ) {
+      $block_size_r = Xormon::formatNumberByType("float4", ($read / $read_io));
     }
-    if ( Xormon::isdigit($write_io) && Xormon::isdigit($write) ) {
-      if ( $write_io == 0 ) {
-        $block_size_w = 0;
-      }
-      else{
-        $block_size_w = Xormon::formatNumberByType("float4", ($write / $write_io));
-      }
+    if ( Xormon::isdigit($write_io) && Xormon::isdigit($write) && $write_io != 0 ) {
+      $block_size_w = Xormon::formatNumberByType("float4", ($write / $write_io));
     }
 
     my $pool_key = Xormon::create_hash_key($cfg->{'hostcfg_id'} . "array_total"); $pool_key = lc($pool_key);
@@ -1814,7 +1784,8 @@ sub array_time {
     }
     $logger->info("Array DATE UTC: $date_utc");
 
-    my $utc_epoch = `date --date="$date_utc" +%s 2>&1`;
+    my $date_arg  = Xormon::shell_quote("--date=$date_utc");
+    my $utc_epoch = `date $date_arg +%s 2>&1`;
     chomp($utc_epoch);
 
     if ($utc_epoch !~ /^\d+$/) {
@@ -3364,7 +3335,7 @@ sub connection_test {
   my $test = Test->new($client);
 
   if ($cfg->{'isKeyFile'} == 1 && defined $cfg->{'sshKeyFile'} && $cfg->{'sshKeyFile'} ne "") {
-    $SSH = "ssh -i $cfg->{'sshKeyFile'}";
+    $SSH = "ssh -i " . Xormon::shell_quote( $cfg->{'sshKeyFile'} );
   }
 
   my @variables = ("hostcfg_id", "hostalias", "sshHost", "sshPort", "sshUsername", "isKeyFile", "arrayName");
@@ -3474,7 +3445,7 @@ sub connection_test {
   chomp($test_date_utc);
   push(@tz_rows, "ARRAY DATE UTC: $test_date_utc\n");
 
-  my $tz_cmd = "date --date=\"$test_date_utc\" +%s 2>&1";
+  my $tz_cmd = "date " . Xormon::shell_quote("--date=$test_date_utc") . " +%s 2>&1";
   my $tz_output = `$tz_cmd`;
   chomp($tz_output);
 
@@ -3542,16 +3513,19 @@ sub run_ssh_cmd {
 
     my $timeout = 300;
 
+    # every value is quoted and "--" ends ssh options, so nothing from the device config or array output reaches the local shell
+    my $ssh_cmd = "$SSH -p " . Xormon::shell_quote($ssh_port) . " -- " . Xormon::shell_quote("$user\@$storage_ip") . " " . Xormon::shell_quote($cmd);
+
     eval {
       # Set alarm
       my $act_time = localtime();
       local $SIG{ALRM} = sub { die "$act_time: died in SIG ALRM"; };
       alarm($timeout);
 
-      @output = `$SSH $user\@$storage_ip -p $ssh_port "$cmd" 2>&1`;
+      @output = `$ssh_cmd 2>&1`;
       #print "out @output\n";
       if ( exists $cfg->{'debug'} && $cfg->{'debug'} eq "1" ) {
-        $logger->info("$SSH $user\@$storage_ip -p $ssh_port \"$cmd\" 2>&1");
+        $logger->info("$ssh_cmd 2>&1");
         $logger->info("output:\n@output");
       }
 
@@ -3562,7 +3536,7 @@ sub run_ssh_cmd {
       if ( $@ =~ /died in SIG ALRM/ ) {
         my $act_time = localtime();
         $logger->error( "command timed out in eval after : $timeout seconds : " . __FILE__ . ":" . __LINE__ );
-        $logger->error( "SSH command failed: \"$SSH $user\@$storage_ip -p $ssh_port \"$cmd\" 2>&1\" : " . __FILE__ . ":" . __LINE__ );
+        $logger->error( "SSH command failed: \"$ssh_cmd 2>&1\" : " . __FILE__ . ":" . __LINE__ );
         @output = ();
       }
     }

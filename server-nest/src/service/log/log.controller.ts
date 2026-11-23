@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpException, HttpStatus, Param, Post, Query, Req, Res, StreamableFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { ApiBearerAuth, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { BasicResponseDTO, TextResponseDTO } from '@xormon/common/basicResponse.dto';
-import { AixLog, LogRequest, LogsResponseDTO, UILog, AgentLogsRequest, AgentLogRowsResponseDTO, AixAgentLogRowsResponseDTO } from '@xormon/common/log.dto';
+import { BasicResponseDTO, TextResponseDTO } from '@dto/basicResponse.dto';
+import { AixLog, LogRequest, LogsResponseDTO, UILog, AgentLogsRequest, AgentLogRowsResponseDTO, AixAgentLogRowsResponseDTO } from '@dto/log.dto';
 import { LogService } from './log.service';
 import { createReadStream } from 'fs';
 import { Dump } from '../configuration/Dump';

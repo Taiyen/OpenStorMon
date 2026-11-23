@@ -6,15 +6,20 @@ import {
   Req,
   HttpStatus,
   Get,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiTags, ApiConsumes, ApiBody, ApiResponse } from '@nestjs/swagger';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { XormonException } from '@xormon/exception/xormon.exception';
-import { BasicResponseDTO } from '@xormon/common/basicResponse.dto';
+import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import { App } from '@xormon/service/configuration/App';
 import { Settings } from '@xormon/service/configuration/Settings';
-import { PM2 } from '@xormon/service/configuration/PM2';
-import { CertificateResponseDTO } from '@xormon/common/certficate.dto';
+import { PM } from '@xormon/service/configuration/PM';
+import { CertificateResponseDTO } from '@dto/certficate.dto';
+import { AdminModifyGuard } from '@xormon/guard/adminModify.guard';
+import { Audit } from '@xormon/service/configuration/Audit';
+import { auditEventId } from '@entity/auditEvent.entity';
+import { Request } from 'express';
 
 const fs = require('fs');
 const { X509Certificate, createPrivateKey } = require('crypto');
@@ -32,7 +37,7 @@ export class CertificatePublicController {
   async getCertificate(): Promise<CertificateResponseDTO> {
     const { CERT_CRT, CERT_KEY } = await Settings.get({
       keys: ['CERT_CRT', 'CERT_KEY']
-    })
+    });
 
     if (!CERT_CRT || !CERT_KEY) {
       throw new XormonException('Certificate not found', HttpStatus.NOT_FOUND);
@@ -62,6 +67,7 @@ export class CertificatePublicController {
   }
 
   @Post()
+  @UseGuards(AdminModifyGuard)
   @UseInterceptors(
     FileFieldsInterceptor([
       { name: 'crt', maxCount: 1 },
@@ -85,11 +91,11 @@ export class CertificatePublicController {
     },
   })
   async saveCertificate(
+    @Req() request: Request,
     @UploadedFiles() files: {
       crt: Express.Multer.File[],
-      key: Express.Multer.File[]
-    }): Promise<BasicResponseDTO>
-  {
+      key: Express.Multer.File[];
+    }): Promise<BasicResponseDTO> {
     if (files.crt?.[0] && files.key?.[0]) {
       try {
         const crt = new X509Certificate(files.crt[0].buffer);
@@ -131,8 +137,10 @@ export class CertificatePublicController {
           CERT_CRT: `${App.CERT_FILES_PATH}/${crtFileName}`,
         });
 
+        await Audit.log(request, auditEventId.CERTIFICATE_ADD);
+
         console.warn('[Certificate] Certificate changed, application restart');
-        PM2.restartService('backend');
+        PM.restartService('backend');
 
         return {
           statusCode: HttpStatus.CREATED,

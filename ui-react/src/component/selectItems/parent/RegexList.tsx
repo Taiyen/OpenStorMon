@@ -1,6 +1,6 @@
 import { DeleteOutlined, EyeOutlined } from "@ant-design/icons";
 import { ParentRegex } from "@dto/customGroup.dto";
-import { Button, Form, Input } from "antd";
+import { Button, Form, Input, Space } from "antd";
 import { useContext } from "react";
 import { XmSelect } from "src/component/select/XmSelect";
 import { GLOB } from "src/util/Glob";
@@ -55,27 +55,25 @@ function RegexList({ parentTypes }: { parentTypes: Option[] }) {
             {regexItems.map(({ key, name }) => {
               const regex = getValue<ParentRegex>(['parents', 'regex', name]);
               return <span className="xm-regex-item xm-parent" key={`parent-regex-list-${key}`}>
-                <Input.Group
-                  compact
+                <Space.Compact
+                  block
                   className={invalidBaseProps || regex.regex.length < 2 || !regex.subsystem ? 'xm-disabled-input' : 'xm-enable-input'}
                 >
+                  <Form.Item name={[name, 'subsystem']} help={<></>} rules={[{ required: true }]}>
+                    <XmSelect
+                      placeholder='subsystem'
+                      size='small'
+                      options={parentTypes}
+                      onChange={filterByParents}
+                      className={regex.subsystem && 'xm-subsystem-selected'}
+                      ignoreReadonly
+                    />
+                  </Form.Item>
                   <Form.Item name={[name, 'regex']} help={<></>} rules={[{ required: true }, validatePattern]}>
                     <Input
                       size="small"
                       disabled={!regex.subsystem}
                       onChange={handleRegexChange(regex.subsystem)}
-                      addonBefore={
-                        <Form.Item name={[name, 'subsystem']} help={<></>} rules={[{ required: true }]}>
-                          <XmSelect
-                            placeholder='subsystem'
-                            size='small'
-                            options={parentTypes}
-                            onChange={filterByParents}
-                            className={regex.subsystem && 'xm-subsystem-selected'}
-                            ignoreReadonly
-                          />
-                        </Form.Item>
-                      }
                     />
                   </Form.Item>
                   <Button
@@ -84,7 +82,7 @@ function RegexList({ parentTypes }: { parentTypes: Option[] }) {
                     onClick={!(invalidBaseProps || regex.regex.length < 2 || !regex.subsystem) ? handlePreviewItem(regex.regex, regex.subsystem) : undefined}
                     icon={<EyeOutlined />}
                   />
-                </Input.Group>
+                </Space.Compact>
                 <Button
                   size="small"
                   className={readonly || invalidBaseProps || getValue<ParentRegex[]>(['parents', 'regex'])?.length < 2 ? 'xm-disabled-delete' : 'hover-danger'}

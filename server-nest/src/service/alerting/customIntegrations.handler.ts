@@ -1,5 +1,5 @@
 import { Injectable, OnApplicationShutdown } from "@nestjs/common";
-import { PROTO } from "@xormon/common/hostcfgs/hostcfgData.types";
+import { PROTO } from "@common/hostcfgs/hostcfgData.types";
 import { RequestBuilder, RequestMethod, RequestResponse } from "@xormon/request/request.builder";
 import { App } from "@xormon/service/configuration/App";
 import { LoggerFactory } from "@xormon/service/log/WinstonLogger";

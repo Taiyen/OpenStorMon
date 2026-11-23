@@ -1,7 +1,7 @@
 import { Modal, ModalFuncProps } from 'antd';
 import { useCallback, useContext, useEffect, useRef } from 'react';
-import type { Navigator } from 'react-router-dom';
-import { UNSAFE_NavigationContext as NavigationContext } from 'react-router-dom';
+import type { Navigator } from 'react-router';
+import { UNSAFE_NavigationContext as NavigationContext } from 'react-router';
 import { GLOB } from "src/util/Glob";
 
 interface ConfirmExitOptions {
@@ -40,10 +40,17 @@ const ConfirmExitManager = {
   },
 };
 
+/**
+ * Opens the same "Exit without saving?" confirm as usePrompt, for in-page exits the router does not see.
+ * @returns true when the user chose to leave
+ */
+export const confirmExit = (message: string, modalProps?: Partial<ModalFuncProps>): Promise<boolean> =>
+  ConfirmExitManager.open(message, modalProps);
+
 let isNavigatorPatched = false;
 function useConfirmExit(confirmExit: () => Promise<boolean>, when = true): void {
   const { navigator } = useContext(NavigationContext);
-  const originalPushRef = useRef<typeof navigator.push>();
+  const originalPushRef = useRef<typeof navigator.push>(undefined);
 
   useEffect(() => {
     if (!when || isNavigatorPatched) return;
@@ -81,8 +88,10 @@ export function usePrompt({ message, modalProps = {} }: ConfirmExitOptions, when
     if (when) {
       const handleBeforeUnload = (event: BeforeUnloadEvent) => {
         event.preventDefault();
-        event.returnValue = message;
-        return message;
+        // required for older browsers
+        // eslint-disable-next-line @typescript-eslint/no-deprecated
+        event.returnValue = '';
+        return message; // ignored anyway
       };
 
       window.addEventListener('beforeunload', handleBeforeUnload);

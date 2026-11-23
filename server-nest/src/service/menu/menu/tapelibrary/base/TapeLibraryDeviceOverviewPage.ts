@@ -1,15 +1,15 @@
 import { TapeLibraryPage } from './TapeLibraryPage';
-import { Tab, Box, TextBox } from '@xormon/common/pageResponse.dto';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
 import { Request } from 'express';
 import { Summary } from '@xormon/service/menu/menu/Summary';
 import { DriveGanttTable, DriveGanttGroup } from '@xormon/service/menu/menu/DriveGanttTable';
 import { Table } from '@xormon/service/menu/menu/Table';
 import { TabFactory, MPDefault } from '@xormon/service/menu/menu/TabFactory';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { ClassKey } from '@const/class.constants';
 import { Color } from '@const/color.constants';
-import { BOX_TYPE, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
+import { BOX_TYPE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
 import { TapeLibraryRepository } from '../repositories/TapeLibraryRepository';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { RootFolderResolver } from '../utils/RootFolderResolver';
 import { User } from '@xormon/service/users/User';
 import { URL } from '@xormon/service/menu/menu/URL';
@@ -161,7 +161,7 @@ export abstract class TapeLibraryDeviceOverviewPage extends TapeLibraryPage {
         [
           {
             metric: 'drives_total',
-            color: Color.metric.data.capacity.total,
+            color: Color.metric.total,
             default: MPDefault.LINE,
             label: 'Total Drives'
           },
@@ -172,7 +172,7 @@ export abstract class TapeLibraryDeviceOverviewPage extends TapeLibraryPage {
             label: 'Used Drives'
           }
         ],
-        'Drive count statistics over time - total drives vs drives with cartridges'
+        { label: 'Drive count statistics over time - total drives vs drives with cartridges' }
       );
 
       // Get generated tabs

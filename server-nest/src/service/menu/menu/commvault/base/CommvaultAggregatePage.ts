@@ -1,6 +1,6 @@
 import { CommvaultPage } from './CommvaultPage';
-import { Tab, Box, TableBox, TextBox } from '@xormon/common/pageResponse.dto';
-import { BOX_TYPE, TABLE_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
+import { Tab, Box, TableBox, TextBox } from '@dto/pageResponse.dto';
+import { BOX_TYPE, TABLE_STYLE_CLASS } from '@const/pageResponse.constants';
 import { Request } from 'express';
 import { Table, ITableColumn } from '../../Table';
 import { URL } from '../../URL';
@@ -8,7 +8,7 @@ import { CommvaultConfigurationHelper } from '../helpers/CommvaultConfigurationH
 import { CommvaultTransformHelper } from '../helpers/CommvaultTransformHelper';
 import { determineStatusFromString, getStatusOrder } from '../helpers/CommvaultHealthStatusHelper';
 import { TabFactory, MPDefault } from '../../TabFactory';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { ClassKey } from '@const/class.constants';
 import { getMetricSetForSubsystem } from '../config/metrics';
 import { hasItemPages, jobsCategories } from '../config/menu.config.v2';
 
@@ -228,17 +228,13 @@ export class CommvaultAggregatePage extends CommvaultPage {
               tabConfig.title,
               metricObj,
               (metricConfig as any).overrideInterval,
-              tabConfig.title,
-              undefined,
-              shouldAggregate
+              { label: tabConfig.title, setAggregated: shouldAggregate }
             );
           } else {
             tabFactory.addTab(
               tabConfig.title,
               metricObj,
-              undefined,
-              undefined,
-              shouldAggregate
+              { setAggregated: shouldAggregate }
             );
           }
         } else {
@@ -267,17 +263,13 @@ export class CommvaultAggregatePage extends CommvaultPage {
               tabConfig.title,
               metrics,
               customInterval,
-              tabConfig.title,
-              undefined,
-              shouldAggregate
+              { label: tabConfig.title, setAggregated: shouldAggregate }
             );
           } else {
             tabFactory.addTab(
               tabConfig.title,
               metrics,
-              undefined,
-              undefined,
-              shouldAggregate
+              { setAggregated: shouldAggregate }
             );
           }
         }

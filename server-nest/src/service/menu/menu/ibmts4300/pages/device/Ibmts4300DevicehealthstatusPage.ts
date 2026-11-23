@@ -1,8 +1,8 @@
 import { AbstractDeviceHealthStatusPage } from '../../../tapelibrary/base/AbstractDeviceHealthStatusPage';
-import { Tab, Box } from '@xormon/common/pageResponse.dto';
+import { Tab, Box } from '@dto/pageResponse.dto';
 import { Request } from 'express';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { Table } from '../../../Table';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { Table } from '@menu/menu/Table';
 import { TapeLibraryEventsPage } from '../../../tapelibrary/pages/events/TapeLibraryEventsPage';
 
 /**

@@ -1,15 +1,15 @@
-import { BOX_TYPE, TEXT_STYLE_CLASS } from '@xormon/common/constants/pageResponse.constants';
+import { BOX_TYPE, TEXT_STYLE_CLASS } from '@const/pageResponse.constants';
 import {
   Box,
   TextBox,
-} from '@xormon/common/pageResponse.dto';
+} from '@dto/pageResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { metricTypes } from '@xormon/service/metrics/Definitions';
-import { Subsystem } from '@xormon/entity/subsystem.entity';
+import { Subsystem } from '@entity/subsystem.entity';
 import { PerformanceTable, PTGroup } from '../PerformanceTable';
 import { isFortigateGraphTrafficPort } from './FortigateSummarySupport';
 

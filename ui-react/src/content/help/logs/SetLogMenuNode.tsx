@@ -3,7 +3,7 @@ import { TextResponseDTO } from "@dto/basicResponse.dto";
 import { LogItem, LogsResponseDTO } from "@dto/log.dto";
 import axios, { AxiosError } from "axios";
 import { useEffect, useState } from "react";
-import { useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router';
 import { useAppGlobStore } from "src/appGlobalStore";
 import { RoutePath } from 'src/data/Routes';
 import { menuItemsRight } from 'src/data/menu-items';

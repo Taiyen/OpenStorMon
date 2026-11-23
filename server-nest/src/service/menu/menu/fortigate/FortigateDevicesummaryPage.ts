@@ -1,9 +1,9 @@
-import { BOX_TYPE } from '@xormon/common/constants/pageResponse.constants';
-import { Page, SummaryBox, SyncGraphBox, Tab } from '@xormon/common/pageResponse.dto';
+import { BOX_TYPE } from '@const/pageResponse.constants';
+import { Page, SummaryBox, SyncGraphBox, Tab } from '@dto/pageResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { LanSimplePage } from '../Lan';
 import { Summary } from '../Summary';
 import { FortigateSummaryWanTable } from './FortigateSummaryWanTable';

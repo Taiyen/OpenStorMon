@@ -1,7 +1,7 @@
 import { DeleteOutlined, EyeOutlined } from "@ant-design/icons";
 import { ItemGroupPreview } from "@dto/architecture.dto";
 import { ValidatorRule } from '@rc-component/form/es/interface';
-import { Button, Form, Input } from "antd";
+import { Button, Form, Space } from "antd";
 import { useContext, useEffect, useRef } from "react";
 import { XmInput } from "src/component/input/XmInput";
 import { GLOB } from "src/util/Glob";
@@ -24,7 +24,7 @@ function RegexList({ formItemName = ['regex'] }: Props) {
   const [showModal, contextHolder] = usePreviewModal();
 
   const items = formItemName.includes('exclude') ? getValue<RuleGroup['exclude']['regex']>(['exclude', 'regex']) : getValue<RuleGroup['regex']>('regex');
-  const init = useRef<() => void>();
+  const init = useRef<() => void>(undefined);
 
   useEffect(() => {
     init.current?.();
@@ -85,26 +85,30 @@ function RegexList({ formItemName = ['regex'] }: Props) {
         return <>
           <div className="xm-rule-filter-regex">
             {regexItems?.map(({ key, name }) => {
-              const regex = formItemName.includes('exclude') ?
-                getValue<ArrayElement<RuleGroup['exclude']['regex']>>(['exclude', 'regex', name]) :
-                getValue<ArrayElement<RuleGroup['regex']>>(['regex', name]);
-
               return <span className="xm-regex-item" key={`regex-list-${key}`}>
-                <Input.Group compact className={!regex.length || !subsystem ? 'xm-disabled-input' : 'xm-enable-input'}>
-                  <Form.Item name={name} rules={[{ required: true, message: 'Please enter Regex!' }, validatePattern]}>
-                    <XmInput size="small" data-testid="regex-input" />
-                  </Form.Item>
-                  <Button
-                    disabled={!regex.length || !subsystem || !isPatternValid(regex)}
-                    size="small"
-                    onClick={!(!regex.length || !subsystem) ? handlePreview(regex) : undefined}
-                    icon={<EyeOutlined />}
-                  />
-                </Input.Group>
+                <Form.Item shouldUpdate noStyle>
+                  {() => {
+                    const regex = formItemName.includes('exclude') ?
+                      getValue<ArrayElement<RuleGroup['exclude']['regex']>>(['exclude', 'regex', name]) :
+                      getValue<ArrayElement<RuleGroup['regex']>>(['regex', name]);
+
+                    return <Space.Compact block className={!regex.length || !subsystem ? 'xm-disabled-input' : 'xm-enable-input'}>
+                      <Form.Item name={name} rules={[{ required: true, message: 'Please enter Regex!' }, validatePattern]}>
+                        <XmInput size="small" data-testid="regex-input" />
+                      </Form.Item>
+                      <Button
+                        disabled={!regex.length || !subsystem || !isPatternValid(regex)}
+                        size="small"
+                        onClick={!(!regex.length || !subsystem) ? handlePreview(regex) : undefined}
+                        icon={<EyeOutlined />}
+                      />
+                    </Space.Compact>;
+                  }}
+                </Form.Item>
                 <Button
                   size="small"
-                  className={(readonly || (items.length < 2)) ? 'xm-disabled-delete' : 'hover-danger'}
-                  disabled={readonly || (items.length < 2)}
+                  className={(readonly || (regexItems.length < 2)) ? 'xm-disabled-delete' : 'hover-danger'}
+                  disabled={readonly || (regexItems.length < 2)}
                   type='link'
                   title='Remove rule'
                   icon={<DeleteOutlined onClick={() => remove(name)} />}

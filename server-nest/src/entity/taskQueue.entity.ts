@@ -1,4 +1,4 @@
-import { TaskStatus } from '@xormon/common/constants/taskQueue.constants';
+import { TaskStatus } from '@const/taskQueue.constants';
 import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn } from 'typeorm';
 
 @Entity({ name: 'task_queue', synchronize: false, schema: "queue" })

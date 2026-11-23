@@ -124,6 +124,35 @@ export class Color {
     yellowMedium: '#ffe066',
   };
 
+  static graphColors = {
+    line: {
+      [Color.palette.black]: Color.palette.blackDark,
+      [Color.palette.blue]: Color.palette.blueDark,
+      [Color.palette.brown]: Color.palette.brownDark,
+      [Color.palette.cyan]: Color.palette.cyanDark,
+      [Color.palette.gray]: Color.palette.grayDark,
+      [Color.palette.green]: Color.palette.greenDark,
+      [Color.palette.khaki]: Color.palette.khakiDark,
+      [Color.palette.orange]: Color.palette.orangeDark,
+      [Color.palette.purple]: Color.palette.purpleDark,
+      [Color.palette.red]: Color.palette.redDark,
+      [Color.palette.yellow]: Color.palette.yellowDark,
+    },
+    area: {
+      [Color.palette.blackDark]: Color.palette.black,
+      [Color.palette.blueDark]: Color.palette.blue,
+      [Color.palette.brownDark]: Color.palette.brown,
+      [Color.palette.cyanDark]: Color.palette.cyan,
+      [Color.palette.grayDark]: Color.palette.gray,
+      [Color.palette.greenDark]: Color.palette.green,
+      [Color.palette.khakiDark]: Color.palette.khaki,
+      [Color.palette.orangeDark]: Color.palette.orange,
+      [Color.palette.purpleDark]: Color.palette.purple,
+      [Color.palette.redDark]: Color.palette.red,
+      [Color.palette.yellowDark]: Color.palette.yellow,
+    }
+  } as const;
+
   static metric = {
     primary: this.palette.redDark,
     secondary: this.palette.blueDark,
@@ -141,7 +170,7 @@ export class Color {
 
     used: this.palette.red,
     free: this.palette.green,
-    available: this.palette.blue,
+    available: this.palette.black,
     total: this.palette.black,
     freeArea: this.palette.green,
     usedArea: this.palette.red,
@@ -152,6 +181,7 @@ export class Color {
     cpu: {
       free: this.palette.green,
       used: this.palette.red,
+      system: this.palette.black,
       total: this.palette.blue,
       available: this.palette.black,
     },
@@ -159,7 +189,7 @@ export class Color {
       free: this.palette.green,
       used: this.palette.red,
       reserved: this.palette.orange,
-      total: this.palette.blue,
+      total: this.palette.black,
       swap: this.palette.blueDark,
       cache: this.palette.blueDark,
       available: this.palette.blackDark,
@@ -167,7 +197,7 @@ export class Color {
     swap: {
       free: this.palette.green,
       used: this.palette.red,
-      total: this.palette.blue,
+      total: this.palette.black,
       swap: this.palette.blueDark,
       available: this.palette.black,
     },
@@ -179,7 +209,7 @@ export class Color {
       capacity: {
         free: this.palette.green,
         used: this.palette.red,
-        total: this.palette.blue,
+        total: this.palette.black,
         available: this.palette.black,
       },
       latency: {
@@ -286,6 +316,7 @@ export class Color {
       unloading: '#9b59b6',
       cleaning: '#e67e22',
       locating: '#3498db',
+      ejected: '#3498db',
       rewinding: '#3498db',
       reading: '#e74c3c',
       writing: '#c0392b',
@@ -356,6 +387,7 @@ export class Color {
         low: '#d4edda', // Light green - low imbalance
         medium: '#fff3cd', // Light yellow - medium imbalance
         high: '#ffeaa7', // Light red - high imbalance
+        veryHigh: '#fab1a0', // Light red - very high imbalance
       }
     },
 
@@ -474,6 +506,9 @@ export class Color {
       hLine: '#a5a5a5',
       vLine: '#a5a5a5',
     },
+    vega: {
+      highlight: '#85C5A6',
+    },
     thermometer: {
       critical: {
         bar: '#e74c3c',
@@ -488,6 +523,20 @@ export class Color {
         text: '#ffffff'
       }
     }
+  } as const;
+
+  static alerting = {
+    severity: {
+      undefined: Color.health.undefined,
+      info: Color.health.unknown,
+      minor: '#DDD540',
+      warning: Color.health.warning,
+      major: '#E56A1D',
+      critical: Color.health.critical,
+    },
+    ok: Color.palette.greenDark,
+    triggered: Color.health.critical,
+    limit: Color.palette.black,
   } as const;
 
   static taskServer = {
@@ -531,7 +580,7 @@ export class Color {
       capacity: {
         unused: Color.palette.red,
         used: Color.palette.green,
-        available: Color.palette.blue,
+        available: Color.palette.black,
         logSpace: Color.palette.orange,
       },
       agents: {
@@ -976,9 +1025,25 @@ export class Color {
     generic: Color.palette.redDark,
   } as const;
 
+  static juniper = {
+    throughput: {
+      in: Color.metric.network.throughput.read,
+      out: Color.metric.network.throughput.write,
+    },
+    cpu: {
+      user: Color.palette.yellow,
+      system: Color.palette.blue,
+      background: Color.palette.orange,
+      interrupt: Color.palette.purple,
+      idle: Color.palette.green,
+      usage: Color.palette.redDark,
+    },
+  } as const;
+
   static table = {
     background: {
       default: Color.palette.red,
+      differs: '#f8d7da',
     }
   } as const;
 
@@ -986,7 +1051,7 @@ export class Color {
     metric: {
       memory: {
         free: Color.palette.red,
-        total: Color.palette.green,
+        total: Color.palette.black,
         target: Color.palette.blue,
         reserved: Color.palette.orange,
       },
@@ -1082,7 +1147,7 @@ export class Color {
       capacity: {
         unused: Color.palette.red,
         used: Color.palette.green,
-        available: Color.palette.blue,
+        available: Color.palette.black,
         logSpace: Color.palette.orange,
       },
       query: {
@@ -1142,7 +1207,7 @@ export class Color {
       coreIbmi: Color.palette.blue,
       baseCoreIbmi: Color.palette.black,
       coreOtherLinux: Color.palette.orange,
-      coreVios: Color.palette.orange,
+      coreVios: Color.palette.blue,
       baseCoreLinuxvios: Color.palette.black,
       coreRhel: Color.palette.red,
       baseCoreRhel: Color.palette.black,
@@ -1254,11 +1319,12 @@ export class Color {
     metrics: {
       cpu: {
         used: Color.palette.redDark,
-        total: Color.palette.blueDark,
+        total: Color.palette.blackDark,
       },
       memory: {
         used: Color.palette.redDark,
-        total: Color.palette.blueDark,
+        sys: Color.palette.blueDark,
+        total: Color.palette.blackDark,
         vme: {
           used: Color.palette.red,
           free: Color.palette.green,

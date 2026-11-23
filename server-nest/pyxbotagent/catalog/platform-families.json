@@ -1,0 +1,142 @@
+[
+ {
+  "family": "cohesity",
+  "members": [
+   "cohesity",
+   "netbackup"
+  ],
+  "names": {
+   "cohesity": "Cohesity",
+   "netbackup": "Cohesity (Veritas) NetBackup"
+  },
+  "source": "ng-health-declaration.json labels; siblings where one display name begins with the other, case aside (the family rule of the current tools' also_platforms)"
+ },
+ {
+  "family": "ibmcloud",
+  "members": [
+   "ibmcloud",
+   "ibmcoss"
+  ],
+  "names": {
+   "ibmcloud": "IBM Cloud",
+   "ibmcoss": "IBM Cloud Object Storage System"
+  },
+  "source": "ng-health-declaration.json labels; siblings where one display name begins with the other, case aside (the family rule of the current tools' also_platforms)"
+ },
+ {
+  "family": "linux",
+  "members": [
+   "as400",
+   "linux"
+  ],
+  "names": {
+   "as400": "OS Agent (IBM i)",
+   "linux": "OS Agent"
+  },
+  "source": "ng-health-declaration.json labels; siblings where one display name begins with the other, case aside (the family rule of the current tools' also_platforms)"
+ },
+ {
+  "family": "netapp",
+  "members": [
+   "ds5k",
+   "netapp",
+   "solidfire"
+  ],
+  "names": {
+   "ds5k": "NetApp E-series",
+   "netapp": "NetApp",
+   "solidfire": "NetApp SolidFire"
+  },
+  "source": "ng-health-declaration.json labels; siblings where one display name begins with the other, case aside (the family rule of the current tools' also_platforms)"
+ },
+ {
+  "family": "oceanstor",
+  "members": [
+   "oceanstor",
+   "oceanstornas",
+   "oceanstorpacific",
+   "oceanstorpacificnas"
+  ],
+  "names": {
+   "oceanstor": "Huawei OceanStor",
+   "oceanstornas": "Huawei OceanStorNAS",
+   "oceanstorpacific": "Huawei OceanStorPacific",
+   "oceanstorpacificnas": "Huawei OceanstorPacificNAS"
+  },
+  "source": "ng-health-declaration.json labels; siblings where one display name begins with the other, case aside (the family rule of the current tools' also_platforms)"
+ },
+ {
+  "family": "pure",
+  "members": [
+   "pure",
+   "pureblade"
+  ],
+  "names": {
+   "pure": "PureStorage",
+   "pureblade": "PureStorage Blade"
+  },
+  "source": "ng-health-declaration.json labels; siblings where one display name begins with the other, case aside (the family rule of the current tools' also_platforms)"
+ },
+ {
+  "family": "sanbrcd",
+  "members": [
+   "sanbrcd",
+   "sanbrcdrestapi"
+  ],
+  "names": {
+   "sanbrcd": "SAN Brocade",
+   "sanbrcdrestapi": "SAN Brocade REST API"
+  },
+  "source": "ng-health-declaration.json labels; siblings where one display name begins with the other, case aside (the family rule of the current tools' also_platforms)"
+ },
+ {
+  "family": "truenas",
+  "members": [
+   "truenas",
+   "truenascale"
+  ],
+  "names": {
+   "truenas": "TrueNAS",
+   "truenascale": "TrueNAS"
+  },
+  "source": "ng-health-declaration.json labels; siblings where one display name begins with the other, case aside (the family rule of the current tools' also_platforms)"
+ },
+ {
+  "family": "veeam",
+  "members": [
+   "veeam",
+   "veeambr"
+  ],
+  "names": {
+   "veeam": "Veeam B&R",
+   "veeambr": "Veeam B&R 13"
+  },
+  "source": "ng-health-declaration.json labels; siblings where one display name begins with the other, case aside (the family rule of the current tools' also_platforms)"
+ },
+ {
+  "family": "vmware",
+  "members": [
+   "tanzu",
+   "vmware"
+  ],
+  "names": {
+   "tanzu": "VMware Tanzu",
+   "vmware": "VMware"
+  },
+  "source": "ng-health-declaration.json labels; siblings where one display name begins with the other, case aside (the family rule of the current tools' also_platforms)"
+ },
+ {
+  "family": "vnx",
+  "members": [
+   "vnx",
+   "vnxe",
+   "vnxf"
+  ],
+  "names": {
+   "vnx": "EMC VNX",
+   "vnxe": "EMC VNXe",
+   "vnxf": "EMC VNXF"
+  },
+  "source": "ng-health-declaration.json labels; siblings where one display name begins with the other, case aside (the family rule of the current tools' also_platforms)"
+ }
+]

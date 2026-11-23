@@ -11,6 +11,7 @@ import { MorpheusClusterSummaryPage } from '../pages/item/MorpheusClusterSummary
 import { MorpheusHostDetailPage } from '../pages/item/MorpheusHostDetailPage';
 import { MorpheusHeatmapPage } from '../pages/device/MorpheusHeatmapPage';
 import { MorpheusTopPage } from '../pages/device/MorpheusTopPage';
+import { MorpheusVmperformancePage } from '../pages/device/MorpheusVmperformancePage';
 import { MorpheusCloudTopPage } from '../pages/device/MorpheusCloudTopPage';
 import { MorpheusCloudHostTopPage } from '../pages/device/MorpheusCloudHostTopPage';
 import { MorpheusClustersTotalsPage } from '../pages/totals/MorpheusClustersTotalsPage';
@@ -44,6 +45,7 @@ export const morpheusPageTypes: Record<string, new (...args: unknown[]) => unkno
   'cluster-storage-totals': MorpheusClusterStorageTotalsPage,
   heatmap: MorpheusHeatmapPage,
   top: MorpheusTopPage,
+  'vm-performance': MorpheusVmperformancePage,
   'cloud-top': MorpheusCloudTopPage,
   'cloud-host-top': MorpheusCloudHostTopPage,
   graph: MorpheusGraphPage,

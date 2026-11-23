@@ -1,7 +1,7 @@
 import { TapeLibraryPage } from '../../../tapelibrary/base/TapeLibraryPage';
-import { Tab, Box } from '@xormon/common/pageResponse.dto';
+import { Tab, Box } from '@dto/pageResponse.dto';
 import { Request } from 'express';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { Summary } from '@xormon/service/menu/menu/Summary';
 
 /**

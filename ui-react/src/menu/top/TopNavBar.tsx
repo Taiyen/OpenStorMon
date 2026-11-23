@@ -3,7 +3,7 @@ import { PresetStatusColorType } from 'antd/es/_util/colors';
 import { ItemType, MenuItemType } from "antd/es/menu/interface";
 import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { FaCaretRight } from 'react-icons/fa';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router';
 import { useAppGlobStore } from 'src/appGlobalStore';
 import ErrorBoundary from 'src/content/errorBoundary/ErrorBoundary';
 import { SearchBar, useSearchStore } from 'src/content/search';
@@ -45,7 +45,6 @@ function removeTreeOnly(nodes: MenuNode[]): MenuNode[] {
 
 function TopNavBar() {
   const info = useAppGlobStore(s => s.info);
-  const showMenu = useAppGlobStore(s => s.showMenu);
   const topMenuSelectedKeys = useAppGlobStore(s => s.topMenuSelectedKeys);
   const topMenu = useAppGlobStore(s => s.topMenu);
   const isMobile = useAppGlobStore(s => s.isMobile);
@@ -57,7 +56,11 @@ function TopNavBar() {
   const defaultTopKey = useMemo(() => {
     if (location.pathname.startsWith(RoutePath.SEARCH)) return RoutePath.SEARCH;
     if (location.pathname.startsWith(RoutePath.PROFILE)) return RoutePath.PROFILE;
-    if (location.pathname.startsWith(RoutePath.SETTINGS)) return RoutePath.SETTINGS;
+    if (location.pathname.startsWith(RoutePath.SETTINGS)
+      || location.pathname.startsWith(RoutePath.ALERTING)
+      || location.pathname.startsWith(RoutePath.EXPORTER)
+      || location.pathname.startsWith(RoutePath.REPORTER)
+      || location.pathname.startsWith(RoutePath.EVENTS)) return RoutePath.SETTINGS;
     return undefined;
   }, [location.pathname]);
   const limit = useWebSocketLicense();
@@ -201,7 +204,7 @@ function TopNavBar() {
 
   const filterMenu = (nodes: MenuNode[]) => {
     return nodes.filter(mn => (!mn.notInDemo || !info?.backend?.demo)
-      && (!mn.notInProduction || !info?.backend?.production)
+      && (!mn.notInProduction || !info?.backend?.production && import.meta.env.VITE_LEGACY !== 'true')
       && (!mn.notOnDocker || !info?.backend?.docker)
       && (!mn.adminOnly || GLOB.userInfo.isAdmin)
       && (!mn.managerOnly || GLOB.userInfo.isManager || GLOB.userInfo.isAdmin)
@@ -237,7 +240,7 @@ function TopNavBar() {
   }, [topMenuSelectedKeys]);
 
   return (
-    showMenu && <nav className='xm-top-menu'>
+    <nav className='xm-top-menu'>
       {isMobile && !!menuItemsFetched.length && (
         <HamburgerMenuButton openLeftMenu={true} />
       )}

@@ -1,13 +1,15 @@
-import { Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { MenuItem } from '@xormon/common/menuResponse.dto';
-import { CreateGroupFolder, StorageGroupDTO } from '@xormon/common/storageGroups.dto';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { StorageGroup } from '@xormon/entity/storageGroup.entity';
-import { StorageGroupDevice } from '@xormon/entity/storageGroupDevice.entity';
-import { GroupFolder } from '@xormon/entity/groupFolder.entity';
-import { StorageGroupRegex } from '@xormon/entity/storageGroupRegex.entity';
-import { In, IsNull, Repository } from 'typeorm';
+import { XormonException } from '@xormon/exception/xormon.exception';
+import { ACLCheck } from '@xormon/service/acl/ACLCheck';
+import { MenuItem } from '@dto/menuResponse.dto';
+import { CreateGroupFolder, StorageGroupDTO } from '@dto/storageGroups.dto';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { StorageGroup } from '@entity/storageGroup.entity';
+import { StorageGroupDevice } from '@entity/storageGroupDevice.entity';
+import { GroupFolder } from '@entity/groupFolder.entity';
+import { StorageGroupRegex } from '@entity/storageGroupRegex.entity';
+import { In, IsNull, Not, Raw, Repository } from 'typeorm';
 import { validate } from 'uuid';
 
 @Injectable()
@@ -89,10 +91,29 @@ export class StorageGroupService {
     }))?.path;
   }
 
+  private async assertUniqueLabel(label: string, group_folder_id: string, group_id: number, user_id: number, storage_group_id?: string) {
+    const location = group_folder_id
+      ? { group_folder_id }
+      : group_id
+        ? { group_folder_id: IsNull(), group_id }
+        : { group_folder_id: IsNull(), group_id: IsNull(), user_id };
+    const duplicate = await this.storageGroupsRepository.exists({
+      where: {
+        ...location,
+        label: Raw(alias => `LOWER(TRIM(${alias})) = LOWER(TRIM(:label))`, { label }),
+        storage_group_id: storage_group_id ? Not(storage_group_id) : undefined,
+      }
+    });
+    if (duplicate) {
+      throw new XormonException('Storage group with this name already exists in this folder', HttpStatus.CONFLICT);
+    }
+  }
+
   async saveStorageGroup(storage_group: StorageGroupDTO, user_id?: number) {
 
     const folder = validate(storage_group.group_folder_id) ? await this.getFolder(storage_group.group_folder_id) : null;
     const group_id = storage_group.group_id ? storage_group.group_id : folder ? folder.group_id : null;
+    await this.assertUniqueLabel(storage_group.label, folder ? storage_group.group_folder_id : null, group_id, user_id);
     const sgroup = await this.storageGroupsRepository.save({
       label: storage_group.label,
       description: storage_group.description,
@@ -125,10 +146,12 @@ export class StorageGroupService {
     return await this.getStorageGroup(sgroup.storage_group_id);
   }
 
-  async updateStorageGroup(storage_group_id: string, storage_group: Partial<StorageGroupDTO>, user_id: number) {
+  async updateStorageGroup(storage_group_id: string, storage_group: Partial<StorageGroupDTO>, user_id: number, groupIds: number[]) {
 
     const folder = validate(storage_group.group_folder_id) ? await this.getFolder(storage_group.group_folder_id) : null;
     const group_id = storage_group.group_id ? storage_group.group_id : folder ? folder.group_id : null;
+    const label = storage_group.label ?? (await this.storageGroupsRepository.findOneBy({ storage_group_id }))?.label;
+    await this.assertUniqueLabel(label, folder ? storage_group.group_folder_id : null, group_id, user_id, storage_group_id);
 
     const sgroup = await this.storageGroupsRepository.save({
       storage_group_id: storage_group_id,
@@ -140,7 +163,10 @@ export class StorageGroupService {
     });
 
     if (storage_group.devices && storage_group.devices.length >= 1) {
-      const devices = await this.objectItemsRepository.find({ where: { subsystem: 'device', item_id: In(storage_group.devices) } });
+      const existingIds = (await this.storageGroupDevicesRepository.findBy({ storage_group_id: sgroup.storage_group_id })).map(device => device.item_id);
+      const visibleIds = new Set((await ACLCheck.filterMenuItems(groupIds, existingIds.map(item_id => ({ itemId: item_id }) as MenuItem))).map(item => item.itemId));
+      const hiddenIds = existingIds.filter(item_id => !visibleIds.has(item_id));
+      const devices = await this.objectItemsRepository.find({ where: { subsystem: 'device', item_id: In([...new Set([...storage_group.devices, ...hiddenIds])]) } });
       const sgroupDevices = devices.map((device) => {
         return {
           storage_group_id: sgroup.storage_group_id,
@@ -165,11 +191,11 @@ export class StorageGroupService {
     return await this.getStorageGroup(sgroup.storage_group_id);
   }
 
-  async checkStorageGroupOwner(storage_group_id: string, user_id: number) {
-    const sg = await this.storageGroupsRepository.findOneBy({
-      storage_group_id: storage_group_id,
-      user_id: user_id
-    })
+  async checkStorageGroupOwner(storage_group_id: string, user_id: number, groupIds: number[]) {
+    const sg = await this.storageGroupsRepository.findOneBy([
+      { storage_group_id: storage_group_id, user_id: user_id, group_id: IsNull() },
+      { storage_group_id: storage_group_id, group_id: In(groupIds) }
+    ])
     return sg ? true : false;
   }
 

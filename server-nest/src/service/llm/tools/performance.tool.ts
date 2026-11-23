@@ -1,13 +1,13 @@
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { sharedProperties, ToolDefinition } from './ToolDefinition';
 import { ILastMetricItem, IMetricItem, MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { LastValueInterval, PerformanceBuilder } from '@xormon/service/metrics/PerformanceBuilder';
 import { findItems } from './configuration.tool';
-import { IMetric } from '../../../common/architecture.dto';
+import { IMetric } from '@dto/architecture.dto';
 import { getDataSource } from '@xormon/config/dataSource';
 import { Any } from 'typeorm';
 import { handleInterval } from './top.tool';
-import { ExporterValuesEnum } from '@xormon/common/constants/exporter.constants';
+import { ExporterValuesEnum } from '@const/exporter.constants';
 
 export const PerformanceTool: ToolDefinition = {
   NAME: 'performance',

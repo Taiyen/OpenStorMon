@@ -1,10 +1,10 @@
 import { TapeLibraryChartGanttPage, ChartConfig } from './TapeLibraryChartGanttPage';
 import { Request } from 'express';
-import { Metric, FourGraphBox } from '@xormon/common/pageResponse.dto';
-import { CHART_TYPE } from '@xormon/common/constants/pageResponse.constants';
+import { Metric, FourGraphBox } from '@dto/pageResponse.dto';
+import { CHART_TYPE } from '@const/pageResponse.constants';
 import { TabFactory, MPDefault } from '../../TabFactory';
-import { ClassKey } from '@xormon/common/constants/class.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { Color } from '@const/color.constants';
 
 /**
@@ -78,7 +78,7 @@ export abstract class TapeLibraryDrivesChartGanttPage extends TapeLibraryChartGa
       // Add cartridge status tab
       tabFactory.addTab("Cartridge Status",
         { metric: "drive_has_cartridge", color: Color.metric.primary, default: MPDefault.LINE },
-        "Cartridge Status", undefined, true
+        { label: "Cartridge Status", setAggregated: true }
       );
 
       // Get the first tab (we only added one)

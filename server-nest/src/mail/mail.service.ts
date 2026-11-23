@@ -1,12 +1,9 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { SettingKey } from '@xormon/common/settings.dto';
-import { Alerting } from '@xormon/entity/alerting.entity';
-import { PM2, PM2Message } from '@xormon/service/configuration/PM2';
 import { Settings } from '@xormon/service/configuration/Settings';
 import { logFormat } from '@xormon/service/log/Format';
-import handlebars from 'handlebars';
-import { join } from 'path';
 import * as winston from 'winston';
+import { PM } from "../service/configuration/PM";
 
 @Injectable()
 export class MailService implements OnModuleInit {
@@ -27,28 +24,28 @@ export class MailService implements OnModuleInit {
   constructor() {
   }
 
-  async handleTransportStatus (){
+  async handleTransportStatus() {
     const settings = await Settings.get({
       prefix: 'SMTP'
     });
-    if (this.isTransportSetUp()){
+    if (this.isTransportSetUp()) {
 
       if (settings['SMTP_HOST'] === undefined || settings['SMTP_HOST'].length <= 1) {
         this.destroyTransport();
       }
-      else if (this.transporter.host !== settings['SMTP_HOST']){
+      else if (this.transporter.host !== settings['SMTP_HOST']) {
         this.refreshTransport();
       }
 
-    }else{
+    } else {
       if (settings['SMTP_HOST'] !== undefined || settings['SMTP_HOST'].length > 1) {
         this.refreshTransport();
       }
     }
   }
 
-  public isTransportSetUp(){
-    if (this.transporter !== undefined){
+  public isTransportSetUp() {
+    if (this.transporter !== undefined) {
       return true;
     }
     return false;
@@ -59,13 +56,7 @@ export class MailService implements OnModuleInit {
       await this.refreshTransport();
     }
 
-    // listen
-    process.on('message', (data: PM2Message) => {
-      const parsed = PM2.parseMessage(data);
-      if (parsed.action === 'refresh-transport') {
-        this.refreshTransport(true);
-      }
-    });
+    PM.onAction('refresh-transport', () => this.refreshTransport(true));
   }
 
   async destroyTransport(): Promise<void> {
@@ -78,7 +69,7 @@ export class MailService implements OnModuleInit {
     });
 
     if (this.transporter === undefined) {
-      if(global.transporter){
+      if (global.transporter) {
         this.transporter = global.transporter;
       }
       else if (settings['SMTP_HOST'] && settings['SMTP_HOST'].length >= 1) {
@@ -115,7 +106,7 @@ export class MailService implements OnModuleInit {
             reject(error);
           }
         } else {
-          resolve()
+          resolve();
         }
       });
     });
@@ -127,9 +118,9 @@ export class MailService implements OnModuleInit {
         prefix: 'SMTP'
       });
     }
-    if(!change && global.transporter){
-        this.transporter = global.transporter;
-        return;
+    if (!change && global.transporter) {
+      this.transporter = global.transporter;
+      return;
     }
     try {
       if (settings['SMTP_HOST'] && settings['SMTP_HOST'].length >= 1) {
@@ -148,7 +139,7 @@ export class MailService implements OnModuleInit {
           tls: {
             rejectUnauthorized: false
           }
-        })
+        });
         global.transporter = this.transporter;
 
         this.transporter.verify((error, success) => {
@@ -175,7 +166,7 @@ export class MailService implements OnModuleInit {
 
   async send(mails: string[], subject: string, data: any, files: any[] = undefined, repeated: boolean = false, plainText?: string, settings?) {
 
-    if (mails.length < 1){
+    if (mails.length < 1) {
       throw new Error('SMTP no recipients defined');
     }
 
@@ -186,13 +177,13 @@ export class MailService implements OnModuleInit {
           attachments.push({
             path: file,
             contentDisposition: "attachment"
-          })
+          });
         }
       }
       try {
         const mailFromKey = SettingKey.SMTP.get('MAIL_FROM');
         if (settings === undefined) {
-          settings = await Settings.get( { keys: [mailFromKey] });
+          settings = await Settings.get({ keys: [mailFromKey] });
         }
         const mailFrom = settings[mailFromKey] ? settings[mailFromKey] : undefined;
 

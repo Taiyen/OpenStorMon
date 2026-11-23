@@ -77,7 +77,7 @@ func (c *LinuxNFSCollector) Collect() (model.MetricsCollection, []model.Architec
 		return collection, architectures, nil
 	}
 
-	output, err := utils.ExecuteCmdCommand("/usr/sbin/nfsiostat 30 2")	//30 for now... cos else it takes 2 minutes
+	output, err := utils.ExecuteCmdCommand("/usr/sbin/nfsiostat 30 2") //30 for now... cos else it takes 2 minutes
 
 	if strings.Contains(output, "No NFS") {
 		c.logger.Debug("No NFS mount points were found")

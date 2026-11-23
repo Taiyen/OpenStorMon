@@ -3,7 +3,7 @@ import { AxiosResponse } from "axios";
 import { PropsWithChildren, createContext } from "react";
 import useGetAllItemsRegex from "../hook/useGetAllItemsRegex";
 import { AdditionalPayload, ApiPrams } from "../XmRule";
-export type HwProps = Record<'cls' | 'subsystem' | 'hw_type', string>;
+export type HwProps = Record<'cls' | 'subsystem', string> & { hw_type?: string; }; // from v2.4 hwType added for LAN
 
 type IAllItemsContext = HwProps & {
   allItems: Item[];

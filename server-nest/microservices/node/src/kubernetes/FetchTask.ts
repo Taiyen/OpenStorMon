@@ -83,7 +83,7 @@ export class FetchTask extends Task {
         taskInfo.data.skipContainer,
         taskInfo.data.monitorAll
       );
-      const endpoints = [
+      const endpoints: { type: string; data: () => Promise<any>; async?: boolean; }[] = [
         { type: "namespace", data: () => kubernetesWrapper.getNamespaces() },
         { type: "deployment", data: () => kubernetesWrapper.getDeployments() },
         { type: "replicaset", data: () => kubernetesWrapper.getReplicaSets() },
@@ -93,9 +93,9 @@ export class FetchTask extends Task {
         { type: "daemonset", data: () => kubernetesWrapper.getDaemonSets() },
         { type: "node", data: () => kubernetesWrapper.getNodes() },
         { type: "pod", data: () => kubernetesWrapper.getPods() },
-        { type: "storageclass", data: () => kubernetesWrapper.getStorageClasses(), async: true },
-        { type: "persistentvolumeclaim", data: () => kubernetesWrapper.getPersistentVolumeClaims(), async: true },
-        { type: "persistentvolume", data: () => kubernetesWrapper.getPersistentVolumes(), async: true }
+        { type: "storageclass", data: () => kubernetesWrapper.getStorageClasses() },
+        { type: "persistentvolumeclaim", data: () => kubernetesWrapper.getPersistentVolumeClaims() },
+        { type: "persistentvolume", data: () => kubernetesWrapper.getPersistentVolumes() }
       ];
 
       // start with cluster

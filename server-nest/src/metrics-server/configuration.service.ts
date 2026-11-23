@@ -1,24 +1,24 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { InjectEntityManager, InjectRepository } from '@nestjs/typeorm';
 import { Any, EntityManager, ILike, In, LessThan, Repository } from 'typeorm';
-import { HostcfgRelation } from '@xormon/entity/hostcfgRelation.entity';
-import { ItemRelation, RelationOrigin } from '@xormon/entity/itemRelation.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { AgentMapping } from '@xormon/entity/agentMapping.entity';
-import { StorageMapping } from '@xormon/entity/storageMapping.entity';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { HealthStatus } from '@xormon/entity/healthStatus.entity';
-import { Heatmap } from '@xormon/entity/heatmap.entity';
-import { HostCfg } from '@xormon/entity/hostcfg.entity';
+import { HostcfgRelation } from '@entity/hostcfgRelation.entity';
+import { ItemRelation, RelationOrigin } from '@entity/itemRelation.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { AgentMapping } from '@entity/agentMapping.entity';
+import { StorageMapping } from '@entity/storageMapping.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { HealthStatus } from '@entity/healthStatus.entity';
+import { Heatmap } from '@entity/heatmap.entity';
+import { HostCfg } from '@entity/hostcfg.entity';
 import { HeatmapItem } from '@xormon/service/metrics/Classes';
-import { Top } from '@xormon/entity/top.entity';
+import { Top } from '@entity/top.entity';
 import { ConfigurationDetection, ConfigurationDetectionArchitecture } from '@xormon/service/configuration/ConfigurationDetection';
 import { ConfigurationDetectionService } from './configurationDetection.service';
-import { CustomTable } from '@xormon/entity/customTable.entity';
-import { ProxySync } from '@xormon/entity/proxySync.entity';
-import { ArchItemInterface } from '@xormon/common/architecture.dto';
-import { ItemInterface } from '@xormon/entity/itemInterface.entity';
-import { ItemIp } from '@xormon/entity/itemIp.entity';
+import { CustomTable } from '@entity/customTable.entity';
+import { ProxySync } from '@entity/proxySync.entity';
+import { ArchItemInterface } from '@dto/architecture.dto';
+import { ItemInterface } from '@entity/itemInterface.entity';
+import { ItemIp } from '@entity/itemIp.entity';
 import { getDataSource } from '@xormon/config/dataSource';
 import net from "net";
 import { Cache, CacheKeys } from "@xormon/tasks-server/task-queue/taskServerCache";
@@ -26,6 +26,9 @@ import { Cron, CronExpression } from "@nestjs/schedule";
 import { License } from "../config/License";
 import { Request } from "express";
 import { XormonException } from "../exception/xormon.exception";
+import { AgentMappingCandidate } from "../entity/agentMappingCandidate.entity";
+import { CustomLink } from '@entity/customLink.entity';
+import { CustomLinkSyncItem } from '@dto/customLinks.dto';
 
 export interface ItemPropertyObject {
   [item_id: string]: {
@@ -55,6 +58,8 @@ export class ConfigurationService implements OnModuleInit {
     @InjectRepository(CustomTable) private customTablesRepository: Repository<CustomTable>,
     @InjectRepository(ItemInterface) private itemInterfacesRepository: Repository<ItemInterface>,
     @InjectRepository(ItemIp) private itemIpsRepository: Repository<ItemIp>,
+    @InjectRepository(AgentMappingCandidate) private agentMappingCandidatesRepository: Repository<AgentMappingCandidate>,
+    @InjectRepository(CustomLink) private customLinksRepository: Repository<CustomLink>,
     private readonly configurationDetectionService: ConfigurationDetectionService,
   ) { }
 
@@ -120,7 +125,7 @@ export class ConfigurationService implements OnModuleInit {
     const ipMap: { [key: string]: { item_id: string; ip: string; }; } = {};
     uniqueItems
       .filter(item => item.property_name === 'ip_address' && item.property_value)
-      .flatMap(item => item.property_value.split(',').map(ip => ip.trim()).filter(ip => net.isIP(ip) !== 0).map(ip => ({ item_id: item.item_id, ip })))
+      .flatMap(item => item.property_value.split(/[\s,]+/).filter(ip => net.isIP(ip) !== 0).map(ip => ({ item_id: item.item_id, ip })))
       .forEach(entry => { ipMap[`${entry.item_id}:${entry.ip}`] = entry; });
     const ipProperties = Object.values(ipMap);
     if (ipProperties.length > 0) {
@@ -131,7 +136,7 @@ export class ConfigurationService implements OnModuleInit {
     const macMap: { [key: string]: { item_id: string; mac: string; }; } = {};
     uniqueItems
       .filter(item => item.property_name === 'mac_address' && item.property_value)
-      .flatMap(item => item.property_value.split(',').map(mac => mac.trim()).filter(mac => this.isMAC(mac)).map(mac => ({ item_id: item.item_id, mac })))
+      .flatMap(item => item.property_value.split(/[\s,]+/).filter(mac => this.isMAC(mac)).map(mac => ({ item_id: item.item_id, mac })))
       .forEach(entry => { macMap[`${entry.item_id}:${entry.mac}`] = entry; });
     const itemInterfaces = Object.values(macMap);
     if (itemInterfaces.length > 0) {
@@ -145,13 +150,17 @@ export class ConfigurationService implements OnModuleInit {
     // remove duplicates
     let ipsMap: { [ip: string]: string; } = {};
     interfaces.forEach(i => {
-      i.ips.forEach(ip => {
+      (i.ips ?? []).forEach(ip => {
         ipsMap[ip] = i.item_id;
       });
     });
 
+    // An interface may legitimately carry no IP (a hypervisor host uplink, for
+    // example), so both IP inserts have to tolerate an empty value list.
     const ips = Object.keys(ipsMap).map(ip => ({ item_id: ipsMap[ip], ip }));
-    await this.itemIpsRepository.upsert(ips, ['item_id', 'ip']);
+    if (ips.length >= 1) {
+      await this.itemIpsRepository.upsert(ips, ['item_id', 'ip']);
+    }
 
     // deduplicate by (item_id, mac) to avoid ON CONFLICT DO UPDATE duplicate row error
     const interfacesMap: { [key: string]: ArchItemInterface; } = {};
@@ -161,14 +170,17 @@ export class ConfigurationService implements OnModuleInit {
     const uniqueInterfaces = Object.values(interfacesMap);
     await this.itemInterfacesRepository.upsert(uniqueInterfaces.map(i => ({ item_id: i.item_id, mac: i.mac, interface_name: i.interface_name, interface_item_id: i.interface_item_id })), ['item_id', 'mac']);
 
-    await getDataSource().createQueryBuilder().insert().into('item_interface_ips').values(uniqueInterfaces.flatMap(i => {
-      return i.ips.map(ip => ({
+    const interfaceIps = uniqueInterfaces.flatMap(i => {
+      return (i.ips ?? []).map(ip => ({
         item_id_1: i.item_id,
         mac: i.mac,
         item_id_2: i.item_id,
         ip: ip
       }));
-    })).orIgnore().execute();
+    });
+    if (interfaceIps.length >= 1) {
+      await getDataSource().createQueryBuilder().insert().into('item_interface_ips').values(interfaceIps).orIgnore().execute();
+    }
   }
 
   async saveCustomTables(items: CustomTable[]): Promise<number> {
@@ -181,8 +193,14 @@ export class ConfigurationService implements OnModuleInit {
   }
 
   async saveArchitecture(objectItems: ObjectItem[]): Promise<number> {
-    const insert = await this.objectItemsRepository.save(objectItems);
-    return insert.length;
+    //dedup asi more bo čingus filtrus lepšus, a kdo pošluš duplikus tak jest kokotuš
+    const itemsMap: { [item_id: string]: ObjectItem; } = {};
+    objectItems.forEach(item => {
+      itemsMap[item.item_id] = item;
+    });
+    const uniqueItems = Object.values(itemsMap);
+    await this.objectItemsRepository.upsert(uniqueItems, ['item_id']);
+    return uniqueItems.length;
   }
 
   async saveArchitectureAgent(objectItems: ObjectItem[]): Promise<number> {
@@ -210,6 +228,10 @@ export class ConfigurationService implements OnModuleInit {
     return insert.length;
   }
 
+  async saveAgentMappingCandidates(agentMappingCandidate: AgentMappingCandidate[]): Promise<void> {
+    await this.agentMappingCandidatesRepository.upsert(agentMappingCandidate, ['item_id']);
+  }
+
   async saveHostcfgRelations(hostcfgRelations: HostcfgRelation[]): Promise<number> {
     const insert = await this.dataSource.createQueryBuilder().insert().into(HostcfgRelation).values(hostcfgRelations).orIgnore().execute();
     return insert.generatedMaps.length;
@@ -227,16 +249,8 @@ export class ConfigurationService implements OnModuleInit {
   }
 
   async saveItemRelations(itemRelations: Array<ItemRelation & { skipDelete?: boolean; }>): Promise<number> {
-    const entityManager = this.dataSource;
-
-    let num = await entityManager.transaction(async (transactionalEntityManager) => {
-      // save new itemRelations for item_ids
-      const insert = await transactionalEntityManager.getRepository(ItemRelation).upsert(itemRelations, ['parent', 'child']);
-      return insert.identifiers.length;
-    });
-
-
-    return num;
+    const inserted = await this.itemRelationsRepository.upsert(itemRelations, ['parent', 'child']);
+    return inserted.identifiers.length;
   }
 
   async deleteArchitecture(id?: string): Promise<number> {
@@ -344,6 +358,38 @@ export class ConfigurationService implements OnModuleInit {
 
   async addTop(items: Top[]) {
     return await this.topRepository.upsert(await this.filterProxyItems(items) as Top[], ['item_id', 'metric', 'interval']);
+  }
+
+  async replaceCustomLinksForHostcfg(hostcfg_id: string, links: CustomLinkSyncItem[]): Promise<void> {
+    const itemIds = links.map(link => link.item_id).filter((item_id): item_id is string => !!item_id);
+    const existingItemIds = itemIds.length > 0
+      ? new Set((await this.objectItemsRepository.findBy({ item_id: In(itemIds) })).map(item => item.item_id))
+      : new Set<string>();
+
+    await this.dataSource.transaction(async (manager) => {
+      const customLinksRepository = manager.getRepository(CustomLink);
+
+      // only rows synced in from a remote instance (target: true) are replaced here -
+      // links created natively on this instance must never be touched by this reconciliation.
+      await customLinksRepository.delete({ hostcfg_id, target: true });
+
+      for (const link of links) {
+        if (link.item_id && !existingItemIds.has(link.item_id)) {
+          console.log(`[ProxyController] Skipping custom link "${link.label}" for hostcfg ${hostcfg_id}: item ${link.item_id} not synced yet`);
+          continue;
+        }
+
+        await customLinksRepository.save({
+          item_id: link.item_id ?? null,
+          hostcfg_id,
+          label: link.label,
+          url: link.url,
+          color: link.color,
+          newTab: link.newTab ?? false,
+          target: true,
+        });
+      }
+    });
   }
 
   async checkArchitectureLcUcItemId(item_id: string, hw_type: string, subsystem: string): Promise<string> {

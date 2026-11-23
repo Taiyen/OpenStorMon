@@ -517,11 +517,25 @@ sub test_perf_data {
 
   my $test_result = 1;
 
+  $rollupFunction = 'rate';
   my %schema_metric = (
-    'kSentryClusterStats'         => 'kCpuUsagePct',
-    'kBridgeClusterStats'         => 'kReadIos',
     'kBridgeViewBoxLogicalStats'  => 'kReadIos',
     'kBridgeViewBoxLogicalStats'  => 'kReadLatencyUsecs',
+  );
+
+  for $schemaName (keys %schema_metric){
+    for $metricName ($schema_metric{$schemaName}){
+      if ( ! test_performance_value($schemaName, $metricName)){
+        $test_result = 0;
+        return $test_result;
+      }
+    }
+  }
+
+  $rollupFunction = 'average';
+  %schema_metric = (
+    'kSentryClusterStats'         => 'kCpuUsagePct',
+    'kBridgeClusterStats'         => 'kReadIos',
     'kSentryNodeStats'            => 'kCpuUsagePct',
   );
 

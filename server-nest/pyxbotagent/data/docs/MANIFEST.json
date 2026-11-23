@@ -1,0 +1,4007 @@
+{
+ "version": "docs-kb-manifest/1",
+ "synced_at": "2026-11-11",
+ "source_dir": "xormon.com website source",
+ "source_generated": "2026-11-11",
+ "count": 249,
+ "fetched": 240,
+ "internal": 9,
+ "pages": [
+  {
+   "file": "pages-internal/application-configuration.md",
+   "title": "Application configuration",
+   "url": null,
+   "internal": true,
+   "category": "Admin / Users",
+   "aliases": [],
+   "sha256": "351a7375f907bbed63654bd37f497a1b71da332914ad80b0dbfc23effb841e25",
+   "bytes": 1695,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages-internal/cmdb-custom-links.md",
+   "title": "CMDB — Custom links",
+   "url": null,
+   "internal": true,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "9e91e6593adc174abf2c58b9d7c7fa653df4542a8cd0c66dbe24dff31a154977",
+   "bytes": 1560,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages-internal/event-log-widget.md",
+   "title": "Events (event log widget)",
+   "url": null,
+   "internal": true,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "db5889c7d76eb1b05c6b9a974be371dc6abc350301113d8be94bc1a2f91646d9",
+   "bytes": 1411,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages-internal/fortiswitch-monitoring.md",
+   "title": "FortiSwitch Monitoring",
+   "url": null,
+   "internal": true,
+   "category": "LAN",
+   "aliases": [],
+   "sha256": "5e0de27acb9abf87979bfec4fea21a6a1899f92bf17962b7b601dcd4c33acce2",
+   "bytes": 3630,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages-internal/logs-viewer.md",
+   "title": "Logs viewer and support log export",
+   "url": null,
+   "internal": true,
+   "category": "Admin / Users",
+   "aliases": [],
+   "sha256": "409d2c2667d88711864878f5f408224c3462945d0a1b6037f74174b09572be90",
+   "bytes": 1526,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages-internal/overview-widget.md",
+   "title": "Overview (device summary page)",
+   "url": null,
+   "internal": true,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "8aeeb95bca370bea63d738b98d7eba25e54eb3a641e20d21b4f74e07bad6af97",
+   "bytes": 2356,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages-internal/performance-table-widget.md",
+   "title": "Performance table",
+   "url": null,
+   "internal": true,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "09fc993f2e4aaadf5641ec4e568e1aff5a643b6db6d31ea106218eca90156903",
+   "bytes": 1519,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages-internal/top-widget.md",
+   "title": "TOP (top consumers)",
+   "url": null,
+   "internal": true,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "1bbed88d75684b589e1a9afe2d5e7d3e798547315b83ead8a3904588e2e03015",
+   "bytes": 1749,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages-internal/user-profile.md",
+   "title": "User Profile, API keys and e-mail notifications",
+   "url": null,
+   "internal": true,
+   "category": "Admin / Users",
+   "aliases": [],
+   "sha256": "df4b1803013c54840e6bcabe35e3ca5d5b78d80e5153bffb5babfb55f2d07e9f",
+   "bytes": 2086,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/ai.md",
+   "title": "AI: Xbot",
+   "url": "https://xormon.com/AI.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "72714395076dcb7874f1661eb06000a74899674d844472f0b1295bb8a41ef748",
+   "bytes": 24069,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "AI agent",
+     "anchor": "agent"
+    },
+    {
+     "heading": "MCP",
+     "anchor": "MCP"
+    },
+    {
+     "heading": "Local model",
+     "anchor": "LocalModel"
+    },
+    {
+     "heading": "Configuration",
+     "anchor": "Configuration"
+    },
+    {
+     "heading": "Coming soon",
+     "anchor": "Future"
+    },
+    {
+     "heading": "Licensing",
+     "anchor": "Licensing"
+    }
+   ]
+  },
+  {
+   "file": "pages/aix-wlm-monitoring.md",
+   "title": "AIX WLM Monitoring",
+   "url": "https://xormon.com/AIX-WLM-monitoring.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "c08b92da7f88dcda32a1b1f6feab147d2d595c85343116c30be112b70b56f498",
+   "bytes": 758,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/alerting-integrations.md",
+   "title": "Alerting Integrations",
+   "url": "https://xormon.com/alerting-integrations.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "957017de1d3b2804b191d2245bca0313cd96e7c80218ebada272145735a1ed35",
+   "bytes": 6671,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Integrations",
+     "anchor": "targets"
+    },
+    {
+     "heading": "ServiceNOW",
+     "anchor": "servicenow"
+    },
+    {
+     "heading": "Zabbix",
+     "anchor": "zabbix"
+    },
+    {
+     "heading": "Discord",
+     "anchor": "discord"
+    },
+    {
+     "heading": "Telegram",
+     "anchor": "telegram"
+    },
+    {
+     "heading": "Integration builder",
+     "anchor": "builder"
+    }
+   ]
+  },
+  {
+   "file": "pages/alerting.md",
+   "title": "Alerting",
+   "url": "https://xormon.com/alerting.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "b818b184996d6f2f2deb3ae7344be05d2bf080e662760591412181bd4f44f614",
+   "bytes": 7932,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Performance",
+     "anchor": "Performance"
+    },
+    {
+     "heading": "Event",
+     "anchor": "Event"
+    },
+    {
+     "heading": "Event SAN",
+     "anchor": "EventSAN"
+    },
+    {
+     "heading": "Prediction",
+     "anchor": "Prediction"
+    },
+    {
+     "heading": "Anomaly",
+     "anchor": "Anomaly"
+    },
+    {
+     "heading": "Ping",
+     "anchor": "Ping"
+    },
+    {
+     "heading": "Exclude / Quiet",
+     "anchor": "ExcludeQuiet"
+    },
+    {
+     "heading": "Timeline",
+     "anchor": "Timeline"
+    }
+   ]
+  },
+  {
+   "file": "pages/aliasing.md",
+   "title": "Aliasing",
+   "url": "https://xormon.com/aliasing.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "dbb0c875607a0fe3920533dd0fab7604014913f412d11081040311cb1d2dd4f0",
+   "bytes": 1784,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/announcements.md",
+   "title": "Announcements",
+   "url": "https://xormon.com/announcements.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "c2f01ef60df16cca25f41132f2daacb692b57eb13d904554eb654a3770d2c74d",
+   "bytes": 3718,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/anomaly-alerting.md",
+   "title": "Anomaly Alerting",
+   "url": "https://xormon.com/Anomaly-alerting.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "ea5542db8320ccd4fc2fa05699a2074015c29e8a640adeae3e04cb9f2ec755c9",
+   "bytes": 2273,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/apache-cloudstack-performance-monitoring.md",
+   "title": "Apache CloudStack Performance Monitoring",
+   "url": "https://xormon.com/Apache-CloudStack-performance-monitoring.php",
+   "internal": false,
+   "category": "Cloud",
+   "aliases": [],
+   "sha256": "48c62038478808062e5a876f49d9fe957927b705a09e19daceca1fabcfb6f353",
+   "bytes": 645,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/as400-asp_latency-monitoring.md",
+   "title": "AS400 ASP Latency Monitoring",
+   "url": "https://xormon.com/as400-ASP_latency-monitoring.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "e7672cdb2abf2483a2fb9d9cb329150e0724b71e3cb9bb542bf0f8518577b71a",
+   "bytes": 920,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/aws-performance-monitoring.md",
+   "title": "AWS Performance Monitoring",
+   "url": "https://xormon.com/AWS-performance-monitoring.php",
+   "internal": false,
+   "category": "Cloud",
+   "aliases": [],
+   "sha256": "17c51d16d45764ee4d195ccd8176bb7ecf052a52b8f630c35b43fa5e49d4099c",
+   "bytes": 948,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/azure-performance-monitoring.md",
+   "title": "Azure Performance Monitoring",
+   "url": "https://xormon.com/Azure-performance-monitoring.php",
+   "internal": false,
+   "category": "Cloud",
+   "aliases": [],
+   "sha256": "9a73b0ed8121fb48b7af80eb88f9744403dee73ffb54939477b59b1d3d8f8616",
+   "bytes": 4854,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/backup-performance-monitoring.md",
+   "title": "Backup Performance Monitoring",
+   "url": "https://xormon.com/Backup-performance-monitoring.php",
+   "internal": false,
+   "category": "Backup / Tape",
+   "aliases": [],
+   "sha256": "8ffda16c819ecca779dc9edcf83547d0263c258bcf904569964737b7d8e340be",
+   "bytes": 10030,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Commvault",
+     "anchor": "Commvault"
+    },
+    {
+     "heading": "IBM Storage Protect",
+     "anchor": "IBM-TSM"
+    },
+    {
+     "heading": "Rubrik",
+     "anchor": "Rubrik"
+    },
+    {
+     "heading": "Veeam",
+     "anchor": "Veeam"
+    },
+    {
+     "heading": "Veritas NetBackup",
+     "anchor": "Veritas-NetBackup"
+    },
+    {
+     "heading": "Cohesity",
+     "anchor": "Cohesity"
+    }
+   ]
+  },
+  {
+   "file": "pages/bbcredit.md",
+   "title": "BB Credit",
+   "url": "https://xormon.com/BBCredit.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "af6f33ed93bd5a8fd025ae34f8aa9a42660d160a5a2182e341eace6742b20a96",
+   "bytes": 2338,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/capacity.md",
+   "title": "Capacity",
+   "url": "https://xormon.com/capacity.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "df056c603de7ed0e414b571b6d29c06150fadda0cc57cb886362451d9b68b5cb",
+   "bytes": 771,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/ceph-health-monitoring.md",
+   "title": "Ceph Health Monitoring",
+   "url": "https://xormon.com/ceph-health-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "812eeee3eb9e697fdf7385f2044b23b1cdd12028e1509d8c5502edc664842f09",
+   "bytes": 5264,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/ceph-monitoring.md",
+   "title": "Ceph Monitoring",
+   "url": "https://xormon.com/storage/monitoring/Ceph/Ceph-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [
+    "https://xormon.com/Ceph-monitoring.php"
+   ],
+   "sha256": "b231bfcf13a05daf84ee8b226d464ea2dc8a1925961e75c4316e34ac1cf3c772",
+   "bytes": 6248,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/certificate-load.md",
+   "title": "Certificate",
+   "url": "https://xormon.com/certificate-load.php",
+   "internal": false,
+   "category": "Admin / Users",
+   "aliases": [],
+   "sha256": "7ae914d6f19ba53cc5b2f76860f32892df89f826d93c3bf1305795f431c06313",
+   "bytes": 831,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/cfg-tracker.md",
+   "title": "Change Tracker",
+   "url": "https://xormon.com/CFG-Tracker.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "f9dcf31bb2a537f77e71e5bfb0137c5455cdb84db4d941037b9f44169c38a9d2",
+   "bytes": 27127,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Server",
+     "anchor": "Virtualization"
+    },
+    {
+     "heading": "Server SP",
+     "anchor": "Serversp"
+    },
+    {
+     "heading": "Storage",
+     "anchor": "Storage"
+    },
+    {
+     "heading": "SAN",
+     "anchor": "San"
+    },
+    {
+     "heading": "LAN",
+     "anchor": "Lan"
+    },
+    {
+     "heading": "Database",
+     "anchor": "Database"
+    },
+    {
+     "heading": "Container",
+     "anchor": "Container"
+    },
+    {
+     "heading": "Cloud",
+     "anchor": "Cloud"
+    },
+    {
+     "heading": "Backup",
+     "anchor": "Backup"
+    },
+    {
+     "heading": "Tape",
+     "anchor": "Tape"
+    }
+   ]
+  },
+  {
+   "file": "pages/cisco-san-monintoring-color-change.md",
+   "title": "Cisco SAN Monitoring Color Change",
+   "url": "https://xormon.com/Cisco-SAN-monintoring-color-change.php",
+   "internal": false,
+   "category": "SAN",
+   "aliases": [],
+   "sha256": "41acacb03bc0042bf5e511f4c001a9e8fad53485392cabb7966b67dbb2b9f29d",
+   "bytes": 11148,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/cmdb.md",
+   "title": "CMDB",
+   "url": "https://xormon.com/CMDB.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "8593dcc59cf77d18dd2cbf91b8b1bd74332af21c49b8e101fc73c60de767d0db",
+   "bytes": 439,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/cohesity-monitoring.md",
+   "title": "Cohesity Monitoring",
+   "url": "https://xormon.com/storage/monitoring/Cohesity/Cohesity-monitoring.php",
+   "internal": false,
+   "category": "Backup / Tape",
+   "aliases": [
+    "https://xormon.com/Cohesity-monitoring.php"
+   ],
+   "sha256": "55695301e793f1b9fc710121ebe2dc31a75a1e0a225333acd23f16649a5557e2",
+   "bytes": 3791,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/copyservices-monitoring.md",
+   "title": "Copyservices Monitoring",
+   "url": "https://xormon.com/copyservices-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "9e227274e1467a38daaac28244fe23e5e3d6f3daaeaa6150ce3ab769a11153e4",
+   "bytes": 767,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/custom_groups.md",
+   "title": "Custom Group",
+   "url": "https://xormon.com/custom_groups.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "ec6dfe06163b746414ebd050d375ae6e54f794aac233906ee02adca946c5faf1",
+   "bytes": 3352,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Server",
+     "anchor": "Server"
+    },
+    {
+     "heading": "Storage",
+     "anchor": "Storage"
+    },
+    {
+     "heading": "SAN",
+     "anchor": "SAN"
+    },
+    {
+     "heading": "Database",
+     "anchor": "Database"
+    },
+    {
+     "heading": "Container",
+     "anchor": "Container"
+    },
+    {
+     "heading": "Cloud",
+     "anchor": "Cloud"
+    }
+   ]
+  },
+  {
+   "file": "pages/dark-mode.md",
+   "title": "Dark mode",
+   "url": "https://xormon.com/dark-mode.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "688722bf060da2e3850dcb5cfd7e3a97595ccda6177fc775d1ab68e9d30a1cee",
+   "bytes": 522,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/dashboard.md",
+   "title": "Dashboard",
+   "url": "https://xormon.com/dashboard.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "c4b220b30142394ceac123067fba311a19d1bec74243b62f73cf0e5c7e624d3e",
+   "bytes": 10918,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Dashboard",
+     "anchor": "dashboard"
+    },
+    {
+     "heading": "Graph builder",
+     "anchor": "dashboard-builder"
+    },
+    {
+     "heading": "Dashboard sharing",
+     "anchor": "dashboard-sharing"
+    },
+    {
+     "heading": "Templates",
+     "anchor": "dashboard-templates"
+    },
+    {
+     "heading": "Autoplay",
+     "anchor": "dashboard-autoplay"
+    }
+   ]
+  },
+  {
+   "file": "pages/data-frequency.md",
+   "title": "Data frequency",
+   "url": "https://xormon.com/data-frequency.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "d2e8ddc22d7354e824fef3d59cb62c39ef902263ae50e132701f981e56f89c07",
+   "bytes": 1658,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/data-migration.md",
+   "title": "Data Migration",
+   "url": "https://xormon.com/data-migration.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "8acd00c0892f0d8a609758c56e9e7f23eb2c1f6eb5f272327d4969bdd2feb48f",
+   "bytes": 2447,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/data_removal.md",
+   "title": "Data Removal",
+   "url": "https://xormon.com/data_removal.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "f22326baee42ce1ac6947ffa9a279e1ae47ad722d1797d880f173d685b933441",
+   "bytes": 870,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/data_retention.md",
+   "title": "Data retention",
+   "url": "https://xormon.com/data_retention.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "9b274c7ee1d41b4eaf576d42160d03a09e945774e2498e77719d97ed84771e53",
+   "bytes": 1565,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/database-monitoring-ibm-db2-ibm-db2-monitoring.md",
+   "title": "IBM Db2 Monitoring",
+   "url": "https://xormon.com/database/monitoring/IBM-Db2/IBM-Db2-monitoring.php",
+   "internal": false,
+   "category": "Databases",
+   "aliases": [],
+   "sha256": "9631a502dc1075fbdb18c4510ffcb7544fe5babbcca98ce343ddf2d0fda9ff3a",
+   "bytes": 6326,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/database-monitoring-microsoft-sql-microsoft-sql-server-monitoring.md",
+   "title": "Microsoft SQL Server Monitoring",
+   "url": "https://xormon.com/database/monitoring/Microsoft-SQL/Microsoft-SQL-server-monitoring.php",
+   "internal": false,
+   "category": "Databases",
+   "aliases": [],
+   "sha256": "85412a628541c5aba2b392e8187ad06ba505f19abd8732a17faaf0be0968c376",
+   "bytes": 6129,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/database-monitoring-mongodb-mongodb-monitoring.md",
+   "title": "MongoDB Monitoring",
+   "url": "https://xormon.com/database/monitoring/MongoDB/MongoDB-monitoring.php",
+   "internal": false,
+   "category": "Databases",
+   "aliases": [],
+   "sha256": "6ab1a42b7d8f0874613b16977321301955b30f1542a0a10254741ec35bb6a1cf",
+   "bytes": 1795,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/database-monitoring-oracle-db-oracle-asm-monitoring.md",
+   "title": "Oracle ASM Monitoring",
+   "url": "https://xormon.com/database/monitoring/Oracle-DB/Oracle-ASM-monitoring.php",
+   "internal": false,
+   "category": "Databases",
+   "aliases": [],
+   "sha256": "b6f2527b5a3c1b9884c33c9de4401764c116f250b97415d9620049da97e85d81",
+   "bytes": 1846,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/database-monitoring-oracle-db-oracle-db-performance-monitoring.md",
+   "title": "Oracle DB Performance Monitoring",
+   "url": "https://xormon.com/database/monitoring/Oracle-DB/Oracle-DB-performance-monitoring.php",
+   "internal": false,
+   "category": "Databases",
+   "aliases": [],
+   "sha256": "8ce15cd039a05155461d9976606f66037b4c78b970e90e2757b800d3f5695541",
+   "bytes": 9984,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/database-monitoring-oracle-db-oracle-monitoring-xormon-240.md",
+   "title": "Oracle Monitoring XorMon 240",
+   "url": "https://xormon.com/database/monitoring/Oracle-DB/Oracle-monitoring-XorMon-240.php",
+   "internal": false,
+   "category": "Databases",
+   "aliases": [],
+   "sha256": "55ba4a8f82165737d28250a3f5dfef878e4b487203aea47771df2c2331f8f297",
+   "bytes": 2884,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/database-monitoring-oracle-db-oracle-sql-statements-monitoring.md",
+   "title": "Oracle SQL Statements Monitoring",
+   "url": "https://xormon.com/database/monitoring/Oracle-DB/Oracle-SQL-statements-monitoring.php",
+   "internal": false,
+   "category": "Databases",
+   "aliases": [],
+   "sha256": "af27f5ea2f93d572605dfe4bdb2a0fd582863bb38f327053f2df7ee543f2ca3f",
+   "bytes": 1440,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/database-monitoring-postgresql-postgresql-monitoring.md",
+   "title": "PostgreSQL Monitoring",
+   "url": "https://xormon.com/database/monitoring/PostgreSQL/PostgreSQL-monitoring.php",
+   "internal": false,
+   "category": "Databases",
+   "aliases": [],
+   "sha256": "0312ff364be31590e4fb55469fe21089bee02b07a1915cbc8a400cbf69d71bff",
+   "bytes": 5072,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/datacore-sansymphony-monitoring.md",
+   "title": "DataCore SANsymphony Monitoring",
+   "url": "https://xormon.com/storage/monitoring/DataCore/DataCore-SANsymphony-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [
+    "https://xormon.com/DataCore-SANsymphony-monitoring.php"
+   ],
+   "sha256": "ef4515fab95ccaa4ac3affe15cdbfa5ec8e497519af553def6c5251154a3ffce",
+   "bytes": 5303,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/ddn-monitoring.md",
+   "title": "DDN Monitoring",
+   "url": "https://xormon.com/storage/monitoring/DDN/DDN-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [
+    "https://xormon.com/DDN-monitoring.php"
+   ],
+   "sha256": "9f9cb8dcce2d7aad93cc50bfe5195b1b43debf5f91d158c7710dd5a2b3fa90bb",
+   "bytes": 4364,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/devices_export.md",
+   "title": "Devices Export",
+   "url": "https://xormon.com/devices_export.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "ac8b444619d80114096e21335cb806116c12b8741183c0c58e906f1de1c4d333",
+   "bytes": 3466,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/docker-performance-monitoring.md",
+   "title": "Docker Performance Monitoring",
+   "url": "https://xormon.com/Docker-performance-monitoring.php",
+   "internal": false,
+   "category": "Containers",
+   "aliases": [],
+   "sha256": "4597e8b0fb5c37c2bae110adf423daf141cd963b2c7bf67076f61731147062a3",
+   "bytes": 3806,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/documentation-ng.md",
+   "title": "Documentation overview",
+   "url": "https://xormon.com/documentation-ng.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "60bdbb8d1b45a2b6f8efb19ca800fdd963aa4b10866c977b26c2aa4e9ff506d0",
+   "bytes": 3308,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/dothill-monitoring.md",
+   "title": "DotHill Monitoring",
+   "url": "https://xormon.com/storage/monitoring/DotHill/DotHill-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [
+    "https://xormon.com/DotHill-monitoring.php"
+   ],
+   "sha256": "b63579f0192013a489303ac337b8cdd82a37f07dcfae43a24e979cd61ff55b6e",
+   "bytes": 8042,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "AssuredSAN (WBI)",
+     "anchor": "DotHill-WBI"
+    },
+    {
+     "heading": "AssuredSAN (SMI-S)",
+     "anchor": "DotHill"
+    }
+   ]
+  },
+  {
+   "file": "pages/emc-powermax-vmax-vnx-unity-vplex-datadomain-isilon-xtremio-clariion-celerra-monitoring.md",
+   "title": "Dell EMC Monitoring: PowerMax VMAX VNX Unity VPLEX PowerStore DataDomain Isilon XtremIO",
+   "url": "https://xormon.com/storage/monitoring/EMC/EMC-PowerMax-VMAX-VNX-Unity-VPLEX-DataDomain-Isilon-XtremIO-CLARiiON-Celerra-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [
+    "https://xormon.com/EMC-PowerMax-VMAX-VNX-Unity-VPLEX-DataDomain-Isilon-XtremIO-CLARiiON-Celerra-monitoring.php"
+   ],
+   "sha256": "f5f33938b3646b151d558297ccc5c7560e5e59d8bde1aa053c9036be718990f8",
+   "bytes": 44755,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "PowerMax / VMAX",
+     "anchor": "VMAX"
+    },
+    {
+     "heading": "PowerStore",
+     "anchor": "POWERSTORE"
+    },
+    {
+     "heading": "ECS / ObjectScale",
+     "anchor": "ECS"
+    },
+    {
+     "heading": "DataDomain / PowerProtect DD",
+     "anchor": "DATADOMAIN"
+    },
+    {
+     "heading": "PowerScale / Isilon",
+     "anchor": "ISILON"
+    },
+    {
+     "heading": "ME4/5 (WBI)",
+     "anchor": "ME4-WBI"
+    },
+    {
+     "heading": "ME4/5 (SMI-S)",
+     "anchor": "ME4"
+    },
+    {
+     "heading": "PowerFlex / ScaleIO",
+     "anchor": "POWERFLEX"
+    },
+    {
+     "heading": "SC series (Compellent)",
+     "anchor": "Compellent"
+    },
+    {
+     "heading": "XtremIO",
+     "anchor": "XTREMIO"
+    },
+    {
+     "heading": "VPLEX",
+     "anchor": "VPLEX"
+    },
+    {
+     "heading": "Metro node",
+     "anchor": "Metronode"
+    },
+    {
+     "heading": "Unity",
+     "anchor": "UNITY"
+    },
+    {
+     "heading": "VNX / CLARiiON",
+     "anchor": "VNX"
+    },
+    {
+     "heading": "VNX file / Celerra",
+     "anchor": "VNXF"
+    },
+    {
+     "heading": "VNXe",
+     "anchor": "VNXE"
+    }
+   ]
+  },
+  {
+   "file": "pages/enhanced-predictions-troubleshooting.md",
+   "title": "Enhanced Predictions Troubleshooting",
+   "url": "https://xormon.com/Enhanced-Predictions-troubleshooting.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "a4725de6e9abc7a61bfc8dab2d7a0d67498e30b4d72cfbfeb318e39554ac3e02",
+   "bytes": 9035,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/enhanced-predictions.md",
+   "title": "Predictions",
+   "url": "https://xormon.com/Enhanced-Predictions.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "fee125f61b02dd3bc0fe745e65bb3b1a3a8fbc62555aa958859cf8d39be99b7a",
+   "bytes": 1360,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/error-log-monitoring.md",
+   "title": "Error Log Monitoring",
+   "url": "https://xormon.com/error-log-monitoring.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "9f7097327ed4306393f55c5588d6c0aea227318bd63fc0304e0b066f60bf284e",
+   "bytes": 2682,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "AIX",
+     "anchor": "AIX"
+    },
+    {
+     "heading": "HMC",
+     "anchor": "HMC"
+    },
+    {
+     "heading": "Linux",
+     "anchor": "Linux"
+    },
+    {
+     "heading": "Solaris",
+     "anchor": "Solaris"
+    },
+    {
+     "heading": "Windows",
+     "anchor": "Windows"
+    }
+   ]
+  },
+  {
+   "file": "pages/exagrid-tiered-backup-storage-monitoring.md",
+   "title": "ExaGrid Tiered Backup Storage Monitoring",
+   "url": "https://xormon.com/storage/monitoring/ExaGrid/ExaGrid-Tiered-Backup-Storage-monitoring.php",
+   "internal": false,
+   "category": "Backup / Tape",
+   "aliases": [
+    "https://xormon.com/ExaGrid-Tiered-Backup-Storage-monitoring.php"
+   ],
+   "sha256": "2134a52261b1c9aec0325124a24f3cce8559f85f6210886000fdd390631e3225",
+   "bytes": 5167,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/exporter.md",
+   "title": "Exporter",
+   "url": "https://xormon.com/exporter.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "758db46874b695919e565c259621e822ccc231c814fd750f4803270bad16eb5f",
+   "bytes": 879,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/external-links.md",
+   "title": "External Links",
+   "url": "https://xormon.com/external-links.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "a630ca4876641ca5cbd7f6a5c844324d2a9b443c2cb2322a9d51bc815fcda2e9",
+   "bytes": 1221,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/favorites.md",
+   "title": "Favorites",
+   "url": "https://xormon.com/favorites.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "5e7165e2cfe6f62f89c43797f7ea884fb2b872f522fa4159bed3be2b8b2f7616",
+   "bytes": 876,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/filesystem-monitoring.md",
+   "title": "Filesystem Monitoring",
+   "url": "https://xormon.com/filesystem-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "90f3c426a23fdd059951d253196648510d93e78744fd09055556d337f709d53f",
+   "bytes": 1678,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/fujitsu-eternus-monitoring.md",
+   "title": "Fujitsu ETERNUS Monitoring",
+   "url": "https://xormon.com/storage/monitoring/Fujitsu/Fujitsu-ETERNUS-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [
+    "https://xormon.com/Fujitsu-ETERNUS-monitoring.php"
+   ],
+   "sha256": "fd893cb3ddddc0a6ec9932bcdb5d43063c3be0ffd217176bd6b21a9d07e07be1",
+   "bytes": 8192,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/googlecloud-performance-monitoring.md",
+   "title": "Google Cloud Performance Monitoring",
+   "url": "https://xormon.com/GoogleCloud-performance-monitoring.php",
+   "internal": false,
+   "category": "Cloud",
+   "aliases": [],
+   "sha256": "792d800fc01dc0a4149458c8f97fb5a695e245cb4b1d100ec396e6ab72ae3fd0",
+   "bytes": 3603,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/grafana.md",
+   "title": "Grafana",
+   "url": "https://xormon.com/grafana.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "d1bb3e324321241fc8a5815b92d5b190f0a2080cb84bfb283829bbbc91e8df8f",
+   "bytes": 9264,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Summary",
+     "anchor": "summary"
+    },
+    {
+     "heading": "With plug-in",
+     "anchor": "grafanaplugin"
+    },
+    {
+     "heading": "Without plug-in",
+     "anchor": "grafana"
+    }
+   ]
+  },
+  {
+   "file": "pages/graphing.md",
+   "title": "Graphing features",
+   "url": "https://xormon.com/graphing.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "206c7f354a2c9d80f31943a2bd783e738c6c525b688173ce524ebe6f1be3eb58",
+   "bytes": 793,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/healthstatus.md",
+   "title": "Health Status",
+   "url": "https://xormon.com/healthstatus.php",
+   "internal": false,
+   "category": "Admin / Users",
+   "aliases": [],
+   "sha256": "9a6ff780f02da0e0f3cbc76f4064bebfa2ab0c586cba182b2faef1b955be574e",
+   "bytes": 1131,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/heatmap-all.md",
+   "title": "Heatmap All",
+   "url": "https://xormon.com/heatmap-all.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "d5cc54b7efc03d0c31cb815c144a2e2c44aa94dff7c2f7eb6e20b714c9cf7b26",
+   "bytes": 995,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/heatmap.md",
+   "title": "Heatmap",
+   "url": "https://xormon.com/heatmap.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "760db86cc375654e3ad03ace796f6bc0b8f2d57540719988725d5bf1bfaffb7b",
+   "bytes": 1427,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/historical-reporting.md",
+   "title": "Historical Reporting",
+   "url": "https://xormon.com/historical-reporting.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "f01c4c41dc3a322100d8f109823ce4be73c125ceb4a4e4a04943e1e3b41d0513",
+   "bytes": 1077,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/hitachi-vspg-rest_api.md",
+   "title": "Hitachi VSPG REST API",
+   "url": "https://xormon.com/Hitachi-VSPG-REST_API.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "447719e64c86921223bd6d383343afa797a2b160805d303a42a1990e3af36bcb",
+   "bytes": 2055,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/hitachi-vspg-vsp-hus-ams-hnas-monitoring.md",
+   "title": "Hitachi VSPG VSP HUS AMS HNAS Monitoring",
+   "url": "https://xormon.com/storage/monitoring/Hitachi/Hitachi-VSPG-VSP-HUS-AMS-HNAS-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [
+    "https://xormon.com/Hitachi-VSPG-VSP-HUS-AMS-HNAS-monitoring.php"
+   ],
+   "sha256": "4cf1907247321cd0f1fe8601920fbf0fd46aac36d81a72d50080e8d74497c008",
+   "bytes": 24785,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "VSP G/F/E/H / VSP 5000 / VSP / HUS-VM/ VSP one block",
+     "anchor": "VSPG"
+    },
+    {
+     "heading": "HCP",
+     "anchor": "HCP"
+    },
+    {
+     "heading": "HNAS",
+     "anchor": "HNAS"
+    },
+    {
+     "heading": "HUS / AMS",
+     "anchor": "HUS"
+    }
+   ]
+  },
+  {
+   "file": "pages/hitachi_configuration_manager.md",
+   "title": "Hitachi Configuration Manager",
+   "url": "https://xormon.com/Hitachi_Configuration_Manager.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "9f1d5a0b844cd57fbf42adb219d12d324aa1e83b7619d334bd78d79c7fba86e5",
+   "bytes": 2830,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/hmc-dual-setup.md",
+   "title": "HMC Dual Setup",
+   "url": "https://xormon.com/HMC-dual-setup.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "1625df5c4892cae9c1024222c95844d214e2f23e2509154d102b64fe8f4e250b",
+   "bytes": 901,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/host_docu.md",
+   "title": "Host Documentation",
+   "url": "https://xormon.com/host_docu.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "e877a499ac3070a2bd132fc293b78594e839c2c08ffd734a3304291522472e27",
+   "bytes": 1265,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/hpe-3par-msa-xp7-nimble-storeonce-monitoring.md",
+   "title": "HPE 3PAR MSA XP7 Nimble StoreOnce Monitoring",
+   "url": "https://xormon.com/storage/monitoring/HPE/HPE-3PAR-MSA-XP7-NIMBLE-StoreOnce-monitoring.php",
+   "internal": false,
+   "category": "Backup / Tape",
+   "aliases": [
+    "https://xormon.com/HPE-3PAR-MSA-XP7-NIMBLE-StoreOnce-monitoring.php"
+   ],
+   "sha256": "2eef466b8f30dfc81c751d771d5cd217b420db62070f055c2cda5f994996c115",
+   "bytes": 17133,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "3PAR / Primera Alletra 9000 / MP",
+     "anchor": "PAR"
+    },
+    {
+     "heading": "Nimble Alletra 6k/5k",
+     "anchor": "NIMBLE"
+    },
+    {
+     "heading": "XP8 XP7",
+     "anchor": "XP7"
+    },
+    {
+     "heading": "MSA 2000/1000 (WBI)",
+     "anchor": "MSA-WBI"
+    },
+    {
+     "heading": "MSA 2000/1000 (SMI-S)",
+     "anchor": "MSA"
+    },
+    {
+     "heading": "StoreOnce",
+     "anchor": "STOREONCE"
+    },
+    {
+     "heading": "StoreVirtual LeftHand",
+     "anchor": "STOREVIRTUAL"
+    }
+   ]
+  },
+  {
+   "file": "pages/hpe-morpheus-monitoring-metrics.md",
+   "title": "HPE Morpheus Monitoring Metrics",
+   "url": "https://xormon.com/HPE-Morpheus-monitoring-metrics.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "bd5f196162db0f8e42e0b7ca3bccf4f40a4de5053eba8af273e3961082720777",
+   "bytes": 2361,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/huawei-fusioncompute-monitoring-installation.md",
+   "title": "Huawei FusionCompute Monitoring Installation",
+   "url": "https://xormon.com/Huawei-FusionCompute-monitoring-installation.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [],
+   "sha256": "7fee37423e7232d0aae7376f3fccb4cd95a90e692ace6ae311abde7610922994",
+   "bytes": 1414,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/huawei-oceanstor-dorado-monitoring.md",
+   "title": "Huawei OceanStor Dorado Monitoring",
+   "url": "https://xormon.com/storage/monitoring/Huawei/Huawei-OceanStor-Dorado-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [
+    "https://xormon.com/Huawei-OceanStor-Dorado-monitoring.php"
+   ],
+   "sha256": "b989b4a867120d87602e1c07cfc7e6319cf7f1694e1191956db2ec812ad3faf0",
+   "bytes": 9639,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "OceanStor / Dorado / OceanProtect / OceanDisk / A series",
+     "anchor": "OceanStor"
+    },
+    {
+     "heading": "OceanStor 9000 V5 Scale-Out NAS",
+     "anchor": "NAS"
+    },
+    {
+     "heading": "OceanStor Pacific",
+     "anchor": "Pacific"
+    },
+    {
+     "heading": "OceanStor Pacific NAS",
+     "anchor": "PacificNAS"
+    }
+   ]
+  },
+  {
+   "file": "pages/hw-configuration.md",
+   "title": "HW Configuration",
+   "url": "https://xormon.com/HW-configuration.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "2f58a05711e2248802eb64833145dbb89068fd9b0a34c45e0049642c175162b2",
+   "bytes": 457,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/hypervisor-monitoring.md",
+   "title": "Hypervisor Monitoring",
+   "url": "https://xormon.com/Hypervisor-monitoring.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [
+    "https://xormon.com/Hypervisor-monitoring-installation.php"
+   ],
+   "sha256": "f848b6d12a07e45d32589f78759ade62bc3029d05cd1e09073ca5885916afc98",
+   "bytes": 2938,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/ibm-cloud-performance-monitoring.md",
+   "title": "IBM Cloud Performance Monitoring",
+   "url": "https://xormon.com/IBM-Cloud-performance-monitoring.php",
+   "internal": false,
+   "category": "Cloud",
+   "aliases": [],
+   "sha256": "90ee9a83ede989cde336dd130e4d9cbde215265aa1df8ae07c345b2500a4494d",
+   "bytes": 2343,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/ibm-flashsystem-audit-and-security-logs.md",
+   "title": "IBM FlashSystem Audit And Security Logs",
+   "url": "https://xormon.com/IBM-FlashSystem-audit-and-security-logs.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "aaec89d8ff76262561762d6405a0a346b620247257f65f88c2bc3390ef3afeb2",
+   "bytes": 2295,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/ibm-flashsystem-back-end-storage-mapping.md",
+   "title": "IBM FlashSystem Back End Storage Mapping",
+   "url": "https://xormon.com/IBM-FlashSystem-back-end-storage-mapping.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "bb86e5e953f4c93e5a3baa74ac7ccc2b4af408cb8882aabfcb6ac984c7556cff",
+   "bytes": 1038,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/ibm-flashsystem-capacity.md",
+   "title": "IBM FlashSystem Capacity",
+   "url": "https://xormon.com/IBM-FlashSystem-Capacity.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "6b33f7e51e86a815fd448b91f2e0d1a8baea149be8f0e2c45e921e88253ebc5e",
+   "bytes": 11099,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/ibm-flashsystem-pbr.md",
+   "title": "IBM FlashSystem PBR",
+   "url": "https://xormon.com/IBM-FlashSystem-PBR.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "2984fe871e40e31d21e1653f52000fabea4b1b43bd7d32c5bb03ac55739aa577",
+   "bytes": 2153,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/ibm-flashsystem-port-slow-and-aborted-host-io.md",
+   "title": "IBM FlashSystem Port Slow And Aborted Host IO",
+   "url": "https://xormon.com/IBM-FlashSystem-Port-Slow-and-Aborted-Host-IO.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "55baae9350398e50b5a939b3ebb6967c577af7185c424c5e987821d398e86397",
+   "bytes": 4825,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/ibm-flashsystem-volume-analysis.md",
+   "title": "IBM FlashSystem Volume Analysis",
+   "url": "https://xormon.com/IBM-FlashSystem-volume-analysis.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "9f7c9e2cf77bc4b8d51b7ac2032e0dc18d4fff56fc8e6e217e652648caf2ff82",
+   "bytes": 488,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/ibm-i-monitoring-installation.md",
+   "title": "IBM I Monitoring Installation",
+   "url": "https://xormon.com/IBM-i-monitoring-installation.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [],
+   "sha256": "7177a18cdd1f93195dd60a8cf4d21269a364e365e77fae335bed3f7b6849fa1d",
+   "bytes": 28356,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Installation",
+     "anchor": "as400-install"
+    },
+    {
+     "heading": "Upgrade Free Edition",
+     "anchor": "as400-upgrade-free"
+    },
+    {
+     "heading": "Upgrade Enterprise",
+     "anchor": "as400-upgrade-ent"
+    },
+    {
+     "heading": "Licensing",
+     "anchor": "as400-licensing"
+    },
+    {
+     "heading": "Troubleshooting",
+     "anchor": "as400-troubleshooting"
+    },
+    {
+     "heading": "Uninstall",
+     "anchor": "as400-deinstall"
+    }
+   ]
+  },
+  {
+   "file": "pages/ibm-mainframe-monitoring-installation.md",
+   "title": "IBM Mainframe Monitoring Installation",
+   "url": "https://xormon.com/server/monitoring/IBM-Mainframe/IBM-mainframe-monitoring-installation.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [
+    "https://xormon.com/IBM-mainframe-monitoring-installation.php"
+   ],
+   "sha256": "faf0424c81f13cea494fa095c04f2fca141c715aaabba61e6a0f53fec4418b57",
+   "bytes": 1567,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/ibm-power-adapters-monitoring.md",
+   "title": "IBM Power Adapters Monitoring",
+   "url": "https://xormon.com/IBM-Power-adapters-monitoring.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "5b86bcc48482dfdb4f8000c3603b6331123f9cb4d708caf7c3a3d05f7cdcd5a8",
+   "bytes": 923,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/ibm-power-cpu-monitoring.md",
+   "title": "IBM Power CPU Monitoring",
+   "url": "https://xormon.com/IBM-Power-CPU-monitoring.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "6716f969cbf49f97872d41112da6d1df190c1a7a5336680106a271e8b0578268",
+   "bytes": 6528,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "LPAR",
+     "anchor": "LPAR"
+    },
+    {
+     "heading": "CPU Shared Pool",
+     "anchor": "Pool"
+    }
+   ]
+  },
+  {
+   "file": "pages/ibm-power-cpu-workload-estimator.md",
+   "title": "IBM Power CPU Workload Estimator",
+   "url": "https://xormon.com/IBM-Power-CPU-Workload-Estimator.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "d9d6a9da62a37ecfd99ffb025a550f924c6908c1eb96157f68083e5da2d56242",
+   "bytes": 2584,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/ibm-power-monitoring-installation.md",
+   "title": "IBM Power Monitoring Installation",
+   "url": "https://xormon.com/server/monitoring/IBM-Power-System/IBM-Power-monitoring-installation.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [
+    "https://xormon.com/IBM-Power-monitoring-installation.php",
+    "https://xormon.com/install-server-virtualization.php"
+   ],
+   "sha256": "1cb1df788012fc9bee3ed0fa4641ac17229016b4e3ea113a65128c404509d4e1",
+   "bytes": 8606,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "HMC",
+     "anchor": "HMC"
+    },
+    {
+     "heading": "CMC",
+     "anchor": "CMC"
+    }
+   ]
+  },
+  {
+   "file": "pages/ibm-power-san-topology.md",
+   "title": "IBM Power SAN Topology",
+   "url": "https://xormon.com/IBM-Power-SAN-Topology.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "937f99141a5ad165b1f829ba071c29919d3b3b81e71e12ccea518adcd2030a89",
+   "bytes": 2159,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/ibm-power-shared-storage-pools.md",
+   "title": "IBM Power Shared Storage Pools",
+   "url": "https://xormon.com/IBM-Power-Shared-Storage-Pools.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "a07c17abd124ae2988be34217219b6ac8fd4d04c11cd98ff74fe87ad59807c1c",
+   "bytes": 625,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/ibm-power-systems-lan.md",
+   "title": "IBM Power Systems LAN",
+   "url": "https://xormon.com/IBM-Power-Systems-LAN.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "9125977ec7a02cbcdad36469d565b2d9adfb537c9eaac3600dffc6084d1ca2f6",
+   "bytes": 1099,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/ibm-power-systems-power-enterprise-pools-2.0.md",
+   "title": "IBM Power Systems Power Enterprise Pools 2.0",
+   "url": "https://xormon.com/IBM-Power-Systems-Power-Enterprise-Pools-2.0.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "159692abe32491d69a7889014b8357c54e26ebee4c33ce7e3a840068b7d68387",
+   "bytes": 851,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/ibm-power-systems-resource-groups.md",
+   "title": "IBM Power Systems Resource Groups",
+   "url": "https://xormon.com/IBM-Power-Systems-Resource-Groups.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "f6be68930877bd3b669ca33acc51ce0aae62199fec76af0ef1f3348a3faeb6a7",
+   "bytes": 836,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/ibm-power-systems-sfp-power-monitoring.md",
+   "title": "IBM Power Systems SFP Power Monitoring",
+   "url": "https://xormon.com/IBM-Power-Systems-SFP-Power-monitoring.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "86f0ea96c33a4b32229e015da849eabd6d226eb635a9675e75a3346d13b69dc7",
+   "bytes": 526,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/ibm-svc-storwize-xiv-ds8000-monitoring.md",
+   "title": "IBM SVC Storwize XIV DS8000 Monitoring",
+   "url": "https://xormon.com/storage/monitoring/IBM/IBM-SVC-Storwize-XIV-DS8000-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [
+    "https://xormon.com/IBM-SVC-Storwize-XIV-DS8000-monitoring.php"
+   ],
+   "sha256": "799623dadfbd0e879f409340ee2985daf2d2aab715108f6982775e0d00df919b",
+   "bytes": 20944,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Storwize SVC Storage Virtualize",
+     "anchor": "SVC"
+    },
+    {
+     "heading": "FlashSystem 9xxx 7xxx 5xxx Cxxx V840 840/900",
+     "anchor": "IBMV9000"
+    },
+    {
+     "heading": "DS8000 DS6800",
+     "anchor": "DS8000"
+    },
+    {
+     "heading": "XIV A9000 Storage Accelerate",
+     "anchor": "XIV"
+    },
+    {
+     "heading": "DS3000 DS4000 DS5000 DSC3700",
+     "anchor": "DS5K"
+    },
+    {
+     "heading": "Cloud Object Storage",
+     "anchor": "COS"
+    },
+    {
+     "heading": "Storage Defender",
+     "anchor": "StorageDefender"
+    },
+    {
+     "heading": "Storage Scale (GPFS) ESS",
+     "anchor": "SPECTRUMSCALE"
+    },
+    {
+     "heading": "Ceph",
+     "anchor": "CEPH"
+    }
+   ]
+  },
+  {
+   "file": "pages/inactivevolumes.md",
+   "title": "Inactivevolumes",
+   "url": "https://xormon.com/InactiveVolumes.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "b883c720ed3e7680cbd73407d6892d0b2c225de4d81facdc1de98d8e5afe0f1c",
+   "bytes": 342,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/infinidat-infinibox-monitoring.md",
+   "title": "INFINIDAT InfiniBox Monitoring",
+   "url": "https://xormon.com/storage/monitoring/INFINIDAT/INFINIDAT-Infinibox-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [
+    "https://xormon.com/INFINIDAT-Infinibox-monitoring.php"
+   ],
+   "sha256": "f1d82ddffb3ba2e8802a6552b77e66f85b639a2a614a3cebbe745b153e209a42",
+   "bytes": 4749,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "InfiniBox",
+     "anchor": "InfiniBox"
+    },
+    {
+     "heading": "InfiniGuard",
+     "anchor": "InfiniGuard"
+    }
+   ]
+  },
+  {
+   "file": "pages/inspur-monitoring.md",
+   "title": "Inspur Monitoring",
+   "url": "https://xormon.com/storage/monitoring/Inspur/Inspur-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [
+    "https://xormon.com/Inspur-monitoring.php"
+   ],
+   "sha256": "5e1bd61f387fb27ef08de3f2ce3e6736967d8901bf36118475a511e97f226c11",
+   "bytes": 7421,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/install-agent-aix.md",
+   "title": "Install Agent AIX",
+   "url": "https://xormon.com/install-agent-AIX.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [],
+   "sha256": "b10e7c1d701752970a2c5140021fb7f3747cb1bc63df7630440de679186813b3",
+   "bytes": 10349,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "AIX (LPAR2RRD)",
+     "anchor": "AIX"
+    },
+    {
+     "heading": "AIX (XorMon)",
+     "anchor": "AIX-XorMon"
+    }
+   ]
+  },
+  {
+   "file": "pages/install-agent-linux.md",
+   "title": "Install Agent Linux",
+   "url": "https://xormon.com/install-agent-Linux.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [],
+   "sha256": "0f93ed3ab92d067b7548a9b60b3581b270654fc766f4df9b9949036520a5d8ce",
+   "bytes": 22663,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Linux (XorMon)",
+     "anchor": "Linux-XorMon"
+    },
+    {
+     "heading": "Linux NVIDIA (XorMon)",
+     "anchor": "Linux-XorMon-NVIDIA"
+    },
+    {
+     "heading": "Linux (LPAR2RRD)",
+     "anchor": "Linux"
+    }
+   ]
+  },
+  {
+   "file": "pages/install-agent-solaris.md",
+   "title": "Install Agent Solaris",
+   "url": "https://xormon.com/install-agent-Solaris.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [],
+   "sha256": "39373b69c6108264a7c519fa130df092e17e145b9b26bd6474048a3ddc412978",
+   "bytes": 3606,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/install-agent.md",
+   "title": "Install Agent",
+   "url": "https://xormon.com/install-agent.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [],
+   "sha256": "509c1319ca3c2bbcfff430aacccbe5ccbfc4038e7867685bfb70b532f270c041",
+   "bytes": 1146,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/install-aix.md",
+   "title": "Install AIX",
+   "url": "https://xormon.com/install-aix.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [],
+   "sha256": "a2ebed24faaf0f09c0bfd7da2a194c9c8d353277c493a082898ab12a994129c0",
+   "bytes": 524,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/install-appliance-xorux.md",
+   "title": "Install Appliance Xorux",
+   "url": "https://xormon.com/install-appliance-xorux.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [],
+   "sha256": "6e88de26aeab44a3acc85240c92fc1270ea335fe5b941b7410dff24dda57b7d4",
+   "bytes": 6472,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Rocky Linux",
+     "anchor": "Rocky"
+    },
+    {
+     "heading": "CentOS",
+     "anchor": "CentOS"
+    }
+   ]
+  },
+  {
+   "file": "pages/install-appliance.md",
+   "title": "Install Appliance",
+   "url": "https://xormon.com/install-appliance.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [],
+   "sha256": "3cf4fd70b9c7374e9eaa23c136cb28a1019c20bdece5835c9a5acc449894d672",
+   "bytes": 5797,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "VMware",
+     "anchor": "VMware"
+    },
+    {
+     "heading": "Nutanix",
+     "anchor": "Nutanix"
+    },
+    {
+     "heading": "KVM (Proxmox, RHV, oVirt ...)",
+     "anchor": "Proxmox"
+    },
+    {
+     "heading": "MS Hyper-V",
+     "anchor": "HyperV"
+    }
+   ]
+  },
+  {
+   "file": "pages/install-backup.md",
+   "title": "Install Backup",
+   "url": "https://xormon.com/install-backup.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [],
+   "sha256": "60fa3dc9fb7139bff7f62faaf963976d08eda73b896dcfafae5525a1d5b27725",
+   "bytes": 13090,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "IBM Storage Protect (TSM)",
+     "anchor": "IBMSpectrumProtect"
+    },
+    {
+     "heading": "Cohesity (Veritas) NetBackup",
+     "anchor": "VeritasNetBackup"
+    },
+    {
+     "heading": "Veeam ONE",
+     "anchor": "Veeam"
+    },
+    {
+     "heading": "Veeam B&R",
+     "anchor": "VeeamRESTAPI"
+    },
+    {
+     "heading": "Cohesity",
+     "anchor": "Cohesity"
+    },
+    {
+     "heading": "Rubrik",
+     "anchor": "Rubrik"
+    },
+    {
+     "heading": "Commvault",
+     "anchor": "Commvault"
+    }
+   ]
+  },
+  {
+   "file": "pages/install-cloud.md",
+   "title": "Install Cloud",
+   "url": "https://xormon.com/install-cloud.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [],
+   "sha256": "a494b267e19bb42a7dc1a364c6578b3b4038b95e6a20ea879d718c6627ce2527",
+   "bytes": 14681,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "AWS",
+     "anchor": "AWS"
+    },
+    {
+     "heading": "Google Cloud",
+     "anchor": "GoogleCloud"
+    },
+    {
+     "heading": "MS Azure",
+     "anchor": "Azure"
+    },
+    {
+     "heading": "IBM Cloud",
+     "anchor": "IBMCloud"
+    },
+    {
+     "heading": "KCU (Skytap)",
+     "anchor": "Skytap"
+    },
+    {
+     "heading": "CloudStack",
+     "anchor": "CloudStack"
+    }
+   ]
+  },
+  {
+   "file": "pages/install-container.md",
+   "title": "Install Container",
+   "url": "https://xormon.com/install-container.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [],
+   "sha256": "47e88006841dcd2d13e907d740e1d2429774c855dac38374517b2e998eec6129",
+   "bytes": 10145,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Kubernetes",
+     "anchor": "Kubernetes"
+    },
+    {
+     "heading": "OpenShift: CLI",
+     "anchor": "OpenShiftCLI"
+    },
+    {
+     "heading": "VMware Tanzu",
+     "anchor": "VMwareTanzu"
+    },
+    {
+     "heading": "Docker (XorMon agent)",
+     "anchor": "Docker-XorMon"
+    },
+    {
+     "heading": "Docker (LPAR2RRD agent)",
+     "anchor": "Docker"
+    }
+   ]
+  },
+  {
+   "file": "pages/install-database.md",
+   "title": "Install Database",
+   "url": "https://xormon.com/install-database.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [],
+   "sha256": "0c3da83e79b3ce0b989caeb640f342dc28acaf362c1ef584b2d04e458a9a4ee2",
+   "bytes": 25231,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "IBM Db2",
+     "anchor": "IBMDb2"
+    },
+    {
+     "heading": "MS SQL",
+     "anchor": "MSSQLServer"
+    },
+    {
+     "heading": "MongoDB",
+     "anchor": "MongoDB"
+    },
+    {
+     "heading": "Oracle",
+     "anchor": "OracleDB"
+    },
+    {
+     "heading": "PostgreSQL / EDB",
+     "anchor": "PostgreSQL"
+    }
+   ]
+  },
+  {
+   "file": "pages/install-docker.md",
+   "title": "Install Docker",
+   "url": "https://xormon.com/install-docker.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [],
+   "sha256": "c245a3a998873334fc1ed6e5bc33c6cc12622697d4f789d8f24293964448b0d3",
+   "bytes": 35770,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Docker compose",
+     "anchor": "compose"
+    },
+    {
+     "heading": "Docker run",
+     "anchor": "docker-run"
+    },
+    {
+     "heading": "Docker with no Internet",
+     "anchor": "internet"
+    },
+    {
+     "heading": "Podman",
+     "anchor": "podman"
+    }
+   ]
+  },
+  {
+   "file": "pages/install-linux.md",
+   "title": "Install Linux",
+   "url": "https://xormon.com/install-linux.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [],
+   "sha256": "9761a292b9785e8520eadab011a6ff80428347dec48a3b76f9728a05ccedec17",
+   "bytes": 15132,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "RHEL / Rocky Linux",
+     "anchor": "RHEL"
+    },
+    {
+     "heading": "Debian / Ubuntu",
+     "anchor": "Debian"
+    },
+    {
+     "heading": "SUSE",
+     "anchor": "SUSE"
+    },
+    {
+     "heading": "XorMon app install",
+     "anchor": "xormon"
+    }
+   ]
+  },
+  {
+   "file": "pages/install-network-lan.md",
+   "title": "Install Network LAN",
+   "url": "https://xormon.com/install-network-LAN.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [],
+   "sha256": "de5f4f024f060494ad948bd912f8b22b6f0e96446335e42fbf679a277976d9eb",
+   "bytes": 18784,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Cisco compatible",
+     "anchor": "Cisco"
+    },
+    {
+     "heading": "Other switches",
+     "anchor": "LANOther"
+    },
+    {
+     "heading": "Cisco Firewall",
+     "anchor": "CiscoFirewall"
+    },
+    {
+     "heading": "F5 Big-IP",
+     "anchor": "F5"
+    },
+    {
+     "heading": "Fortinet FortiGate",
+     "anchor": "FortiGate"
+    },
+    {
+     "heading": "HPE Juniper",
+     "anchor": "HPEJuniper"
+    },
+    {
+     "heading": "Palo Alto",
+     "anchor": "PaloAlto"
+    }
+   ]
+  },
+  {
+   "file": "pages/install-network.md",
+   "title": "Install Network",
+   "url": "https://xormon.com/install-network.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [],
+   "sha256": "52b22262769d5bc145cc215bfc510611c9aa10de90154b1fc894d563fbac5337",
+   "bytes": 19444,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "SAN (via SNMP)",
+     "anchor": "SAN"
+    },
+    {
+     "heading": "SAN (via REST API)",
+     "anchor": "SAN-RESTAPI"
+    },
+    {
+     "heading": "SANnav",
+     "anchor": "SANnav"
+    },
+    {
+     "heading": "SAN BNA",
+     "anchor": "SANBNA"
+    }
+   ]
+  },
+  {
+   "file": "pages/install-ng.md",
+   "title": "Install XorMon",
+   "url": "https://xormon.com/install-ng.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [],
+   "sha256": "c81611a6deb7b64514604849e8218dc0cbeba70c50aa876c30dfdd3652c46d44",
+   "bytes": 24691,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Storage",
+     "anchor": "storage"
+    },
+    {
+     "heading": "Server",
+     "anchor": "server"
+    },
+    {
+     "heading": "Server SP",
+     "anchor": "ServerSP"
+    },
+    {
+     "heading": "Mainframe",
+     "anchor": "mainframe"
+    },
+    {
+     "heading": "Database",
+     "anchor": "database"
+    },
+    {
+     "heading": "Cloud",
+     "anchor": "cloud"
+    },
+    {
+     "heading": "Container",
+     "anchor": "container"
+    },
+    {
+     "heading": "SAN",
+     "anchor": "network"
+    },
+    {
+     "heading": "LAN",
+     "anchor": "network-lan"
+    },
+    {
+     "heading": "Backup",
+     "anchor": "backup"
+    },
+    {
+     "heading": "Tape",
+     "anchor": "tape"
+    }
+   ]
+  },
+  {
+   "file": "pages/install-openshift.md",
+   "title": "Install OpenShift",
+   "url": "https://xormon.com/install-openshift.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [],
+   "sha256": "56b75df495517f00038a639303c88693e4ffd36596c9c24f11c6ad182542edb8",
+   "bytes": 4484,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/install-tape-library.md",
+   "title": "Install Tape Library",
+   "url": "https://xormon.com/install-tape-library.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [],
+   "sha256": "1a54839feeccdd263385beb832640669a5f51266fc19d94ecc57ec51af69100a",
+   "bytes": 6607,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Cybernetics",
+     "anchor": "Cybernetics"
+    },
+    {
+     "heading": "IBM TS4k",
+     "anchor": "IBM"
+    },
+    {
+     "heading": "IBM TS2/3k",
+     "anchor": "IBMTS2k"
+    },
+    {
+     "heading": "Quantum",
+     "anchor": "Quantum"
+    },
+    {
+     "heading": "Dell EMC²",
+     "anchor": "Dell"
+    },
+    {
+     "heading": "HPE",
+     "anchor": "HPE"
+    },
+    {
+     "heading": "Fujitsu",
+     "anchor": "Fujitsu"
+    },
+    {
+     "heading": "Imation",
+     "anchor": "Imation"
+    },
+    {
+     "heading": "Dell PowerVault",
+     "anchor": "DellPowerVault"
+    },
+    {
+     "heading": "Overland NEO",
+     "anchor": "OverlandNEO"
+    }
+   ]
+  },
+  {
+   "file": "pages/install-windows.md",
+   "title": "Install Windows",
+   "url": "https://xormon.com/install-windows.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [],
+   "sha256": "99d3267812e18238415d1191218cfe777f3728f830e5d76e4e4b89e07695effd",
+   "bytes": 368,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/job-top.md",
+   "title": "Job Top",
+   "url": "https://xormon.com/job-top.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "c3abdd3f7fe70fb67054cdc47dfc0d1c2f0a5e3f048edb122e6211b3d7934352",
+   "bytes": 1261,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/kubernetes-monitoring.md",
+   "title": "Kubernetes Monitoring",
+   "url": "https://xormon.com/Kubernetes-monitoring.php",
+   "internal": false,
+   "category": "Containers",
+   "aliases": [],
+   "sha256": "693a208cc5bbe6835bf2a93ece6ff1918b8ad5ca258879cb1abd30060efe9cb7",
+   "bytes": 4231,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/kubernetes-topology.md",
+   "title": "Kubernetes Topology",
+   "url": "https://xormon.com/Kubernetes-Topology.php",
+   "internal": false,
+   "category": "Containers",
+   "aliases": [],
+   "sha256": "457335a551e3e6b6fe905a03c35ee6744f1d88cf41a47faf68c6512e10006101",
+   "bytes": 1137,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/kvm-monitoring.md",
+   "title": "Kvm Monitoring",
+   "url": "https://xormon.com/KVM-monitoring.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [
+    "https://xormon.com/KVM-monitoring-installation.php"
+   ],
+   "sha256": "84efa1cf5cfc031fae8bcee3fa1291cf7313e30d06216752c5d6eb15ac584f51",
+   "bytes": 1883,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/lan-netflow.md",
+   "title": "LAN Netflow",
+   "url": "https://xormon.com/LAN-NetFlow.php",
+   "internal": false,
+   "category": "LAN",
+   "aliases": [],
+   "sha256": "5d9721e9db1630c9bac437c84353303e5e0470baa562580d63e76fed9e55c557",
+   "bytes": 12507,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Summary",
+     "anchor": "Summary"
+    },
+    {
+     "heading": "Cfg",
+     "anchor": "Configuration"
+    },
+    {
+     "heading": "NetFlow or sFlow",
+     "anchor": "Choosing"
+    },
+    {
+     "heading": "Classic",
+     "anchor": "ClassicNetFlow"
+    },
+    {
+     "heading": "Flexible",
+     "anchor": "FlexibleNetFlow"
+    },
+    {
+     "heading": "Additional collector",
+     "anchor": "SecondCollector"
+    },
+    {
+     "heading": "sFlow",
+     "anchor": "sFlow"
+    },
+    {
+     "heading": "Double counting",
+     "anchor": "DoubleCounting"
+    }
+   ]
+  },
+  {
+   "file": "pages/lan-performance-monitoring.md",
+   "title": "LAN Performance Monitoring",
+   "url": "https://xormon.com/LAN-performance-monitoring.php",
+   "internal": false,
+   "category": "LAN",
+   "aliases": [],
+   "sha256": "d4e6b0ffe6e7eb6dbf67976230896059b92bcdc8618a1826f54b106b50c23b57",
+   "bytes": 9387,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Summary",
+     "anchor": "summary"
+    },
+    {
+     "heading": "Cisco Firewall",
+     "anchor": "CiscoFW"
+    },
+    {
+     "heading": "F5 Big-IP",
+     "anchor": "F5BigIP"
+    },
+    {
+     "heading": "Fortinet FortiGate",
+     "anchor": "FortiGate"
+    },
+    {
+     "heading": "HPE Juniper",
+     "anchor": "HPEJuniper"
+    },
+    {
+     "heading": "Palo Alto",
+     "anchor": "PaloAlto"
+    }
+   ]
+  },
+  {
+   "file": "pages/lan-topology.md",
+   "title": "LAN Topology",
+   "url": "https://xormon.com/LAN-Topology.php",
+   "internal": false,
+   "category": "LAN",
+   "aliases": [],
+   "sha256": "5e40fed9eb02cf18616d4b74ed8b174ac86c2a2dcba111894d0eb58158083cc3",
+   "bytes": 2422,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Topology",
+     "anchor": "LAN-Topology"
+    },
+    {
+     "heading": "LLDP",
+     "anchor": "LLDP"
+    },
+    {
+     "heading": "CDP",
+     "anchor": "CDP"
+    }
+   ]
+  },
+  {
+   "file": "pages/lan_sfp-power.md",
+   "title": "LAN SFP Power",
+   "url": "https://xormon.com/LAN_SFP-Power.php",
+   "internal": false,
+   "category": "SAN",
+   "aliases": [],
+   "sha256": "9832b0d047b2a5e0379e9f1e5df20a11d3ba6e6223ba65740b856c6aca2bbad8",
+   "bytes": 647,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/ldap.md",
+   "title": "Users",
+   "url": "https://xormon.com/users.php",
+   "internal": false,
+   "category": "Admin / Users",
+   "aliases": [
+    "https://xormon.com/ldap.php",
+    "https://xormon.com/sso.php"
+   ],
+   "sha256": "f5e50bd5519aae5b00890e17366d1d9c73c3a83dfd835bc8342d6b6225984f54",
+   "bytes": 18554,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Users / Groups / ACLs",
+     "anchor": "users"
+    },
+    {
+     "heading": "Group sharing",
+     "anchor": "group_sharing"
+    },
+    {
+     "heading": "AD / LDAP",
+     "anchor": "ldap"
+    },
+    {
+     "heading": "SSO",
+     "anchor": "sso"
+    },
+    {
+     "heading": "User locking",
+     "anchor": "user_lock"
+    },
+    {
+     "heading": "Password policy",
+     "anchor": "password_policy"
+    }
+   ]
+  },
+  {
+   "file": "pages/lenovo-storage-monitoring.md",
+   "title": "Lenovo Storage Monitoring",
+   "url": "https://xormon.com/storage/monitoring/Lenovo/Lenovo-storage-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [
+    "https://xormon.com/Lenovo-Storwize-S3200-S2200-monitoring.php",
+    "https://xormon.com/Lenovo-storage-monitoring.php"
+   ],
+   "sha256": "95def436b4e6326ea106ab88e3b5c92c460487270ca299d0dc2c0c5a0ffd9c63",
+   "bytes": 22145,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "V Series",
+     "anchor": "Storwize"
+    },
+    {
+     "heading": "S Series (WBI)",
+     "anchor": "S2200-WBI"
+    },
+    {
+     "heading": "S Series (SMI-S)",
+     "anchor": "S2200"
+    },
+    {
+     "heading": "DS Series (WBI)",
+     "anchor": "DS-WBI"
+    },
+    {
+     "heading": "DS Series (SMI-S)",
+     "anchor": "DS"
+    },
+    {
+     "heading": "DE Series",
+     "anchor": "DEseries"
+    },
+    {
+     "heading": "DM / DG Series",
+     "anchor": "DM-RESTAPI"
+    },
+    {
+     "heading": "DM / DG Series ONTAPI",
+     "anchor": "DM-ONTAPI"
+    },
+    {
+     "heading": "Ceph",
+     "anchor": "CEPH"
+    }
+   ]
+  },
+  {
+   "file": "pages/linux-nvidia-gpu-monitoring.md",
+   "title": "Linux NVIDIA GPU Monitoring",
+   "url": "https://xormon.com/Linux-NVIDIA-GPU-monitoring.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "eb662dc8ec54f9da568cddf205016bfb83e1eee43d3ecaa121bbb4e10eedff24",
+   "bytes": 1833,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/linux-pressure.md",
+   "title": "Linux Pressure",
+   "url": "https://xormon.com/Linux-pressure.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "ece78dc95f160f82f837db26821d802fb95d3b21615f3f7b6d1ca7b502e4bf8d",
+   "bytes": 1956,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/linux-topology.md",
+   "title": "Linux Topology",
+   "url": "https://xormon.com/Linux-Topology.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "93cdd0c8efb7ec3e3fcc34a458d40c6c2fcf8bc7fc8e934c1e0e1ddb2f66996f",
+   "bytes": 1099,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/linux-zfs-monitoring.md",
+   "title": "Linux ZFS Monitoring",
+   "url": "https://xormon.com/Linux-ZFS-monitoring.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "640c92c1de69f6ddf8cdeac441c884ff5c9ae90bf69954b6a63834b2f7d628bb",
+   "bytes": 1173,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/logical-volume-manager.md",
+   "title": "Logical Volume Manager",
+   "url": "https://xormon.com/Logical-Volume-Manager.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "53314301a0de808759fe876b71933a5b82d053da070e6ab3483848d53804fd8d",
+   "bytes": 1027,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/mapping.md",
+   "title": "Mapping",
+   "url": "https://xormon.com/mapping.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "6f2c5cfa1ebb81c0bb92bfbe7c6fb6f92d4884190adf1e6632749f4b357a72f1",
+   "bytes": 972,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/max_vrs_average.md",
+   "title": "Data averaging",
+   "url": "https://xormon.com/max_vrs_average.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "4b60e74db664d1ad7bc16eb6feb745b478f9545767594aac23db0ae5e9342826",
+   "bytes": 1814,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/menu-filtering.md",
+   "title": "Menu filtering",
+   "url": "https://xormon.com/menu-filtering.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "910b5d783e9d7e53f39b0864b47887b18381bcef2ae1bbcc0a26bd57428b7476",
+   "bytes": 294,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/microsoft-windows-hyper-v-monitoring.md",
+   "title": "Microsoft Windows Hyper-V Monitoring",
+   "url": "https://xormon.com/Microsoft-Windows-Hyper-V-monitoring.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "b3bead1ba6ede917525c877bad67c417c9bd6bbd7892f0ad0a4baac463bb6310",
+   "bytes": 4568,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/mongodb-instances-latency-monitoring.md",
+   "title": "MongoDB Instances Latency Monitoring",
+   "url": "https://xormon.com/MongoDB-instances-latency-monitoring.php",
+   "internal": false,
+   "category": "Databases",
+   "aliases": [],
+   "sha256": "326210de5a67efe272a9113a057b58b84208a848e069a4c4d1296cdb3ee6dbf6",
+   "bytes": 1323,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/multipath.md",
+   "title": "Multipath",
+   "url": "https://xormon.com/multipath.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "0ab32ef302f8936aa93ca4adce4af0be55e07a9cb89d0d97eef497f5785cbbc3",
+   "bytes": 1318,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/netapp-monitoring.md",
+   "title": "NetApp Monitoring",
+   "url": "https://xormon.com/storage/monitoring/NetApp/NetApp-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [
+    "https://xormon.com/NetApp-monitoring.php"
+   ],
+   "sha256": "fae8cc0e40eb1794f101cb808c13e342cf63479075e17a11ba65bcb536d67cfa",
+   "bytes": 11143,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "FAS/AFF/ASA: REST API",
+     "anchor": "NETAPPC-RESTAPI"
+    },
+    {
+     "heading": "E/EF-series",
+     "anchor": "Eseries"
+    },
+    {
+     "heading": "StorageGRID",
+     "anchor": "StorageGRID"
+    },
+    {
+     "heading": "ONTAPI Select",
+     "anchor": "ONTAPSelect"
+    },
+    {
+     "heading": "FAS/AFF/ASA: ONTAPI",
+     "anchor": "NETAPPC"
+    },
+    {
+     "heading": "FAS 7-mode",
+     "anchor": "NETAPP7"
+    },
+    {
+     "heading": "SolidFire",
+     "anchor": "SolidFire"
+    }
+   ]
+  },
+  {
+   "file": "pages/nfs-monitoring.md",
+   "title": "NFS Monitoring",
+   "url": "https://xormon.com/NFS-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "eacdb8c5479d212a68e4604a9edbc846b012d25855e5d9829be573d10d8230b4",
+   "bytes": 5560,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/not-supported-devices.md",
+   "title": "Not Supported Devices",
+   "url": "https://xormon.com/not-supported-devices.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "99bb2a24491ba946522d00a1261ff55a7946f3910fb541fcb878e02cd49f1897",
+   "bytes": 1574,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/note220.md",
+   "title": "Release notes 2.2.0",
+   "url": "https://xormon.com/note220.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "9eb4b9526647a927bb53b1c54e1672c2144852e37f631d2cf22943d7bb6f2907",
+   "bytes": 7550,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/nutanix-monitoring-installation.md",
+   "title": "Nutanix Monitoring Installation",
+   "url": "https://xormon.com/server/monitoring/Nutanix/Nutanix-monitoring-installation.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [
+    "https://xormon.com/Nutanix-monitoring-installation.php"
+   ],
+   "sha256": "69537c2159337c6ab395df9845660149b53943ccf4c829158ff54a9d2940d437",
+   "bytes": 1673,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/nutanix-topology.md",
+   "title": "Nutanix Topology",
+   "url": "https://xormon.com/Nutanix-Topology.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "76d1624b6f97b61e58e691de5ee5bf241c9225488cd4f42de077277acc96e63f",
+   "bytes": 1091,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/openshift-monitoring.md",
+   "title": "OpenShift Monitoring",
+   "url": "https://xormon.com/OpenShift-monitoring.php",
+   "internal": false,
+   "category": "Containers",
+   "aliases": [],
+   "sha256": "a646b13fd3160a449d15bf64574258e2dc561819bf2ba165784155b9947275b2",
+   "bytes": 4979,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/opentelemetry-monitoring.md",
+   "title": "Opentelemetry Monitoring",
+   "url": "https://xormon.com/OpenTelemetry-monitoring.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "70f575610ef0c609c8531f15fb84d20a0963f2f80430a822167a45e5bfb63ab5",
+   "bytes": 3452,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/oracle-zfs-monitoring.md",
+   "title": "Oracle ZFS Monitoring",
+   "url": "https://xormon.com/storage/monitoring/Oracle/Oracle-ZFS-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [
+    "https://xormon.com/Oracle-ZFS-monitoring.php"
+   ],
+   "sha256": "0584ab47f060fbc01d978fbe9047987eaf3b2a2cd65e85981ba1b3636c2238fa",
+   "bytes": 6052,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "ZFS",
+     "anchor": "Oracle-ZFS"
+    },
+    {
+     "heading": "Exadata",
+     "anchor": "Oracle-Exadata"
+    }
+   ]
+  },
+  {
+   "file": "pages/oraclevm-monitoring-installation.md",
+   "title": "Oraclevm Monitoring Installation",
+   "url": "https://xormon.com/server/monitoring/Oracle-VM/OracleVM-monitoring-installation.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [
+    "https://xormon.com/OracleVM-monitoring-installation.php"
+   ],
+   "sha256": "997da65baa7413fa27438e9ba36772947c89ae7724d90c1dc42db8b2327b73c2",
+   "bytes": 1056,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/performance-view.md",
+   "title": "Performance View",
+   "url": "https://xormon.com/Performance-view.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "697a5cfa8d7ecac3b0d9c1553faa32b328767e95d171680ca278077e33251447",
+   "bytes": 732,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/phone-access.md",
+   "title": "Phone Access",
+   "url": "https://xormon.com/Phone-access.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "e08ab2fbdd50e338aeb7a2865c9a2f5c8b13d42c0c9a9d7076b0df70715d3d47",
+   "bytes": 523,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/ping-test.md",
+   "title": "Ping testing",
+   "url": "https://xormon.com/ping-test.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "3231cea95075f48d9bdc4aa3b53eb7ced507348713452ce0cc9f62bf2c942d31",
+   "bytes": 1116,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/power-supply-monitoring.md",
+   "title": "Power Supply Monitoring",
+   "url": "https://xormon.com/Power-supply-monitoring.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "3192a364b63ffb5105beb50325d1ab0194fec4174d67d6e264e16b5eeafd4cc1",
+   "bytes": 755,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/process-list-snapshot.md",
+   "title": "Process List Snapshot",
+   "url": "https://xormon.com/Process-list-snapshot.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "63bc8848104c525de23fdbd1d4ec137d006f3bb4429b0b74e7ecbc7089cdee92",
+   "bytes": 648,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/proxmox-monitoring-installation.md",
+   "title": "Proxmox Monitoring Installation",
+   "url": "https://xormon.com/server/monitoring/Proxmox/Proxmox-monitoring-installation.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [
+    "https://xormon.com/Proxmox-monitoring-installation.php"
+   ],
+   "sha256": "3933e359cd1ac5bb58fcfbd1fd95bf8315c0fc6efb0c0772d237285132abed3f",
+   "bytes": 1871,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/proxmox-topology.md",
+   "title": "Proxmox Topology",
+   "url": "https://xormon.com/Proxmox-Topology.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "3334ce8566b98cc1b5443dfb6817b44123d7be96363410f3f7bbc8bc152ffc60",
+   "bytes": 1099,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/proxy-agent.md",
+   "title": "Proxy",
+   "url": "https://xormon.com/proxy-agent.php",
+   "internal": false,
+   "category": "Admin / Users",
+   "aliases": [],
+   "sha256": "1cc3c265e0ae3a088b9561872df065c7a5fff7d766f08ad5a5f780c21e6149ae",
+   "bytes": 2993,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/public-api-example4.md",
+   "title": "Public API Example4",
+   "url": "https://xormon.com/public-api-example4.php",
+   "internal": false,
+   "category": "API",
+   "aliases": [],
+   "sha256": "2423a8337a7981fd99008e9d21adbc65ef504dd24a983c741b5771c2625b08e8",
+   "bytes": 19613,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/public-api.md",
+   "title": "Public API (REST API)",
+   "url": "https://xormon.com/public-api.php",
+   "internal": false,
+   "category": "API",
+   "aliases": [],
+   "sha256": "d31486f73104fbbfefb1743c94a96084cb3b94d8739a883d660e48b2a4d76894",
+   "bytes": 17505,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/purestorage-monitoring.md",
+   "title": "PureStorage Monitoring",
+   "url": "https://xormon.com/storage/monitoring/PureStorage/PureStorage-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [
+    "https://xormon.com/PureStorage-monitoring.php"
+   ],
+   "sha256": "f817224618ee2190ad0ce2066ab3d575fec5845e58e5f7c842e8a54fcdb279e4",
+   "bytes": 7241,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "FlashArray",
+     "anchor": "FlashArray"
+    },
+    {
+     "heading": "FlashBlade",
+     "anchor": "FlashBlade"
+    }
+   ]
+  },
+  {
+   "file": "pages/qnap-monitoring.md",
+   "title": "QNAP Monitoring",
+   "url": "https://xormon.com/storage/monitoring/QNAP/QNAP-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [
+    "https://xormon.com/QNAP-monitoring.php"
+   ],
+   "sha256": "0a53b936095a73e6cdc62103f89be2551d207d6069a6bfc060c570842c178879",
+   "bytes": 5092,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/quantum-stornext-monitoring.md",
+   "title": "Quantum StorNext Monitoring",
+   "url": "https://xormon.com/storage/monitoring/Quantum/Quantum-StorNext-monitoring.php",
+   "internal": false,
+   "category": "Backup / Tape",
+   "aliases": [
+    "https://xormon.com/Quantum-StorNext-monitoring.php"
+   ],
+   "sha256": "eb7f48d26ed1b86f264deeb47c7ac08654402cb4492761b5c90c1aef61075426",
+   "bytes": 8168,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "WBI",
+     "anchor": "WBI"
+    },
+    {
+     "heading": "SMI-S",
+     "anchor": "SMIS"
+    }
+   ]
+  },
+  {
+   "file": "pages/redhat-openshift-topology.md",
+   "title": "Redhat OpenShift Topology",
+   "url": "https://xormon.com/RedHat-OpenShift-Topology.php",
+   "internal": false,
+   "category": "Containers",
+   "aliases": [],
+   "sha256": "f6d6e66132a7186ce600ade7e4d913d3c3af8a931505b1580d274048ef16a11d",
+   "bytes": 1184,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/redhat-virtualization-monitoring-api.md",
+   "title": "Redhat Virtualization Monitoring API",
+   "url": "https://xormon.com/RedHat-Virtualization-monitoring-API.php",
+   "internal": false,
+   "category": "API",
+   "aliases": [],
+   "sha256": "0fa5ce77d6ddc69d6cfece3400da7c65d0b39f4faff1607deef8ba4a0fee7a04",
+   "bytes": 1348,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/redhat-virtualization-monitoring-installation.md",
+   "title": "Redhat Virtualization Monitoring Installation",
+   "url": "https://xormon.com/RedHat-Virtualization-monitoring-installation.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [],
+   "sha256": "c857bfd998858d3cfb55ef8c0c6d78b7c111963e8a04b7eb3e2d9ab43be9b6f6",
+   "bytes": 5501,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/regular_expression.md",
+   "title": "Regular Expression",
+   "url": "https://xormon.com/regular_expression.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "e6917e9d729d3d58d9e62b23b7f6713d0fa12f36ad9418fc84e58017d1c8faf0",
+   "bytes": 662,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/reporter.md",
+   "title": "Reporter",
+   "url": "https://xormon.com/reporter.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "feb8355f1a3ce6fefcf9d2ca8c195ec95ac79c1ec624b8ca42f61b36c3c1f70b",
+   "bytes": 2659,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/resource-configuration-advisor.md",
+   "title": "Resource Configuration Advisor",
+   "url": "https://xormon.com/Resource-Configuration-Advisor.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "9321dc1d232820fbf36d5f9efdf4d9589094c3ab90e16403905d01393e11f6df",
+   "bytes": 1899,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/rhv-topology.md",
+   "title": "RHV Topology",
+   "url": "https://xormon.com/RHV-Topology.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "df98d8c6f8429fe8bf69ef999e27936f8b33cad099bddd1aae9c090056de0c6a",
+   "bytes": 1319,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/roadmap.md",
+   "title": "Roadmap",
+   "url": "https://xormon.com/roadmap.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "e626d462b556e068889c68b0de0cc08afc3189b70b1abd094c67cbd4f6c50f5e",
+   "bytes": 571,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/rubrik-monitoring.md",
+   "title": "Rubrik Monitoring",
+   "url": "https://xormon.com/storage/monitoring/Rubrik/Rubrik-monitoring.php",
+   "internal": false,
+   "category": "Backup / Tape",
+   "aliases": [
+    "https://xormon.com/Rubrik-monitoring.php"
+   ],
+   "sha256": "2c5955d74833505b4d359ee44e945fb049bc2e6fdef918103f616ad3b1f95d7f",
+   "bytes": 4345,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/san-cpu-memory.md",
+   "title": "SAN CPU Memory",
+   "url": "https://xormon.com/SAN-CPU-Memory.php",
+   "internal": false,
+   "category": "SAN",
+   "aliases": [],
+   "sha256": "420b43111c0157ff2ff3088b21eec37f1ff88de27225d39fa153a5b28a31879c",
+   "bytes": 991,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/san-host-hba-details.md",
+   "title": "SAN Host HBA Details",
+   "url": "https://xormon.com/SAN-Host-HBA-details.php",
+   "internal": false,
+   "category": "SAN",
+   "aliases": [],
+   "sha256": "e66aa53dbde89ec6273ea2e1845cad38a55cd702b68f995f32153cb0c64e2b84",
+   "bytes": 509,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/san-performance-monitoring.md",
+   "title": "SAN Performance Monitoring",
+   "url": "https://xormon.com/SAN-performance-monitoring.php",
+   "internal": false,
+   "category": "SAN",
+   "aliases": [],
+   "sha256": "e9083b706e3bb2c8d26b4154b3eaab89cc3dc5a9e184456b93c1561fdaff61a4",
+   "bytes": 7593,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/san-troubleshooting.md",
+   "title": "SAN Troubleshooting",
+   "url": "https://xormon.com/SAN-troubleshooting.php",
+   "internal": false,
+   "category": "SAN",
+   "aliases": [],
+   "sha256": "ec3235bbff08344ec84f48e278f5bf7d04fc4b1e0c46d6500addd81adb66d1f7",
+   "bytes": 3702,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/san_sfp-power.md",
+   "title": "SAN SFP Power",
+   "url": "https://xormon.com/SAN_SFP-Power.php",
+   "internal": false,
+   "category": "SAN",
+   "aliases": [],
+   "sha256": "35e327402383a09877e4167f3047739f66a8793f2b78a72500d43e8f07bfb026",
+   "bytes": 1844,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/san_topology-storage.md",
+   "title": "SAN Topology Storage",
+   "url": "https://xormon.com/SAN_Topology-storage.php",
+   "internal": false,
+   "category": "SAN",
+   "aliases": [],
+   "sha256": "25ba59a0555688a3702978ff3eaac39f363a589bbba2e6c026a8bafbe75732ec",
+   "bytes": 1766,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/san_topology.md",
+   "title": "SAN Topology",
+   "url": "https://xormon.com/SAN_Topology.php",
+   "internal": false,
+   "category": "SAN",
+   "aliases": [],
+   "sha256": "61045421d4dddf8ccac8fe7416d422963eab7de1850a989086bb3bddc82313d7",
+   "bytes": 1713,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/seagate-monitoring.md",
+   "title": "Seagate Monitoring",
+   "url": "https://xormon.com/storage/monitoring/Seagate/Seagate-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [
+    "https://xormon.com/Seagate-monitoring.php"
+   ],
+   "sha256": "daf57892e5ed505067ea514f207b9fa80d8ca65002bf97970e76f003dc90fe58",
+   "bytes": 8165,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Exos X (WBI)",
+     "anchor": "SeagateExosX-WBI"
+    },
+    {
+     "heading": "Exos X (SMI-S)",
+     "anchor": "SeagateExosX"
+    }
+   ]
+  },
+  {
+   "file": "pages/search-application.md",
+   "title": "Search",
+   "url": "https://xormon.com/search-application.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "fae938f57e51f46f9f0afe7cbfb2f9a6cf896706926ad766b69cbaf465925b8b",
+   "bytes": 4415,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/self-monitoring.md",
+   "title": "Self monitoring",
+   "url": "https://xormon.com/self-monitoring.php",
+   "internal": false,
+   "category": "Admin / Users",
+   "aliases": [],
+   "sha256": "5542dfa06ea23ccc8282f6a471ea6c3be6c824f97f541ad828879d555ca6d7f7",
+   "bytes": 4164,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Monitoring",
+     "anchor": "Monitoring"
+    },
+    {
+     "heading": "Health Status",
+     "anchor": "HealthStatus"
+    },
+    {
+     "heading": "DB Tuning",
+     "anchor": "DBTuning"
+    }
+   ]
+  },
+  {
+   "file": "pages/server-monitoring-aix-aix-monitoring-agent.md",
+   "title": "AIX Monitoring Agent",
+   "url": "https://xormon.com/server/monitoring/AIX/AIX-monitoring-agent.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "358cd80685c48cbec40045e6ac12a6f6c53f16b094073dde07afcd169cca6f4e",
+   "bytes": 10141,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/server-monitoring-hpe-morpheus-hpe-morpheus-monitoring-installation.md",
+   "title": "HPE Morpheus Monitoring Installation",
+   "url": "https://xormon.com/server/monitoring/HPE-Morpheus/HPE-Morpheus-monitoring-installation.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [],
+   "sha256": "7faafaa4cf55cc9621b6c8f35dd6e104650e219fee859ac0a6cbfe7241da4caa",
+   "bytes": 2099,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/server-monitoring-hpe-morpheus-hpe-morpheus-monitoring.md",
+   "title": "HPE Morpheus Monitoring",
+   "url": "https://xormon.com/server/monitoring/HPE-Morpheus/HPE-Morpheus-monitoring.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "2cd7d39e8bb88f4727a5431621481e6def1ce9a9c1469600394e56e0e3864ced",
+   "bytes": 5299,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/server-monitoring-huawei-fusioncompute-huawei-fusioncompute-monitoring.md",
+   "title": "Huawei FusionCompute Monitoring",
+   "url": "https://xormon.com/server/monitoring/Huawei-FusionCompute/Huawei-FusionCompute-monitoring.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "8dfd561c277326f8ed80b617bf5e5c206943729d4457865b7ac186d95dbecfd0",
+   "bytes": 649,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/server-monitoring-hyper-v-hyper-v-performance-monitoring.md",
+   "title": "Hyper-V Performance Monitoring",
+   "url": "https://xormon.com/server/monitoring/Hyper-V/Hyper-V-performance-monitoring.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "ee6f72aada00027fad94ef20d3381b314133f3636330ba21c712f9604c20dfa0",
+   "bytes": 7296,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/server-monitoring-ibm-i-ibm-i-monitoring.md",
+   "title": "IBM I Monitoring",
+   "url": "https://xormon.com/server/monitoring/IBM-i/IBM-i-monitoring.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "94da230063c49acde38ca108d6d2c1500d86fa0b05d2a8f283e83a22e5fa6588",
+   "bytes": 9555,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/server-monitoring-ibm-mainframe-ibm-mainframe-monitoring.md",
+   "title": "IBM Mainframe Monitoring",
+   "url": "https://xormon.com/server/monitoring/IBM-Mainframe/IBM-mainframe-monitoring.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "ff0186b1f454240a992b4b3fa975c1f38f3ccaa53e1895c9ce676d30af31300d",
+   "bytes": 6229,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/server-monitoring-ibm-power-system-ibm-power-system-aix-performance-monitoring.md",
+   "title": "IBM Power System AIX Performance Monitoring",
+   "url": "https://xormon.com/server/monitoring/IBM-Power-System/IBM-Power-System-AIX-performance-monitoring.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "3842e6bcc640c492229418981d0e1e664b045f81a54bea2bde19758e28cbbbb5",
+   "bytes": 8626,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/server-monitoring-linux-linux-agent.md",
+   "title": "Linux Agent",
+   "url": "https://xormon.com/server/monitoring/Linux/Linux-agent.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "241c58b612cc77a43e1d1624802fe35f4d6a9c541aa813e2fce2978c06750811",
+   "bytes": 4141,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/server-monitoring-nutanix-nutanix-performance-monitoring.md",
+   "title": "Nutanix Performance Monitoring",
+   "url": "https://xormon.com/server/monitoring/Nutanix/Nutanix-performance-monitoring.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "a19d120fdc5866099bf13fba3519ade949dece62fcf1b631d5848dc989e4ed26",
+   "bytes": 6122,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/server-monitoring-oracle-vm-oracle-vm-performance-monitoring.md",
+   "title": "Oracle VM Performance Monitoring",
+   "url": "https://xormon.com/server/monitoring/Oracle-VM/Oracle-VM-performance-monitoring.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "315b7d76ce9914fc497bced30add6aac6d1f12b9ecea335d376b86b25d915da7",
+   "bytes": 5686,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/server-monitoring-ovirt-ovirt-redhat-virtualization-performance-monitoring.md",
+   "title": "Ovirt Redhat Virtualization Performance Monitoring",
+   "url": "https://xormon.com/server/monitoring/oVirt/oVirt-RedHat-Virtualization-performance-monitoring.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "54cdb308732b74e9b96b91ccf0b910e81ab4a605fc71442880a189c6d6d5b4b7",
+   "bytes": 6972,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/server-monitoring-proxmox-proxmox-monitoring.md",
+   "title": "Proxmox Monitoring",
+   "url": "https://xormon.com/server/monitoring/Proxmox/Proxmox-monitoring.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "b566a91b063d4310f9f5bf3695ad839f3ad011a4472e5e673a2db206262706dd",
+   "bytes": 5539,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/server-monitoring-solaris-solaris-sparc-x86-performance-monitoring.md",
+   "title": "Solaris Sparc X86 Performance Monitoring",
+   "url": "https://xormon.com/server/monitoring/Solaris/Solaris-sparc-x86-performance-monitoring.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "4439f7f5eb7f9d47a098c58d3274484633af71c3d9c6874fef29d9e710718aa4",
+   "bytes": 7574,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/server-monitoring-vmware-vmware-monitoring.md",
+   "title": "VMware Monitoring",
+   "url": "https://xormon.com/server/monitoring/VMware/VMware-monitoring.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "87e2fcedf5474cc6899f0e63b6ebe25be85947e3adeeb193eaaa3974aebfec9c",
+   "bytes": 7418,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/server-monitoring-xenserver-xenserver-citrix-performance-monitoring.md",
+   "title": "XenServer Citrix Performance Monitoring",
+   "url": "https://xormon.com/server/monitoring/XenServer/XenServer-Citrix-performance-monitoring.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "40c794d15f2c5a577776170f6128d884486c894bed1021b760fba108473ac472",
+   "bytes": 6385,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/server-service-procesor-monitoring.md",
+   "title": "Server Service Processor Monitoring",
+   "url": "https://xormon.com/Server-service-procesor-monitoring.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "b6a5eb982c4ab9d5f80063ebf255f14b1d5361034c3944a3dd7f91a198ebfcea",
+   "bytes": 8144,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Cisco UCS",
+     "anchor": "CiscoUCS"
+    },
+    {
+     "heading": "Dell iDRAC",
+     "anchor": "DelliDRAC"
+    },
+    {
+     "heading": "Dell OpenManage",
+     "anchor": "DellOpenManage"
+    },
+    {
+     "heading": "HPE OneView",
+     "anchor": "HPEOneView"
+    },
+    {
+     "heading": "HPE iLO",
+     "anchor": "HPiLO"
+    },
+    {
+     "heading": "Lenovo XClarity",
+     "anchor": "Xclarity"
+    },
+    {
+     "heading": "Supermicro BMC",
+     "anchor": "Supermicro"
+    }
+   ]
+  },
+  {
+   "file": "pages/server-service-processor-monitoring-installation.md",
+   "title": "Server Service Processor Monitoring Installation",
+   "url": "https://xormon.com/Server-service-processor-monitoring-installation.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [],
+   "sha256": "38dd360b03920c4f4aec4d4233232680ca4ff47991cf089a084bd4fc7aeaf54d",
+   "bytes": 9211,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Cisco UCS",
+     "anchor": "CiscoUCS"
+    },
+    {
+     "heading": "Dell iDRAC",
+     "anchor": "DelliDRAC"
+    },
+    {
+     "heading": "Dell OpenManage",
+     "anchor": "DellOpenManage"
+    },
+    {
+     "heading": "HPE OneView",
+     "anchor": "HPEOneView"
+    },
+    {
+     "heading": "HPE iLO",
+     "anchor": "HPiLO"
+    },
+    {
+     "heading": "Lenovo XClarity",
+     "anchor": "Xclarity"
+    },
+    {
+     "heading": "Supermicro BMC",
+     "anchor": "Supermicro"
+    }
+   ]
+  },
+  {
+   "file": "pages/server-service-processor-topology.md",
+   "title": "Server Service Processor Topology",
+   "url": "https://xormon.com/Server-service-processor-Topology.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "fe35219e78ea8e4bf114d93c2acd947919b255c36756900eeaf6bf301ca43eb0",
+   "bytes": 396,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/server-service-processor-utilization-metrics.md",
+   "title": "Server Service Processor Utilization Metrics",
+   "url": "https://xormon.com/server-service-processor-utilization-metrics.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "8cc85df646de2208114002399e4d55fe086f33ae26cf6c7429964bacd637c2d0",
+   "bytes": 1561,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/sfp-monitoring.md",
+   "title": "SFP Monitoring",
+   "url": "https://xormon.com/SFP-monitoring.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "ddf14a0ec9c0813f4998107331a8391c3edbd4e4bc93fb5f3a30c86273c2715f",
+   "bytes": 991,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/skytap-performance-monitoring.md",
+   "title": "Skytap Performance Monitoring",
+   "url": "https://xormon.com/Skytap-performance-monitoring.php",
+   "internal": false,
+   "category": "Cloud",
+   "aliases": [],
+   "sha256": "5287cf67a12c4adde8dc2e20f445e0f7f22a55f70fe1988441876f14ddaa1556",
+   "bytes": 2293,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/snmpv3-compatability.md",
+   "title": "SNMPv3 Compatibility",
+   "url": "https://xormon.com/SNMPv3-compatability.php",
+   "internal": false,
+   "category": "LAN",
+   "aliases": [],
+   "sha256": "530b21524e6e798cc45ceb7dff3a322bd31fb37247c444baccc7c38e7c0b1a68",
+   "bytes": 3582,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/storage-grouping.md",
+   "title": "Storage Grouping",
+   "url": "https://xormon.com/storage-grouping.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "4c9be79b634187bbbfab80b84eee036fae27d7d8c88071c4cf1c4b382d22ba46",
+   "bytes": 1775,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/storage-monitoring-cloudian-cloudian-monitoring.md",
+   "title": "Cloudian Monitoring",
+   "url": "https://xormon.com/storage/monitoring/Cloudian/Cloudian-monitoring.php",
+   "internal": false,
+   "category": "Cloud",
+   "aliases": [],
+   "sha256": "91ca7d69694478d02499dbf3b4a6aa7aa9b9fa4bd98fbe3793309daa9169e1fc",
+   "bytes": 1219,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/storage-monitoring-ixsystems-freenas-truenas-monitoring.md",
+   "title": "FreeNAS TrueNAS Monitoring",
+   "url": "https://xormon.com/storage/monitoring/iXsystems/FreeNAS-TrueNAS-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "5ec1eda081b68f94ae7a35e8e9ce9936860c66c505e7f0952b4227883780ba29",
+   "bytes": 6798,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "FreeNAS / TrueNAS CORE",
+     "anchor": "Core"
+    },
+    {
+     "heading": "TrueNAS SCALE",
+     "anchor": "SCALE"
+    }
+   ]
+  },
+  {
+   "file": "pages/storage-monitoring-microsoft-microsoft-windows-s2d-monitoring.md",
+   "title": "Microsoft Windows S2D Monitoring",
+   "url": "https://xormon.com/storage/monitoring/Microsoft/Microsoft-Windows-S2D-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "758dd8f811694ac9ef0fa513cb5b441a47c6a7bb8c9dfcd8fc208f67bf94ceb2",
+   "bytes": 4863,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/storage-monitoring-openzfs-openzfs-monitoring.md",
+   "title": "Openzfs Monitoring",
+   "url": "https://xormon.com/storage/monitoring/OpenZFS/OpenZFS-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "8be6166c9c0243db85608197cb65297dd8f7be6ccd6040c56f525212729277a2",
+   "bytes": 548,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/storage-monitoring-qumulo-qumulo-monitoring.md",
+   "title": "Qumulo Monitoring",
+   "url": "https://xormon.com/storage/monitoring/Qumulo/Qumulo-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "7687f6955ff83601e84f998b7f704e70ef071d0858bc79f0f77a40579c130945",
+   "bytes": 3350,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/storage-monitoring-redhat-redhat-ceph.md",
+   "title": "Redhat Ceph",
+   "url": "https://xormon.com/storage/monitoring/RedHat/RedHat-Ceph.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "bc8cc48a5bf9e768441d490e2f6b90b94e9bf8378772af1ce491bdf974bee09a",
+   "bytes": 4745,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/storage-monitoring-scality-scality-monitoring.md",
+   "title": "Scality Monitoring",
+   "url": "https://xormon.com/storage/monitoring/Scality/Scality-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "f0cdd44d132e494886c767022b7202fae708833405b7df23caa25c11487f1d5e",
+   "bytes": 4178,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/storage-performance-monitoring.md",
+   "title": "Storage Performance Monitoring",
+   "url": "https://xormon.com/Storage-performance-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "8ca5c55228f43faadf1045eb4242bfd2db7901a40c4af247fb00d81824b37896",
+   "bytes": 18446,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/storage-snapshot.md",
+   "title": "Storage Snapshot",
+   "url": "https://xormon.com/Storage-snapshot.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "ac2716bf03b2e12fbaa127d8289d488786af8886e62561a94ad51b5cf3e1d1b2",
+   "bytes": 1535,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/storage_overview.md",
+   "title": "Storage Overview",
+   "url": "https://xormon.com/storage_overview.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [],
+   "sha256": "e30c92a234a31559ade9dea7322b0dde5f43fbd1933f5b20372f427392fe079f",
+   "bytes": 1065,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/storage_sfp_power_supported_devices.md",
+   "title": "Storage SFP Power Supported Devices",
+   "url": "https://xormon.com/Storage_sfp_power_supported_devices.php",
+   "internal": false,
+   "category": "SAN",
+   "aliases": [],
+   "sha256": "dd43dca2b0b5aceef03f1c5c68670320df552eec474b3d0f5d833c06439a85ac",
+   "bytes": 713,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/summary.md",
+   "title": "Summary",
+   "url": "https://xormon.com/Summary.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "c7617c470b16568ffa5fb3dc74b4a47dafebe918ab2629b37d052ba46ea4fbe7",
+   "bytes": 1419,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/synology-monitoring.md",
+   "title": "Synology Monitoring",
+   "url": "https://xormon.com/storage/monitoring/Synology/Synology-monitoring.php",
+   "internal": false,
+   "category": "Storage",
+   "aliases": [
+    "https://xormon.com/Synology-monitoring.php"
+   ],
+   "sha256": "4e210ce3ce02abd4dcd733db2b6c18a092dad61b88f5d04f8dc83744190a778c",
+   "bytes": 4681,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/tagging.md",
+   "title": "Tags",
+   "url": "https://xormon.com/tagging.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "f944d2a757e410ec85cda66379c9eb783810f1a6487be4306c5b3cc306e1af6a",
+   "bytes": 2459,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/tape-drive-usage-in-time.md",
+   "title": "Tape Drive Usage In Time",
+   "url": "https://xormon.com/Tape-Drive-Usage-in-time.php",
+   "internal": false,
+   "category": "Backup / Tape",
+   "aliases": [],
+   "sha256": "6b58251b234394fba9a6440a6ca332ee3bcc0cb5fe5267f6c4019e23a84d7084",
+   "bytes": 796,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/tape-library-monitoring.md",
+   "title": "Tape Library Monitoring",
+   "url": "https://xormon.com/Tape-Library-monitoring.php",
+   "internal": false,
+   "category": "Backup / Tape",
+   "aliases": [],
+   "sha256": "18aa840fd5ae0c5324dfe28dc2f4174631219beee31cb5041ae8692dac8d568a",
+   "bytes": 12231,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Cybernetics",
+     "anchor": "Cybernetics"
+    },
+    {
+     "heading": "IBM TS4k",
+     "anchor": "IBM"
+    },
+    {
+     "heading": "IBM TS2/3k",
+     "anchor": "IBMTS2k"
+    },
+    {
+     "heading": "Quantum",
+     "anchor": "Quantum"
+    },
+    {
+     "heading": "Dell EMC²",
+     "anchor": "Dell"
+    },
+    {
+     "heading": "HPE",
+     "anchor": "HPE"
+    },
+    {
+     "heading": "Fujitsu",
+     "anchor": "Fujitsu"
+    },
+    {
+     "heading": "Imation",
+     "anchor": "Imation"
+    },
+    {
+     "heading": "Dell PowerVault",
+     "anchor": "DellPowerVault"
+    },
+    {
+     "heading": "Overland NEO",
+     "anchor": "OverlandNEO"
+    }
+   ]
+  },
+  {
+   "file": "pages/tape-topology.md",
+   "title": "Tape Topology",
+   "url": "https://xormon.com/Tape-Topology.php",
+   "internal": false,
+   "category": "Backup / Tape",
+   "aliases": [],
+   "sha256": "da23eca8fa63650a158b01b348f1268b386ed245686d4e8397080d7d56bdd8b9",
+   "bytes": 1116,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/timeline.md",
+   "title": "Timeline",
+   "url": "https://xormon.com/timeline.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "0b81d7015ed13f4add27dd852c4f10c85271dbd6bf49f131cae77a17e04e4281",
+   "bytes": 661,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/timezone-setup.md",
+   "title": "Timezone setup",
+   "url": "https://xormon.com/timezone-setup.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "474a08f9db11a75ca48797e7e53601fa65be54c049c84f1be6256068418b67b1",
+   "bytes": 544,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/topology.md",
+   "title": "Topology",
+   "url": "https://xormon.com/Topology.php",
+   "internal": false,
+   "category": "Topology",
+   "aliases": [],
+   "sha256": "6670ee6ceb521d412d3f350abf01eb0289bf44d4df44b6859c88dee1657c014d",
+   "bytes": 3598,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/trends.md",
+   "title": "Trends",
+   "url": "https://xormon.com/Trends.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "1462143b6b2a3b4de0b0d4ac0902bd6f1be6ebbb0595021dde7576e0757180e1",
+   "bytes": 938,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/ui.md",
+   "title": "UI",
+   "url": "https://xormon.com/UI.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "66e86a881c08ee7244e626e1665c460ae8a796b2f68d16facc841ceb65bf3c3b",
+   "bytes": 681,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "Color schemas",
+     "anchor": "Color"
+    },
+    {
+     "heading": "Browser tab title",
+     "anchor": "Title"
+    }
+   ]
+  },
+  {
+   "file": "pages/upgrade-nodejs-v24.md",
+   "title": "Upgrade Nodejs V24",
+   "url": "https://xormon.com/upgrade-nodejs-v24.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "d60c2eb68cc9c73dc21cde512f29cfa714bdd7b8e912c15b757834103f73ef6b",
+   "bytes": 6031,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/virtual-switch.md",
+   "title": "Virtual Switch",
+   "url": "https://xormon.com/virtual-switch.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "533b514ce17b4bae41c4ef99518826e355fbadbe4c2bf2b4919222bc1fdeb86d",
+   "bytes": 1766,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/vm-migration.md",
+   "title": "VM migration",
+   "url": "https://xormon.com/vm-migration.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "f0ad0b4a1fea389e7b608f8c919b10a3127598c2e4de7b6f28ebca80b22e52e5",
+   "bytes": 590,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/vmware-cpu-monitoring.md",
+   "title": "VMware CPU Monitoring",
+   "url": "https://xormon.com/VMware-CPU-monitoring.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [
+    "https://xormon.com/VMware-CPU-ready.php"
+   ],
+   "sha256": "ded5360097447662f39205269268bc623c4650e4e6980ddb7ade65fe625fe756",
+   "bytes": 4867,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "CPU Usage",
+     "anchor": "CPUUsage"
+    },
+    {
+     "heading": "CPU Ready",
+     "anchor": "CPUReady"
+    },
+    {
+     "heading": "CPU Co-Stop",
+     "anchor": "CPUCoStop"
+    }
+   ]
+  },
+  {
+   "file": "pages/vmware-monitoring-installation.md",
+   "title": "VMware Monitoring Installation",
+   "url": "https://xormon.com/server/monitoring/VMware/VMware-monitoring-installation.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [
+    "https://xormon.com/VMware-monitoring-installation.php"
+   ],
+   "sha256": "1573cad81791e5fd6c942b4fbe7f99d3b58a78246ac779ce64f163f3e2820179",
+   "bytes": 2298,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/vmware-snapshot.md",
+   "title": "VMware Snapshot",
+   "url": "https://xormon.com/VMware-snapshot.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "5a1e2e6bf9873d357b58173ec0b61f215b43311abc51885d6bc8102a60bfb0e8",
+   "bytes": 713,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/vmware-tanzu-monitoring.md",
+   "title": "VMware Tanzu Monitoring",
+   "url": "https://xormon.com/VMware-Tanzu-monitoring.php",
+   "internal": false,
+   "category": "Containers",
+   "aliases": [],
+   "sha256": "eaba0c09a6a93c6f64a092baf475d81a9b7676146f5b2ea4e883ed9b584abd46",
+   "bytes": 822,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/vmware-topology.md",
+   "title": "VMware Topology",
+   "url": "https://xormon.com/VMware-Topology.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "c198d97a49197696376d47e7215f538e24a422c8f87a368a833dcd751693a536",
+   "bytes": 1653,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/vmware-vm-active-memory.md",
+   "title": "VMware VM Active Memory",
+   "url": "https://xormon.com/VMware-VM-active-memory.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "66f9255d6c2f6ea0beded78b246a5dab9ebe1a8a62be3dfcd0ef779b28bb0ea9",
+   "bytes": 944,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/vmware-vsan-monitoring.md",
+   "title": "VMware Vsan Monitoring",
+   "url": "https://xormon.com/VMware-vSAN-monitoring.php",
+   "internal": false,
+   "category": "Servers / Virtualization",
+   "aliases": [],
+   "sha256": "e3f4cd5805eda00aa774b0419a5a085f803c6d5c4eb07af91de5b021a76fe4be",
+   "bytes": 1512,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/welcome-banner.md",
+   "title": "Welcome Banner",
+   "url": "https://xormon.com/welcome-banner.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "6fae0c11baca415816b6069102a58eb25a5dfca19897cd48d707b2ca4031413a",
+   "bytes": 576,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/windows-topology.md",
+   "title": "Windows Topology",
+   "url": "https://xormon.com/Windows-Topology.php",
+   "internal": false,
+   "category": "Topology",
+   "aliases": [],
+   "sha256": "33922ffee0bd730c334c901ec762589c0a211f6683f951bbfbe81f88b53859e3",
+   "bytes": 1371,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/wrkactjob.md",
+   "title": "WRKACTJOB",
+   "url": "https://xormon.com/wrkactjob.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "f0107bd0d6e3c8b88ecc974c1e7d68941902d356223bae02dd0d0d76c7768ca9",
+   "bytes": 3189,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/xenserver-monitoring-installation.md",
+   "title": "XenServer Monitoring Installation",
+   "url": "https://xormon.com/XenServer-monitoring-installation.php",
+   "internal": false,
+   "category": "Install / Getting started",
+   "aliases": [],
+   "sha256": "5436c8e30662004ac875f0244c933daac6616198a35adc85565871c02f67d8da",
+   "bytes": 1279,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/xormon-hw-sizing.md",
+   "title": "XorMon HW Sizing",
+   "url": "https://xormon.com/XorMon-HW-sizing.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "91e77e9a3e1faa75adaa68f3afe0636e9a0557bdb73967f9ca671155e4a5e557",
+   "bytes": 789,
+   "title_mismatch": false
+  },
+  {
+   "file": "pages/xormon-restart.md",
+   "title": "XorMon Restart",
+   "url": "https://xormon.com/xormon-restart.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "9adc59b1e157ace6bca614193bed7b79e2586425aa9166a1dd7554b47a0710bb",
+   "bytes": 4380,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "XorMon script",
+     "anchor": "script"
+    },
+    {
+     "heading": "XorMon service",
+     "anchor": "service"
+    }
+   ]
+  },
+  {
+   "file": "pages/xormon-upgrade.md",
+   "title": "XorMon Upgrade",
+   "url": "https://xormon.com/xormon-upgrade.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "cb2507496f875c4b5ec36d08d774f6d08a366b977556637c3fd58c363b5bfcee",
+   "bytes": 3622,
+   "title_mismatch": false,
+   "tabs": [
+    {
+     "heading": "UI",
+     "anchor": "UI"
+    },
+    {
+     "heading": "CLI",
+     "anchor": "CLI"
+    },
+    {
+     "heading": "Container",
+     "anchor": "Container"
+    },
+    {
+     "heading": "Appliance OS",
+     "anchor": "OS"
+    },
+    {
+     "heading": "Downgrade",
+     "anchor": "Downgrade"
+    }
+   ]
+  },
+  {
+   "file": "pages/zoom.md",
+   "title": "Zoom",
+   "url": "https://xormon.com/zoom.php",
+   "internal": false,
+   "category": "Features",
+   "aliases": [],
+   "sha256": "31e091377cb4bb938b0cf3a4649581f0ac25249c0846585c30ebbbf0fa4b6e01",
+   "bytes": 591,
+   "title_mismatch": false
+  }
+ ]
+}

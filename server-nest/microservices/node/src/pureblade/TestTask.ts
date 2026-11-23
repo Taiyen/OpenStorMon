@@ -39,11 +39,12 @@ export class TestTask extends Task {
     const dataProcessor = new DataProcessor(pureBladeProps, null);
 
     // tcp test
-    const tcpResult = await serviceClient.connTestTCP(pureBladeProps.data.apiHost, 443);
+    const apiPort = (pureBladeProps.data as any).apiPort || 443;
+    const tcpResult = await serviceClient.connTestTCP(pureBladeProps.data.apiHost, apiPort);
     if ( UtilityFunctions.isSuccessStatusCode(tcpResult.statusCode )) {
-      testManager.addSection('TCP host network connection', true, `Connection to ${pureBladeProps.data.apiHost} on port 443 is successful.`);
+      testManager.addSection('TCP host network connection', true, `Connection to ${pureBladeProps.data.apiHost} on port ${apiPort} is successful.`);
     } else {
-      testManager.addSection('TCP host network connection', false, `Connection to ${pureBladeProps.data.apiHost} on port 443 failed.`);
+      testManager.addSection('TCP host network connection', false, `Connection to ${pureBladeProps.data.apiHost} on port ${apiPort} failed.`);
       this.terminateTask();
     }
     // api version test

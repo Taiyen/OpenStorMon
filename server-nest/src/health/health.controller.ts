@@ -12,19 +12,19 @@ import {
   TypeOrmHealthIndicator,
 } from '@nestjs/terminus';
 
-import { PROTO } from "@dto/hostcfgs/hostcfgData.types";
+import { PROTO } from "@common/hostcfgs/hostcfgData.types";
 import { RequestBuilder, RequestMethod } from "@xormon/request/request.builder";
 
 import { getDataSource } from '@xormon/config/dataSource';
-import { ProxySync } from '@xormon/entity/proxySync.entity';
+import { ProxySync } from '@entity/proxySync.entity';
 import { Settings } from '@xormon/service/configuration/Settings';
-import { SettingKey } from '@xormon/common/settings.dto';
-import { TargetDestination } from '@xormon/entity/targetDestination.entity';
+import { SettingKey } from '@dto/settings.dto';
+import { TargetDestination } from '@entity/targetDestination.entity';
 import * as remote from "../util/remote";
 
 import { getSelfMonitoringAgent } from "@xormon/service/menu/menu/Linux";
 import { PerformanceBuilder } from '@xormon/service/metrics/PerformanceBuilder';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
 
 @Controller('health')
 export class HealthController {

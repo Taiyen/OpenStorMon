@@ -1,11 +1,11 @@
 import { FC, useState } from "react";
-import { useMatch } from "react-router-dom";
+import { useMatch } from "react-router";
 import SetLogMenuNode from "src/content/help/logs/SetLogMenuNode";
 import { RoutePath } from "src/data/Routes";
 import { GLOB } from "src/util/Glob";
 import NavigateRoute from "./NavigateRoute";
 
-export const RouteSettingsHelp: FC<{ match: string }> = ({ match }) => {
+export const RouteSettingsHelp: FC<{ match: string; }> = ({ match }) => {
   const pathMatch = useMatch(match);
   const [isReady, setIsReady] = useState(false);
 
@@ -31,6 +31,6 @@ export const RouteSettingsHelp: FC<{ match: string }> = ({ match }) => {
       <NavigateRoute clsName={cls} typeOrDevice={type} itemName={subtype} />
     </SetLogMenuNode>
   );
-}
+};
 
 const pathSlice = (path: RoutePath) => path.slice(1);

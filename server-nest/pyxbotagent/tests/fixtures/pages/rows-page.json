@@ -1,0 +1,169 @@
+{
+  "schema_version": "agent.data-page/1",
+  "ref": "r_1",
+  "offset": 20,
+  "limit": 20,
+  "state": "present",
+  "access_checked_at": 1790236800000,
+  "kind": "rows",
+  "total": 41,
+  "columns": [
+    {
+      "key": "name",
+      "label": "VM",
+      "unit": null,
+      "kind": "text",
+      "unit_key": null
+    },
+    {
+      "key": "value",
+      "label": "CPU",
+      "unit": "%",
+      "kind": "number",
+      "unit_key": null
+    }
+  ],
+  "rows": [
+    [
+      {
+        "text": "vm-db-21",
+        "item_id": "vm-21"
+      },
+      21.0
+    ],
+    [
+      {
+        "text": "vm-db-22",
+        "item_id": "vm-22"
+      },
+      22.0
+    ],
+    [
+      {
+        "text": "vm-db-23",
+        "item_id": "vm-23"
+      },
+      23.0
+    ],
+    [
+      {
+        "text": "vm-db-24",
+        "item_id": "vm-24"
+      },
+      24.0
+    ],
+    [
+      {
+        "text": "vm-db-25",
+        "item_id": "vm-25"
+      },
+      25.0
+    ],
+    [
+      {
+        "text": "vm-db-26",
+        "item_id": "vm-26"
+      },
+      26.0
+    ],
+    [
+      {
+        "text": "vm-db-27",
+        "item_id": "vm-27"
+      },
+      27.0
+    ],
+    [
+      {
+        "text": "vm-db-28",
+        "item_id": "vm-28"
+      },
+      28.0
+    ],
+    [
+      {
+        "text": "vm-db-29",
+        "item_id": "vm-29"
+      },
+      29.0
+    ],
+    [
+      {
+        "text": "vm-db-30",
+        "item_id": "vm-30"
+      },
+      30.0
+    ],
+    [
+      {
+        "text": "vm-db-31",
+        "item_id": "vm-31"
+      },
+      31.0
+    ],
+    [
+      {
+        "text": "vm-db-32",
+        "item_id": "vm-32"
+      },
+      32.0
+    ],
+    [
+      {
+        "text": "vm-db-33",
+        "item_id": "vm-33"
+      },
+      33.0
+    ],
+    [
+      {
+        "text": "vm-db-34",
+        "item_id": "vm-34"
+      },
+      34.0
+    ],
+    [
+      {
+        "text": "vm-db-35",
+        "item_id": "vm-35"
+      },
+      35.0
+    ],
+    [
+      {
+        "text": "vm-db-36",
+        "item_id": "vm-36"
+      },
+      36.0
+    ],
+    [
+      {
+        "text": "vm-db-37",
+        "item_id": "vm-37"
+      },
+      37.0
+    ],
+    [
+      {
+        "text": "vm-db-38",
+        "item_id": "vm-38"
+      },
+      38.0
+    ],
+    [
+      {
+        "text": "vm-db-39",
+        "item_id": "vm-39"
+      },
+      39.0
+    ],
+    [
+      {
+        "text": "vm-db-40",
+        "item_id": "vm-40"
+      },
+      40.0
+    ]
+  ],
+  "next_offset": 40
+}

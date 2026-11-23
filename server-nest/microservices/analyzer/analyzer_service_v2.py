@@ -106,6 +106,29 @@ DEVELOP_RETURN = Config.getboolean('Debug', 'DevelopReturn')
 DEV_MODE = Config.getboolean('Debug', 'DevMode')
 
 
+def _exit_when_orphaned(check_interval=5):
+    """
+    uvicorn workers keep serving (and holding the port) when their supervisor is killed
+    alone, which blocks every later analyzer start with "address already in use".
+    Exit as soon as the parent process changes (reparented to init/subreaper).
+    """
+    import threading
+    import time as _time
+    parent_pid = os.getppid()
+
+    def watch():
+        while True:
+            _time.sleep(check_interval)
+            if os.getppid() != parent_pid:
+                print(f"Parent process {parent_pid} is gone, worker {os.getpid()} exiting.", flush=True)
+                os._exit(0)
+
+    threading.Thread(target=watch, name="parent-watch", daemon=True).start()
+
+
+_exit_when_orphaned()
+
+
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request, exc: RequestValidationError):
     """

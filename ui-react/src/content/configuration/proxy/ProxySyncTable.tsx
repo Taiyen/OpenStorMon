@@ -3,7 +3,7 @@ import { ProxySyncDTO } from "@dto/proxy.dto";
 import { Tooltip } from "antd";
 import { useEffect, useState } from "react";
 import { FaCheck, FaCircle } from "react-icons/fa";
-import { GridScope } from "src/component/grid/Grid";
+import { XmTableScope } from "src/component/table/XmTable";
 import { Log } from "src/service/log.service";
 import { GLOB } from "src/util/Glob";
 import { proxySyncTable } from "./api/ProxyAgentAPI";
@@ -12,7 +12,7 @@ import './ProxySyncTable.less';
 const ProxySyncTable = () => {
 
     const [data, setData] = useState<ProxySyncDTO[]>([]);
-    const [gs] = useState(() => new GridScope<ProxySyncDTO>());
+    const [tscope] = useState(() => new XmTableScope<ProxySyncDTO>());
     const [isLoadingData, setIsLoading] = useState(false);
 
 
@@ -21,9 +21,10 @@ const ProxySyncTable = () => {
         try {
             const { data } = await proxySyncTable();
             setData(data.data);
-            setIsLoading(false);
         } catch (error) {
             Log.error(error.message, error);
+        } finally {
+            setIsLoading(false);
         }
     };
 
@@ -34,12 +35,13 @@ const ProxySyncTable = () => {
     return (
         <div className="proxy-status-table">
             <h2>Remote Proxy Connection Status</h2>
-            <gs.Grid
+            <tscope.XmTable
                 dataSource={data}
                 rowKey={(record: ProxySyncDTO) => record.ip_host}
                 loading={isLoadingData}
+                fillHeight
             >
-                <gs.Col
+                <tscope.Col
                     title='Remote IP'
                     dataIndex='ip_host'
                     key='ip_host'
@@ -49,7 +51,7 @@ const ProxySyncTable = () => {
                         field: ['ip_host'],
                     }}
                 />
-                <gs.Col
+                <tscope.Col
                     title='State'
                     dataIndex='alerted'
                     key='alerted'
@@ -58,7 +60,7 @@ const ProxySyncTable = () => {
                     minWidth={110}
                     sorter={(a, b) => GLOB.naturalSort(a.alerted, b.alerted)}
                 />
-                <gs.Col
+                <tscope.Col
                     title='Version'
                     key='version'
                     minWidth={110}
@@ -76,7 +78,7 @@ const ProxySyncTable = () => {
                             </Tooltip>
                     )}
                 />
-                <gs.Col
+                <tscope.Col
                     title='First Connection'
                     dataIndex='created_at'
                     key='created_at'
@@ -84,7 +86,7 @@ const ProxySyncTable = () => {
                     sorter={(a, b) => GLOB.naturalSort(new Date(a.created_at).getTime(), new Date(b.created_at).getTime())}
                     render={(text: string) => text ? new Date(text).toISOString().split("T")[0] + " " + new Date(text).toLocaleTimeString() : ""}
                 />
-                <gs.Col
+                <tscope.Col
                     title='Last Connection'
                     dataIndex='updated_at'
                     key='updated_at'
@@ -92,7 +94,7 @@ const ProxySyncTable = () => {
                     sorter={(a, b) => GLOB.naturalSort(new Date(a.updated_at).getTime(), new Date(b.updated_at).getTime())}
                     render={(text: string) => text ? new Date(text).toISOString().split("T")[0] + " " + new Date(text).toLocaleTimeString() : ""}
                 />
-            </gs.Grid>
+            </tscope.XmTable>
         </div>
     );
 };

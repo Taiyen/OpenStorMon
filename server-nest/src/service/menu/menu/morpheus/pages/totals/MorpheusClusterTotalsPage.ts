@@ -1,8 +1,8 @@
-import { Tab, Box, TextBox } from '@xormon/common/pageResponse.dto';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { Tab, Box, TextBox } from '@dto/pageResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { Color } from '@const/color.constants';
 import { MorpheusTotalsBase, GraphTabDef, MORPHEUS_CLUSTER_CPU_HELP } from './MorpheusTotalsBase';
-import { ConfigurationTable } from '../../../ConfigurationTable';
+import { ConfigurationTable } from '@menu/menu/ConfigurationTable';
 import {
   CLUSTER_CONFIG_PROPERTIES,
   clusterVmInventoryGraph,

@@ -1,0 +1,693 @@
+{
+ "about": "The pages of NG's UI by platform and kind, copied from NG's own menu code. No object link is made from it. compose.links.page_path reads only type_nav_classes, for the topology page links; the other tables are read only by the contract test that checks them against URL.ts. It goes away with the topology page links.",
+ "source": "server-nest/src/service/menu/menu/URL.ts (URL.transformed, URL.withoutUrl, URL.noHsPageDefaults, checkTransform skipCustomDevice)",
+ "source_sha256": "f45a32c257d0a4f1af4178553a67256979a843dd5dc9e6eacd0d0e99b22c5f78",
+ "source_sha256_of": "sha256 of the four copied tables (transformed, without_url, no_hs_page_defaults, skip_custom_device) as NG's URL.ts writes them, in canonical JSON: keys sorted, no spaces; the contract test reads them out of URL.ts and checks both",
+ "type_nav_classes": [
+  "san",
+  "lan",
+  "tape",
+  "storage"
+ ],
+ "type_nav_source": "ui-react/src/data/Class.ts isClassTypeNav (san, lan, tape); storage opens by type as ui-react/src/service/menu.service.ts getRouteLink does without a device name",
+ "san_device_platforms": [
+  "sanbrcd",
+  "sancisco",
+  "sannav",
+  "sanbrcdrestapi"
+ ],
+ "lan_device_platforms": [
+  "lanothers",
+  "lancisco",
+  "firewallcisco",
+  "lan"
+ ],
+ "transformed": {
+  "vmware": {
+   "esxi": "esxi-cpu",
+   "vcenter": "vcenter-totals",
+   "cluster": "cluster-totals",
+   "respool": "resource-pool",
+   "esxi_vm": "vm"
+  },
+  "power": {
+   "cmc": "cmcconsoleconfiguration"
+  },
+  "mainframe": {
+   "cpc": "cpccpu"
+  },
+  "storage": {
+   "device": "device"
+  },
+  "san": {
+   "device": "device-totals"
+  },
+  "lan": {
+   "device": "device-totals"
+  },
+  "fortigate": {
+   "device": "device-totals",
+   "cpu": "cpumemory",
+   "vpntunnel": "vpntunnel"
+  },
+  "paloalto": {
+   "device": "device-totals",
+   "vpntunnel": "vpntunnel"
+  },
+  "f5loadbalancer": {
+   "device": "device-totals"
+  },
+  "fortiswitch": {
+   "device": "device-totals"
+  },
+  "juniper": {
+   "device": "device-totals"
+  },
+  "kubernetes": {
+   "cluster": "cluster-totals"
+  },
+  "openshift": {
+   "cluster": "cluster-totals"
+  },
+  "nutanix": {
+   "cluster": "cluster-host-totals"
+  },
+  "proxmox": {
+   "cluster": "cluster-node-totals"
+  },
+  "sqlserver": {
+   "sqlsfolder": "summary",
+   "db": "capacity"
+  },
+  "postgres": {
+   "dbfolders": "summary",
+   "db": "size"
+  },
+  "oracledb": {
+   "instance": "summary",
+   "menugroup": "configuration",
+   "submenugroup": "configuration",
+   "odbfolder": "configuration",
+   "tablespace": "tablespace-item",
+   "datafile": "datafile-item",
+   "service": "service-item",
+   "sqlstat": "sqlstat-item",
+   "asmdiskgroup": "asmdiskgroup-item",
+   "dataguard": "dataguard-item"
+  },
+  "db2": {
+   "bufferpool": "",
+   "dbfolder": "summary",
+   "member": "io"
+  },
+  "mongodb": {
+   "cluster": "summary",
+   "db": "top-db",
+   "collection": "top-collection"
+  },
+  "gcloud": {
+   "project": "compute-totals",
+   "region": "region-compute-totals"
+  },
+  "azure": {
+   "mgroup": "vm-mgroup-totals",
+   "subscription": "vm-subscription-totals",
+   "rgroup": "vm-rgroup-totals"
+  },
+  "oraclevm": {
+   "server_pool": "server-pool-totals"
+  },
+  "ovirt": {
+   "cluster": "cluster-totals",
+   "host_nic": "host-nic",
+   "storage_domain": "storage-domain-totals"
+  },
+  "ibmcloud": {
+   "workspace": "workspace-configuration"
+  },
+  "ibmtsm": {
+   "device": "device-overview",
+   "activity": "activity-item",
+   "activity-capacity": "activity-item",
+   "node": "node-item",
+   "pool": "pool-item",
+   "library": "library-item",
+   "volume": "volume-item",
+   "drive": "drive-item"
+  },
+  "netbackup": {
+   "node": "node-item",
+   "pool": "pool-item",
+   "volume": "volume-item",
+   "policy": "policy-item",
+   "stu": "stu-item",
+   "host": "host-item",
+   "mediaserver": "mediaserver-item",
+   "tape": "tape-item",
+   "tapepool": "tapepool-item",
+   "tapelibrary": "tapelibrary-item",
+   "tapedrive": "tapedrive-item",
+   "device": "device-overviews"
+  },
+  "veeam": {
+   "device": "backupserver-totals",
+   "health-status": "backupserver-health"
+  },
+  "veeambr": {
+   "device": "device-totals",
+   "health-status": "device-healthstatus"
+  },
+  "hpeilo": {
+   "chassis": "chassis-summary",
+   "device": "summary",
+   "group": "group-totals"
+  },
+  "hpeoneview": {
+   "chassis": "chassis-summary",
+   "device": "summary",
+   "group": "group-totals"
+  },
+  "didrac": {
+   "chassis": "chassis-summary",
+   "device": "summary",
+   "group": "group-totals"
+  },
+  "dellome": {
+   "chassis": "chassis-summary",
+   "device": "summary",
+   "group": "group-totals"
+  },
+  "lxclarity": {
+   "chassis": "chassis-summary",
+   "device": "summary",
+   "group": "group-totals"
+  },
+  "supermicro": {
+   "chassis": "chassis-summary",
+   "device": "summary",
+   "group": "group-totals"
+  },
+  "cucsmanager": {
+   "device": "totals",
+   "equipmentchassis": "equipmentchassis-totals",
+   "computeblade": "computeblade-cpu",
+   "equipmentpsu": "equipmentpsu-performance",
+   "networkelement": "networkelement-system"
+  },
+  "ibmts3500": {
+   "device": "device-overview",
+   "health-status": "device-health-status"
+  },
+  "ibmts4300": {
+   "device": "device-overview",
+   "logicallibrary": "logical-library-capacity",
+   "health-status": "device-health-status"
+  },
+  "ibmts4500": {
+   "device": "device-overview",
+   "frame": "frame-configuration",
+   "logicallibrary": "logical-library-capacity",
+   "health-status": "device-health-status"
+  },
+  "quantumscalar": {
+   "device": "device-overview",
+   "logicallibrary": "logical-library-capacity",
+   "health-status": "device-health-status"
+  },
+  "cyberneticsvtl": {
+   "device": "device-totals",
+   "logicallibrary": "logical-library-capacity",
+   "data_cartridge": "virtual-tape",
+   "pool": "pool-capacity",
+   "raid": "raid-configuration",
+   "storage_disk": "storage-disk-configuration",
+   "physical_library": "physical-library-configuration",
+   "physical_tape_drive": "physical-tape-drive-configuration",
+   "physical_tape": "physical-tape-configuration",
+   "health-status": "device-health-status"
+  },
+  "ibmts2900": {
+   "health-status": "device-health-status",
+   "device": "device-overview"
+  },
+  "commvault": {
+   "health-status": "device-healthstatus",
+   "device": "device-summary"
+  },
+  "morpheus": {
+   "health-status": "health-status",
+   "device": "appliance",
+   "host": "host-detail",
+   "cluster": "cluster-totals",
+   "instance": "item",
+   "vm": "item",
+   "volume": "item",
+   "datastore": "datastore",
+   "network": "item",
+   "resourcePool": "item",
+   "cloud": "clusters-totals"
+  },
+  "windows": {
+   "fixed_disk": "storage"
+  },
+  "xenserver": {
+   "pool": "pool-host-totals"
+  },
+  "solaris": {
+   "osagent": "standalone"
+  },
+  "fusioncompute": {
+   "cluster": "cluster-totals",
+   "site": "site-totals"
+  }
+ },
+ "without_url": {
+  "application": {
+   "task": true
+  },
+  "truenascale": {
+   "share": true,
+   "service": true,
+   "system": true,
+   "iscsi": true,
+   "memory": true,
+   "cache": true
+  },
+  "timescaledb": {
+   "hw_type": true
+  },
+  "database": {
+   "hw_type": true,
+   "subsystem": true
+  },
+  "netflow": {
+   "totals": true,
+   "bandwidth": true,
+   "protocol": true,
+   "application": true,
+   "qos": true
+  },
+  "linux": {
+   "job": true,
+   "san": true,
+   "lan": true,
+   "san_resp": true,
+   "sea": true,
+   "disk_total": true,
+   "fs": true,
+   "nfs_iostat": true,
+   "wlm": true,
+   "zfs_pool": true,
+   "zfs_volume": true,
+   "zfs_disk": true,
+   "pgs_device": true
+  },
+  "vmware": {
+   "datastore_vm": true,
+   "ds_folder": true,
+   "fibrechannel": true
+  },
+  "power": {
+   "hmc": true,
+   "physicalvolume": true,
+   "virtualfibrenpiv": true,
+   "virtual_network": true,
+   "virtual_switch": true,
+   "client_network_adapter": true,
+   "dedicated_vnic": true,
+   "sriov": true,
+   "sea_cfg": true,
+   "sea_trunk": true,
+   "sea_physical": true,
+   "linkaggregation": true,
+   "freelinkaggregation": true,
+   "ioadapter": true,
+   "ioslot": true,
+   "iobus": true,
+   "profileioslot": true,
+   "fs": true
+  },
+  "mainframe": {
+   "storage_volume": true,
+   "storage_group": true
+  },
+  "oraclevm": {
+   "server_interface": true,
+   "server_disk": true,
+   "vm_interface": true,
+   "vm_disk": true
+  },
+  "nutanix": {
+   "host_vm": true,
+   "host_nic": true,
+   "storage_container_vm": true,
+   "vm_nic": true
+  },
+  "proxmox": {
+   "node_vm": true
+  },
+  "ovirt": {
+   "datacenter": true,
+   "vm_nic": true
+  },
+  "aws": {
+   "region": true
+  },
+  "compellent": {
+   "port_type": true
+  },
+  "sancisco": {
+   "fabric": true
+  },
+  "sanbrcd": {
+   "fabric": true
+  },
+  "solaris": {
+   "fs": true,
+   "vnetcdom": true,
+   "netcdom": true,
+   "sancdom": true,
+   "netldom": true
+  },
+  "windows": {
+   "domain": true,
+   "job": true,
+   "net_adapter": true,
+   "controller": true
+  },
+  "as400": {
+   "asp": true,
+   "job": true,
+   "shrpool": true,
+   "lan": true
+  },
+  "lancisco": {
+   "vlancfg": true,
+   "stackcfg": true,
+   "cpumemory": true,
+   "fexcfg": true,
+   "vsscfg": true,
+   "cpu": true,
+   "memory": true
+  },
+  "firewallcisco": {
+   "vlancfg": true,
+   "stackcfg": true,
+   "cpumemory": true,
+   "fexcfg": true,
+   "vsscfg": true,
+   "cpu": true,
+   "memory": true
+  },
+  "lanothers": {
+   "vlancfg": true,
+   "stackcfg": true,
+   "cpumemory": true,
+   "fexcfg": true,
+   "vsscfg": true,
+   "cpu": true,
+   "memory": true
+  },
+  "fortigate": {
+   "certificate": true,
+   "bgpneighbor": true,
+   "ospfneighbor": true,
+   "managedswitchport": true
+  },
+  "lan": {
+   "vlancfg": true,
+   "stackcfg": true,
+   "cpumemory": true,
+   "fexcfg": true,
+   "vsscfg": true,
+   "cpu": true,
+   "memory": true
+  },
+  "fusioncompute": {
+   "network": true
+  },
+  "ibmcloud": {
+   "powerimage": true,
+   "vpcimage": true
+  },
+  "morpheus": {
+   "instances": true,
+   "storage": true,
+   "clusters": true,
+   "hosts": true,
+   "volumes": true,
+   "datastores": true,
+   "networks": true,
+   "vms": true,
+   "resourcepools": true,
+   "network": true,
+   "volume": true,
+   "filesystem": true
+  },
+  "hpeilo": {
+   "temperature": true,
+   "powersupply": true,
+   "system": true,
+   "manager": true,
+   "fibrechannel": true
+  },
+  "hpeoneview": {
+   "temperature": true,
+   "powersupply": true,
+   "system": true,
+   "manager": true,
+   "fibrechannel": true
+  },
+  "didrac": {
+   "temperature": true,
+   "powersupply": true,
+   "system": true,
+   "manager": true,
+   "fibrechannel": true
+  },
+  "lxclarity": {
+   "temperature": true,
+   "powersupply": true,
+   "system": true,
+   "manager": true,
+   "fibrechannel": true
+  },
+  "supermicro": {
+   "temperature": true,
+   "powersupply": true,
+   "system": true,
+   "manager": true,
+   "fibrechannel": true
+  },
+  "dellome": {
+   "temperature": true,
+   "powersupply": true,
+   "system": true,
+   "manager": true,
+   "fibrechannel": true
+  },
+  "qumulo": {
+   "node": true,
+   "drive": true
+  },
+  "ibmts3500": {
+   "port": true,
+   "fcport": true,
+   "sasport": true,
+   "iostation": true,
+   "powersupply": true,
+   "ethernetport": true,
+   "library": true,
+   "robot": true,
+   "accessor": true,
+   "slot": true,
+   "event": true
+  },
+  "tape": {
+   "port": true,
+   "fcport": true,
+   "sasport": true,
+   "iostation": true,
+   "powersupply": true,
+   "ethernetport": true,
+   "library": true,
+   "robot": true,
+   "accessor": true,
+   "slot": true,
+   "event": true
+  },
+  "ibmts4500": {
+   "port": true,
+   "fcport": true,
+   "sasport": true,
+   "iostation": true,
+   "powersupply": true,
+   "ethernetport": true,
+   "library": true,
+   "robot": true,
+   "accessor": true,
+   "slot": true,
+   "event": true
+  },
+  "ibmts4300": {
+   "port": true,
+   "fcport": true,
+   "sasport": true,
+   "iostation": true,
+   "powersupply": true,
+   "ethernetport": true,
+   "library": true,
+   "robot": true,
+   "accessor": true,
+   "slot": true,
+   "event": true
+  },
+  "ibmts2900": {
+   "port": true,
+   "fcport": true,
+   "sasport": true,
+   "iostation": true,
+   "powersupply": true,
+   "ethernetport": true,
+   "library": true,
+   "robot": true,
+   "accessor": true,
+   "slot": true,
+   "event": true
+  },
+  "cyberneticsvtl": {
+   "port": true,
+   "fcport": true,
+   "sasport": true,
+   "iostation": true,
+   "powersupply": true,
+   "ethernetport": true,
+   "library": true,
+   "robot": true,
+   "accessor": true,
+   "slot": true,
+   "event": true,
+   "logicallibraries": true,
+   "data_cartridges": true,
+   "pools": true,
+   "replication": true,
+   "virtual_tape_quota": true,
+   "raids": true,
+   "storage_disks": true,
+   "physical_libraries": true,
+   "physical_tape_drives": true,
+   "physical_tapes": true
+  },
+  "quantumscalar": {
+   "port": true,
+   "fcport": true,
+   "sasport": true,
+   "iostation": true,
+   "powersupply": true,
+   "ethernetport": true,
+   "library": true,
+   "robot": true,
+   "accessor": true,
+   "slot": true,
+   "event": true,
+   "tower": true,
+   "blade": true,
+   "magazine": true
+  },
+  "eseries": {
+   "snapshot": true
+  },
+  "dothill": {
+   "snapshot": true
+  },
+  "oceanstor": {
+   "snapshot": true
+  },
+  "pure": {
+   "snapshot": true
+  },
+  "xenserver": {
+   "volume": true,
+   "lan": true
+  },
+  "netapp": {
+   "snapshot": true
+  },
+  "gpfs": {
+   "cluster": true
+  },
+  "truenas": {
+   "system": true,
+   "iscsi": true,
+   "share": true,
+   "service": true,
+   "memory": true,
+   "cache": true
+  },
+  "veeam": {
+   "jobactivity": true
+  },
+  "xormon": {
+   "customip": true
+  },
+  "swiz": {
+   "pool_tier": true,
+   "child_pool_tier": true,
+   "volume_snapshot": true
+  },
+  "kubernetes": {
+   "storageclass": true,
+   "persistentvolume": true
+  },
+  "openshift": {
+   "storageclass": true,
+   "persistentvolume": true
+  }
+ },
+ "no_hs_page_defaults": {
+  "vmware": "heatmap",
+  "docker": "heatmap",
+  "openshift": "heatmap",
+  "azure": "heatmap",
+  "aws": "heatmap",
+  "gcloud": "heatmap",
+  "skytap": "heatmap",
+  "xenserver": "heatmap",
+  "proxmox": "heatmap",
+  "linux": "heatmap",
+  "ovirt": "heatmap",
+  "windows": "heatmap",
+  "solaris": "heatmap",
+  "oraclevm": "heatmap",
+  "mainframe": "heatmap",
+  "fusioncompute": "heatmap",
+  "as400": "heatmap",
+  "morpheus": "heatmap"
+ },
+ "skip_custom_device": [
+  "morpheus",
+  "ibmtsm",
+  "veeam",
+  "hpeilo",
+  "hpeoneview",
+  "didrac",
+  "lxclarity",
+  "supermicro",
+  "dellome",
+  "netbackup",
+  "quantumscalar",
+  "cyberneticsvtl",
+  "ibmts3500",
+  "ibmts4300",
+  "ibmts4500",
+  "commvault",
+  "ibmts2900",
+  "veeambr",
+  "fortigate",
+  "fortiswitch",
+  "juniper",
+  "cucsmanager",
+  "paloalto",
+  "f5loadbalancer"
+ ]
+}

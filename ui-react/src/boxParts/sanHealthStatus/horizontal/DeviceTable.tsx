@@ -1,5 +1,5 @@
 import { PortHealthStatusPort } from '@dto/pageResponse.dto';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type JSX } from 'react';
 import StateIndicate from './StateIndicater';
 
 interface Props {
@@ -8,8 +8,8 @@ interface Props {
 
 const DeviceTable = ({ data }: Props) => {
   const labelsRef = useRef<HTMLDivElement[]>([]);
-  const legendRef = useRef<HTMLTableHeaderCellElement>(null);
-  const stateRef = useRef<HTMLTableDataCellElement>(null);
+  const legendRef = useRef<HTMLTableCellElement>(null);
+  const stateRef = useRef<HTMLTableCellElement>(null);
   const [maxLabelHeight, setMaxLabelHeight] = useState(0);
 
   useLayoutEffect(() => {

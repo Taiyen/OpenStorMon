@@ -97,7 +97,11 @@ export class FortigateApiHandler {
         return result.data;
       }
       lastStatus = result.statusCode;
-      if (result.statusCode !== 404) break;
+      // Advance to the next variant on any HTTP error except auth failures (a bad
+      // token won't be fixed by another path). Some firmware rejects an unknown
+      // query param (e.g. vdom=*) with 400/405 rather than 404, so gating the
+      // fallback on 404 alone would strand those devices on the first variant.
+      if (result.statusCode === 401) break;
     }
     if (lastStatus) {
       this.logger.error(
@@ -195,9 +199,16 @@ export class FortigateApiHandler {
       return { ok: false, data: null, statusCode: 401 };
     }
     if (!UtilityFunctions.isSuccessStatusCode(result.statusCode)) {
-      this.logger.error(
-        `FortiGate ${endpoint.method} ${url} -> ${result.statusCode}: ${result.error || result.message || 'no message'}`,
-      );
+      const msg = `FortiGate ${endpoint.method} ${url} -> ${result.statusCode}: ${result.error || result.message || 'no message'}`;
+      // A 404 means the endpoint/capability is not present on this firmware
+      // (e.g. system/fortimanager/status on a box in central-mgmt "normal" mode,
+      // or a /select vs base path mismatch). That is expected and self-heals via
+      // the fallback chain, so keep it out of error.log to preserve signal.
+      if (result.statusCode === 404) {
+        this.logger.debug(msg, 2);
+      } else {
+        this.logger.error(msg);
+      }
       return { ok: false, data: null, statusCode: result.statusCode };
     }
     const payload = this.parseJson(result.message);

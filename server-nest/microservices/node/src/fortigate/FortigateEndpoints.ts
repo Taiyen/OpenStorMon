@@ -90,10 +90,11 @@ export const FortigateEndpoints: FortigateSchemaMapping = {
     phase: 1,
   },
   managedSwitches: {
-    // Light status first (same inventory as the heavy URL; `port_stats` inline is
-    // empty on 7.4+). Fallback variants (incl. the legacy heavy URL) live in
-    // ENDPOINT_FALLBACK_PATHS and are tried on HTTP 404.
-    url: '/api/v2/monitor/switch-controller/managed-switch/status?start=0&count=1000',
+    // Cross-VDOM light status. `vdom=*` is mandatory: a bare call is scoped to the
+    // management VDOM only, so switches managed under another VDOM come back as an
+    // empty HTTP 200 and the device looks like it has no FortiSwitch. Bare and the
+    // legacy heavy URL live in ENDPOINT_FALLBACK_PATHS as fallbacks.
+    url: '/api/v2/monitor/switch-controller/managed-switch/status?vdom=*&start=0&count=1000',
     method: RequestMethod.GET,
     phase: 1,
   },
@@ -153,13 +154,16 @@ export const FortigateEndpoints: FortigateSchemaMapping = {
   },
   managedSwitchHealth: {
     // Per-switch CPU/memory/temperature/uptime/fan/overall health, keyed by serial.
-    url: '/api/v2/monitor/switch-controller/managed-switch/health',
+    // `vdom=*` for the same cross-VDOM reason as the inventory endpoint; the bare
+    // path stays as a fallback in ENDPOINT_FALLBACK_PATHS.
+    url: '/api/v2/monitor/switch-controller/managed-switch/health?vdom=*',
     method: RequestMethod.GET,
     phase: 2,
   },
   managedSwitchPortStats: {
     // Only source of rx/tx counters on 7.4+ (inline port_stats is empty).
-    url: '/api/v2/monitor/switch-controller/managed-switch/port-stats?start=0&count=1000',
+    // `vdom=*` for cross-VDOM discovery; bare variants live in the fallback list.
+    url: '/api/v2/monitor/switch-controller/managed-switch/port-stats?vdom=*&start=0&count=1000',
     method: RequestMethod.GET,
     phase: 2,
   },

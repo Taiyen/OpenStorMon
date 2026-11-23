@@ -1,14 +1,17 @@
+import { TOPOLOGY_CONTENT_CLASS } from '../RootSvg';
 import { LabelProps } from '@parts/topology/EdgesWrapper';
 import { debounce } from 'lodash-es';
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Location } from '../../constants';
+import { Position } from "../../store/types";
+import { DefaultProps } from "../context";
 type DimensionsKeys = ['width', 'height', 'fontSize', 'edgeGap', 'gapBetweenSides', 'widthOfStartLine'];
 export type Dimensions = Record<DimensionsKeys[number], number>;
 export interface Wwn {
   isWwn: boolean;
   utilization: number;
   edge: Record<Location | 'targetHandle' | 'sourceHandle', string>;
-  edgePath: Record<'sourceRow' | 'targetRow', number>
+  edgePath: Record<'sourceRow' | 'targetRow', number>;
   label: {
     wwn: string[];
     utilization: number;
@@ -20,16 +23,15 @@ type PropsBase<T> = T & React.SVGProps<SVGPathElement> & {
   startPosition: Position;
   dimensions: Dimensions;
   pathProps: EdgePath;
-  rootSVGRef: React.RefObject<SVGSVGElement>;
-}
+  rootSVGRef: React.RefObject<SVGSVGElement | null>;
+};
 
 export type Props = PropsBase<{
   hoverAble: true;
-  isEdgeLabelDragged: boolean;
+  isEdgeLabelDragged: React.RefObject<boolean>;
   setLabelProps: (callback: (props: LabelProps) => LabelProps) => void;
-}> | PropsBase<{ hoverAble: false }>;
+}> | PropsBase<{ hoverAble: false; }>;
 
-export type Position = Record<'x' | 'y', number>;
 
 export interface EdgePath {
   edgePath: Wwn['edgePath'];
@@ -71,35 +73,39 @@ const Basic = ({
   return <PathBasic {...restProps} {...svgProps} style={style} />;
 };
 
+/** Screen pixels to drawing units. */
 export function getPositionOnSVG(svg: SVGSVGElement, x: number, y: number): Position {
   const point = svg.createSVGPoint();
   point.x = x;
   point.y = y;
-  const position = point.matrixTransform(svg.getScreenCTM()?.inverse());
+  const content = svg.querySelector<SVGGElement>(`.${TOPOLOGY_CONTENT_CLASS}`);
+  const position = point.matrixTransform((content ?? svg).getScreenCTM()?.inverse());
 
-  return { x: position.x, y: position.y - 20 }
+  return { x: position.x, y: position.y - 20 };
 }
 
 const PathBasic = (props: React.SVGProps<SVGPathElement>) => <path {...props} />;
 
 interface PathHoverAbleProps extends React.SVGProps<SVGPathElement> {
-  rootSVGRef: React.RefObject<SVGSVGElement>;
+  rootSVGRef: React.RefObject<SVGSVGElement | null>;
   setLabelProps: (callback: (props: LabelProps) => LabelProps) => void;
-  isEdgeLabelDragged: boolean;
+  isEdgeLabelDragged: React.RefObject<boolean>;
 }
 
 const PathHoverAble = ({
   onMouseEnter,
   onMouseLeave,
-  onMouseMove,
+  onMouseMove: _onMouseMove,
   rootSVGRef,
   setLabelProps,
   isEdgeLabelDragged,
   ...rest
 }: PathHoverAbleProps) => {
-  const [mousePosition, setMousePosition] = useState<Position>(); // ? isn`t useRef enough
-  const path = useRef<SVGPathElement>();
-  const frameReqId = useRef<number>();
+  const { isDragging } = useContext(DefaultProps);
+  // Only ever read in guards, never rendered — a ref keeps a move from re-rendering the edge.
+  const mousePosition = useRef<Position>(undefined);
+  const path = useRef<SVGPathElement>(undefined);
+  const frameReqId = useRef<number>(undefined);
   const [init, setInit] = useState(false);
   const rootSVG: SVGSVGElement | undefined = rootSVGRef.current || undefined;
   if (rootSVGRef.current && !init)
@@ -111,17 +117,17 @@ const PathHoverAble = ({
 
   const debounceMousePosition = useRef(
     debounce((e: React.MouseEvent<SVGPathElement, MouseEvent>, svg: SVGSVGElement, position: Position) => {
-      onMouseEnter?.(e)
-      const newPosition = getPositionOnSVG(svg, position.x, position.y)
+      onMouseEnter?.(e);
+      const newPosition = getPositionOnSVG(svg, position.x, position.y);
       setLabelProps(prev => ({ ...prev, mousePosition: newPosition }));
-      setMousePosition(newPosition);
+      mousePosition.current = newPosition;
     }, 300)
   ).current;
 
   const debounceResetMousePosition = useRef(
     debounce(() => {
       setLabelProps(prev => ({ ...prev, mousePosition: undefined }));
-      setMousePosition(undefined);
+      mousePosition.current = undefined;
       if (frameReqId.current) {
         cancelAnimationFrame(frameReqId.current);
         frameReqId.current = undefined;
@@ -137,51 +143,55 @@ const PathHoverAble = ({
     };
   }, [init]);
 
-  let pathProps: React.SVGProps<SVGPathElement> = { ...rest };
-  if (!isEdgeLabelDragged) {
-    const handleMouseEnter: React.MouseEventHandler<SVGPathElement> = (e) => {
-      debounceResetMousePosition.cancel();
-      debounceMousePosition(e, rootSVG, {
-        x: e.clientX,
-        y: e.clientY,
-      });
-    };
+  const ignore = () => isEdgeLabelDragged.current || isDragging.current;
+  const handleMouseEnter: React.MouseEventHandler<SVGPathElement> = (e) => {
+    if (ignore()) // dragging something else, no point opening a label
+      return;
 
-    const handleMouseMove: React.MouseEventHandler<SVGPathElement> = (e: React.MouseEvent<SVGPathElement, MouseEvent>) => {
-      if (!rootSVG || !mousePosition)
-        return;
+    debounceResetMousePosition.cancel();
+    debounceMousePosition(e, rootSVG, {
+      x: e.clientX,
+      y: e.clientY,
+    });
+  };
 
-      if (frameReqId.current)
-        cancelAnimationFrame(frameReqId.current);
+  const handleMouseMove: React.MouseEventHandler<SVGPathElement> = (e: React.MouseEvent<SVGPathElement, MouseEvent>) => {
+    if (ignore() || !rootSVG || !mousePosition.current)
+      return;
 
-      frameReqId.current = requestAnimationFrame(() => {
-        const newPosition = getPositionOnSVG(rootSVG, e.clientX, e.clientY)
-        setLabelProps(prev => ({ ...prev, mousePosition: newPosition }));
-        setMousePosition(newPosition);
-      });
-    };
+    if (frameReqId.current)
+      cancelAnimationFrame(frameReqId.current);
 
-    const handleMouseLeave: React.MouseEventHandler<SVGPathElement> = (e) => {
-      onMouseLeave?.(e);
-      setLabelProps(prev => ({ ...prev, mousePosition: undefined }));
-      setMousePosition(undefined);
-      debounceMousePosition.cancel();
-      if (frameReqId.current) {
-        cancelAnimationFrame(frameReqId.current);
-        frameReqId.current = undefined;
-      }
-    };
+    frameReqId.current = requestAnimationFrame(() => {
+      const newPosition = getPositionOnSVG(rootSVG, e.clientX, e.clientY);
+      setLabelProps(prev => ({ ...prev, mousePosition: newPosition }));
+      mousePosition.current = newPosition;
+    });
+  };
 
-    pathProps = {
-      ...pathProps,
-      onMouseEnter: handleMouseEnter,
-      onMouseLeave: handleMouseLeave,
-      onMouseMove: handleMouseMove
-    };
-  }
+  const handleMouseLeave: React.MouseEventHandler<SVGPathElement> = (e) => {
+    if (isEdgeLabelDragged.current)
+      return;
+
+    debounceMousePosition.cancel();
+    if (frameReqId.current) {
+      cancelAnimationFrame(frameReqId.current);
+      frameReqId.current = undefined;
+    }
+
+    onMouseLeave?.(e);
+    if (!mousePosition.current)
+      return;
+
+    setLabelProps(prev => ({ ...prev, mousePosition: undefined }));
+    mousePosition.current = undefined;
+  };
 
   return <path
-    {...pathProps}
+    {...rest}
+    onMouseEnter={handleMouseEnter}
+    onMouseLeave={handleMouseLeave}
+    onMouseMove={handleMouseMove}
     ref={path}
   />;
 };
@@ -197,7 +207,7 @@ export function setPath(
   let pathEdgePath = '';
   const nodeDiff = path.edgePath.targetRow - path.edgePath.sourceRow;
   const pathCenter = path.center - path.shiftX;
-  x += pathCenter
+  x += pathCenter;
   const centerXY = `L ${x},${y}`;
   y += height * nodeDiff;
   const endXY = `L ${x},${y}`;
@@ -228,7 +238,7 @@ export function setPath(
     ];
 
     points.splice(points.length - 1, 0, ...secondBent);
-    points.forEach(value => { newPath += value });
+    points.forEach(value => { newPath += value; });
   }
 
   // make bridges on cross points
@@ -299,7 +309,7 @@ export function toSvgCmds(svg: string) {
   return cmds.map(val => {
     const cmd = val.split(" ");
     return `${cmd[0]} ${cmd[1]},${cmd[2]}`;
-  })
+  });
 }
 
 export default Basic;

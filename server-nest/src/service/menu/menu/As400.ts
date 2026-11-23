@@ -1,14 +1,16 @@
-import { TEXT_STYLE_CLASS, GRAPH_INTERVAL } from '@xormon/common/constants/pageResponse.constants';
-import { MenuFolder, MenuLink } from "@xormon/common/menuResponse.dto";
+import { TEXT_STYLE_CLASS, BOX_TYPE, CHART_TYPE, GRAPH_INTERVAL } from '@const/pageResponse.constants';
+import { MenuLink } from "@dto/menuResponse.dto";
 import { DefaultFolder, DefaultPage } from "./MenuDefinitions";
-import { ChartType, FourGraphBox, MultiGraphBox, Metric, Page, Tab, MetricAggregate, TextBox, SingleGraphBox, GraphBaseInterval } from '@xormon/common/pageResponse.dto';
+import { Metric, Page, Tab, TextBox, Box, MultiGraphBox, SingleGraphBox, GraphBaseInterval } from '@dto/pageResponse.dto';
 import { MetricsWrapper } from "@xormon/service/metrics/MetricsWrapper";
-import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE } from "@xormon/common/constants/pageResponse.constants";
 import { ItemPropertiesWrapper } from '@xormon/service/configuration/ItemPropertiesWrapper';
-import { ClassKey } from '@xormon/common/constants/class.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { Table } from './Table';
 import { Prediction } from '@xormon/service/metrics/Prediction';
+import { GraphBuilder } from './GraphBuilder';
+import { TabFactory, TabOptions, MetricWithDefault, setDefaults } from './TabFactory';
+
 
 export namespace As400 {
     class Folder extends DefaultFolder {
@@ -65,338 +67,37 @@ export namespace As400 {
     });
     let {jobname, job_user, jobtype, jobfunction, jobstatus} = await ItemPropertiesWrapper.getPropertiesStructurized(jobs.map(job => job.item_id), ['jobname', 'job_user', 'jobtype', 'jobfunction', 'jobstatus']);
 
+    const jobTopProperties = [
+      { label: "Jobname", values: jobname, search: true },
+      { label: "User", values: job_user, search: true },
+      { label: "Type", values: jobtype },
+      { label: "Function", values: jobfunction },
+      { label: "Status", values: jobstatus },
+    ];
+
     let topSubTabs: Tab[] = [];
     let aspSubTabs: Tab[] = [];
 
     if (jobs.length >= 1) {
-      tabs.push({
-        title: 'WRKACTJOB',
-        content: [
-          {
-            type: BOX_TYPE.TextBox,
-            styleClass: TEXT_STYLE_CLASS.h2,
-            text: "JOB CPU"
-          } as TextBox,
-          {
-            type: BOX_TYPE.MultiGraphBox,
-            graphs: [
-              {
-                metrics: [
-                  new As400Metrics.Metric('job', 'percent_used')
-                    .getAggrGraph(CHART_TYPE.area, true, 1)
-                ],
-                uuids: jobs.map(job => job.item_id),
-                aggregated: true,
-                interval: GRAPH_INTERVAL.day,
-                label: 'PID',
-                properties: [
-                  {
-                    label: "Jobname",
-                    values: jobname,
-					search: true
-                  },
-                  {
-                    label: "User",
-                    values: job_user,
-					search: true
-                  },
-                  {
-                    label: "Type",
-                    values: jobtype
-                  },
-                  {
-                    label: "Function",
-                    values: jobfunction
-                  },
-                  {
-                    label: "Status",
-                    values: jobstatus
-                  }
-                ]
-              },
-              {
-                metrics: [
-                  new As400Metrics.Metric('job', 'percent_used')
-                    .getAggrGraph(CHART_TYPE.area, true, 1)
-                ],
-                uuids: jobs.map(job => job.item_id),
-                aggregated: true,
-                interval: GRAPH_INTERVAL.week,
-                label: 'PID',
-                properties: [
-                  {
-                    label: "Jobname",
-                    values: jobname
-                  },
-                  {
-                    label: "User",
-                    values: job_user
-                  },
-                  {
-                    label: "Type",
-                    values: jobtype
-                  },
-                  {
-                    label: "Function",
-                    values: jobfunction
-                  },
-                  {
-                    label: "Status",
-                    values: jobstatus
-                  }
-                ]
-              },
-            ],
-          } as MultiGraphBox<GraphBaseInterval>,
-          {
-            type: BOX_TYPE.SingleGraphBox,
-            metrics: [
-              new As400Metrics.Metric('job', 'percent_used')
-                .getAggrGraph(CHART_TYPE.area, true, 1)
-            ],
-            uuids: jobs.map(job => job.item_id),
-            aggregated: true,
-            interval: GRAPH_INTERVAL.month,
-            label: 'PID',
-            properties: [
-              {
-                label: "Jobname",
-                values: jobname
-              },
-              {
-                label: "User",
-                values: job_user
-              },
-              {
-                label: "Type",
-                values: jobtype
-              },
-              {
-                label: "Function",
-                values: jobfunction
-              },
-              {
-                label: "Status",
-                values: jobstatus
-              }
-            ]
-          } as SingleGraphBox
-        ],
-      });
-      topSubTabs.push({
-        title: 'CPUTOP',
-        content: [
-          {
-            type: BOX_TYPE.MultiGraphBox,
-            graphs: [
-              {
-                metrics: [
-                  new As400Metrics.Metric('job', 'proctime_total')
-                    .getAggrGraph(CHART_TYPE.area, true, 1)
-                ],
-                uuids: jobs.map(job => job.item_id),
-                aggregated: true,
-                interval: GRAPH_INTERVAL.day,
-                label: 'PID',
-                properties: [
-                  {
-                    label: "Jobname",
-                    values: jobname
-                  },
-                  {
-                    label: "User",
-                    values: job_user
-                  },
-                  {
-                    label: "Type",
-                    values: jobtype
-                  },
-                  {
-                    label: "Function",
-                    values: jobfunction
-                  },
-                  {
-                    label: "Status",
-                    values: jobstatus
-                  }
-                ]
-              },
-              {
-                metrics: [
-                  new As400Metrics.Metric('job', 'proctime_total')
-                    .getAggrGraph(CHART_TYPE.area, true, 1)
-                ],
-                uuids: jobs.map(job => job.item_id),
-                aggregated: true,
-                interval: GRAPH_INTERVAL.week,
-                label: 'PID',
-                properties: [
-                  {
-                    label: "Jobname",
-                    values: jobname
-                  },
-                  {
-                    label: "User",
-                    values: job_user
-                  },
-                  {
-                    label: "Type",
-                    values: jobtype
-                  },
-                  {
-                    label: "Function",
-                    values: jobfunction
-                  },
-                  {
-                    label: "Status",
-                    values: jobstatus
-                  }
-                ]
-              },
-            ],
-          } as MultiGraphBox<GraphBaseInterval>,
-          {
-            type: BOX_TYPE.SingleGraphBox,
-            metrics: [
-              new As400Metrics.Metric('job', 'proctime_total')
-                .getAggrGraph(CHART_TYPE.area, true, 1)
-            ],
-            uuids: jobs.map(job => job.item_id),
-            aggregated: true,
-            interval: GRAPH_INTERVAL.month,
-            label: 'PID',
-            properties: [
-              {
-                label: "Jobname",
-                values: jobname
-              },
-              {
-                label: "User",
-                values: job_user
-              },
-              {
-                label: "Type",
-                values: jobtype
-              },
-              {
-                label: "Function",
-                values: jobfunction
-              },
-              {
-                label: "Status",
-                values: jobstatus
-              }
-            ]
-          } as SingleGraphBox
-        ],
-      });
-      topSubTabs.push({
-        title: 'IOTOP',
-        content: [
-          {
-            type: BOX_TYPE.MultiGraphBox,
-            graphs: [
-              {
-                metrics: [
-                  new As400Metrics.Metric('job', 'diskIO_total')
-                    .getAggrGraph(CHART_TYPE.area, true, 1)
-                ],
-                uuids: jobs.map(job => job.item_id),
-                aggregated: true,
-                interval: GRAPH_INTERVAL.day,
-                label: 'PID',
-                properties: [
-                  {
-                    label: "Jobname",
-                    values: jobname
-                  },
-                  {
-                    label: "User",
-                    values: job_user
-                  },
-                  {
-                    label: "Type",
-                    values: jobtype
-                  },
-                  {
-                    label: "Function",
-                    values: jobfunction
-                  },
-                  {
-                    label: "Status",
-                    values: jobstatus
-                  }
-                ]
-              },
-              {
-                metrics: [
-                  new As400Metrics.Metric('job', 'diskIO_total')
-                    .getAggrGraph(CHART_TYPE.area, true, 1)
-                ],
-                uuids: jobs.map(job => job.item_id),
-                aggregated: true,
-                interval: GRAPH_INTERVAL.week,
-                label: 'PID',
-                properties: [
-                  {
-                    label: "Jobname",
-                    values: jobname
-                  },
-                  {
-                    label: "User",
-                    values: job_user
-                  },
-                  {
-                    label: "Type",
-                    values: jobtype
-                  },
-                  {
-                    label: "Function",
-                    values: jobfunction
-                  },
-                  {
-                    label: "Status",
-                    values: jobstatus
-                  }
-                ]
-              },
-            ],
-          } as MultiGraphBox<GraphBaseInterval>,
-          {
-            type: BOX_TYPE.SingleGraphBox,
-            metrics: [
-              new As400Metrics.Metric('job', 'diskIO_total')
-                .getAggrGraph(CHART_TYPE.area, true, 1)
-            ],
-            uuids: jobs.map(job => job.item_id),
-            aggregated: true,
-            interval: GRAPH_INTERVAL.month,
-            label: 'PID',
-            properties: [
-              {
-                label: "Jobname",
-                values: jobname
-              },
-              {
-                label: "User",
-                values: job_user
-              },
-              {
-                label: "Type",
-                values: jobtype
-              },
-              {
-                label: "Function",
-                values: jobfunction
-              },
-              {
-                label: "Status",
-                values: jobstatus
-              }
-            ]
-          } as SingleGraphBox
-        ],
-      });
+      const jobIds = jobs.map(job => job.item_id);
+      tabs.push(buildTopTab(ClassKey.VIRTUALIZATION, HwTypeKey.AS400, 'job', jobIds, 'WRKACTJOB', { metric: 'percent_used', type: CHART_TYPE.area, stacked: true, order: 1 }, {
+        label: 'PID',
+        setAggregated: true,
+        properties: jobTopProperties,
+        headerText: 'JOB CPU',
+      }));
+      topSubTabs.push(
+        buildTopTab(ClassKey.VIRTUALIZATION, HwTypeKey.AS400, 'job', jobIds, 'CPUTOP', { metric: 'proctime_total', type: CHART_TYPE.area, stacked: true, order: 1 }, {
+          label: 'PID',
+          setAggregated: true,
+          properties: jobTopProperties,
+        }),
+        buildTopTab(ClassKey.VIRTUALIZATION, HwTypeKey.AS400, 'job', jobIds, 'IOTOP', { metric: 'diskIO_total', type: CHART_TYPE.area, stacked: true, order: 1 }, {
+          label: 'PID',
+          setAggregated: true,
+          properties: jobTopProperties,
+        }),
+      );
 	}
     let asps = await this.objectItemsRepository.find({
       where: {
@@ -414,51 +115,29 @@ export namespace As400 {
     const diskserial = await ItemPropertiesWrapper.getProperty(asps.map(asp => asp.item_id), 'disk_serial');
 
     if (asps.length >= 1) {
+      const diskBusyBox = new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.AS400, 'asp')
+        .addItems(asps.map(asp => asp.item_id))
+        .setAggregated()
+        .setLabel('ASP')
+        .addProperty({ label: "Disk serial", values: diskserial })
+        .addMetric('disk_busy', CHART_TYPE.area, true, 1)
+        .generateGraph();
+
+      const diskIoBox = new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.AS400, 'asp')
+        .addItems(asps.map(asp => asp.item_id))
+        .setAggregated()
+        .setLabel('ASP')
+        .addProperty({ label: "Disk serial", values: diskserial })
+        .addMetric('disk_io_aggreg', CHART_TYPE.area, true, 1)
+        .generateGraph();
+
       topSubTabs.push({
         title: 'DISKTOP',
         content: [
-          {
-            type: BOX_TYPE.TextBox,
-            styleClass: TEXT_STYLE_CLASS.h2,
-            text: "Disk Busy"
-          } as TextBox,
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new As400Metrics.Metric('asp', 'disk_busy')
-                .getAggrGraph(CHART_TYPE.area, true, 1),
-            ],
-            uuids: asps.map(asp => asp.item_id),
-            aggregated: true,
-                label: 'ASP',
-                properties: [
-                  {
-                    label: "Disk serial",
-                    values: diskserial
-                  }
-                ]
-          } as FourGraphBox,
-          {
-            type: BOX_TYPE.TextBox,
-            styleClass: TEXT_STYLE_CLASS.h2,
-            text: "Disk IO Aggregated"
-          } as TextBox,
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new As400Metrics.Metric('asp', 'disk_io_aggreg')
-                .getAggrGraph(CHART_TYPE.area, true, 1),
-            ],
-            uuids: asps.map(asp => asp.item_id),
-            aggregated: true,
-                label: 'ASP',
-                properties: [
-                  {
-                    label: "Disk serial",
-                    values: diskserial
-                  }
-                ]
-          } as FourGraphBox,
+          { type: BOX_TYPE.TextBox, styleClass: TEXT_STYLE_CLASS.h2, text: "Disk Busy" } as TextBox,
+          diskBusyBox,
+          { type: BOX_TYPE.TextBox, styleClass: TEXT_STYLE_CLASS.h2, text: "Disk IO Aggregated" } as TextBox,
+          diskIoBox,
         ],
       });
 	}
@@ -471,24 +150,13 @@ export namespace As400 {
           });
         }
 
-	      tabs.push({
-            title: 'Jobs',
-            content: [
-              {
-                type: BOX_TYPE.FourGraphBox,
-                metrics: [
-                  new As400Metrics.Metric('server', 'active_threads_in_system')
-                    .getGraph(CHART_TYPE.line, false, 0),
-                  new As400Metrics.Metric('server', 'jobs_in_system')
-                    .getGraph(CHART_TYPE.line, false, 0),
-                  new As400Metrics.Metric('server', 'active_jobs_in_system')
-                    .getGraph(CHART_TYPE.line, false, 0),
-                ],
-                uuids: [this.itemId],
-                aggregated: false,
-              } as FourGraphBox,
-            ],
-          });
+    const serverTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.AS400, 'server', [this.itemId]);
+    serverTabFactory.addTab('Jobs', [
+      { metric: 'active_threads_in_system' },
+      { metric: 'jobs_in_system' },
+      { metric: 'active_jobs_in_system' },
+    ]);
+    tabs.push(...serverTabFactory.getTabs());
 
     let spools = await this.objectItemsRepository.find({
       where: {
@@ -506,73 +174,24 @@ export namespace As400 {
 	const pagingoption = await ItemPropertiesWrapper.getProperty(spools.map(spool => spool.item_id), 'paging_option');
 
     if (spools.length >= 1) {
-      tabs.push({
-        title: 'Pool Size',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new As400Metrics.Metric('shrpool', 'size')
-                .getAggrGraph(CHART_TYPE.area, true, 1),
-            ],
-            uuids: spools.map(spool => spool.item_id),
-            aggregated: true,
-                label: 'Name',
-                properties: [
-                  {
-                    label: "Type",
-                    values: pagingoption
-                  }
-                ]
-          } as FourGraphBox,
-        ],
+      const shrpoolTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.AS400, 'shrpool', spools.map(spool => spool.item_id));
+
+      shrpoolTabFactory.addTab('Pool Size', { metric: 'size', type: CHART_TYPE.area, stacked: true, order: 1 }, {
+        label: 'Name',
+        setAggregated: true,
+        properties: [{ label: "Type", values: pagingoption }],
       });
-      tabs.push({
-        title: 'Threads',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new As400Metrics.Metric('shrpool', 'threads')
-                .getAggrGraph(CHART_TYPE.area, true, 1),
-            ],
-            uuids: spools.map(spool => spool.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
-      tabs.push({
-        title: 'Faults',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new As400Metrics.Metric('shrpool', 'database_faults')
-                .getAggrGraph(CHART_TYPE.area, true, 1),
-              new As400Metrics.Metric('shrpool', 'non_database_faults')
-                .getAggrGraph(CHART_TYPE.area, true, 1),
-            ],
-            uuids: spools.map(spool => spool.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
-      tabs.push({
-        title: 'Pages',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new As400Metrics.Metric('shrpool', 'database_pages')
-                .getAggrGraph(CHART_TYPE.area, true, 1),
-              new As400Metrics.Metric('shrpool', 'non_database_pages')
-                .getAggrGraph(CHART_TYPE.area, true, 1),
-            ],
-            uuids: spools.map(spool => spool.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      shrpoolTabFactory.addTab('Threads', { metric: 'threads', type: CHART_TYPE.area, stacked: true, order: 1 }, { setAggregated: true });
+      shrpoolTabFactory.addTab('Faults', [
+        { metric: 'database_faults', type: CHART_TYPE.area, stacked: true, order: 1 },
+        { metric: 'non_database_faults', type: CHART_TYPE.area, stacked: true, order: 1 },
+      ], { setAggregated: true });
+      shrpoolTabFactory.addTab('Pages', [
+        { metric: 'database_pages', type: CHART_TYPE.area, stacked: true, order: 1 },
+        { metric: 'non_database_pages', type: CHART_TYPE.area, stacked: true, order: 1 },
+      ], { setAggregated: true });
+
+      tabs.push(...shrpoolTabFactory.getTabs());
     }
 
     if (asps.length >= 1) {
@@ -590,7 +209,7 @@ export namespace As400 {
             await Prediction.generatePredictionBox({
               graphLabel: `Prediction (year) | ASP: ${itemLabel}`,
               item_id: uuid,
-              metric: new As400Metrics.Metric('asp', 'mem_alloc'),
+              metric: buildAspMetric('mem_alloc'),
               other_metrics: [],
               frequency: '1d',
               command: 'predict_capacity',
@@ -602,7 +221,7 @@ export namespace As400 {
             await Prediction.generatePredictionBox({
               graphLabel: `Prediction (year) | ASP: ${itemLabel}`,
               item_id: uuid,
-              metric: new As400Metrics.Metric('asp', 'mem_free'),
+              metric: buildAspMetric('mem_free'),
               other_metrics: [],
               frequency: '1d',
               command: 'predict_capacity',
@@ -615,124 +234,59 @@ export namespace As400 {
         console.error('Failed to load predictions. ', e);
       }
 
+      const aspTabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.AS400, 'asp', asps.map(asp => asp.item_id));
+
       aspSubTabs.push({
         title: 'ASP Used',
         content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new As400Metrics.Metric('asp', 'mem_alloc')
-                .getAggrGraph(CHART_TYPE.area, true, 1),
-            ],
-            uuids: asps.map(asp => asp.item_id),
-            aggregated: true,
-          } as FourGraphBox,
+          aspTabFactory.createTab('', { metric: 'mem_alloc', type: CHART_TYPE.area, stacked: true, order: 1 }, { setAggregated: true }).content[0],
           ...predictionUsedBoxes,
         ],
       });
       aspSubTabs.push({
         title: 'ASP Free',
         content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new As400Metrics.Metric('asp', 'mem_free')
-                .getAggrGraph(CHART_TYPE.area, true, 1),
-            ],
-            uuids: asps.map(asp => asp.item_id),
-            aggregated: true,
-          } as FourGraphBox,
+          aspTabFactory.createTab('', { metric: 'mem_free', type: CHART_TYPE.area, stacked: true, order: 1 }, { setAggregated: true }).content[0],
           ...predictionFreeBoxes,
         ],
       });
-      aspSubTabs.push({
-        title: 'ASP Used %',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new As400Metrics.Metric('asp', 'mem_alloc_perc')
-                .getAggrGraph(CHART_TYPE.line, false, 1),
-            ],
-            uuids: asps.map(asp => asp.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
-      aspSubTabs.push({
-        title: 'ASP Data',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new As400Metrics.Metric('asp', 'data_to_memory')
-                .getAggrGraph(CHART_TYPE.area, true, -1),
-              new As400Metrics.Metric('asp', 'data_from_memory')
-                .getAggrGraph(CHART_TYPE.area, true, 1),
-            ],
-            uuids: asps.map(asp => asp.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
-      aspSubTabs.push({
-        title: 'ASP IO',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new As400Metrics.Metric('asp', 'io_to_memory')
-                .getAggrGraph(CHART_TYPE.area, true, -1),
-              new As400Metrics.Metric('asp', 'io_from_memory')
-                .getAggrGraph(CHART_TYPE.area, true, 1),
-            ],
-            uuids: asps.map(asp => asp.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
-      aspSubTabs.push({
-        title: 'ASP Latency',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new As400Metrics.Metric('asp', 'latency_time')
-                .getAggrGraph(CHART_TYPE.line, false, 1),
-            ],
-            uuids: asps.map(asp => asp.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-          {
-            type: BOX_TYPE.TextBox,
-            styleClass: TEXT_STYLE_CLASS.h2,
-            text: "DSK SERVICE"
-          } as TextBox,
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new As400Metrics.Metric('asp', 'svc_time')
-                .getAggrGraph(CHART_TYPE.line, false, 1),
-            ],
-            uuids: asps.map(asp => asp.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-          {
-            type: BOX_TYPE.TextBox,
-            styleClass: TEXT_STYLE_CLASS.h2,
-            text: "DSK WAIT"
-          } as TextBox,
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new As400Metrics.Metric('asp', 'wait_time')
-                .getAggrGraph(CHART_TYPE.line, false, 1),
-            ],
-            uuids: asps.map(asp => asp.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      aspTabFactory.addSubtab('ASP', 'asp-used-percent', 'ASP Used %', { metric: 'mem_alloc_perc', order: 1 }, { setAggregated: true });
+      aspTabFactory.addSubtab('ASP', 'asp-data', 'ASP Data', [
+        { metric: 'data_to_memory', type: CHART_TYPE.area, order: -1 },
+        { metric: 'data_from_memory', type: CHART_TYPE.area, order: 1 },
+      ], { setAggregated: true });
+      aspTabFactory.addSubtab('ASP', 'asp-io', 'ASP IO', [
+        { metric: 'io_to_memory', type: CHART_TYPE.area, order: -1 },
+        { metric: 'io_from_memory', type: CHART_TYPE.area, order: 1 },
+      ], { setAggregated: true });
+
+      const latencyBox = new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.AS400, 'asp')
+        .addItems(asps.map(asp => asp.item_id))
+        .setAggregated()
+        .addMetric('latency_time', CHART_TYPE.line, false, 1)
+        .generateGraph();
+      const svcTimeBox = new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.AS400, 'asp')
+        .addItems(asps.map(asp => asp.item_id))
+        .setAggregated()
+        .addMetric('svc_time', CHART_TYPE.line, false, 1)
+        .generateGraph();
+      const waitTimeBox = new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.AS400, 'asp')
+        .addItems(asps.map(asp => asp.item_id))
+        .setAggregated()
+        .addMetric('wait_time', CHART_TYPE.line, false, 1)
+        .generateGraph();
+
+      aspTabFactory.addContentSubtab('ASP', 'asp-latency', 'ASP Latency', [
+        latencyBox,
+        { type: BOX_TYPE.TextBox, styleClass: TEXT_STYLE_CLASS.h2, text: "DSK SERVICE" } as TextBox,
+        svcTimeBox,
+        { type: BOX_TYPE.TextBox, styleClass: TEXT_STYLE_CLASS.h2, text: "DSK WAIT" } as TextBox,
+        waitTimeBox,
+      ]);
+
+      const aspGroup = aspTabFactory.getTabs().find(t => t.title === 'ASP') as Tab & { subTabs: Tab[] };
+      aspSubTabs.push(...aspGroup.subTabs);
+
       tabs.push({
         title: 'ASP',
         content: [],
@@ -753,52 +307,34 @@ export namespace As400 {
       }
     });
     if (lans.length >= 1) {
+      const lanIds = lans.map(lan => lan.item_id);
+      const bytesBox = new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.AS400, 'lan')
+        .addItems(lanIds)
+        .setAggregated()
+        .addMetric('total_bytes_recv', CHART_TYPE.area, true, -1)
+        .addMetric('total_bytes_sent', CHART_TYPE.area, true, 1)
+        .generateGraph();
+      const packetsBox = new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.AS400, 'lan')
+        .addItems(lanIds)
+        .setAggregated()
+        .addMetric('total_packets_recv', CHART_TYPE.area, true, -1)
+        .addMetric('total_packets_sent', CHART_TYPE.area, true, 1)
+        .generateGraph();
+      const discardedBox = new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.AS400, 'lan')
+        .addItems(lanIds)
+        .setAggregated()
+        .addMetric('total_inbound_packets_discarded', CHART_TYPE.area, true, -1)
+        .addMetric('total_outbound_packets_discarded', CHART_TYPE.area, true, 1)
+        .generateGraph();
+
       tabs.push({
         title: 'LAN',
         content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new As400Metrics.Metric('lan', 'total_bytes_recv')
-                .getAggrGraph(CHART_TYPE.area, true, -1),
-              new As400Metrics.Metric('lan', 'total_bytes_sent')
-                .getAggrGraph(CHART_TYPE.area, true, 1)
-            ],
-            uuids: lans.map(lan => lan.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-          {
-            type: BOX_TYPE.TextBox,
-            styleClass: TEXT_STYLE_CLASS.h2,
-            text: "Packets IFCB"
-          } as TextBox,
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new As400Metrics.Metric('lan', 'total_packets_recv')
-                .getAggrGraph(CHART_TYPE.area, true, -1),
-              new As400Metrics.Metric('lan', 'total_packets_sent')
-                .getAggrGraph(CHART_TYPE.area, true, 1)
-            ],
-            uuids: lans.map(lan => lan.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-          {
-            type: BOX_TYPE.TextBox,
-            styleClass: TEXT_STYLE_CLASS.h2,
-            text: "Packets Discarded IFCB"
-          } as TextBox,
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new As400Metrics.Metric('lan', 'total_inbound_packets_discarded')
-                .getAggrGraph(CHART_TYPE.area, true, -1),
-              new As400Metrics.Metric('lan', 'total_outbound_packets_discarded')
-                .getAggrGraph(CHART_TYPE.area, true, 1)
-            ],
-            uuids: lans.map(lan => lan.item_id),
-            aggregated: true,
-          } as FourGraphBox,
+          bytesBox,
+          { type: BOX_TYPE.TextBox, styleClass: TEXT_STYLE_CLASS.h2, text: "Packets IFCB" } as TextBox,
+          packetsBox,
+          { type: BOX_TYPE.TextBox, styleClass: TEXT_STYLE_CLASS.h2, text: "Packets Discarded IFCB" } as TextBox,
+          discardedBox,
         ],
       });
     }
@@ -836,31 +372,61 @@ export namespace As400 {
 	  return new Page(title, tabs);
     }
    }
-    export class As400Metrics {
-        static Metric = class extends Metric {
-          constructor(subsystem: string, metric: string) {
-            super();
-            this.metric = metric;
 
-            const definition = MetricsWrapper.getMetric(ClassKey.VIRTUALIZATION, HwTypeKey.AS400, subsystem, metric);
-            if (definition) {
-              Object.assign(this, definition);
-            }
-          }
-          getGraph(type: ChartType, stacked?: boolean, order?: number, color?: string) {
-            this.type = type;
-            this.stacked = stacked ? stacked : false;
-            this.order = order ? order : 0;
-            this.color = color ? color : undefined;
-            return this;
-          }
-          getAggrGraph(type: ChartType, stacked?: boolean, order?: number, aggregate?: MetricAggregate) {
-            this.type = type;
-            this.stacked = stacked ? stacked : false;
-            this.order = order ? order : 0;
-            this.aggregate = aggregate ? aggregate : METRIC_AGGREGATE.items;
-            return this;
-          }
-        };
-      }
+    function buildAspMetric(metric: string): Metric {
+      const definition = MetricsWrapper.getMetric(ClassKey.VIRTUALIZATION, HwTypeKey.AS400, 'asp', metric);
+      return { metric, ...definition } as Metric;
+    }
+}
+/**
+ * Build [day, week] MultiGraphBox + month SingleGraphBox content, as used by the
+ * WRKACTJOB/CPUTOP/IOTOP tabs: the same metric/label/properties on all three graphs.
+ */
+function buildTopContent(class_: ClassKey, hwType: HwTypeKey, subsystem: string, itemIds: string[], mp: MetricWithDefault[] | MetricWithDefault, options: TabOptions & { headerText?: string; } = {}): Box[] {
+  const { label, parent, setAggregated, skipNull, properties, headerText } = options;
+
+  const buildGraphBuilder = () => {
+    const gb = new GraphBuilder(class_, hwType, subsystem)
+      .addItems(itemIds);
+    if (label) gb.setLabel(label);
+    if (parent) gb.setParent(parent);
+    if (setAggregated) gb.setAggregated();
+    if (skipNull) gb.setSkipNull(skipNull);
+    if (properties) properties.forEach(p => gb.addProperty(p));
+
+    const metrics = (Array.isArray(mp) ? mp : [mp]).map(setDefaults);
+    for (const p of metrics) {
+      gb.addMetric(p.metric, p.type, p.stacked, p.order, p.color, p.aggregate);
+    }
+    return gb;
+  };
+
+  const content: Box[] = [];
+  if (headerText) {
+    content.push({
+      type: BOX_TYPE.TextBox,
+      styleClass: TEXT_STYLE_CLASS.h2,
+      text: headerText
+    } as TextBox);
+  }
+  content.push({
+    type: BOX_TYPE.MultiGraphBox,
+    graphs: [
+      buildGraphBuilder().generateIntervalGraph(GRAPH_INTERVAL.day),
+      buildGraphBuilder().generateIntervalGraph(GRAPH_INTERVAL.week),
+    ],
+  } as MultiGraphBox<GraphBaseInterval>);
+  content.push(buildGraphBuilder().generateSingleGraph(GRAPH_INTERVAL.month) as SingleGraphBox);
+
+  return content;
+}
+
+function buildTopTab(class_: ClassKey, hwType: HwTypeKey, subsystem: string, itemIds: string[], title: string, mp: MetricWithDefault[] | MetricWithDefault, options?: TabOptions & { headerText?: string; }): Tab {
+  const { tabId, help } = options ?? {};
+  return {
+    title: title,
+    tabId: tabId,
+    content: buildTopContent(class_, hwType, subsystem, itemIds, mp, options),
+    help: help
+  };
 }

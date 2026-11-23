@@ -1,6 +1,6 @@
 import { Injectable, OnApplicationShutdown } from "@nestjs/common";
-import { SettingsItem } from "@xormon/common/settings.dto";
-import { HealthStatus } from "@xormon/entity/healthStatus.entity";
+import { SettingsItem } from "@dto/settings.dto";
+import { HealthStatus } from "@entity/healthStatus.entity";
 import { LoggerFactory } from "@xormon/service/log/WinstonLogger";
 import { App } from "@xormon/service/configuration/App";
 import { PartialObjectItem } from "@xormon/tasks-server/healthStatus.task";

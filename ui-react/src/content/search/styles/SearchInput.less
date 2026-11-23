@@ -166,6 +166,12 @@
     height: var(--ant-control-height-sm);
     line-height: var(--ant-control-height-sm);
     padding-left: 0 !important;
+
+    // The blinking caret is focus indication enough; the wrapper already frames the field.
+    &:focus,
+    &:focus-visible {
+      outline: none;
+    }
   }
 
   @media (max-width: 576px) {

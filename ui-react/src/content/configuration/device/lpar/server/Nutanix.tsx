@@ -1,6 +1,6 @@
 import { HwTypeKey } from "@const/hwTypeKey.constants";
 import { NutanixProps } from '@hostcfgs/nutanix.data';
-import { Card, Form, Input, Select } from 'antd';
+import { Card, Form, Input } from 'antd';
 import { ReactNode } from 'react';
 import { XmSelect } from "src/component/select/XmSelect";
 import { XmInputPassword } from '../../../../../component/inputPassword/XmInputPassword';
@@ -51,9 +51,10 @@ export default class Nutanix extends AbstractPlatform<NutanixProps> {
         {this.getPort('Port', this.path(t => t.data.port))}
 
         <Form.Item label="API Type" name={this.path(t => t.data.type)} rules={[{ required: true }]} >
-          <XmSelect ignoreReadonly>
-            {Object.entries(ApiType).map(([key, val]) => <Select.Option key={val} value={val}>{key}</Select.Option>)}
-          </XmSelect>
+          <XmSelect
+            ignoreReadonly
+            options={Object.entries(ApiType).map(([key, val]) => ({ label: key, value: val }))}
+          />
         </Form.Item>
 
         <Form.Item label='Username' name={this.path(t => t.data.username)} rules={[{ required: true, message: 'Please input username!' }]} >

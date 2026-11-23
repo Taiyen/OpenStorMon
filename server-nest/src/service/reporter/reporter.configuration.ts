@@ -1,3 +1,4 @@
+import { Color } from '@const/color.constants';
 export default {
   longStringHandler: {
     pageWidth: 100,
@@ -44,8 +45,8 @@ export default {
           fontSize: 24,
           bold: true,
           marginBottom: 5,
-          fillColor: '#233f4d',
-          color: '#fff',
+          fillColor: Color.reporter.title.fill,
+          color: Color.reporter.title.text,
           margin: [0, 0, 0, 0],
         },
         caption: {
@@ -59,10 +60,10 @@ export default {
           fontSize: 8,
         },
         tableHeader: {
-          color: '#000',
-          fillColor: '#F0F5F8',
-          hLineColor: () => '#A5A5A5',
-          vLineColor: () => '#A5A5A5',
+          color: Color.reporter.tableHeader.text,
+          fillColor: Color.reporter.tableHeader.fill,
+          hLineColor: () => Color.reporter.tableLayouts.hLine,
+          vLineColor: () => Color.reporter.tableLayouts.vLine,
           bold: true,
         },
         tableItemLabel: {
@@ -94,8 +95,8 @@ export default {
       standardTableLayout: {
         hLineWidth: () => 0.3,
         vLineWidth: () => 0.3,
-        hLineColor: () => '#A5A5A5',
-        vLineColor: () => '#A5A5A5',
+        hLineColor: () => Color.reporter.tableLayouts.hLine,
+        vLineColor: () => Color.reporter.tableLayouts.vLine,
       },
     },
     addPageNumberFooter: true,

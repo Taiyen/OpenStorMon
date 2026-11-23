@@ -29,7 +29,7 @@ services:
         max-file: "5"
 
   openstormon:
-    image: openstormon:2.3.21-osm.1
+    image: openstormon:2.4.30-osm.1
     pull_policy: never
     init: true
     restart: unless-stopped

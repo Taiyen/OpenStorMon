@@ -1,9 +1,14 @@
-import { useContext, useRef, useState } from "react";
+import { Status } from "@dto/healthStatus.dto";
+import { hsl } from "culori";
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { ColorUtil } from "src/util/ColorUtil";
 import { GLOB } from "src/util/Glob";
 import "./Topology.less";
 import { edgeProps } from './constants';
-import { ConnectionPoint, EdgeMap, EdgeLabel as LabelData, Section } from "./store/slice/topology";
-import { DefaultProps } from "./svg/RootSvg";
+import { ConnectionPoint, EdgeMap, EdgeLabel as LabelData, Section } from "./store/types";
+import { TOPOLOGY_BACKGROUND_CLASS } from "./svg/RootSvg";
+import { DefaultProps } from "./svg/context";
+import { ignoreSecondaryButton, ignoreWhileDragging } from "./svg/component/Basic";
 import Edge, { Dimensions, Props as EdgeBasic } from "./svg/component/Edge";
 import HoverLabel, { HoverLabelProps } from "./svg/component/EdgeLabel";
 
@@ -15,37 +20,44 @@ interface Props {
   onClickEdge: (source: EdgeMap['source'], target: EdgeMap['target'], sectionIndx: number) => void;
   onDragStart: (source: EdgeMap['source'], target: EdgeMap['target'], sectionIndx: number) => void;
   onDragEnd: (source: EdgeMap['source'], target: EdgeMap['target'], sectionIndx: number) => void;
-  rootSVGRef: React.RefObject<SVGSVGElement>;
+  rootSVGRef: React.RefObject<SVGSVGElement | null>;
 }
 
 const EdgesWrapper = ({ sections, dimensions, onClickEdge, onDragStart, onDragEnd, rootSVGRef }: Props) => {
-  const [sectionPrev, setSectionPrev] = useState<Section[]>();
-  const edges = useRef<EdgeData[]>([]);
   const [edgeLabels, setEdgeLabels] = useState<Record<string, LabelProps>>({});
   const [draggedLabelId, setDraggedLabelId] = useState<string>(); // id of the edge label
   const [onLabelId, setOnLabelId] = useState<string>();
-  const { spaceDoubleClicked } = useContext(DefaultProps);
-  const [spaceDoubleClickedPrev, setSpaceDoubleClickedPrev] = useState(spaceDoubleClicked);
+  const [edgeLabelResetToken, setEdgeLabelResetToken] = useState(0); // resets keys of labels internal position/keepLabel => hides them
+  const appliedEdgeClick = useRef(onClickEdge);
+  /** `list` holds the edges built `from` — rewritten by the render that first sees new sections. */
+  const edges = useRef<{ list: EdgeData[], from: Section[], labelKeys: string[]; }>({ list: [], from: undefined, labelKeys: [] });
+  const someLabelDragged = useRef(false);
 
-  if (spaceDoubleClicked !== spaceDoubleClickedPrev) {
-    setSpaceDoubleClickedPrev(spaceDoubleClicked);
-    if (spaceDoubleClickedPrev) {
+  useEffect(() => {
+    const root = rootSVGRef.current;
+    if (!root)
+      return;
+
+    const reset = ({ target }: Event) => {
+      if (!(target as Element)?.classList?.contains(TOPOLOGY_BACKGROUND_CLASS))
+        return;
+
       setEdgeLabels(prev => {
         const newLabels: typeof prev = {};
         Object.keys(prev).forEach(labelKey => {
-          newLabels[labelKey] = {
-            ...prev[labelKey],
-            mousePosition: undefined
-          };
+          newLabels[labelKey] = { ...prev[labelKey], mousePosition: undefined };
         });
 
         return newLabels;
       });
-    }
-  }
+    };
 
-  if (sections !== sectionPrev) {
-    setSectionPrev(sections);
+    root.addEventListener('dblclick', reset);
+
+    return () => root.removeEventListener('dblclick', reset);
+  }, [rootSVGRef]);
+
+  if (sections !== edges.current.from) {
     const { height, width } = dimensions;
     let xStart = sections[0].source.shiftXByBorderModifier * height;
     const tmpEdges: EdgeData[] = sections.flatMap((section, indx) => {
@@ -55,8 +67,8 @@ const EdgesWrapper = ({ sections, dimensions, onClickEdge, onDragStart, onDragEn
       const handleDragStart = handleRedirect(onDragStart);
       const handleDragEnd = handleRedirect(onDragEnd);
       const edges = makeEdges(section, dimensions, xStart, handleClick, handleDragStart, handleDragEnd);
-      let borderWidthSource = section.source.borderBoxCounter * height;
-      let borderWidthTarget = section.target.borderBoxCounter * height;
+      const borderWidthSource = section.source.borderBoxCounter * height;
+      const borderWidthTarget = section.target.borderBoxCounter * height;
       const xEnd = xStart + borderWidthSource + section.spaceBetween + borderWidthTarget;
       xStart = xEnd;
 
@@ -65,11 +77,23 @@ const EdgesWrapper = ({ sections, dimensions, onClickEdge, onDragStart, onDragEn
 
     const handleOnDrag = (key: string | undefined, callback: () => void) => () => {
       callback();
+      someLabelDragged.current = !!key;
       setDraggedLabelId(key);
     };
 
-    const nextEdgeLabels = { ...edgeLabels };
-    tmpEdges.filter(edge => edge.id.endsWith('&thick')).forEach(edge => {
+    const previousEdges = edges.current.list;
+    const previousById = new Map(previousEdges.map(edge => [edge.id, edge]));
+    const list = reuseUnchanged(previousById, tmpEdges);
+
+    // Built from the current edges only: carrying the previous record over would keep the labels of
+    // edges a narrowed selection no longer draws, and they still cost an element and a mount.
+    const nextEdgeLabels: Record<string, LabelProps> = {};
+    list.filter(edge => edge.id.endsWith('&thick')).forEach(edge => {
+      if (edgeLabels[edge.id] && previousById.get(edge.id) === edge) {
+        nextEdgeLabels[edge.id] = edgeLabels[edge.id];
+        return;
+      }
+
       const baseLabel = {
         label: edge.label,
         onDragStart: handleOnDrag(edge.id, edge.onDragStart),
@@ -77,74 +101,79 @@ const EdgesWrapper = ({ sections, dimensions, onClickEdge, onDragStart, onDragEn
         disabled: edge.disabled,
       };
 
-      if (!nextEdgeLabels[edge.id]) {
-        nextEdgeLabels[edge.id] = {
-          ...baseLabel,
-          mousePosition: undefined,
-          edgeRef: undefined,
-        };
-      } else {
-        nextEdgeLabels[edge.id] = {
-          ...nextEdgeLabels[edge.id],
-          ...baseLabel,
-        };
-      }
+      nextEdgeLabels[edge.id] = edgeLabels[edge.id]
+        ? { ...edgeLabels[edge.id], ...baseLabel }
+        : { ...baseLabel, mousePosition: undefined, edgeRef: undefined };
     });
 
     setEdgeLabels(nextEdgeLabels);
-    edges.current = tmpEdges;// TODO: sort edges by color
+    edges.current = {
+      list,
+      from: sections,
+      labelKeys: sortedKeys(edges.current.labelKeys, nextEdgeLabels)
+    };
   }
 
-  const handleAction = (key: string) => () => setOnLabelId(key);
-  const setLabelProps = (key: string) => (callback: (props: LabelProps) => LabelProps) => {
+  // A new snapshot was applied (Apply / layout change) => The changed key remounts the labels, pinned labels disappear.
+  if (onClickEdge !== appliedEdgeClick.current) {
+    appliedEdgeClick.current = onClickEdge;
+    setEdgeLabelResetToken(token => token + 1);
+  }
+
+  const handleAction = useCallback((key?: string) => setOnLabelId(key), []);
+  const setLabelProps = useCallback((key: string) => (callback: (props: LabelProps) => LabelProps) => {
     setEdgeLabels(prev => ({
       ...prev,
       [key]: callback(prev[key])
     }));
-  };
+  }, []);
 
-  return <>
-    {edges.current.map(({ id, ...edge }) =>
-      <EdgeWrapper
-        key={id}
-        edgeData={{ id, ...edge }}
-        onMouseEnter={handleAction(id)}
-        onMouseLeave={handleAction(undefined)}
-        labelSetter={setLabelProps}
-        rootSVGRef={rootSVGRef}
-        isSomeEdgeLabelDragged={!!draggedLabelId}
-      />
-    )}
-    {Object.keys(edgeLabels).filter(key => !!edgeLabels[key].edgeRef).sort((a, b) => {
-      if (a === onLabelId)
-        return 1;
+  const { list: edgeList, labelKeys } = edges.current;
+  const edgeElements = useMemo(() => edgeList.map(edge =>
+    <EdgeWrapper
+      key={edge.id}
+      edgeData={edge}
+      onHover={handleAction}
+      labelSetter={setLabelProps}
+      rootSVGRef={rootSVGRef}
+      isSomeEdgeLabelDragged={someLabelDragged}
+    />
+  ), [edgeList, handleAction, setLabelProps, rootSVGRef]);
 
-      if (b === onLabelId)
-        return -1;
-
-      return GLOB.naturalSort(a, b);
-    }).map(key =>
-      <HoverLabel key={`${key}-label`}
+  const labelsByKey = useMemo(() => new Map(
+    labelKeys.filter(key => !!edgeLabels[key]?.edgeRef).map(key => [
+      key,
+      <HoverLabel key={`${key}-label-${edgeLabelResetToken}`}
         id={key}
         draggedLabelId={draggedLabelId}
         {...edgeLabels[key]}
         rootSVGRef={rootSVGRef}
-        onAction={handleAction(key)}
+        onAction={handleAction}
       />
-    )}
-  </>;
+    ] as const)
+  ), [labelKeys, edgeLabels, draggedLabelId, edgeLabelResetToken, rootSVGRef, handleAction]);
+
+  const labelElements = useMemo(() => {
+    const keys = [...labelsByKey.keys()];
+
+    return (onLabelId && labelsByKey.has(onLabelId)
+      ? [...keys.filter(key => key !== onLabelId), onLabelId]
+      : keys).map(key => labelsByKey.get(key));
+  }, [labelsByKey, onLabelId]);
+
+  return <>{edgeElements}{labelElements}</>;
 };
 
-interface EdgeWrapperProps extends Pick<EdgeBasic, 'onMouseEnter' | 'onMouseLeave' | 'rootSVGRef'> {
+interface EdgeWrapperProps extends Pick<EdgeBasic, 'rootSVGRef'> {
   edgeData: EdgeData;
+  onHover: (key?: string) => void;
   labelSetter: (key: string) => (callback: (props: LabelProps) => LabelProps) => void;
-  isSomeEdgeLabelDragged: boolean;
+  isSomeEdgeLabelDragged: React.RefObject<boolean>;
 }
 
-const EdgeWrapper = ({
-  edgeData: { onDragStart, onDragEnd, onClick, ...edge },
-  onMouseEnter,
-  onMouseLeave,
+const EdgeWrapper = memo(({
+  edgeData: { onDragStart: _onDragStart, onDragEnd: _onDragEnd, onClick, ...edge },
+  onHover,
   labelSetter,
   isSomeEdgeLabelDragged,
   rootSVGRef
@@ -152,9 +181,9 @@ const EdgeWrapper = ({
   const { isDragging: isDraggingRootSVG } = useContext(DefaultProps);
 
   const edgeKey = `${edge.id}`;
-  let handlers: Record<string, (...parm: unknown[]) => void> = !isDraggingRootSVG ? {
-    onMouseUp: onClick
-  } : {};
+  let handlers: Record<string, (e?: unknown) => void> = {
+    onMouseUp: ignoreWhileDragging(isDraggingRootSVG, ignoreSecondaryButton(onClick))
+  };
 
   if (!edge.hoverAble) {
     return <Edge key={edgeKey}
@@ -165,13 +194,12 @@ const EdgeWrapper = ({
     />;
   }
 
-  if (!isDraggingRootSVG) {
-    handlers = {
-      ...handlers,
-      onMouseLeave: onMouseEnter,
-      onMouseEnter: onMouseLeave,
-    };
-  }
+  const raise = ignoreWhileDragging(isDraggingRootSVG, () => onHover(edgeKey));
+  handlers = {
+    ...handlers,
+    onMouseEnter: raise,
+    onMouseLeave: raise,
+  };
 
   return <Edge key={edgeKey}
     {...edge}
@@ -180,7 +208,50 @@ const EdgeWrapper = ({
     {...handlers}
     setLabelProps={labelSetter(edgeKey)}
   />;
-};
+});
+
+function reuseUnchanged(previousById: Map<string, EdgeData>, next: EdgeData[]): EdgeData[] {
+  if (!previousById.size)
+    return next;
+
+  return next.map(edge => {
+    const old = previousById.get(edge.id);
+
+    return old && sameEdge(old, edge) ? old : edge;
+  });
+}
+
+function sortedKeys(previous: string[], labels: Record<string, LabelProps>): string[] {
+  const keys = Object.keys(labels);
+
+  return keys.length === previous.length && previous.every(key => key in labels)
+    ? previous
+    : keys.sort(GLOB.naturalSort);
+}
+
+function sameEdge(a: EdgeData, b: EdgeData): boolean {
+  return a.disabled === b.disabled
+    && a.className === b.className
+    && a.hoverAble === b.hoverAble
+    && a.label === b.label
+    && a.dimensions === b.dimensions
+    && a.style?.stroke === b.style?.stroke
+    && a.style?.strokeWidth === b.style?.strokeWidth
+    && a.startPosition.x === b.startPosition.x
+    && a.startPosition.y === b.startPosition.y
+    && samePath(a.pathProps, b.pathProps);
+}
+
+function samePath(a: EdgeData['pathProps'], b: EdgeData['pathProps']): boolean {
+  return a.mapSize === b.mapSize
+    && a.center === b.center
+    && a.shiftX === b.shiftX
+    && a.overlap === b.overlap
+    && a.edgePath.sourceRow === b.edgePath.sourceRow
+    && a.edgePath.targetRow === b.edgePath.targetRow
+    && a.cross.length === b.cross.length
+    && a.cross.every((value, indx) => value === b.cross[indx]);
+}
 
 type EdgeData = Omit<EdgeBasic, 'rootSVGRef'> & { label: LabelData; } & {
   onDragStart: () => void,
@@ -199,7 +270,8 @@ function makeEdges(
   onDragEnd: EdgeHandler,
 ): EdgeData[] {
   const { height } = dimensions;
-  const sectionEdges: EdgeData[] = [];
+  const disabledEdges: EdgeData[] = [];
+  const enabledEdges: EdgeData[] = [];
   const thickerEdges: EdgeData[] = [];
   const bents = { left: [], right: [] };
 
@@ -209,7 +281,7 @@ function makeEdges(
 
     const shift = calculateBent(bents, row, dimensions);
     const id = `${row.source.id}-${row.source.handle}-${row.target.id}`;
-    const stroke = getEdgeColor(row.label.isWwn, row.label.utilization, row.disabled);
+    const stroke = getEdgeStroke(row.label, row.disabled);
     const { target, source } = row.position;
 
     const edgeBase: EdgeData = {
@@ -241,13 +313,13 @@ function makeEdges(
     if (source < target && targetEdge && targetEdge.position.source > targetEdge.position.target)
       edgeBase.pathProps.overlap = 'left';
 
-    sectionEdges.push(edgeBase);
+    (row.disabled ? disabledEdges : enabledEdges).push(edgeBase);
     thickerEdges.push({
       ...edgeBase,
       id: `${id}&thick`,
       className: 'xm-edge-thick',
       hoverAble: true,
-      disabled: edgeProps.disabled.color === stroke,
+      disabled: row.disabled,
       style: {
         strokeWidth: '8px',
         stroke: 'transparent'
@@ -255,19 +327,48 @@ function makeEdges(
     });
   });
 
+  const sectionEdges = [...disabledEdges, ...enabledEdges];
+  const colors = sectionEdges.map(edge => baseColor(edge.style.stroke));
   for (let i = 0; i < sectionEdges.length; i++) {
     const edgeActive = sectionEdges[i];
     for (let j = i + 1; j < sectionEdges.length; j++) {
-      const edgeCompare = sectionEdges[j];
-      if (edgeActive.style.stroke !== edgeCompare.style.stroke)
+      if (colors[i] !== colors[j])
         continue;
 
+      const edgeCompare = sectionEdges[j];
       indicateIntersection(edgeActive, edgeCompare);
       indicateIntersection(edgeCompare, edgeActive);
     }
   }
 
   return [...sectionEdges, ...thickerEdges];
+}
+
+/** Hues of the base edge colors */
+const BASE_HUES = { red: 0, orange: 39, green: 120 };
+/** Farthest hue still taken for a shade of a base color */
+const BASE_HUE_TOLERANCE = 45;
+
+/**
+ * Converts shaded utilization color into base color for indication edge intersections.
+ */
+function baseColor(stroke: string): string {
+  const hue = hsl(stroke)?.h;
+  if (hue === undefined)
+    return stroke;
+
+  let nearest = stroke;
+  let nearestDistance = BASE_HUE_TOLERANCE;
+  Object.entries(BASE_HUES).forEach(([name, baseHue]) => {
+    const diff = Math.abs(hue - baseHue);
+    const distance = Math.min(diff, 360 - diff);
+    if (distance <= nearestDistance) {
+      nearest = name;
+      nearestDistance = distance;
+    }
+  });
+
+  return nearest;
 }
 
 const indicateIntersection = (edgeActive: EdgeData, edgeCompare: EdgeData) => {
@@ -328,20 +429,15 @@ export function calculateBent(
   return (defaultDimensions.edgeGap * bentNum + defaultDimensions.gapBetweenSides) * multiplier;
 }
 
-export const getEdgeColor = (isWwn: boolean, util: number, isDisabled: boolean) => {
-  if (!isWwn && !isDisabled)
-    return edgeProps.noWwn.color;
+export const getEdgeColor = (hs?: Status) => edgeProps[hs ?? 'default'].color;
 
+export const getUtilColor = (util: number) => ColorUtil.colorArray2rgba(ColorUtil.scaleColor(util));
+
+export const getEdgeStroke = ({ utilization, hs }: Pick<LabelData, 'utilization' | 'hs'>, isDisabled: boolean) => {
   if (isDisabled)
     return edgeProps.disabled.color;
 
-  return util !== null
-    ? util >= 50
-      ? util >= 80
-        ? edgeProps.error.color
-        : edgeProps.warn.color
-      : edgeProps.ok.color
-    : edgeProps.disabled.color;
+  return utilization != null ? getUtilColor(utilization) : getEdgeColor(hs);
 };
 
 export default EdgesWrapper;

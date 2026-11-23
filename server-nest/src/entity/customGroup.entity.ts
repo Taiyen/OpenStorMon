@@ -5,6 +5,7 @@ import { HwType } from './hwType.entity';
 import { Class } from './class.entity';
 import { ItemGroup } from './itemGroup.entity';
 import { Export } from './export.entity';
+import { OtelExportSelection } from './otelExportSelection.entity';
 import { AlertingGroup } from './alertingGroup.entity';
 import { ReportItem } from './reportItem.entity';
 import { Group } from './group.entity';
@@ -46,10 +47,10 @@ export class CustomGroup {
   @JoinColumn({ name: 'custom_group_folder_id' })
   custom_group_folder?: CustomGroupFolder;
 
-  @Column({nullable: true})
+  @Column({ nullable: true })
   custom_group_folder_id: string;
 
-  @Column({nullable: true})
+  @Column({ nullable: true })
   user_id: number;
 
   @ManyToOne(() => User, (user) => user.created_custom_groups, { cascade: true, onDelete: 'CASCADE' })
@@ -77,4 +78,7 @@ export class CustomGroup {
 
   @OneToMany(() => CustomGroupFavorite, (customGroupFavorite) => customGroupFavorite._custom_group)
   favorites?: CustomGroupFavorite[];
+
+  @OneToMany(() => OtelExportSelection, (selection) => selection._custom_group)
+  otel_selections?: OtelExportSelection[];
 }

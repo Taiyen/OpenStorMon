@@ -15,32 +15,6 @@ import (
 // archResendInterval — unchanged items are resent after this period to keep updatedAt fresh
 const archResendInterval = 12 * time.Hour
 
-type Architecture struct {
-	item_id       string              `json:"item_id"`
-	label         string              `json:"label"`
-	object_id     string              `json:"object_id"`
-	hw_type       string              `json:"hw_type"`
-	subsystem     string              `json:"subsystem"`
-	parents       []string            `json:"parents"`
-	children      []string            `json:"children"`
-	agent_mapping string              `json:"agent_mapping"`
-	hostcfg_id    string              `json:"hostcfg_id"`
-	wwn           string              `json:"wwn"`
-	wwns          []string            `json:"wwns"`
-	target_wwn    string              `json:"target_wwn"`
-	target_wwns   []string            `json:"target_wwns"`
-	agent_type    string              `json:"agent_type"`
-	interfaces    []ArchItemInterface `json:"interfaces"`
-}
-
-type ArchItemInterface struct {
-	item_id           string   `json:"item_id"`
-	interface_name    string   `json:"interface_name"`
-	interface_item_id string   `json:"interface_item_id"`
-	mac               string   `json:"mac"`
-	ips               []string `json:"ips"`
-}
-
 // archSentEntry tracks when an item was last sent and its content hash
 type archSentEntry struct {
 	hash   uint64

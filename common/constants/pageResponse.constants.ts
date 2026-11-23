@@ -20,6 +20,7 @@ export const METRIC_AGGREGATE = {
 } as const;
 
 export const BOX_TYPE = {
+  PerformanceBox: 'PerformanceBox',
   FourGraphBox: 'FourGraphBox',
   RegroupedGraphBox: 'RegroupedGraphBox',
   SingleGraphBox: 'SingleGraphBox',
@@ -58,6 +59,7 @@ export const BOX_TYPE = {
   SnapshotBox: 'SnapshotBox',
   StateTimelineBox: 'StateTimelineBox',
   HsTableBox: 'HsTableBox',
+  ProcessSnapshotBox: 'ProcessSnapshotBox',
 } as const;
 
 export const TABLE_STYLE_CLASS = {
@@ -119,10 +121,17 @@ export const TOPOLOGY_TYPE = {
   'power-sea': 'power-sea',
   'power-sriov': 'power-sriov',
   'linux-volume': 'linux-volume',
+  'linux-disk-volume': 'linux-disk-volume',
   'lan': 'lan',
+  'lan-host': 'lan-host',
   'tape-topology-v2': 'tape-topology-v2',
   'storage-vm-topology': 'storage-vm-topology',
   'fortigate': 'fortigate',
+  'oracledb-asm': 'oracledb-asm',
+  'oracledb-instance-storage': 'oracledb-instance-storage',
+  'paloalto': 'paloalto',
+  'linux-disk-volume-multipath': 'linux-disk-volume-multipath',
+  'f5loadbalancer': 'f5loadbalancer',
 } as const;
 
 // @deprecated
@@ -180,3 +189,8 @@ export const ORIENTATION = {
   vertical: 'vertical',
   horizontal: 'horizontal'
 } as const;
+
+// Synthetic columnFilters key used by PerformanceBoxPart's Name column, which has no
+// GraphTableProperty/metric backing it — the performance-filter endpoint special-cases
+// this key to filter by item display name instead of ignoring it as unrecognized.
+export const PERFORMANCE_NAME_FILTER_KEY = '__name__';

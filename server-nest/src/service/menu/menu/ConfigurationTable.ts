@@ -1,27 +1,28 @@
-import { BOX_TYPE, TABLE_STYLE_CLASS } from "@xormon/common/constants/pageResponse.constants";
-import { TableBox, TablePivotBox, TextBox } from "@xormon/common/pageResponse.dto";
+import { BOX_TYPE, TABLE_STYLE_CLASS } from "@const/pageResponse.constants";
+import { TableBox, TablePivotBox, TextBox } from "@dto/pageResponse.dto";
 import { getDataSource } from "@xormon/config/dataSource";
-import { ItemProperty } from "@xormon/entity/itemProperty.entity";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
+import { ItemProperty } from "@entity/itemProperty.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
 import { MetricsWrapper } from "@xormon/service/metrics/MetricsWrapper";
 import { Any, In } from "typeorm";
 import { ITableColumn, Table } from "./Table";
 import { URL } from './URL';
-import { Subsystem } from "@xormon/entity/subsystem.entity";
+import { Subsystem } from "@entity/subsystem.entity";
 import { Request } from "express";
 import { ACLCheck } from "@xormon/service/acl/ACLCheck";
 import { User } from "@xormon/service/users/User";
 import { TableBase } from "./TableBase";
-import { ClassKey } from "@xormon/common/constants/class.constants";
+import { ClassKey } from "@const/class.constants";
 import { Item } from "../../configuration/Item";
 import { getLinuxMappedItemsMap } from "./Linux";
+import { TagWrapper } from "@xormon/service/tag/TagWrapper";
 
 /**
  * Parent column descriptor: either the bare subsystem code (header label is read from the
  * Subsystem entity), or an object with a per-table label override (e.g. "Manager" for the
  * device subsystem on the Morpheus Configuration page).
  */
-export type ParentColumnSpec = string | { subsystem: string; label?: string };
+export type ParentColumnSpec = string | { subsystem: string; label?: string; };
 
 export class ConfigurationTableWrapper {
     static create(itemIds: string[], _class: ClassKey, subsystem?: string, hw_type?: string, itemLabel?: string, parentSubsystems: ParentColumnSpec[] = undefined): ConfigurationTable {
@@ -42,14 +43,16 @@ export class ConfigurationTable extends TableBase {
     private itemIds: string[] = [];
     private items: ObjectItem[] = [];
     private properties: string[] = [];
-    private customPropertyLabels: { [property: string]: string } = {};
-    private generatedColumns: { [property: string]: { fn: (ObjectItem) => ITableColumn, label?: string } } = {};
+    private customPropertyLabels: { [property: string]: string; } = {};
+    private generatedColumns: { [property: string]: { fn: (ObjectItem) => ITableColumn, label?: string; }; } = {};
     private sumProperties: string[] = [];
     private parentSubsystems: string[] = [];
     // Per-parent custom label override (aligned by index with parentSubsystems). Undefined entries
     // fall back to the Subsystem entity label loaded in parentSubsystemsDefinition.
     private parentSubsystemLabels: (string | undefined)[] = [];
     private parentSubsystemsDefinition: Subsystem[] = [];
+    // Keep items without a parent of the requested subsystems and list every such parent.
+    private optionalParents = false;
     private itemLabel: string;
     private sortIndex: number = 0;
     private sortAsc: boolean = true;
@@ -60,8 +63,10 @@ export class ConfigurationTable extends TableBase {
     private stretch: boolean = false;
     private disabledExport: boolean = false;
     private filterEmpty: boolean = false;
+    private emptyCellsFiller: string | undefined = undefined;
     private isLinuxItems: boolean = false;
     private noItemUrl: boolean = false;
+    private showTags: boolean = false;
 
     constructor(itemIds: string[], properties?: string[], parentSubsystems?: ParentColumnSpec[]) {
         super();
@@ -89,16 +94,31 @@ export class ConfigurationTable extends TableBase {
         this.filterEmpty = true;
     }
 
-    setCustomPropertyLabels(labels: { [property: string]: string }) {
+    setEmptyCellsFiller(filler: string) {
+        this.emptyCellsFiller = filler;
+    }
+
+    setCustomPropertyLabels(labels: { [property: string]: string; }) {
         this.customPropertyLabels = labels;
     }
 
-    setGeneratedColumns(cols: { [property: string]: { fn: (ObjectItem) => ITableColumn, label?: string } }) {
+    setGeneratedColumns(cols: { [property: string]: { fn: (ObjectItem) => ITableColumn, label?: string; }; }) {
         this.generatedColumns = cols;
     }
 
     setItemLabel(label: string) {
         this.itemLabel = label;
+    }
+
+    /**
+     * Parent columns are optional: items without a parent of those subsystems stay in the
+     * table (empty cell) and several parents of one subsystem are all listed, each with
+     * its link (e.g. an F5 pool used by more virtual servers). By default such items are left out
+     * and only the first parent is shown.
+     */
+    setOptionalParents() {
+        this.optionalParents = true;
+        return this;
     }
 
     setStretch() {
@@ -139,6 +159,11 @@ export class ConfigurationTable extends TableBase {
         return this;
     }
 
+    setTags() {
+        this.showTags = true;
+        return this;
+    }
+
     private async loadItems() {
         if (this.itemIds.length === 0) {
             console.error("[ConfigurationTable]: no items defined");
@@ -148,7 +173,7 @@ export class ConfigurationTable extends TableBase {
         this.items = await getDataSource().getRepository(ObjectItem).find({
             where: {
                 item_id: Any(this.itemIds),
-                parents: this.parentSubsystems.length >= 1 ? {
+                parents: this.parentSubsystems.length >= 1 && !this.optionalParents ? {
                     _parent: {
                         subsystem: In(this.parentSubsystems)
                     }
@@ -167,7 +192,7 @@ export class ConfigurationTable extends TableBase {
 
         const parentsSet = new Set(this.items.map(i => i.parents ? i.parents.map(p => p.parent) : []).flat());
         const parents = await getDataSource().getRepository(ObjectItem).findBy({ item_id: In(Array.from(parentsSet)) });
-        const parentsMap: { [item_id: string]: ObjectItem } = {};
+        const parentsMap: { [item_id: string]: ObjectItem; } = {};
         for (const parent of parents) {
             parentsMap[parent.item_id] = parent;
         }
@@ -182,7 +207,7 @@ export class ConfigurationTable extends TableBase {
         if (this.request) {
             const idSet = new Set(await ACLCheck.filterItemsWithRequest(this.request, this.items.map(item => item.item_id)));
             this.items = this.items.filter(item => idSet.has(item.item_id));
-            this.parentIdAccess = await ACLCheck.filterItemsWithRequest(this.request, this.items.map(i => i.parents ? i.parents.map(p => p.parent) : []).flat())
+            this.parentIdAccess = await ACLCheck.filterItemsWithRequest(this.request, this.items.map(i => i.parents ? i.parents.map(p => p.parent) : []).flat());
         }
 
         if (this.items[0]) {
@@ -197,7 +222,7 @@ export class ConfigurationTable extends TableBase {
             this.hwTypes = hw_types;
         }
         if (this.parentSubsystems.length >= 1 && this.hwType) {
-            this.parentSubsystemsDefinition = await getDataSource().getRepository(Subsystem).findBy({ subsystem: In(this.parentSubsystems), hw_type: this.hwType })
+            this.parentSubsystemsDefinition = await getDataSource().getRepository(Subsystem).findBy({ subsystem: In(this.parentSubsystems), hw_type: this.hwType });
         }
     }
 
@@ -245,7 +270,7 @@ export class ConfigurationTable extends TableBase {
 
         const isString = (string: string) => {
             return isNaN(Number(string));
-        }
+        };
 
         const itemTypes = this.properties.filter(property => {
             return configurations[property] && configurations[property].type === 'item';
@@ -256,7 +281,7 @@ export class ConfigurationTable extends TableBase {
             const itemIds = props.filter(prop => itemTypes.includes(prop.property_name) && prop.property_value).map(prop => prop.property_value);
             mappedItems = await getDataSource().getRepository(ObjectItem).findBy({
                 item_id: Any(itemIds)
-            })
+            });
         }
 
         let linuxItemsMap: { [agent_id: string]: ObjectItem; } = {};
@@ -265,8 +290,9 @@ export class ConfigurationTable extends TableBase {
             linuxItemsMap = await getLinuxMappedItemsMap({ where: { agent_id: Any(itemIDs) } });
         }
 
-        let isNumberMapping: { [property_name: string]: boolean } = {};
-        let isItemMapping: { [property_name: string]: boolean } = {};
+        let isNumberMapping: { [property_name: string]: boolean; } = {};
+        let isItemMapping: { [property_name: string]: boolean; } = {};
+        let valueMapByProperty: { [property_name: string]: Record<number | string, string>; } = {};
         for (const propertyKey of this.properties) {
 
             let isNumber = false;
@@ -280,6 +306,10 @@ export class ConfigurationTable extends TableBase {
                 isNumber = checkFirstValue && !isString(checkFirstValue.property_value);
             }
 
+            if (configurations[propertyKey]?.valueMap) {
+                valueMapByProperty[propertyKey] = configurations[propertyKey].valueMap;
+                isNumber = false;
+            }
             isNumberMapping[propertyKey] = isNumber;
             if (!configurations[propertyKey]) {
                 table.addHeader({
@@ -309,14 +339,20 @@ export class ConfigurationTable extends TableBase {
             });
         }
 
-        let propKeyValue: { [item_id: string]: { [key: string]: string } } = {};
+        let itemTags: { [item_id: string]: string[]; } = {};
+        if (this.showTags) {
+            table.addHeader({ value: 'Tags', tags: true });
+            itemTags = await TagWrapper.getTagLabelsForItemIds(this.items.map(i => i.item_id), this.subsystem);
+        }
+
+        let propKeyValue: { [item_id: string]: { [key: string]: string; }; } = {};
         for (const prop of props) {
             if (propKeyValue[prop.item_id]) {
                 propKeyValue[prop.item_id][prop.property_name] = prop.property_value;
             } else {
                 propKeyValue[prop.item_id] = {
                     [prop.property_name]: prop.property_value
-                }
+                };
             }
         }
         let user = null;
@@ -334,6 +370,23 @@ export class ConfigurationTable extends TableBase {
 
             let i = 1;
             for (const parentSubsystem of this.parentSubsystems) {
+                if (this.optionalParents) {
+                    // Several parents: one value + link each (Table cells take parallel arrays).
+                    const matching = (item.parents || [])
+                        .filter(p => p._parent?.subsystem === parentSubsystem)
+                        .sort((a, b) => a._parent.label.localeCompare(b._parent.label, undefined, { numeric: true, sensitivity: 'base' }));
+                    row.push({
+                        order: i,
+                        value: matching.length ? matching.map(p => p._parent.label) : ' ',
+                        url: matching.length
+                            ? matching.map(p => this.parentIdAccess.includes(p.parent) || !this.request
+                                ? new URL().generateFromObject(p._parent, null, this.group, user)
+                                : undefined)
+                            : undefined
+                    });
+                    i++;
+                    continue;
+                }
                 const parent = item.parents.find(item => item._parent?.subsystem === parentSubsystem);
 
                 row.push({
@@ -361,9 +414,15 @@ export class ConfigurationTable extends TableBase {
                         });
                     }
                 } else {
+                    let valueCalculated = (this.emptyCellsFiller !== undefined && (value === null || value === undefined || value === ''))
+                        ? this.emptyCellsFiller
+                        : (isNumberMapping[propertyKey] && value !== null ? +value : value);
+                    const displayValue = (valueMapByProperty[propertyKey] && valueCalculated !== null && valueCalculated !== undefined && valueMapByProperty[propertyKey][valueCalculated] !== undefined)
+                        ? valueMapByProperty[propertyKey][valueCalculated]
+                        : valueCalculated;
                     row.push({
                         order: i,
-                        value: isNumberMapping[propertyKey] && value !== null ? +value : value,
+                        value: displayValue,
                     });
                 }
                 i++;
@@ -378,12 +437,19 @@ export class ConfigurationTable extends TableBase {
                 });
                 i++;
             }
+
+            if (this.showTags) {
+                row.push({
+                    order: i,
+                    value: itemTags[item.item_id] ?? [],
+                });
+            }
             rows.push(row);
         }
         table.addRows(rows);
 
         if (this.sumProperties) {
-            let sumPropertiesData: { [index: number]: number } = {};
+            let sumPropertiesData: { [index: number]: number; } = {};
             for (const sumProperty of this.sumProperties) {
                 const propertyIndex = this.properties.findIndex(property => property === sumProperty);
                 if (propertyIndex !== -1) {

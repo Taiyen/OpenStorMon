@@ -2,26 +2,26 @@ import { ConfigurationChange } from '@dto/configurationChanges.dto';
 import { Export } from '@dto/pageResponse.dto';
 import { DateUtil } from "@dto/util/DateUtil";
 import { FilterValue, SorterResult, TableCurrentDataSource, TablePaginationConfig } from 'antd/es/table/interface';
-import dayjs, { Dayjs } from "dayjs";
+import { Dayjs } from "dayjs";
 import { FC, ReactNode, useEffect, useState } from 'react';
 import XmRangeDatePicker from 'src/component/dataTimePicker/XmRangeDatePicker';
-import {
-  GridScope
-} from 'src/component/grid/Grid';
-import { ColProps, IGridEntry } from "src/component/grid/gridTypes";
 import { XmHelp } from 'src/component/help/XmHelp';
+import { XmLink } from 'src/component/link/XmLink';
+import {
+  XmTableScope
+} from 'src/component/table/XmTable';
+import { ColProps, XmTableEntry } from "src/component/table/tableTypes";
 import XmTableUtil from 'src/component/tableUtil/XmTableUtil';
 import { Const } from 'src/data/Const';
+import { GLOB } from 'src/util/Glob';
 import { ComponentProps } from './CFGTracker';
-
-const DATETIME_FORMAT = `${DateUtil.DATETIME_FORMAT}:ss`;
 
 interface Props extends ComponentProps {
   children?: ReactNode;
 }
 
-export const CFGTrackerTable: FC<Props> = ({ items, onRangeChange, showTechnologyColumn, range, isLoading, children }) => {
-  const [gs] = useState(() => new GridScope<ConfigurationChange>());
+export const CFGTrackerTable: FC<Props> = ({ items, onRangeChange, showTechnologyColumn, exportLabel, range, isLoading, children }) => {
+  const [tscope] = useState(() => new XmTableScope<ConfigurationChange>());
   const [divNode, setDivNode] = useState<HTMLDivElement>();
   const columnsFiltered = showTechnologyColumn ? columns : columns.filter(column => column.key !== 'hw_type');
 
@@ -42,7 +42,6 @@ export const CFGTrackerTable: FC<Props> = ({ items, onRangeChange, showTechnolog
     setKey(key);
     setExport({
       ...Const.DEFAULT_EXPORT,
-      fileName: "cfgtracker_export",
       body: {
         headers: columnsFiltered.map(column => column.title),
         values: mapValues(items)
@@ -53,8 +52,9 @@ export const CFGTrackerTable: FC<Props> = ({ items, onRangeChange, showTechnolog
 
   const mapValues = (values: ConfigurationChange[]) => {
     return values ? values.map((cfg) => {
+      const timestamp = DateUtil.getDateISO(cfg.timestamp);
       return showTechnologyColumn ? [
-        cfg.timestamp,
+        timestamp,
         cfg.label,
         cfg.root_parent,
         cfg.hw_type,
@@ -63,7 +63,7 @@ export const CFGTrackerTable: FC<Props> = ({ items, onRangeChange, showTechnolog
         cfg.old_value,
         cfg.new_value
       ] : [
-        cfg.timestamp,
+        timestamp,
         cfg.label,
         cfg.root_parent,
         cfg.subsystem,
@@ -76,14 +76,13 @@ export const CFGTrackerTable: FC<Props> = ({ items, onRangeChange, showTechnolog
 
   const [exportProp, setExport] = useState<Export>({
     ...Const.DEFAULT_EXPORT,
-    fileName: "cfgtracker_export",
     body: {
       headers: columnsFiltered.map(column => column.title),
       values: mapValues(items)
     }
   });
 
-  const onChange = (pagination: TablePaginationConfig, filters: Record<string, FilterValue | null>, sorter: SorterResult<ConfigurationChange & IGridEntry> | SorterResult<ConfigurationChange & IGridEntry>[], extra: TableCurrentDataSource<ConfigurationChange>) => {
+  const onChange = (pagination: TablePaginationConfig, filters: Record<string, FilterValue | null>, sorter: SorterResult<ConfigurationChange & XmTableEntry> | SorterResult<ConfigurationChange & XmTableEntry>[], extra: TableCurrentDataSource<ConfigurationChange>) => {
     if (filters) {
       for (const key in filters) {
         if (filters[key]?.length !== null) {
@@ -94,9 +93,7 @@ export const CFGTrackerTable: FC<Props> = ({ items, onRangeChange, showTechnolog
     }
 
     setExport({
-      fileName: "cfgtracker_export",
-      method: "POST",
-      url: "/api/exporter/v1/values",
+      ...Const.DEFAULT_EXPORT,
       body: {
         headers: columnsFiltered.map(column => column.title),
         values: mapValues(extra.currentDataSource)
@@ -107,7 +104,6 @@ export const CFGTrackerTable: FC<Props> = ({ items, onRangeChange, showTechnolog
   useEffect(() => {
     setExport({
       ...Const.DEFAULT_EXPORT,
-      fileName: "cfgtracker_export",
       body: {
         headers: columnsFiltered.map(column => column.title),
         values: mapValues(items)
@@ -115,23 +111,23 @@ export const CFGTrackerTable: FC<Props> = ({ items, onRangeChange, showTechnolog
     });
   }, [items]);
 
+  const exportFileName = exportLabel ? `cfgtracker_export_${exportLabel}` : 'cfgtracker_export';
+
   return (
-    <div ref={r => r ? setDivNode(r) : null} className='xm-cfg-tracker-table'>
+    <div ref={r => { r && setDivNode(r); }} className='xm-cfg-tracker-table'>
       <div className='xm-cfg-tracker-date-tableutil-container'>
         <XmRangeDatePicker
           value={range}
-          className='xm-cfg-tracker-picker table'
           showTime
-          defaultValue={range}
           format={DateUtil.DATETIME_FORMAT}
           onChange={handleDateFilterChange}
         />
-        <div style={{ display: "flex" }}>
+        <div style={{ display: "flex", alignItems: "center" }}>
           <XmTableUtil
             useReset={true}
             useExport={exportProp ? true : false}
             exportableTypes={{ PDF: false }}
-            export={exportProp}
+            export={{ ...exportProp, fileName: exportFileName }}
             setTableKey={resetFilters}
             size={"medium"}
             activeReset={useReset}
@@ -141,8 +137,8 @@ export const CFGTrackerTable: FC<Props> = ({ items, onRangeChange, showTechnolog
         </div>
       </div>
       {children}
-      {divNode && <gs.Grid
-        className="xm-table-fill"
+      {divNode && <tscope.XmTable
+        stretch
         loading={isLoading}
         style={{ minWidth: '200px' }}
         dataSource={items}
@@ -151,21 +147,21 @@ export const CFGTrackerTable: FC<Props> = ({ items, onRangeChange, showTechnolog
         // scroll={{ x: true }}
         onChange={onChange}
         key={key}
-        topOffset={180}
+        fillHeight
       />}
     </div>
   );
 };
 
-const columnProps = (dataIndex: keyof ConfigurationChange): ColProps<ConfigurationChange & IGridEntry> => ({
+const columnProps = (dataIndex: keyof ConfigurationChange): ColProps<ConfigurationChange & XmTableEntry> => ({
   dataIndex,
   key: dataIndex,
   filter: { field: [dataIndex], type: 'string' },
   sorter: (a: ConfigurationChange, b: ConfigurationChange) =>
-    a[dataIndex].localeCompare(b[dataIndex]),
+    (a[dataIndex] ?? '').localeCompare(b[dataIndex] ?? ''),
 });
 
-export const columns: ColProps<ConfigurationChange & IGridEntry>[] = [
+export const columns: ColProps<ConfigurationChange & XmTableEntry>[] = [
   {
     title: 'Timestamp',
     dataIndex: 'timestamp',
@@ -173,15 +169,19 @@ export const columns: ColProps<ConfigurationChange & IGridEntry>[] = [
     defaultSortOrder: 'descend',
     sorter: (a: ConfigurationChange, b: ConfigurationChange) =>
       a.timestamp.localeCompare(b.timestamp),
-    render: (text: Date) => dayjs(text).format(DATETIME_FORMAT),
+    render: (text: string) => DateUtil.getDateISO(text),
   },
   {
     title: 'Item',
-    ...columnProps('label')
+    ...columnProps('label'),
+    render: (text: string, record: ConfigurationChange) =>
+      record.url ? <XmLink to={GLOB.menuService.getRouteLink(record.url)}>{text}</XmLink> : text,
   },
   {
     title: 'Root Parent',
-    ...columnProps('root_parent')
+    ...columnProps('root_parent'),
+    render: (text: string, record: ConfigurationChange) =>
+      record.root_parent_url ? <XmLink to={GLOB.menuService.getRouteLink(record.root_parent_url)}>{text}</XmLink> : text,
   },
   {
     title: 'Technology',

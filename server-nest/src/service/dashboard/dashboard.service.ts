@@ -10,26 +10,36 @@ import {
   CreateDashboardCustomGraphDTO,
   DashboardCustomGraph,
   DashboardCustomGraphPreview,
-  DashboardTreeItem
-} from '@xormon/common/dashboard.dto';
-import { ChartType, GraphInterval, MetricAggregate } from '@xormon/common/pageResponse.dto';
+  DashboardTreeItem,
+  DashboardGraphOptions,
+  ApplyTemplateDTO,
+  CreateDashboardAlertDTO
+} from '@dto/dashboard.dto';
+import { ChartType, GraphInterval, MetricAggregate } from '@dto/pageResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { Dashboard } from '@xormon/entity/dashboard.entity';
-import { DashboardFolder } from '@xormon/entity/dashboardFolder.entity';
-import { DashboardItem as DashboardItemEntity } from '@xormon/entity/dashboardItem.entity';
-import { DashboardGroup } from '@xormon/entity/dashboardGroup.entity';
-import { User } from '@xormon/entity/user.entity';
+import { Dashboard } from '@entity/dashboard.entity';
+import { DashboardFolder } from '@entity/dashboardFolder.entity';
+import { DashboardItem as DashboardItemEntity } from '@entity/dashboardItem.entity';
+import { DashboardGroup } from '@entity/dashboardGroup.entity';
+import { User } from '@entity/user.entity';
 import { FindManyOptions, FindOneOptions, FindOptionsWhere, In, IsNull, MoreThanOrEqual, Not, Repository, TreeRepository } from 'typeorm';
-import { PM2 } from '../configuration/PM2';
+import { PM } from '../configuration/PM';
 import { User as UserWrapper } from '../users/User';
 import { Request } from 'express';
-import { Group } from '@xormon/entity/group.entity';
+import { Group } from '@entity/group.entity';
 import { DashboardPageItem } from "../../entity/dashboardPageItem.entity";
 import { DashboardCustomGraph as DashboardCustomGraphEntity } from "../../entity/dashboardCustomGraph.entity";
 import { ItemGroupWrapper } from "../custom_group/ItemGroupWrapper";
 import { ItemGroupWithLabels } from "../../common/customGroup.dto";
 import { XormonException } from "../../exception/xormon.exception";
 import { DashboardCustomGraphMetric } from "../../entity/dashboardCustomGraphMetrics.entity";
+import { ObjectItem } from "../../entity/objectItem.entity";
+import { MetricsWrapper } from "../metrics/MetricsWrapper";
+import { ClassKey } from "../../common/constants/class.constants";
+import { GRAPH_INTERVAL } from "../../common/constants/pageResponse.constants";
+import { URL } from '@xormon/service/menu/menu/URL';
+import { DashboardAlert } from "../../entity/dashboardAlert.entity";
+import { AlertingGroup } from "../../entity/alertingGroup.entity";
 
 class StoreGraph {
   width: number;
@@ -69,7 +79,8 @@ export class DashboardService {
     @InjectRepository(DashboardItemEntity) private dashboardItemsRepository: TreeRepository<DashboardItemEntity>,
     @InjectRepository(DashboardGroup) private dashboardGroupsRepository: TreeRepository<DashboardGroup>,
     @InjectRepository(DashboardCustomGraphEntity) private dashboardCustomGraphsRepository: Repository<DashboardCustomGraphEntity>,
-    @InjectRepository(DashboardCustomGraphMetric) private dashboardCustomGraphMetricsRepository: Repository<DashboardCustomGraphMetric>
+    @InjectRepository(DashboardCustomGraphMetric) private dashboardCustomGraphMetricsRepository: Repository<DashboardCustomGraphMetric>,
+    @InjectRepository(DashboardAlert) private dashboardAlertsRepository: Repository<DashboardAlert>
   ) { }
 
   async getDashboardsByFolderIds(dashboardFolderIds: string[]): Promise<Dashboard[]> {
@@ -92,7 +103,7 @@ export class DashboardService {
         }, relations: {
           parent: true
         }
-      })
+      });
     } else {
       return await this.getRootDashboards(user_id);
     }
@@ -110,7 +121,7 @@ export class DashboardService {
             ? In(group_ids)
             : IsNull()
         }
-      })
+      });
     }
     return await this.dashboardFoldersRepository.createQueryBuilder('dashboardFolders').where('dashboardFolders.parent is null').getMany();
   }
@@ -131,7 +142,7 @@ export class DashboardService {
 
     return await this.dashboardsRepository.find({
       where: where, relations: withGroups ? { dashboard_groups: true } : undefined
-    })
+    });
   }
 
   async getRootGroupDashboards(group_ids: number[]): Promise<Dashboard[]> {
@@ -140,7 +151,7 @@ export class DashboardService {
         parent: IsNull(),
         group_id: In(group_ids)
       }
-    })
+    });
   }
 
   async getAllDashboards(user_id?: number): Promise<Dashboard[]> {
@@ -321,7 +332,7 @@ export class DashboardService {
       } else {
         return path;
       }
-    }
+    };
     return '/' + (folder ? getNextLevel(folder, '') : '');
   }
 
@@ -391,6 +402,21 @@ export class DashboardService {
     });
   }
 
+  async getDashboardByGroupWithItems(dashboard_group_id: string): Promise<Dashboard> {
+    return await this.dashboardsRepository.findOne({
+      where: {
+        dashboard_groups: {
+          dashboard_group_id: dashboard_group_id
+        }
+      },
+      relations: {
+        dashboard_groups: {
+          dashboard_items: true
+        }
+      }
+    });
+  }
+
   async getDashboardByDashboardItem(dashboard_item_id: string): Promise<Dashboard> {
     return await this.dashboardsRepository.findOne({
       where: {
@@ -429,6 +455,97 @@ export class DashboardService {
     return dashboard_id
       ? await this.dashboardGroupsRepository.findBy({ dashboard_id: dashboard_id })
       : await this.dashboardGroupsRepository.find();
+  }
+
+  async updateAlert(dashboard_item_id: string, dashboard_alert_id: string): Promise<void> {
+    console.log({ dashboard_item_id, dashboard_alert_id });
+    await this.dashboardAlertsRepository.update(dashboard_alert_id, { dashboard_item_id: dashboard_item_id });
+  }
+
+  async saveAlerts(dashboard_item_id: string, alerting_group_ids: string[]): Promise<void> {
+    const existing = await this.dashboardAlertsRepository.find({
+      where: {
+        dashboard_item_id: dashboard_item_id,
+        alerting_group_id: In(alerting_group_ids)
+      }
+    });
+    const existingIds = new Set(existing.map(a => a.alerting_group_id));
+    const newAlertingGroupIds = alerting_group_ids.filter(id => !existingIds.has(id));
+    if (!newAlertingGroupIds.length) {
+      return;
+    }
+
+    await this.dashboardAlertsRepository.save(newAlertingGroupIds.map(alerting_group_id => ({
+      dashboard_item_id: dashboard_item_id,
+      alerting_group_id: alerting_group_id
+    })));
+  }
+
+  /** Alerting groups placed in the given dashboards, whichever dashboard group holds them. */
+  async getAlertingGroupIdsInDashboards(dashboard_ids: string[]): Promise<string[]> {
+    if (!dashboard_ids.length) {
+      return [];
+    }
+    const alerts = await this.dashboardAlertsRepository.find({
+      where: { _dashboard_item: { dashboard_group: { dashboard_id: In(dashboard_ids) } } }
+    });
+    return alerts.map(a => a.alerting_group_id);
+  }
+
+  /** Alerting groups placed in the given dashboard groups. */
+  async getAlertingGroupIdsInGroups(dashboard_group_ids: string[]): Promise<string[]> {
+    if (!dashboard_group_ids.length) {
+      return [];
+    }
+    const alerts = await this.dashboardAlertsRepository.find({
+      where: { _dashboard_item: { dashboard_group_id: In(dashboard_group_ids) } }
+    });
+    return alerts.map(a => a.alerting_group_id);
+  }
+
+  /**
+   * Guards the destination of an alert: a dashboard shared with a user group takes only alerts
+   * shared with that same group. A personal destination (no group) takes any alert.
+   * @throws XormonException when any of the alerting groups is not shared with the group
+   */
+  async checkAlertsSharedWith(alerting_group_ids: string[], group_id: number | null): Promise<void> {
+    if (group_id == null || !alerting_group_ids.length) {
+      return;
+    }
+    const ids = [...new Set(alerting_group_ids)];
+    const shared = await getDataSource().getRepository(AlertingGroup).countBy({
+      alerting_group_id: In(ids),
+      group_id: group_id
+    });
+    if (shared !== ids.length) {
+      throw new XormonException('Alerts can only go to dashboards of the group they are shared with.', HttpStatus.BAD_REQUEST);
+    }
+  }
+
+  async findAlertItems(user_id: number, group_ids: number[]): Promise<DashboardAlert[]> {
+    return await this.dashboardAlertsRepository.find({
+      relations: {
+        _alerting_group: true,
+        _dashboard_item: {
+          dashboard_group: {
+            dashboard: {
+              parent: true
+            }
+          }
+        }
+      }, where: {
+        _dashboard_item: {
+          dashboard_group: {
+            dashboard: [{
+              user_id: user_id,
+              group_id: IsNull()
+            }, {
+              group_id: In(group_ids)
+            }]
+          }
+        }
+      }
+    });
   }
 
   async findItems(url: string, tab: string, user_id: number, interval?: GraphInterval, group_ids?: number[], subtab?: string, tabId?: string, type?: string): Promise<DashboardItemEntity[]> {
@@ -503,6 +620,7 @@ export class DashboardService {
       })) : [],
       per_item: customGraph.per_item,
       interval: customGraph.interval,
+      legend: customGraph._dashboard_item?.options?.legend,
       ...ItemGroupWrapper.formatItemGroup<ItemGroupWithLabels>(customGraph._item_group)
     };
   }
@@ -545,23 +663,34 @@ export class DashboardService {
       throw new XormonException('Custom graph not found', HttpStatus.NOT_FOUND);
     }
     const deleted = await this.dashboardCustomGraphsRepository.delete(dashboard_custom_graph_id);
+    await getDataSource().getRepository(DashboardItemEntity).delete(customGraph.dashboard_item_id);
     return deleted.affected === 1 ? true : false;
   }
 
-  async saveCustomGraph(customGraph: CreateDashboardCustomGraphDTO & { width: number, height: number; custom_graph_id?: string; item_group_id?: string; dashboard_item_id?: string; }, user_id: number): Promise<DashboardCustomGraph> {
+  async saveCustomGraph(customGraph: CreateDashboardCustomGraphDTO & { width: number, height: number; custom_graph_id?: string; item_group_id?: string; dashboard_item_id?: string; x?: number, y?: number; url?: string; }, user_id: number): Promise<DashboardCustomGraph> {
     try {
       // update
       let update = false;
+      let di: DashboardItemEntity | undefined = undefined;
       if (customGraph.custom_graph_id) {
-        const cg = await this.dashboardCustomGraphsRepository.findOneBy({ dashboard_custom_graph_id: customGraph.custom_graph_id });
+        const cg = await this.dashboardCustomGraphsRepository.findOne({
+          where: { dashboard_custom_graph_id: customGraph.custom_graph_id },
+          relations: { _dashboard_item: true }
+        });
         if (!cg || cg.user_id !== user_id) {
           throw new XormonException('Custom graph not found', HttpStatus.NOT_FOUND);
         }
         customGraph.item_group_id = cg.item_group_id;
         customGraph.dashboard_item_id = cg.dashboard_item_id;
+        di = cg._dashboard_item;
         update = true;
       }
 
+      // url is reset on update; a legend value in the request replaces the stored one
+      const options: DashboardGraphOptions = update && di !== undefined
+        ? { ...di.options, url: undefined }
+        : customGraph.url ? { url: customGraph.url } : {};
+      if (customGraph.legend != null) options.legend = customGraph.legend;
 
       // save item group
       const itemGroupId = await ItemGroupWrapper.saveItemGroup(customGraph, customGraph.item_group_id);
@@ -573,8 +702,9 @@ export class DashboardService {
         type: 'custom_graph',
         width: customGraph.width,
         height: customGraph.height,
-        x: DashboardGraph.DEFAULT_COORDINATE,
-        y: DashboardGraph.DEFAULT_COORDINATE
+        x: customGraph.x ?? DashboardGraph.DEFAULT_COORDINATE,
+        y: customGraph.y ?? DashboardGraph.DEFAULT_COORDINATE,
+        options
       });
 
       // save custom graph
@@ -650,12 +780,46 @@ export class DashboardService {
           color: metric.color
         })) : [],
         interval: customGraphWithRelations.interval,
+        legend: customGraphWithRelations._dashboard_item?.options?.legend,
         ...ItemGroupWrapper.formatItemGroup<ItemGroupWithLabels>(customGraphWithRelations._item_group)
       };
 
     } catch (error) {
       console.log(error);
       throw new XormonException('Failed to save custom graph', HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+  }
+
+  async saveAlert(alert: CreateDashboardAlertDTO): Promise<DashboardItemEntity> {
+    const tableAlreadyExists = await this.dashboardItemsRepository.findOne({
+      where: {
+        type: 'alerting_table',
+        dashboard_group_id: alert.dashboard_group_id
+      }, relations: {
+        _alerts: true
+      }
+    });
+
+    if (tableAlreadyExists) {
+      await this.dashboardAlertsRepository.save({
+        alerting_group_id: alert.alerting_group_id,
+        dashboard_item_id: tableAlreadyExists.dashboard_item_id
+      });
+      return tableAlreadyExists;
+    } else {
+      const savedDashboardItem = await this.dashboardItemsRepository.save({
+        width: 2,
+        height: 2,
+        type: 'alerting_table',
+        dashboard_group_id: alert.dashboard_group_id,
+        x: DashboardGraph.DEFAULT_COORDINATE,
+        y: DashboardGraph.DEFAULT_COORDINATE
+      });
+      await this.dashboardAlertsRepository.save({
+        alerting_group_id: alert.alerting_group_id,
+        dashboard_item_id: savedDashboardItem.dashboard_item_id
+      });
+      return savedDashboardItem;
     }
   }
 
@@ -679,7 +843,8 @@ export class DashboardService {
       type: item.type,
       dashboard_group_id: item.dashboard_group_id,
       x: DashboardGraph.DEFAULT_COORDINATE,
-      y: DashboardGraph.DEFAULT_COORDINATE
+      y: DashboardGraph.DEFAULT_COORDINATE,
+      options: item.options
     });
 
     await getDataSource().getRepository(DashboardPageItem).save({
@@ -767,7 +932,7 @@ export class DashboardService {
           children: true,
           dashboards: true
         }
-      })
+      });
       ids = ids.concat(await this.findDashboardsInFolder(subfolder, ids));
     }
     ids = ids.concat(dashboardFolder.dashboards.map(dashboard => dashboard.dashboard_id));
@@ -806,17 +971,32 @@ export class DashboardService {
     return deleted.affected === 1 ? true : false;
   }
 
-  async getDashboardItem(dashboard_item_id: string, withGroup?: boolean): Promise<DashboardItemEntity> {
+  async getDashboardItem(dashboard_item_id: string, withGroup?: boolean, withAlerts?: boolean): Promise<DashboardItemEntity> {
     return await this.dashboardItemsRepository.findOne({
       where: {
         dashboard_item_id: dashboard_item_id
       }, relations: {
-        dashboard_group: withGroup ? true : undefined
+        dashboard_group: withGroup ? true : undefined,
+        _alerts: withAlerts ? true : undefined
       }
     });
   }
 
-  async updateDashboardItem(dashboard_item_id: string, dashboard_item: UpdateDashboardItemDTO): Promise<Boolean> {
+  async getDashboardAlerting(dashboard_alert_id: string): Promise<DashboardAlert> {
+    return await this.dashboardAlertsRepository.findOne({
+      where: {
+        dashboard_alert_id: dashboard_alert_id
+      }, relations: {
+        _dashboard_item: {
+          dashboard_group: {
+            dashboard: true
+          }
+        }
+      }
+    });
+  }
+
+  async updateDashboardItem(dashboard_item_id: string, dashboard_item: UpdateDashboardItemDTO): Promise<boolean> {
     if (dashboard_item.url?.includes(":::")) {
       dashboard_item.url = dashboard_item.url.split(":::")[0];
     }
@@ -828,13 +1008,21 @@ export class DashboardService {
     if (dashboard_item.tabId !== undefined) pageItem.tabId = dashboard_item.tabId;
     if (dashboard_item.interval !== undefined) pageItem.interval = dashboard_item.interval;
 
+    // a move or resize sends no options and keeps the stored ones, e.g. the legend flag; only an explicit null removes them
+    const options = dashboard_item.options === undefined
+      ? (await this.dashboardItemsRepository.findOne({ where: { dashboard_item_id }, select: { dashboard_item_id: true, options: true } }))?.options
+      : dashboard_item.options;
+
     const updated = await this.dashboardItemsRepository.update(dashboard_item_id, {
       width: dashboard_item.width,
       height: dashboard_item.height,
       dashboard_group_id: dashboard_item.dashboard_group_id,
       x: dashboard_item.x,
       y: dashboard_item.y,
-      options: dashboard_item.options
+      options: options == null ? null : {
+        ...options,
+        url: undefined // clear the URL when updating
+      }
     });
 
     if (Object.keys(pageItem).length > 0) {
@@ -850,7 +1038,7 @@ export class DashboardService {
     });
 
     if (beforeUpdate.group_id && dashboard.group_id === null) {
-       await getDataSource().getRepository(User).update({ dashboard_id: dashboard_id, user_id: Not(userId) }, { dashboard_id: null });
+      await getDataSource().getRepository(User).update({ dashboard_id: dashboard_id, user_id: Not(userId) }, { dashboard_id: null });
     }
 
     const folder = dashboard.parent ? await this.getFolder(dashboard.parent) : dashboard.parent === null ? null : undefined;
@@ -877,15 +1065,15 @@ export class DashboardService {
     if (dto.parent) {
       const parent = await this.dashboardFoldersRepository.findOneBy({ dashboard_folder_id: dto.parent });
       if (parent) {
-        folder.parent=parent;
-        folder.group_id=dto.group_id;
-        folder.label=dto.label || folder.label;
+        folder.parent = parent;
+        folder.group_id = dto.group_id;
+        folder.label = dto.label || folder.label;
         return !!await this.dashboardFoldersRepository.save(folder);
       }
     } else if (dto.parent === null) {
-      folder.parent=null
-      folder.group_id=dto.group_id;
-      folder.label=dto.label || folder.label;
+      folder.parent = null;
+      folder.group_id = dto.group_id;
+      folder.label = dto.label || folder.label;
       return !!await this.dashboardFoldersRepository.save(folder);
     }
     if (dto.label)
@@ -893,8 +1081,30 @@ export class DashboardService {
     return updated?.affected === 1;
   }
 
-  async deleteDashboardGraph(dashboard_item_id: string) {
+  async deleteDashboardItem(dashboard_item_id: string) {
+    const dashboardItem = await this.dashboardItemsRepository.findOne({
+      where: {
+        dashboard_item_id: dashboard_item_id
+      }, relations: {
+        _custom_graph: true
+      }
+    });
+    if (!dashboardItem) {
+      throw new XormonException('Dashboard item not found', HttpStatus.NOT_FOUND);
+    }
+
     const deleted = await this.dashboardItemsRepository.delete(dashboard_item_id);
+    if (dashboardItem._custom_graph) {
+      await getDataSource().getRepository(DashboardItemEntity).delete(dashboardItem._custom_graph.dashboard_item_id);
+    }
+
+    return deleted.affected === 1 ? true : false;
+  }
+
+  async deleteDashboardAlert(dashboard_alert_id: string) {
+    const deleted = await this.dashboardAlertsRepository.delete({
+      dashboard_alert_id: dashboard_alert_id
+    });
     return deleted.affected === 1 ? true : false;
   }
 
@@ -987,7 +1197,7 @@ export class DashboardService {
       where.push({
         dashboard_id: dashboard_id,
         group_id: In(group_ids)
-      })
+      });
     }
     return await this.dashboardsRepository.findOne({
       where: where
@@ -1008,7 +1218,7 @@ export class DashboardService {
       where.push({
         dashboard_folder_id: dashboard_folder_id,
         group_id: In(group_ids)
-      })
+      });
     }
     return await this.dashboardFoldersRepository.findOne({
       where: where
@@ -1016,7 +1226,7 @@ export class DashboardService {
   }
 
   async refreshDashboardMenu(request: Request, groupIds?: number[]) {
-    const wsToken = UserWrapper.getWsTokenByRequest(request)
+    const wsToken = UserWrapper.getWsTokenByRequest(request);
     if (groupIds && groupIds.length > 0) {
       const users = await getDataSource().getRepository(Group).findOne({
         where: {
@@ -1024,11 +1234,11 @@ export class DashboardService {
         }, relations: {
           _users: true
         }
-      })
+      });
       const userIds = users?._users?.map(user => user.user_id) ?? [];
       if (userIds.length >= 1) {
         for (const userId of userIds) {
-          PM2.sendMessage('backend', {
+          PM.sendMessage('backend', {
             action: "refresh-dashboard",
             userId: userId,
             excludeWsToken: wsToken
@@ -1037,12 +1247,115 @@ export class DashboardService {
       }
     } else {
       UserWrapper.getUserByRequest(request).then(async (user) => {
-        PM2.sendMessage('backend', {
+        PM.sendMessage('backend', {
           action: "refresh-dashboard",
           userId: user.user_id,
           excludeWsToken: wsToken
         });
-      })
+      });
     }
+  }
+
+  async applyTemplate(template: ApplyTemplateDTO, request: Request): Promise<boolean> {
+    const user = await UserWrapper.getUserByRequest(request, true);
+
+    const item = await getDataSource().getRepository(ObjectItem).findOne({
+      where: {
+        item_id: template.item_id
+      }, relations: {
+        hw_type_entity: true
+      }
+    });
+
+    if (!item) {
+      throw new XormonException('Item not found', HttpStatus.NOT_FOUND);
+    }
+
+    const dashboard = await getDataSource().getRepository(Dashboard).findOne({
+      where: {
+        dashboard_id: template.dashboard_id
+      }
+    });
+
+    if (!dashboard) {
+      throw new XormonException('Dashboard not found', HttpStatus.NOT_FOUND);
+    }
+
+    const data = MetricsWrapper.getTemplate(item.hw_type_entity.class as ClassKey, item.hw_type, item.subsystem);
+
+    if (!data) {
+      throw new XormonException('Template not found', HttpStatus.NOT_FOUND);
+    }
+
+    if (data.inheritFromSummary) {
+      const summary = MetricsWrapper.getOverviewDefinition(
+        item.hw_type_entity.class as ClassKey,
+        item.hw_type,
+        item.subsystem
+      );
+      if (summary.graphs) {
+        data.graphs = summary.graphs;
+      } else {
+        throw new XormonException('Template not found', HttpStatus.NOT_FOUND);
+      }
+    }
+
+    const label = `Summary: ${item.label}`;
+
+    if (await this.groupLabelAlreadyExists(label, template.dashboard_id)) {
+      throw new XormonException(`Failed to add new dashboard group to dashboard ${dashboard.label}.\nDashboard group ${label} already exists.`, HttpStatus.BAD_REQUEST);
+    }
+
+    const group = await this.saveGroup({
+      label: label,
+      dashboard_id: template.dashboard_id,
+      width: 6,
+      height: Math.ceil((data.graphs.length / 2) * 2) - 1, // height: 5 for 6 graphs, idk why
+    });
+
+    let coordinates = {
+      x: 0,
+      y: 0
+    };
+
+    for (const graph of data.graphs) {
+      const customGraph = {
+        dashboard_group_id: group.dashboard_group_id,
+        label: `${label} - ${graph.label}`,
+        class: item.hw_type_entity.class as ClassKey,
+        hw_type: item.hw_type,
+        subsystem: graph.childSubsystem ? typeof graph.childSubsystem === 'string' ? graph.childSubsystem : graph.childSubsystem[0] : item.subsystem,
+        metrics: graph.partialMetrics.map(metric => ({
+          metric: metric.metric,
+          type: metric.type as ChartType,
+          stacked: metric.stacked ?? false,
+          order: metric.order ?? 0,
+          aggregation: metric.aggregate as MetricAggregate,
+        })),
+        interval: GRAPH_INTERVAL.day,
+        legend: template.legend,
+        item_ids: !graph.childSubsystem ? [item.item_id] : undefined,
+        regex: graph.childSubsystem ? [".*"] : undefined,
+        parents: graph.childSubsystem ? {
+          item_ids: [item.item_id],
+          intersection: false
+        } : undefined
+      };
+
+      await this.saveCustomGraph({
+        ...customGraph,
+        width: 3,
+        height: 2,
+        x: coordinates.x,
+        y: coordinates.y,
+        url: new URL().generateFromObject(item)
+      }, user.user_id);
+
+      // next coordinates
+      coordinates.y = coordinates.x === 0 ? coordinates.y : coordinates.y + 3;
+      coordinates.x = coordinates.x === 0 ? 3 : 0;
+    }
+
+    return true;
   }
 }

@@ -1,5 +1,5 @@
 import { UnifiedDrivesConfigurationPage, DriveDataLoader } from '../../../tapelibrary/base/UnifiedDrivesConfigurationPage';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { QuantumScalarDriveDataLoader } from '../../data-loaders/QuantumScalarDriveDataLoader';
 import { Request } from 'express';
 

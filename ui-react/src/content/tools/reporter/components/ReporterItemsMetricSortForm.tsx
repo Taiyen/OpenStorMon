@@ -2,6 +2,7 @@ import { REPORT_ITEM_TYPE } from '@const/reportItem.constants';
 import { GroupedMetrics } from '@dto/architecture.dto';
 import { Form, FormInstance } from 'antd';
 import { FC, useMemo } from 'react';
+import { UnitHelper } from 'src/util/UnitHelper';
 import { NAMEPATH_ITEMS_FORM } from '../interface/constants';
 import { IMetricsConverted, IUpdateReportItem } from '../interface/iReporterItemsModal';
 import ReporterItemsSortForm from './ReporterItemsSortForm';
@@ -23,10 +24,6 @@ const ReporterItemsMetricSortForm: FC<Props> = ({
   const customGroupValue = Form.useWatch(NAMEPATH_ITEMS_FORM.custom_group_id, formItems);
   const metricsValue = Form.useWatch(NAMEPATH_ITEMS_FORM.metrics, formItems);
 
-  const getParentsLabelExportMetric = (prefixLabel: string) => (
-    <span className='xm-item-option-detail'>{prefixLabel}</span>
-  );
-
   const isFlatMetrics =
     customGroupValue ||
     typeValue === REPORT_ITEM_TYPE.metric ||
@@ -42,15 +39,8 @@ const ReporterItemsMetricSortForm: FC<Props> = ({
         options: metrics
           .filter((metric) => metricsValue?.includes(metric.metric))
           .map((metric) => ({
-            searchLabel: metric.longLabel,
-            label: (
-              <div>
-                {metric.longLabel || metric.label}
-                {getParentsLabelExportMetric(
-                  metric?.defaultPrefix ? metric?.defaultPrefix + metric?.shortcut : metric?.shortcut
-                )}
-              </div>
-            ),
+            label: metric.longLabel || metric.label,
+            detail: UnitHelper.getMetricShortcut(metric),
             value: metric.metric,
           })),
       }))
@@ -65,7 +55,7 @@ const ReporterItemsMetricSortForm: FC<Props> = ({
       disabled={!metricsValue?.length}
       placeholder='Select Metric'
       fieldNames={isFlatMetrics ? { value: 'metric' } : undefined}
-      optionFilterProp={isFlatMetrics ? 'longLabel' : 'searchLabel'}
+      optionFilterProp={isFlatMetrics ? 'longLabel' : 'label'}
       requiredMessage='Please select a metric to sort by'
     />
   );

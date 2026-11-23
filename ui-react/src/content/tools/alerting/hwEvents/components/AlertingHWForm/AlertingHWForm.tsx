@@ -7,20 +7,20 @@ import {
 import { BasicResponseDTO } from "@dto/basicResponse.dto";
 import { CreateDeviceGroupHwAlertingBody, DeviceGroupObjectItems, DeviceGroupObjectItemsDTO, DeviceGroupResponseDTO, UpdateDeviceGroupHwAlertingBody } from "@dto/deviceGroupHwAlerting.dto";
 import { Button, Checkbox, Col, Form, Input, Row, Space } from "antd";
-import axios, { AxiosError } from "axios";
+import { AxiosError } from "axios";
 import { FC, useContext, useEffect, useMemo, useState } from "react";
 import { XmModal } from "src/component/modal/XmModal";
 import { XmSelect } from "src/component/select/XmSelect";
 import { isValidateWhiteSpace } from "src/content/configuration/userManagement/groups/helpers/functions";
 import { getClasses } from "src/content/tools/alerting/alertingService";
 import { API_URL } from "src/data/Api";
+import { useLatestGet } from "src/hook/useLatestRequest";
 import { Log } from "src/service/log.service";
 import { GLOB } from "src/util/Glob";
 import { postApi, putApi } from "src/util/apiCalls";
 import { IntegrationTarget, IntegrationTargets } from "../../../AlertingTypes";
 import { ExpressionHwAlertingDTO } from "../../interface/typesAPI";
 import { AlertingHWContext } from "../AlertingHW";
-import "./AlertingHWForm.less";
 
 const formLayout = {
   labelCol: { span: 7 },
@@ -73,7 +73,8 @@ const AlertingHWForm: FC = () => {
   const [hwTypeOptions, setHwTypeOptions] = useState<IHwTypeBase[]>([]);
   const [itemOptions, setItemOptions] = useState<DeviceGroupObjectItems[]>([]);
   const [isLoadingClass, setIsLoadingClass] = useState(true);
-  const [isLoadingHwType, setIsLoadingHwType] = useState(false);
+  const [requestHwTypes, isLoadingHwType] = useLatestGet<HwTypesResponseDTO>();
+  const [requestItems, isLoadingItems] = useLatestGet<DeviceGroupObjectItemsDTO>();
   const [isLoadingForm, setIsLoadingForm] = useState(false);
 
   const [exclude, setExclude] = useState(false);
@@ -108,47 +109,27 @@ const AlertingHWForm: FC = () => {
 
   useEffect(() => {
     const getHwTypeOptions = async () => {
-      setIsLoadingHwType(true);
-      try {
-        const response = await axios.get<HwTypesResponseDTO>(
-          `/api/architecture/v1/hw_types?active=true&class=${classValue}`
-        );
-        const { data } = response.data;
-        setHwTypeOptions(data);
-      } catch (error) {
-        const axiosError = error as AxiosError<BasicResponseDTO>;
-        Log.error(axiosError.response.data.message, axiosError);
-      } finally {
-        setIsLoadingHwType(false);
-      }
+      const hwTypes = await requestHwTypes(`/api/architecture/v1/hw_types?active=true&class=${classValue}`);
+      if (hwTypes) setHwTypeOptions(hwTypes);
     };
     if (classValue && classValue !== 'all') {
       void getHwTypeOptions();
     }
-  }, [classValue]);
+  }, [classValue, requestHwTypes]);
 
   useEffect(() => {
     const getItemOptions = async () => {
-      try {
-        const response = await axios.get<DeviceGroupObjectItemsDTO>(
-          `/api/architecture/device_group_items?class=${classValue}&hw_type=${hwTypeValue ? hwTypeValue : classValue === 'all' ? 'all' : hwTypeValue}`
-        );
-        const { data } = response.data;
-        setItemOptions(data);
-        const validIds = new Set(data.map(d => d.item_id));
-        const currentItems: string[] = form.getFieldValue('items') ?? [];
-        const currentExcludeItems: string[] = form.getFieldValue('exclude_items') ?? [];
-        form.setFieldValue('items', currentItems.filter(id => validIds.has(id)));
-        form.setFieldValue('exclude_items', currentExcludeItems.filter(id => validIds.has(id)));
-      } catch (error) {
-        const axiosError = error as AxiosError<BasicResponseDTO>;
-        Log.error(axiosError.response.data.message, axiosError);
-      } finally {
-        setIsLoadingHwType(false);
-      }
+      const data = await requestItems(`/api/architecture/device_group_items?class=${classValue}&hw_type=${hwTypeValue ? hwTypeValue : classValue === 'all' ? 'all' : hwTypeValue}`);
+      if (!data) return;
+      setItemOptions(data);
+      const validIds = new Set(data.map(d => d.item_id));
+      const currentItems: string[] = form.getFieldValue('items') ?? [];
+      const currentExcludeItems: string[] = form.getFieldValue('exclude_items') ?? [];
+      form.setFieldValue('items', currentItems.filter(id => validIds.has(id)));
+      form.setFieldValue('exclude_items', currentExcludeItems.filter(id => validIds.has(id)));
     };
     void getItemOptions();
-  }, [classValue, hwTypeValue]);
+  }, [classValue, hwTypeValue, requestItems]);
 
   useEffect(() => {
     if (regexValue?.length) {
@@ -362,27 +343,25 @@ const AlertingHWForm: FC = () => {
                 required
               >
                 <div style={{ display: 'flex', alignItems: 'center' }}>
-                  <Form.Item
-                    name="regex"
-                    noStyle
-                    rules={[{ required: true, message: 'Please enter Expression!' }]}
-                  >
-                    <Input
-                      placeholder="Enter RegEx"
-                      className="xm-form-regex-btn"
-                      disabled={!regexCheckBox}
-                      addonAfter={
-                        <Button
-                          onClick={() => onRegexBtn(false)}
-                          type="primary"
-                          icon={<EyeOutlined />}
-                          size="middle"
-                          style={{ height: 26, padding: 0 }}
-                        />
-                      }
-                      style={{ width: '100%', minWidth: 0 }}
+                  <Space.Compact style={{ width: '100%', minWidth: 0 }}>
+                    <Form.Item
+                      name="regex"
+                      noStyle
+                      rules={[{ required: true, message: 'Please enter Expression!' }]}
+                    >
+                      <Input
+                        placeholder="Enter RegEx"
+                        disabled={!regexCheckBox}
+                        style={{ width: '100%', minWidth: 0 }}
+                      />
+                    </Form.Item>
+                    <Button
+                      onClick={() => onRegexBtn(false)}
+                      type="primary"
+                      icon={<EyeOutlined />}
+                      size="middle"
                     />
-                  </Form.Item>
+                  </Space.Compact>
                   <div style={{ marginLeft: 12, whiteSpace: 'nowrap', display: 'flex', alignItems: 'center' }}>
                     <Form.Item valuePropName="checked" noStyle>
                       <Checkbox
@@ -411,8 +390,9 @@ const AlertingHWForm: FC = () => {
                           label: <span style={{ display: 'flex', justifyContent: 'space-between' }}>{i.label + " "}<span style={{ color: '#999', marginLeft: 4 }}>{i.className}/{i.hw_type}</span></span>,
                           textLabel: `${i.label} (${i.className}/${i.hw_type})`,
                         }))}
-                        optionFilterProp="textLabel"
+                        showSearch={{ optionFilterProp: 'textLabel' }}
                         mode="multiple"
+                        loading={isLoadingItems}
                         disabled={regexCheckBox}
                         ignoreReadonly
                         style={{ width: '100%', minWidth: 0 }}
@@ -455,27 +435,25 @@ const AlertingHWForm: FC = () => {
                 required
               >
                 <div style={{ display: 'flex', alignItems: 'center' }}>
-                  <Form.Item
-                    name="exclude_regex"
-                    noStyle
-                    rules={[{ required: true, message: 'Please enter Expression!' }]}
-                  >
-                    <Input
-                      placeholder="Enter RegEx"
-                      className="xm-form-regex-btn"
-                      disabled={!excludeRegex}
-                      addonAfter={
-                        <Button
-                          onClick={() => onRegexBtn(true)}
-                          type="primary"
-                          icon={<EyeOutlined />}
-                          size="middle"
-                          style={{ height: 26, padding: 0 }}
-                        />
-                      }
-                      style={{ width: '100%', minWidth: 0 }}
+                  <Space.Compact style={{ width: '100%', minWidth: 0 }}>
+                    <Form.Item
+                      name="exclude_regex"
+                      noStyle
+                      rules={[{ required: true, message: 'Please enter Expression!' }]}
+                    >
+                      <Input
+                        placeholder="Enter RegEx"
+                        disabled={!excludeRegex}
+                        style={{ width: '100%', minWidth: 0 }}
+                      />
+                    </Form.Item>
+                    <Button
+                      onClick={() => onRegexBtn(true)}
+                      type="primary"
+                      icon={<EyeOutlined />}
+                      size="middle"
                     />
-                  </Form.Item>
+                  </Space.Compact>
                   <div style={{ marginLeft: 12, whiteSpace: 'nowrap', display: 'flex', alignItems: 'center' }}>
                     <Form.Item valuePropName="checked" noStyle>
                       <Checkbox
@@ -504,8 +482,9 @@ const AlertingHWForm: FC = () => {
                           label: <span style={{ display: 'flex', justifyContent: 'space-between' }}>{i.label}<span style={{ color: '#999', marginLeft: 4 }}>{i.className}/{i.hw_type}</span></span>,
                           textLabel: `${i.label} (${i.className}/${i.hw_type})`,
                         }))}
-                        optionFilterProp="textLabel"
+                        showSearch={{ optionFilterProp: 'textLabel' }}
                         mode="multiple"
+                        loading={isLoadingItems}
                         disabled={excludeRegex}
                         ignoreReadonly
                         style={{ width: '100%', minWidth: 0 }}

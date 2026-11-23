@@ -19,7 +19,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import { Log } from 'src/service/log.service';
 import { fetchTagValuesByCategory } from '../api/tagApi';
 import { FILTER_OPTIONS, HEALTH_STATUS_OPTIONS } from '../constants';
@@ -514,7 +514,7 @@ const SearchInput = forwardRef<SearchInputHandle, SearchInputProps>(
     }, [placeholder, selectedType]);
 
     const handleKeyDown = useCallback((e: KeyboardEvent) => {
-      const openSecondarySelect = (dropdown: 'subsystemSelect' | 'categoryTagSelect', ref: React.RefObject<{ focus(): void; }>) => {
+      const openSecondarySelect = (dropdown: 'subsystemSelect' | 'categoryTagSelect', ref: React.RefObject<{ focus(): void; } | null>) => {
         onSetDropdown(dropdown, true);
         setTimeout(() => ref.current?.focus(), 50);
       };

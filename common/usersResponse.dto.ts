@@ -29,6 +29,7 @@ export class UserConfiguration {
   aiShown?: boolean;
   decimalSeparator?: string;
   csvSeparator?: string;
+  hideGroupedItems?: boolean;
 }
 
 export class UserBase {

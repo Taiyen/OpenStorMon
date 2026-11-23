@@ -1,7 +1,7 @@
 import { TopInterval } from '../common/exporter.dto';
 import { Entity, Column, PrimaryColumn, ManyToOne, JoinColumn, UpdateDateColumn } from 'typeorm';
 import { ObjectItem } from './objectItem.entity';
-import { TOP_INTERVAL } from '@xormon/common/constants/exporter.constants';
+import { TOP_INTERVAL } from '@const/exporter.constants';
 
 const enumsVersion = 'v' + 1;
 

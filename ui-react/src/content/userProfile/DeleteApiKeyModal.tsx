@@ -2,6 +2,8 @@ import { WarningOutlined } from "@ant-design/icons";
 import { ModalProps } from "antd";
 import { XmModal } from "src/component/modal/XmModal";
 
+import type { JSX } from "react";
+
 interface Props extends ModalProps {
   onOkCallback: () => void;
   msg: JSX.Element;

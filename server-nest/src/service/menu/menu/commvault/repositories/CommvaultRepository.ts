@@ -1,14 +1,14 @@
 import { Repository } from 'typeorm';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { HealthStatus, StatusType, Status } from '@xormon/entity/healthStatus.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { HealthStatus, StatusType, Status } from '@entity/healthStatus.entity';
 import { In } from 'typeorm';
 
 const HW_TYPE = 'commvault';
 
 // Re-export health status types for convenience
-export { Status, StatusType } from '@xormon/entity/healthStatus.entity';
+export { Status, StatusType } from '@entity/healthStatus.entity';
 
 /**
  * Generic Repository for Commvault subsystems
@@ -62,6 +62,39 @@ export class CommvaultRepository {
       }
     } catch (error) {
       console.error(`[CommvaultRepository.findBySubsystem] Error finding ${subsystem} items:`, error);
+      return [];
+    }
+  }
+
+  /**
+   * Find items across multiple subsystems in one query.
+   */
+  async findBySubsystems(subsystems: string[], parentId: string): Promise<ObjectItem[]> {
+    if (!subsystems.length) {
+      return [];
+    }
+
+    try {
+      if (parentId) {
+        return await this.objectItemsRepository.find({
+          where: {
+            hw_type: HW_TYPE,
+            subsystem: In(subsystems),
+            parents: {
+              parent: parentId
+            }
+          }
+        });
+      }
+
+      return await this.objectItemsRepository.find({
+        where: {
+          hw_type: HW_TYPE,
+          subsystem: In(subsystems)
+        }
+      });
+    } catch (error) {
+      console.error(`[CommvaultRepository.findBySubsystems] Error finding items:`, error);
       return [];
     }
   }

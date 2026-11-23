@@ -15,6 +15,7 @@ export const IbmtsmNode = createSchema({
     backup_capacity_total: {},
     archive_capacity_total: {},
     admin_schedule_errored: {},
+    vms_errored: {},
   },
-  tmpColumns: { avg: [1, 15] },
+  tmpColumns: { avg: [2, 15] },
 });

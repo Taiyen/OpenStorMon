@@ -1,6 +1,6 @@
 import { Entity, Column, PrimaryColumn, ManyToOne, JoinColumn } from 'typeorm';
 import { HwType } from './hwType.entity';
-import { SubsystemProperties } from '@xormon/common/elements/subsystem.elements';
+import { SubsystemProperties } from '@common/elements/subsystem.elements';
 
 @Entity({ name: 'subsystems', synchronize: false })
 export class Subsystem {

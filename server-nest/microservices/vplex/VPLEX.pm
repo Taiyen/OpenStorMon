@@ -2,7 +2,7 @@ package VPLEX;
 use strict;
 use warnings;
 use Xormon;
-use POSIX ":sys_wait_h";
+use POSIX qw(:sys_wait_h strftime);
 use LWP::UserAgent;
 use File::Copy;
 use File::Temp qw(tempfile);
@@ -142,6 +142,8 @@ sub collect_data{
     return "error";
   }
   ($timezone, $tzoffset) = find_timezone($output);
+  #($timezone, $tzoffset) = ("UTC", "+0000"); # TEST: simulate wrong storage timezone
+  ($timezone, $tzoffset) = verify_timezone($timezone, $tzoffset);
   ($ok, $output) = check_api_connection();
   if (!$ok){
     $logger->error("Error API connection: $output");
@@ -1226,7 +1228,36 @@ sub find_timezone{
     }
   }
   return ("", "");
+}
 
+sub verify_timezone {
+  my $tz     = shift;
+  my $offset = shift;
+
+  my $cmd = "LC_ALL=en_US LANG=en_US LC_NUMERIC=en_US date +%s";
+  my @out = cmd($cmd, 60, "ARRAY");
+  return ($tz, $offset) if $out[0] eq "0";
+
+  my $storage_ts = join("", @out);
+  chomp $storage_ts;
+  return ($tz, $offset) unless $storage_ts =~ /^\d+$/;
+  if ($debug_data_performance ne '' && open(my $fh, '>', "$debug_data_performance/date_timestamp.txt")) {
+    print $fh $storage_ts;
+    close $fh;
+  }
+
+  #$storage_ts += 7200; # TEST: simulate 2h wrong timezone offset (remove after testing)
+  my $diff = abs($storage_ts - time());
+  if ($diff > 3600) {
+    my $xormon_offset = strftime("%z", localtime(time()));
+    my $xormon_tz    = strftime("%Z", localtime(time()));
+    my $msg = "WARNING: Storage timezone '$tz' ($offset) differs from Xormon by ${diff}s (>1h). Timezone is likely misconfigured on VPlex. Using Xormon timezone '$xormon_tz' ($xormon_offset) instead.";
+    $logger->info($msg);
+    push(@rows_ssh_test, "$msg\n") if $connection_test;
+    return ($xormon_tz, $xormon_offset);
+  }
+
+  return ($tz, $offset);
 }
 
 sub disconnect{
@@ -1251,6 +1282,10 @@ sub check_ssh_connection{
     return (0, $output[0]);
   }
   my $scal = join("", @output);
+  if ($debug_data_performance ne '' && open(my $fh, '>', "$debug_data_performance/date_timezone.txt")) {
+    print $fh $scal;
+    close $fh;
+  }
   return (1, $scal);
 }
 
@@ -2695,10 +2730,6 @@ sub debug_print{
     my $text = ref($output) eq 'ARRAY' ? join("\n", @$output) : ref($output) ? Dumper($output) : $output;
     $logger->info("Debug: $text");
     print "Debug: $text\n";
-    if ($output =~ "Starting script"){
-      $logger->info("Debug: " . Dumper($cfg));
-      print Dumper $cfg;
-    }
   }
 }
 

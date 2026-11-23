@@ -754,13 +754,18 @@ sub get_configuration() {
 
           if ( $is->{State}->{Name} eq "running" ) {
             $data{configuration}{$region_id}{running}++;
-
             #print "\n$is->{State}->{Name} - running!";
           }
           else {
             $data{configuration}{$region_id}{stopped}++;
-
             #print "\n$is->{State}->{Name} - stopped!";
+          }
+
+          if ( $is->{State}->{Name} eq "stopped" || $is->{State}->{Name} eq "terminated" ) {
+            $data{configuration}{ $is->{InstanceId} }{power_state} = "off";
+          }
+          else {
+            $data{configuration}{ $is->{InstanceId} }{power_state} = "on";
           }
 
           my $label = $is->{InstanceId};

@@ -1,12 +1,12 @@
-import { ALERT_LEVEL } from '@xormon/common/constants/alerting.constants';
+import { ALERT_LEVEL } from '@const/alerting.constants';
 import { Column, Entity, JoinColumn, JoinTable, ManyToMany, ManyToOne, OneToMany, PrimaryGeneratedColumn } from 'typeorm';
 import { AlertingGroup } from './alertingGroup.entity';
 import { MailGroup } from './mailGroup.entity';
 import { AlertingLaunch } from './alertingLaunch.entity';
-import { AlertIntegrations } from '@xormon/common/elements/alert.elements';
+import { AlertIntegrations } from '@common/elements/alert.elements';
 import { AlertingIntegrationAlert } from './alertingIntegrationAlert.entity';
-import { AlertingData, AlertLevel, DetectionMode, PredictiveModel } from '@xormon/common/alerting.dto';
-import { Status } from '@xormon/common/healthStatus.dto';
+import { AlertingData, AlertLevel, DetectionMode, PredictiveModel } from '@dto/alerting.dto';
+import { Status } from '@dto/healthStatus.dto';
 import { ZabbixIntegrationAlert } from './zabbixIntegrationAlert.entity';
 
 @Entity({ name: 'alerting', synchronize: false })

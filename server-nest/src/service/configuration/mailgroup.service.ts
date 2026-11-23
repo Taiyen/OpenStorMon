@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { CreateMailGroupDTO, MailGroup as MailGroupDTO } from "@xormon/common/mailGroup.dto";
-import { MailGroup } from '@xormon/entity/mailGroup.entity';
+import { CreateMailGroupDTO, MailGroup as MailGroupDTO } from "@dto/mailGroup.dto";
+import { MailGroup } from '@entity/mailGroup.entity';
 import { In, IsNull, Repository } from "typeorm";
 
 @Injectable()
@@ -53,7 +53,7 @@ export class MailGroupService {
     }
 
     async checkMailGroupOwner(mail_group_id: number, userId: number, groupIds: number[]) {
-        return this.mailGroupsRepository.findOneBy([{ mail_group_id: mail_group_id, user_id: userId, group_id: IsNull() }, { mail_group_id: mail_group_id, group_id: In(groupIds) }]) !== null;
+        return (await this.mailGroupsRepository.findOneBy([{ mail_group_id: mail_group_id, user_id: userId, group_id: IsNull() }, { mail_group_id: mail_group_id, group_id: In(groupIds) }])) !== null;
     }
 
 }

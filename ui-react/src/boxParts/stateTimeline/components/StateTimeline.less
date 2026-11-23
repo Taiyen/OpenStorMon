@@ -64,6 +64,7 @@
       border-top-right-radius: 6px;
       overflow: hidden;
       background-color: var(--xm-bg-color-table-header);
+      height: 40px;
 
       .state-timeline-sidebar-header {
         position: absolute;
@@ -72,12 +73,13 @@
         display: flex;
         min-width: 50px;
         padding: 0.5em;
+        box-sizing: border-box;
         border-top-left-radius: 6px;
         border-top: 1px solid var(--ant-color-split);
         border-left: 1px solid var(--ant-color-split);
         border-right: 1px solid var(--ant-color-split);
         background-color: var(--xm-bg-color-table-header);
-        height: 28px;
+        height: 40px;
         display: flex;
         align-items: center;
         width: 100%;
@@ -163,6 +165,7 @@
         border-bottom: none;
         background-color: var(--xm-bg-color-table-header);
         text-align: left;
+        height: 20px;
       }
 
       .timeaxis {
@@ -244,6 +247,7 @@
 
           .state-timeline-sidebar {
             cursor: auto;
+            box-sizing: border-box;
             border-right: 1px solid var(--ant-color-split);
             overflow: hidden;
             text-overflow: ellipsis;
@@ -269,6 +273,10 @@
               opacity: 0.7;
               text-transform: capitalize;
               flex-shrink: 1;
+            }
+
+            &.primary >.label {
+              font-weight: 600;
             }
           }
 

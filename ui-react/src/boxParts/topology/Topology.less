@@ -1,6 +1,59 @@
 @no-active: var(--ant-color-text-secondary);
 
-div[id$='-panel-Topology']:not(.ant-tabs-tabpane-hidden),
+.xm-node-summary-position-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: .4em;
+}
+
+.bare-icon-svg() {
+  >svg {
+    display: block;
+    vertical-align: 0;
+  }
+}
+
+.xm-toggle-item {
+
+  .ant-dropdown-menu-item-icon,
+  .ant-menu-item-icon {
+    .bare-icon-svg();
+  }
+}
+
+.xm-toggle-active {
+
+  .ant-dropdown-menu-item-icon,
+  .ant-menu-item-icon {
+    color: var(--ant-color-primary);
+  }
+
+  .ant-dropdown-menu-title-content::after,
+  .ant-menu-title-content::after {
+    content: '\2713';
+    margin-left: .75em;
+    font-weight: 600;
+    color: var(--ant-color-primary);
+  }
+}
+
+.xm-layout-active {
+  cursor: default;
+
+  .ant-dropdown-menu-title-content::after,
+  .ant-menu-title-content::after {
+    content: '';
+    display: inline-block;
+    width: .5em;
+    height: .5em;
+    margin-left: .5em;
+    border-radius: 50%;
+    background: var(--ant-color-primary);
+    vertical-align: middle;
+  }
+}
+
+div[id$='-panel-Topology']:not(.ant-tabs-content-hidden),
 .xm-topology-modes.ant-tabs {
   height: 100%;
   //display: flex;
@@ -9,9 +62,9 @@ div[id$='-panel-Topology']:not(.ant-tabs-tabpane-hidden),
     height: 100%;
   }
 
-  .ant-tabs-content-holder,
-  .ant-tabs-content,
-  .ant-tabs-tabpane {
+  .ant-tabs-body-holder,
+  .ant-tabs-body,
+  .ant-tabs-content {
     flex: 1;
     height: unset;
 
@@ -43,139 +96,419 @@ div[id$='-panel-Topology']:not(.ant-tabs-tabpane-hidden),
 }
 
 .xm-topology-container {
+
+  .ant-splitter-bar-dragger {
+    background: var(--xm-color-highlight);
+    opacity: 0;
+    transition: opacity 0.1s ease-in-out;
+    z-index: 100;
+
+    &:hover {
+      opacity: 1;
+    }
+
+    &::before,
+    &::after {
+      display: none;
+    }
+  }
+
+  .ant-splitter.ant-splitter-horizontal>.ant-splitter-bar {
+    width: 1px;
+    background-color: var(--ant-color-border);
+
+    .ant-splitter-bar-dragger {
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 3px;
+      height: auto;
+      transform: translateX(-50%);
+    }
+  }
+
+  .ant-splitter.ant-splitter-vertical>.ant-splitter-bar {
+    height: 1px;
+    background-color: var(--ant-color-border);
+
+    .ant-splitter-bar-dragger {
+      left: 0;
+      right: 0;
+      top: 50%;
+      height: 3px;
+      width: auto;
+      transform: translateY(-50%);
+    }
+  }
+}
+
+.xm-topology-container {
   display: flex;
   flex: 1;
   width: 100%;
   height: 100%;
 
-  .xm-controls-sidebar-container {
+  .xm-controls-sidebar {
+    height: 100%;
+    padding: .5em 1em .5em .5em;
+    background-color: var(--ant-color-bg-base);
     display: flex;
-    border-right: 1px solid var(--ant-color-border);
-    margin-right: .5em;
-    margin-top: .5em;
+    flex-direction: column;
+    gap: .5em;
+    min-width: 17em;
+    overflow: hidden;
 
-    .xm-controls-sidebar {
-      padding: 0 1em;
-      background-color: var(--ant-color-bg-base);
-      display: flex;
-      flex-direction: column;
-      gap: .5em;
-      margin-bottom: 1em;
-      flex: 1;
-      min-width: 17em;
+    .setting-actions {
+      @actions-gap: .5em;
 
-      .setting-actions {
-
-        &,
-        .xm-custom-actions {
-          display: flex;
-          gap: .5em;
-        }
-
-        .xm-topologies-select {
-          position: relative;
-          margin-bottom: 1.25em;
-          overflow: visible;
-
-          &::after {
-            content: '';
-            width: 100%;
-            border-bottom: solid 1px var(--ant-color-border);
-            position: absolute;
-            left: 0;
-            top: 100%;
-            z-index: 1;
-            padding-top: .75em;
-          }
-        }
-
-        flex-direction: column;
-
-        .xm-view-mode-select {
-          flex: 1;
-
-          .ant-select {
-            height: fit-content;
-          }
-        }
-      }
-
-      .xm-tree-container {
-        flex: 1;
+      &,
+      .xm-custom-actions {
         display: flex;
-        flex-direction: column;
-        border: 1px solid var(--ant-color-border);
-        border-radius: var(--ant-border-radius);
-        background-color: var(--ant-color-bg-container);
+        gap: @actions-gap;
+      }
 
-        >* {
-          padding: .5em;
-        }
+      .xm-topologies-select {
+        @divider-margin: 1.25em;
+        position: relative;
+        margin-bottom: @divider-margin;
+        overflow: visible;
 
-        .xm-tree-wrapper {
-          padding: .5em;
-          overflow: auto;
-          position: relative;
-          flex: 1;
-
-          .xm-select-all-node {
-            margin-left: .4em;
-
-            .ant-tree-switcher {
-              display: none;
-            }
-          }
-
-          .xm-inactive-node .ant-tree-title {
-            color: var(--ant-color-border);
-          }
-
-          .xm-first-level,
-          .xm-subsystem-header {
-            font-weight: bold;
-          }
-
-          .ant-tree-node-content-wrapper {
-            min-width: max-content;
-          }
-
-          .ant-tree-list {
-            position: absolute !important;
-          }
-
-          .ant-tree-node-selected,
-          .ant-tree-node-content-wrapper:hover {
-            background-color: unset;
-          }
-        }
-
-        .xm-btn-select-to-custom {
-          margin: .5em;
-          padding: unset;
+        &::after {
+          content: '';
+          width: 100%;
+          border-bottom: solid 1px var(--ant-color-border);
+          position: absolute;
+          left: 0;
+          top: 100%;
+          z-index: 1;
+          padding-top: calc((@divider-margin + @actions-gap - 1px) / 2);
         }
       }
 
-      &.dark-mode .xm-tree-container {
-        background-color: var(--xm-menu-left-bg-color);
+      flex-direction: column;
 
-        .xm-inactive-node {
-          color: #797979;
+      .xm-view-mode-select {
+        flex: 1;
+
+        .ant-select {
+          height: fit-content;
         }
       }
     }
 
-    .xm-resizer {
-      width: .5em;
+    .xm-tree-container {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--ant-color-border);
+      border-radius: var(--ant-border-radius);
+      background-color: var(--ant-color-bg-container);
+
+      >* {
+        padding: .5em;
+      }
+
+      .xm-tree-wrapper {
+        padding: .5em;
+        overflow: hidden;
+        position: relative;
+        flex: 1;
+        min-height: 0;
+
+        .ant-tree-list-scrollbar {
+          visibility: visible !important; // The virtual list turns off the native scrollbar
+        }
+
+        .xm-select-all-node {
+          margin-left: .4em;
+
+          .ant-tree-switcher {
+            display: none;
+          }
+        }
+
+        .xm-inactive-node .ant-tree-title {
+          color: var(--ant-color-border);
+        }
+
+        .xm-first-level,
+        .xm-subsystem-header {
+          font-weight: bold;
+        }
+
+        .ant-tree-node-content-wrapper {
+          min-width: max-content;
+        }
+
+        .ant-tree-treenode {
+          min-width: max-content;
+        }
+
+        .ant-tree,
+        .ant-tree-list,
+        .ant-tree-list-holder {
+          height: 100%;
+        }
+
+        .ant-tree-node-selected,
+        .ant-tree-node-content-wrapper:hover {
+          background-color: unset;
+        }
+      }
+
+      .xm-btn-filter-by-selection {
+        margin: .5em;
+        padding: unset;
+      }
+    }
+
+    html.xm-dark & .xm-tree-container {
+      background-color: var(--xm-menu-left-bg-color);
+
+      .ant-tree {
+        background-color: transparent;
+      }
+
+      .xm-inactive-node {
+        color: #797979;
+      }
+    }
+  }
+
+  .xm-topology-splitter,
+  .xm-topology-inner-splitter {
+    height: 100%;
+    overflow: hidden;
+
+    >.ant-splitter-panel {
+      flex-shrink: 0;
+    }
+
+    >.xm-side-menu-panel,
+    >.xm-node-summary-splitter-panel {
+      transition: flex-basis var(--xm-menu-anim-duration) ease;
+    }
+
+    // `!important` because antd writes `flex-grow: 0` inline onto every panel it has sized, which
+    // would otherwise leave the space freed by a folding panel unclaimed.
+    >.xm-main-splitter-panel,
+    >.xm-svg-splitter-panel {
+      flex-grow: 1 !important;
+      flex-shrink: 1;
+    }
+
+    &:has(>.ant-splitter-mask)>.ant-splitter-panel {
+      transition: none;
+    }
+
+    // A folded panel leaves its bar behind as a divider with nothing on one side of it, which antd
+    // does not hide itself.
+    >.ant-splitter-panel-hidden+.ant-splitter-bar,
+    >.ant-splitter-bar:has(+.ant-splitter-panel-hidden) {
+      display: none;
+    }
+  }
+
+  .xm-topology-splitter {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .xm-topology-splitter>.ant-splitter-panel {
+    height: 100%;
+  }
+
+  .xm-topology-main-area {
+    position: relative;
+    height: 100%;
+  }
+
+  .xm-topology-view-controls {
+    position: absolute;
+    left: .75em;
+    bottom: .75em;
+    z-index: 3;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 1.5em;
+
+    .xm-view-controls-group {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: .5em;
+    }
+
+    .xm-zoom-percent {
+      width: 4.5em; // fixed width so 3-digit percentages
+      cursor: pointer;
+    }
+
+    .ant-btn-icon {
+      .bare-icon-svg();
+    }
+
+    .xm-toggle-active {
+      color: var(--ant-color-primary);
+      border-color: var(--ant-color-primary);
 
       &:hover {
-        cursor: ew-resize;
+        color: var(--ant-color-primary-hover);
+        border-color: var(--ant-color-primary-hover);
       }
+    }
+
+    .xm-full-screen-btn {
+      margin-block: calc((var(--ant-control-height-sm) - var(--ant-control-height)) / 2);
+      margin-inline-start: -.5em; // the row gap above
+    }
+  }
+
+  .xm-side-menu-panel {
+    overflow: hidden;
+  }
+
+  .ant-splitter-panel.xm-node-summary-splitter-panel {
+    overflow: hidden;
+  }
+
+  .xm-node-summary-slot {
+    height: 100%;
+  }
+
+  .xm-node-summary-panel {
+    position: relative;
+    height: 100%;
+    overflow: visible;
+    display: flex;
+    flex-direction: column;
+    container-type: inline-size;
+
+    .xm-controls-compact {
+      display: none;
+    }
+
+    @container (max-width: 38em) {
+      .xm-controls-full {
+        display: none;
+      }
+
+      .xm-controls-compact {
+        display: inline-flex;
+      }
+
+      .xm-graph-controls-select {
+        min-width: 6.5em;
+      }
+
+      .xm-node-summary-position-select {
+        min-width: 6em;
+      }
+    }
+
+    .xm-node-summary-header {
+      flex: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: .5em;
+      padding: .5em 1em;
+      border-bottom: 1px solid var(--ant-color-border);
+
+      .xm-node-summary-title {
+        min-width: 0;
+        max-width: 100%;
+        margin: 0;
+        text-align: center;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+
+      .xm-node-summary-position {
+        flex: none;
+
+        .ant-segmented-item-label {
+          display: flex;
+          align-items: center;
+          font-size: 1.15em;
+        }
+      }
+
+      .xm-node-summary-controls {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: .5em;
+      }
+
+      .xm-graph-controls {
+        flex: none;
+        padding-bottom: 0;
+      }
+
+      .xm-graph-controls-range {
+        right: auto;
+        left: 50%;
+        transform: translateX(-50%);
+      }
+    }
+
+    &.xm-node-summary-panel-top,
+    &.xm-node-summary-panel-bottom {
+      .xm-node-summary-header {
+        flex-direction: row;
+        justify-content: space-between;
+      }
+    }
+
+    .xm-node-summary-body {
+      flex: 1;
+      overflow: auto;
+      padding: .5em 1em 1em;
+      display: flex;
+      flex-direction: column;
+      gap: 1em;
+
+      >* {
+        flex: none;
+      }
+    }
+
+    .xm-graph-part {
+      padding: 0;
+
+      .xm-graph {
+        margin: 0;
+      }
+    }
+
+    .xm-node-summary-center {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .ant-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .5em;
+    }
+
+    .ant-col {
+      flex: 1 1 ~"max(250px, (100% - (var(--panel-graph-cols, 3) - 1) * 0.5em) / var(--panel-graph-cols, 3))";
+      max-width: none;
+      min-width: 0;
+      min-height: 0;
     }
   }
 
   .xm-topology-main {
     position: relative;
     width: 100%;
+    height: 100%;
 
     .xm-breadcrumb {
       position: absolute;
@@ -191,19 +524,33 @@ div[id$='-panel-Topology']:not(.ant-tabs-tabpane-hidden),
     }
 
     .xm-allow-child-mode-container {
-      position: relative;
-
       .xm-warning-container {
-        .xm-absolute(20em);
-        border: 1px solid #cfcfcf;
+        .xm-absolute(40%);
+        width: max-content;
+        max-width: calc(100% - 2em);
+        border: 1px solid var(--ant-color-border);
         background: var(--ant-color-bg-container);
-        padding: 1em 2em;
-        border-radius: 2px;
+        padding: 1em 1.5em;
+        border-radius: var(--ant-border-radius-lg, var(--ant-border-radius, 8px));
         text-align: center;
 
-        button {
+        .xm-warning-header {
+          margin-bottom: .75em;
+          font-size: 1.15em;
+          font-weight: 600;
+        }
+
+        .xm-warning-hint {
           margin-top: .5em;
-          width: min-content;
+          font-size: .85em;
+          color: var(--ant-color-text-secondary);
+        }
+
+        .xm-warning-actions {
+          display: flex;
+          justify-content: center;
+          gap: .5em;
+          margin-top: 1.25em;
         }
       }
     }

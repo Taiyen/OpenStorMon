@@ -8,7 +8,7 @@ interface Props {
 }
 
 export type TreeItem = Pick<TreeNodeProps, "title" | "key">;
-export type TagItem = TreeItem & { disabled?: boolean };
+export type TagItem = TreeItem & { disabled?: boolean, deleted?: boolean; };
 
 function TagsList({ items, onClose }: Props) {
   const [tagItems, setTagItems] = useState<TagItem[]>([]);
@@ -38,11 +38,27 @@ function TagsList({ items, onClose }: Props) {
     onClose(key)(e);
   };
 
-  const { readonly } = GLOB.userInfo;
+  // show tooltip with the full label only when it's truncated
+  const showTitleIfTruncated = (e: React.MouseEvent<HTMLElement>) => {
+    const el = e.currentTarget;
+    el.title = el.scrollWidth > el.clientWidth ? el.textContent ?? '' : '';
+  };
 
+  const { readonly } = GLOB.userInfo;
   return (
     <div className="xm-tags-container">
-      {tagItems.map(({ title, key, disabled }) => <Tag closable={!readonly} className={disabled ? 'xm-item-tag disabled' : 'xm-item-tag'} key={key} onClose={handleClose(key as string)}>{title as ReactNode}</Tag>)}
+      {tagItems.map(({ title, key, disabled, deleted }) => {
+        let className = 'xm-item-tag';
+
+        if (disabled)
+          className += ' disabled';
+
+        return <Tag closable={!readonly} className={className} key={key} onClose={handleClose(key as string)}>
+          <span className={deleted ? 'xm-tag-content deleted' : 'xm-tag-content'}>
+            <span className="xm-tag-label" onMouseEnter={showTitleIfTruncated}>{title as ReactNode}</span>
+          </span>
+        </Tag>;
+      })}
     </div>
   );
 }

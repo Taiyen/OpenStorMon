@@ -31,12 +31,37 @@
     position: relative;
   }
 
-  .export-content-icon-wrapper {
+  .xm-summary-dash-btn {
+    // the breadcrumb is painted later and its box reaches 4em from the right edge
+    z-index: 1;
+  }
+
+  // both corner icons are text buttons of one square size, so they share a baseline and hover box
+  .export-content-icon-wrapper,
+  .xm-summary-dash-btn {
     position: absolute;
     left: auto;
     top: 0;
     right: 0;
     margin: .6em 1em;
+
+    .ant-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 1.8em;
+      height: 1.8em;
+      padding: 0;
+
+      svg {
+        font-size: 1.4em;
+      }
+    }
+  }
+
+  // keep both in the top right corner, export icon stays outermost
+  .export-content-icon-wrapper~.xm-summary-dash-btn {
+    right: 2.5em;
   }
 
   .xm-cfg-tracker-date-tableutil-container {

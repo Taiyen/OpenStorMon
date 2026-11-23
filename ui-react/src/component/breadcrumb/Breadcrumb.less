@@ -86,8 +86,19 @@ body .xm-breadcrumb {
   }
 }
 
-body .export-content-icon-wrapper~* .xm-bread-links {
+// the help icon is ~1.35em wide at .5em from the edge; the corner icon rules below win when both are present
+body .xm-tab-help~* .xm-bread-links {
+  right: -1.5em;
+}
+
+body .export-content-icon-wrapper~* .xm-bread-links,
+body .xm-summary-dash-btn~* .xm-bread-links {
   right: 0;
+}
+
+// with both corner icons the summary button sits at 2.5em + its own box, past the 4em margin
+body .export-content-icon-wrapper~.xm-summary-dash-btn~* .xm-bread-links {
+  right: 2em;
 }
 
 .xm-bread-links-dropdown {
@@ -96,7 +107,16 @@ body .export-content-icon-wrapper~* .xm-bread-links {
   align-items: flex-start;
   gap: .5em;
   padding: .5em;
+  max-width: min(50em, 90vw);
+  max-height: 70vh;
+  overflow: auto;
   background: var(--ant-color-bg-elevated);
   border-radius: var(--ant-border-radius);
   box-shadow: var(--ant-box-shadow-secondary);
+
+  // long labels wrap inside the popup instead of widening it past the viewport
+  .xm-custom-link {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
 }

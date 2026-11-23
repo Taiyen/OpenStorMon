@@ -23,8 +23,9 @@ export const truenasSystem = createSchema({
     memory_used: {},
     memory_used_percent: {},
     memory_wired: {},
+    memory_other: {},
     swap_free: {},
     swap_used: {},
   },
-  tmpColumns: { avg: [0, 15] },
+  tmpColumns: { avg: [1, 15] },
 });

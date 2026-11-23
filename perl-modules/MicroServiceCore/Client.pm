@@ -34,7 +34,9 @@ sub recv_data {
     my ($self) = @_;
     my $data = "";
     $self->{client}->recv($data, $self->{recv_buffer_size});
-    return from_json($data);
+    # The backend sends UTF-8 bytes: decode_json() turns them into characters,
+    # from_json() would take each byte for a character and mangle non-ASCII.
+    return decode_json($data);
 }
 
 # Method to process the client's request

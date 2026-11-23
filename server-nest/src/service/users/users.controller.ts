@@ -1,10 +1,10 @@
 import { Body, Controller, Delete, ForbiddenException, Get, Headers, HttpStatus, Logger, NotFoundException, Param, Post, Put, Query, Req, SetMetadata, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { AdminGroupsResponseDTO } from '@xormon/common/adminGroups.dto';
-import { ArrayResponseDTO, BasicResponseDTO } from '@xormon/common/basicResponse.dto';
-import { GroupDTO, GroupResponseDTO, GroupsResponseDTO, LdapGroupsResponseDTO, UpdateLdapGroupDTO } from '@xormon/common/groupsResponse.dto';
-import { ChangePasswordDTO, CreateUserApiKey, RegisterUserDTO, UpdateLoggedUserDTO, UpdateUserDTO, UserApiKeyResponseDTO, UserApiKeysResponseDTO, UserBase, UserResponseDTO, UsersResponseDTO } from '@xormon/common/usersResponse.dto';
-import { auditEventId } from '@xormon/entity/auditEvent.entity';
+import { AdminGroupsResponseDTO } from '@dto/adminGroups.dto';
+import { ArrayResponseDTO, BasicResponseDTO } from '@dto/basicResponse.dto';
+import { GroupDTO, GroupResponseDTO, GroupsResponseDTO, LdapGroupsResponseDTO, UpdateLdapGroupDTO } from '@dto/groupsResponse.dto';
+import { ChangePasswordDTO, CreateUserApiKey, RegisterUserDTO, UpdateLoggedUserDTO, UpdateUserDTO, UserApiKeyResponseDTO, UserApiKeysResponseDTO, UserBase, UserResponseDTO, UsersResponseDTO } from '@dto/usersResponse.dto';
+import { auditEventId } from '@entity/auditEvent.entity';
 import { XormonException } from '@xormon/exception/xormon.exception';
 import { Audit } from '@xormon/service/configuration/Audit';
 import { Request } from 'express';
@@ -12,7 +12,7 @@ import { LdapService } from '../ldap/ldap.service';
 import { ApiKey } from '../public/ApiKey';
 import { User } from './User';
 import { UsersService } from './users.service';
-import { PM2 } from '../configuration/PM2';
+import { PM } from '../configuration/PM';
 import { AdminGuard } from '@xormon/guard/admin.guard';
 
 @ApiTags('Users')
@@ -212,7 +212,7 @@ export class UsersController {
       // refresh dashboard
       if (user.groups_id) {
         const wsToken = User.getWsTokenByRequest(request)
-        PM2.sendMessage('backend', {
+        PM.sendMessage('backend', {
           action: "refresh-dashboard",
           userId: updatedUser.user_id,
           excludeWsToken: wsToken
@@ -238,7 +238,11 @@ export class UsersController {
       throw new XormonException("Bad credentials", HttpStatus.NOT_FOUND);
     }
 
-    const updatedUser = await User.update(user.user_id, changePasswordDto);
+    if (typeof changePasswordDto.password !== 'string' || !changePasswordDto.password) {
+      throw new XormonException("New password is missing", HttpStatus.BAD_REQUEST);
+    }
+
+    const updatedUser = await User.update(user.user_id, { password: changePasswordDto.password });
 
     if (updatedUser) {
       Audit.log(

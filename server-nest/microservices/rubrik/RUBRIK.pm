@@ -28,7 +28,7 @@ my @ips;
 sub collect {
   $xormon = shift;
   $cfg    = shift;
-  #print Dumper $cfg;
+  # print Dumper $cfg;
   $ms_status = "successful";
   #
   # test main variables
@@ -45,6 +45,15 @@ sub collect {
   my $ip2          = $cfg->{'apiHost2'} ? $cfg->{'apiHost2'} . ($rubrik_port != 443 ? ":$rubrik_port" : "") : "";
   my $ip3          = $cfg->{'apiHost3'} ? $cfg->{'apiHost3'} . ($rubrik_port != 443 ? ":$rubrik_port" : "") : "";
   my $user_token   = $cfg->{'apiToken'}      || "";
+  my $client_id     = $cfg->{'clientId'}     || "";
+  my $client_secret = $cfg->{'clientSecret'} || "";
+  my $auth_method   = $cfg->{'authMethod'}   || "";
+
+  # backward compat with older configs that predate authMethod
+  # (service account is new, legacy configs only ever had isToken)
+  if ( $auth_method eq "" ) {
+    $auth_method = $cfg->{'isToken'} ? 'token' : 'password';
+  }
 
   my $time         = time();
   my $return;
@@ -62,8 +71,31 @@ sub collect {
 
   $xormon->startJob('fetch', $cfg->{hostalias}, $$);
 
+  # SERVICE ACCOUNT MODE (RSC client credentials)
+  if ( $auth_method eq 'serviceAccount' ) {
+    if ( $client_id eq "" || $client_secret eq "" ) {
+      $logger->error("CLIENT ID or CLIENT SECRET is not defined!") && return "error";
+    }
+
+    foreach my $ip (@ips) {
+      my ( $token, $session_id ) = get_service_account_token("https://$ip/api/v1/service_account/session");
+      if ( $token ) {
+        $logger->info ("Login successful for IP $ip with service account! Token granted!");
+        $cfg->{'token'}      = $token;
+        $cfg->{'session_id'} = $session_id;
+        $cfg->{'api_ip'}     = $ip;
+        # the service account session endpoint does not return storage time,
+        # grab it from the Date header of an authenticated cluster/me request
+        $cfg->{'st_time'}    = get_storage_time("https://$ip/api/v1/cluster/me");
+        last;
+      }
+      else {
+        $logger->error("Login failed to $ip with service account!") && next;
+      }
+    }
+  }
   # TOKEN MODE
-  if ( $cfg->{'isToken'} ) {
+  elsif ( $auth_method eq 'token' ) {
     if ( !defined $user_token || $user_token eq "" ) {
       $logger->error("USER TOKEN is not defined!") && return "error";
     }
@@ -125,8 +157,22 @@ sub collect {
   get_data();
   health_status();
 
-  #remove token if user mode was used
-  if ( !$cfg->{'isToken'} ) {
+  #remove session token
+  if ( $auth_method eq 'serviceAccount' ) {
+    # service account session is deleted via its sessionId
+    if ( defined $cfg->{'session_id'} && $cfg->{'session_id'} ne "" ) {
+      my $svc_ip = $cfg->{'api_ip'} || $api_ip;
+      my $logout = logout("https://$svc_ip/api/v1/session/$cfg->{'session_id'}");
+      if ( $logout == 1) {
+        $logger->info("Service account session logout successful");
+      }
+      else {
+        $logger->error("Service account session logout not successful");
+      }
+    }
+  }
+  elsif ( $auth_method eq 'password' ) {
+    #remove token if user mode was used
     my $logout = logout("https://$api_ip/api/v1/session/me");
     if ( $logout == 1) {
       $logger->info("Logout successful");
@@ -585,29 +631,14 @@ sub print_data {
     }
   }
   # calculate block size
-  if ( Xormon::isdigit($io_rate) && Xormon::isdigit($data_rate) ) {
-    if ( $io_rate == 0 ) {
-      $block_size = 0;
-    }
-    else{
-      $block_size = Xormon::formatNumberByType("float4", ($data_rate / $io_rate));
-    }
+  if ( Xormon::isdigit($io_rate) && Xormon::isdigit($data_rate) && $io_rate != 0 ) {
+    $block_size = Xormon::formatNumberByType("float4", ($data_rate / $io_rate));
   }
-  if ( Xormon::isdigit($io_r) && Xormon::isdigit($data_r) ) {
-    if ( $io_r == 0 ) {
-      $block_size_r = 0;
-    }
-    else{
-      $block_size_r = Xormon::formatNumberByType("float4", ($data_r / $io_r));
-    }
+  if ( Xormon::isdigit($io_r) && Xormon::isdigit($data_r) && $io_r != 0 ) {
+    $block_size_r = Xormon::formatNumberByType("float4", ($data_r / $io_r));
   }
-  if ( Xormon::isdigit($io_w) && Xormon::isdigit($data_w) ) {
-    if ( $io_w == 0 ) {
-      $block_size_w = 0;
-    }
-    else{
-      $block_size_w = Xormon::formatNumberByType("float4", ($data_w / $io_w));
-    }
+  if ( Xormon::isdigit($io_w) && Xormon::isdigit($data_w) && $io_w != 0 ) {
+    $block_size_w = Xormon::formatNumberByType("float4", ($data_w / $io_w));
   }
 
   if ( defined $data{'cluster'}{'perf'}{'archive'} && $data{'cluster'}{'perf'}{'archive'} ne "" ) {
@@ -968,6 +999,15 @@ sub connection_test {
   my $ip2          = $cfg->{'apiHost2'}      || "";
   my $ip3          = $cfg->{'apiHost3'}      || "";
   my $user_token   = $cfg->{'apiToken'}      || "";
+  my $client_id     = $cfg->{'clientId'}     || "";
+  my $client_secret = $cfg->{'clientSecret'} || "";
+  my $auth_method   = $cfg->{'authMethod'}   || "";
+
+  # backward compat with older configs that predate authMethod
+  # (service account is new, legacy configs only ever had isToken)
+  if ( $auth_method eq "" ) {
+    $auth_method = $cfg->{'isToken'} ? 'token' : 'password';
+  }
 
   # Suffix used when constructing URLs further down — TCP conntest below
   # still receives the bare host (port goes in its second argument). The
@@ -1012,8 +1052,35 @@ sub connection_test {
   @ip_rows = ();
   my $auth_ok = 0;
 
+  ### service account (RSC client credentials)
+  if ( $auth_method eq 'serviceAccount' ) {
+    if ( $client_id eq "" || $client_secret eq "" ) {
+      $test->addSection("API authorization", 0, "Client ID or Client Secret NOT defined!");
+      return $test->stop();
+    }
+    foreach my $host_ip (@conn_arr) {
+      my ( $svc_token, $session_id ) = get_service_account_token("https://${host_ip}${host_suffix}/api/v1/service_account/session");
+      if ( $svc_token ) {
+        $api_ip   = $host_ip;
+        $cfg->{'token'}      = $svc_token;
+        $cfg->{'session_id'} = $session_id;
+        $token = $svc_token;
+        push (@ip_rows, "Connected with service account to $host_ip\n");
+        $auth_ok = 1;
+        last;
+      }
+      else {
+        push(@ip_rows, "Login failed to $host_ip with service account!\n");
+        next;
+      }
+    }
+    $test->addSection("API authorization", $auth_ok, \@ip_rows);
+    if ($auth_ok == 0) {
+      return $test->stop();
+    }
+  }
   ### user token
-  if ( $cfg->{'isToken'} ) {
+  elsif ( $auth_method eq 'token' ) {
     if ( defined $user_token && $user_token ne "" ) {
       foreach my $host_ip (@conn_arr) {
         my ( $ret, $date_ret ) = login_with_token("https://${host_ip}${host_suffix}/api/v1/cluster/me");
@@ -1042,7 +1109,7 @@ sub connection_test {
     }
   }
   ### user/pass
-  elsif ( !$cfg->{'isToken'} ) {
+  elsif ( $auth_method eq 'password' ) {
     if ( !defined $api_user || $api_user eq "" || !defined $api_pass || $api_pass eq "" ) {
       $test->addSection("API authorization", 0, "Login failed! Username or password missing!");
       return $test->stop();
@@ -1135,7 +1202,12 @@ sub connection_test {
     return $test->stop();
   }
 
-  if (!$cfg->{'isToken'}) {
+  if ( $auth_method eq 'serviceAccount' ) {
+    if ( defined $cfg->{'session_id'} && $cfg->{'session_id'} ne "" ) {
+      my $logout = logout("https://${api_ip}${host_suffix}/api/v1/session/$cfg->{'session_id'}");
+    }
+  }
+  elsif ( $auth_method eq 'password' ) {
     my $logout = logout("https://$api_ip/api/v1/session/me");
   }
 
@@ -1255,6 +1327,75 @@ sub get_api_token {
       $logger->error("Token not found! Login failed!");
     }
   }
+}
+
+sub get_service_account_token {
+
+  my $url           = shift;
+  my $client_id     = $cfg->{'clientId'};
+  my $client_secret = $cfg->{'clientSecret'};
+
+  my $agent = LWP::UserAgent->new( ssl_opts => { verify_hostname => 0, SSL_verify_mode => 0 } );
+
+  # CDM 9.4.x /service_account/session expects serviceAccountId + secret
+  # (NOT clientId/clientSecret, despite what the Rubrik docs show)
+  my $body = encode_json( { 'serviceAccountId' => $client_id, 'secret' => $client_secret } );
+
+  my $request = HTTP::Request->new( POST => $url );
+  $request->header(
+    'Content-Type' => 'application/json',
+    'Accept'       => 'application/json'
+  );
+  $request->content($body);
+
+  my $response = $agent->request($request);
+
+  if ( !$response->is_success ) {
+    my $st_line = $response->status_line;
+    my $res_con = $response->content;
+    $logger->error("POST url      : $url");
+    $logger->error("Request error: $st_line");
+    $logger->error("Request error: $res_con");
+
+    return ( '0', '0' );
+  }
+  else {
+    if ( defined $response->content && $response->content ne "" ) {
+      my $result = decode_json( $response->content );
+      if ( defined $result->{'token'} && $result->{'token'} ne "" ) {
+        my $tok        = $result->{'token'};
+        my $session_id = $result->{'sessionId'} || "";
+        return ( "$tok", "$session_id" );
+      }
+      else {
+        $logger->error("Token not found in response! Service account login failed!");
+      }
+    }
+    else {
+      $logger->error("Token not found! Service account login failed!");
+    }
+  }
+  return ( '0', '0' );
+}
+
+sub get_storage_time {
+  my $url   = shift;
+  my $token = $cfg->{'token'};
+
+  my $agent   = LWP::UserAgent->new( ssl_opts => { verify_hostname => 0, SSL_verify_mode => 0 } );
+  my $request = HTTP::Request->new( GET => $url );
+  $request->header(
+    'Accept'        => 'application/json',
+    'Authorization' => 'Bearer ' . $token . ''
+  );
+  my $results = $agent->request($request);
+
+  if ( $results->is_success && defined $results->headers->{'date'} && $results->headers->{'date'} ne "" ) {
+    return $results->headers->{'date'};
+  }
+
+  $logger->error("Storage time not found via $url");
+  return "";
 }
 
 sub logout {

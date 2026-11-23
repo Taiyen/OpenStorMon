@@ -17,13 +17,13 @@
 #
 # Env:
 #   GO          go binary to use            (default: go on PATH)
-#   GO_VERSION  Go toolchain to bundle      (default: 1.25.7)
+#   GO_VERSION  Go toolchain to bundle      (default: 1.26.8)
 #   OUT         output directory            (default: current dir)
 #
 set -euo pipefail
 
 GO="${GO:-go}"
-GO_VERSION="${GO_VERSION:-1.25.7}"
+GO_VERSION="${GO_VERSION:-1.26.8}"
 OUT="${OUT:-$PWD}"
 
 HERE="$(cd "$(dirname "$0")" && pwd)"   # .../linux-go/build/installer

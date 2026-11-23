@@ -24,6 +24,7 @@ my $cfg;
 my %conf;
 my $logger;
 my %servers_by_ip = (); # ip->caption
+my %skip_health_hosts = (); # lc(host name) -> 1, hosts excluded from health status (magic variable skip_health_host)
 
 my $act_dir     = cwd;
 my $wrkdir      = "";
@@ -65,6 +66,20 @@ sub collect {
   unless ( exists $cfg->{'proto'} )         { $logger->error("Cannot continue, 'protocol' is not configured!")        && return "error"; }
   if ( exists $cfg->{'ssl_cipher_list'} && $cfg->{'ssl_cipher_list'} ne "" ) {
     $ssl_cipher_list = $cfg->{'ssl_cipher_list'};
+  }
+  ## hosts intentionally not connected (e.g. DR host) can be excluded from health status via advanced settings/magic:
+  ## skip_health_host => 'ESXi03,ESXi04' (comma separated host labels, case insensitive)
+  %skip_health_hosts = ();
+  if ( exists $cfg->{'skip_health_host'} && defined $cfg->{'skip_health_host'} && $cfg->{'skip_health_host'} ne "" ) {
+    foreach my $skip_host ( split( /,/, $cfg->{'skip_health_host'} ) ) {
+      $skip_host =~ s/^\s+|\s+$//g;
+      if ( $skip_host ne "" ) {
+        $skip_health_hosts{ lc($skip_host) } = 1;
+      }
+    }
+    if (%skip_health_hosts) {
+      $logger->info( "skip_health_host: " . join( ", ", sort keys %skip_health_hosts ) );
+    }
   }
   $wrkdir       = "$act_dir/data/$cfg->{'hostcfg_id'}";
 
@@ -758,6 +773,11 @@ sub get_data {
         $data{$section}{$id}{status} = $status_new;
         if ( defined $hs_status ) {
           $data{$section}{$id}{hs_status} = $hs_status;
+          # expected "Not connected" host from skip_health_host, do not count it in health status
+          if ( $hs_status eq "hs_warning" && ( exists $skip_health_hosts{ lc($host->{HostName}) } || exists $skip_health_hosts{ lc( $data{$section}{$id}{name} ) } ) ) {
+            $data{$section}{$id}{hs_skip} = 1;
+            $logger->info("skipping health for host $data{$section}{$id}{name} ($status_new)");
+          }
         }
       }
 
@@ -2306,12 +2326,15 @@ sub health_status {
         my $hs     = $data{$subsystem}{$element}{hs_status};
         my $name   = defined $data{$subsystem}{$element}{name}   ? $data{$subsystem}{$element}{name}   : "";
         my $status = defined $data{$subsystem}{$element}{status} ? $data{$subsystem}{$element}{status} : "";
-        if ( $hs eq "hs_error" ) {
+        if ( $data{$subsystem}{$element}{hs_skip} ) {
+          # excluded via skip_health_host, keep it only in components table
+        }
+        elsif ( $hs eq "hs_error" ) {
           $error_health++;
           my $line = "$subsystem  $name  $status";
           push( @error_message, "$line" );
         }
-        if ( $hs eq "hs_warning" ) {
+        elsif ( $hs eq "hs_warning" ) {
           $warning_health++;
           my $line = "$subsystem  $name  $status";
           push( @error_message, "$line" );

@@ -1,4 +1,4 @@
-import { SHORTCUT, UNIT } from "@xormon/common/constants/subsystemMetricsResponse.constants";
+import { SHORTCUT, UNIT } from "@const/subsystemMetricsResponse.constants";
 import { metricTypes } from '../Definitions';
 import { Color } from '@const/color.constants';
 
@@ -276,14 +276,15 @@ export class SubsystemConfigBuilder {
   }
 
   static driveErrorsMetrics() {
+    // Only TS4500 uses these; values are corrected-error counts, hence the "Corrected" labels (keys unchanged).
     return {
       read_error_max: {
         metricType: 'count',
         unit: UNIT.count,
         shortcut: SHORTCUT.count,
         metric: 'read_error_max',
-        label: 'Read Errors',
-        longLabel: 'Read Errors',
+        label: 'Corrected Read Errors',
+        longLabel: 'Corrected Read Errors',
         color: Color.metric.primary
       },
       write_error_max: {
@@ -291,8 +292,8 @@ export class SubsystemConfigBuilder {
         unit: UNIT.count,
         shortcut: SHORTCUT.count,
         metric: 'write_error_max',
-        label: 'Write Errors',
-        longLabel: 'Write Errors',
+        label: 'Corrected Write Errors',
+        longLabel: 'Corrected Write Errors',
         color: Color.metric.primary
       },
       uncorected_error_max: {

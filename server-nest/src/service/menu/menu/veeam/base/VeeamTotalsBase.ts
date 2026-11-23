@@ -1,13 +1,13 @@
 import { VeeamPage } from './VeeamPage';
-import { Box, Tab } from "@xormon/common/pageResponse.dto";
+import { Box, Tab } from "@dto/pageResponse.dto";
 import { Request } from 'express';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
 import { TabFactory, MPDefault } from '../../TabFactory';
 import { Color } from '@const/color.constants';
 import { VeeamBackupRepository } from '../repositories/VeeamBackupRepository';
 import { VeeamProtectedDataRepository } from '../repositories/VeeamProtectedDataRepository';
-import { METRIC_AGGREGATE } from '@xormon/common/constants/pageResponse.constants';
+import { METRIC_AGGREGATE } from '@const/pageResponse.constants';
 
 const HWTYPE = HwTypeKey.VEEAM;
 
@@ -46,21 +46,21 @@ export abstract class VeeamTotalsBase extends VeeamPage {
     // tabFactory.addTab("Total Capacity", [
     //   { metric: "capacity_free", color: Color.palette.green, default: MPDefault.AREA_STACKED },
     //   { metric: "capacity_used", color: Color.palette.red, default: MPDefault.AREA_STACKED }
-    // ], undefined, undefined, true);
+    // ], { setAggregated: true });
 
     tabFactory.addTab("Capacity free",
       { metric: "capacity_free", color: Color.metric.data.capacity.free, default: MPDefault.AREA_STACKED },
-      undefined, undefined, true
+      { setAggregated: true }
     );
 
     tabFactory.addTab("Capacity Used",
       { metric: "capacity_used", color: Color.metric.data.capacity.used, default: MPDefault.AREA_STACKED },
-      undefined, undefined, true
+      { setAggregated: true }
     );
 
     tabFactory.addTab("Capacity Used %",
       { metric: "capacity_used_percent", color: Color.metric.secondary, default: MPDefault.LINE },
-      undefined, undefined, true
+      { setAggregated: true }
     );
 
     return tabFactory.getTabs();
@@ -94,7 +94,7 @@ export abstract class VeeamTotalsBase extends VeeamPage {
         color: Color.veeam.job.active,
         default: MPDefault.LINE
       }
-    ], undefined, undefined, false);
+    ]);
 
     tabFactory.addTab("Transferred Data", [
       {
@@ -102,7 +102,7 @@ export abstract class VeeamTotalsBase extends VeeamPage {
         color: Color.veeam.job.transferred,
         default: MPDefault.AREA_STACKED
       }
-    ], undefined, undefined, false);
+    ]);
 
     return tabFactory.getTabs();
   }
@@ -117,22 +117,22 @@ export abstract class VeeamTotalsBase extends VeeamPage {
     // Capacity tabs
     tabFactory.addTab("Capacity free",
       { metric: "capacity_free", color: Color.metric.data.capacity.free, default: MPDefault.AREA_STACKED },
-      undefined, undefined, true
+      { setAggregated: true }
     );
 
     tabFactory.addTab("Capacity Used",
       { metric: "capacity_used", color: Color.metric.data.capacity.used, default: MPDefault.AREA_STACKED },
-      undefined, undefined, true
+      { setAggregated: true }
     );
 
     tabFactory.addTab("Capacity Used %",
       { metric: "capacity_used_percent", color: Color.metric.secondary, default: MPDefault.LINE },
-      undefined, undefined, true
+      { setAggregated: true }
     );
 
     tabFactory.addTab("Transferred Data",
       { metric: "jobs_transferred", color: Color.veeam.job.transferred, default: MPDefault.AREA_STACKED },
-      undefined, undefined, true
+      { setAggregated: true }
     );
 
     // Job status tabs
@@ -159,7 +159,7 @@ export abstract class VeeamTotalsBase extends VeeamPage {
         color: Color.veeam.job.active,
         default: MPDefault.LINE
       }
-    ], undefined, undefined, false);
+    ]);
 
     // Combine capacity tabs and job tabs
     const tabs = [...tabFactory.getTabs(), ...jobTabFactory.getTabs()];

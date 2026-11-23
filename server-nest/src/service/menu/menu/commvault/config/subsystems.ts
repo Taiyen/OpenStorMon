@@ -1,6 +1,6 @@
 import { SubsystemConfigBuilder } from '@xormon/service/metrics/class/SubsystemConfigBuilder';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { TABLE_STYLE_CLASS, UNIT_PREFIX } from '@xormon/common/constants/pageResponse.constants';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
+import { TABLE_STYLE_CLASS, UNIT_PREFIX } from '@const/pageResponse.constants';
 import { mediaAgentMetrics, storageMetrics, commvaultJobMetrics, libraryMetrics } from './metrics';
 import { Color } from '@const/color.constants';
 
@@ -27,7 +27,14 @@ const deviceConfig = {
 
 export const deviceSubsystem = new SubsystemConfigBuilder('Device')
   .withConfiguration(deviceConfig)
-  .withMetrics(storageMetrics)
+  .withMetrics({
+    ...storageMetrics,
+    jobs_running: commvaultJobMetrics.jobs_running,
+    jobs_completed: commvaultJobMetrics.jobs_completed,
+    jobs_failed: commvaultJobMetrics.jobs_failed,
+    jobs_pending: commvaultJobMetrics.jobs_pending,
+    jobs_killed: commvaultJobMetrics.jobs_killed,
+  })
   .withCustomLinks()
   .withViews({
     details: {
@@ -44,7 +51,6 @@ export const deviceSubsystem = new SubsystemConfigBuilder('Device')
       capacity: true,
     },
     graphs: [
-      // Job Activities - aggregated from all job types
       {
         label: "Job Activities",
         partialMetrics: [
@@ -53,18 +59,14 @@ export const deviceSubsystem = new SubsystemConfigBuilder('Device')
           { metric: 'jobs_killed', color: Color.metric.extended.fifth, type: 'line', aggregate: 'sum', stacked: false },
           { metric: 'jobs_pending', color: Color.metric.extended.first, type: 'line', aggregate: 'sum', stacked: false },
           { metric: 'jobs_running', color: Color.metric.secondary, type: 'line', aggregate: 'sum', stacked: false }
-        ],
-        childSubsystem: ['vmbackup', 'sqlbackup', 'oraclebackup', 'oracleracbackup', 'filesystembackup', 'exchangebackup', 'mysqlbackup', 'postgresqlbackup', 'sybasebackup', 'notesbackup', 'activedirectorybackup', 'sapbackup', 'microsoft365backup', 'hypervbackup', 'sharepointbackup', 'otherbackup']
+        ]
       },
-      // Active Jobs
       {
         label: "Active Jobs",
         partialMetrics: [
           { metric: 'jobs_running', color: Color.metric.primary, type: 'line', aggregate: 'sum', stacked: false }
-        ],
-        childSubsystem: ['vmbackup', 'sqlbackup', 'oraclebackup', 'oracleracbackup', 'filesystembackup', 'exchangebackup', 'mysqlbackup', 'postgresqlbackup', 'sybasebackup', 'notesbackup', 'activedirectorybackup', 'sapbackup', 'microsoft365backup', 'hypervbackup', 'sharepointbackup', 'otherbackup']
+        ]
       },
-      // Throughput
       {
         label: "Throughput",
         partialMetrics: [
@@ -72,7 +74,6 @@ export const deviceSubsystem = new SubsystemConfigBuilder('Device')
         ],
         childSubsystem: ['vmbackup', 'sqlbackup', 'oraclebackup', 'oracleracbackup', 'filesystembackup', 'exchangebackup', 'mysqlbackup', 'postgresqlbackup', 'sybasebackup', 'notesbackup', 'activedirectorybackup', 'sapbackup', 'microsoft365backup', 'hypervbackup', 'sharepointbackup', 'otherbackup']
       },
-      // Data Volume
       {
         label: "Data Volume",
         partialMetrics: [
@@ -80,7 +81,6 @@ export const deviceSubsystem = new SubsystemConfigBuilder('Device')
         ],
         childSubsystem: ['vmbackup', 'sqlbackup', 'oraclebackup', 'oracleracbackup', 'filesystembackup', 'exchangebackup', 'mysqlbackup', 'postgresqlbackup', 'sybasebackup', 'notesbackup', 'activedirectorybackup', 'sapbackup', 'microsoft365backup', 'hypervbackup', 'sharepointbackup', 'otherbackup']
       },
-      // Files Transferred
       {
         label: "Files Transferred",
         partialMetrics: [
@@ -88,7 +88,6 @@ export const deviceSubsystem = new SubsystemConfigBuilder('Device')
         ],
         childSubsystem: ['vmbackup', 'sqlbackup', 'oraclebackup', 'oracleracbackup', 'filesystembackup', 'exchangebackup', 'mysqlbackup', 'postgresqlbackup', 'sybasebackup', 'notesbackup', 'activedirectorybackup', 'sapbackup', 'microsoft365backup', 'hypervbackup', 'sharepointbackup', 'otherbackup']
       },
-      // File Transfer Rate
       {
         label: "File Rate",
         partialMetrics: [
@@ -96,7 +95,6 @@ export const deviceSubsystem = new SubsystemConfigBuilder('Device')
         ],
         childSubsystem: ['vmbackup', 'sqlbackup', 'oraclebackup', 'oracleracbackup', 'filesystembackup', 'exchangebackup', 'mysqlbackup', 'postgresqlbackup', 'sybasebackup', 'notesbackup', 'activedirectorybackup', 'sapbackup', 'microsoft365backup', 'hypervbackup', 'sharepointbackup', 'otherbackup']
       },
-      // Storage Capacity
       {
         label: "Storage Capacity",
         partialMetrics: [
@@ -104,8 +102,7 @@ export const deviceSubsystem = new SubsystemConfigBuilder('Device')
           { metric: 'capacity_free', color: Color.metric.data.capacity.free, type: 'area', aggregate: 'sum', stacked: true, order: 1 },
           { metric: 'size_on_disk', color: Color.metric.secondary, type: 'line', aggregate: 'sum', stacked: false, order: 3 },
           { metric: 'capacity_total', color: Color.metric.data.capacity.total, type: 'line', aggregate: 'sum', stacked: false, order: 4 }
-        ],
-        childSubsystem: ['diskstorage', 'cloudstorage', 'hyperscalestorage', 'localstorage']
+        ]
       }
 
     ]

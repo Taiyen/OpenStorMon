@@ -75,6 +75,13 @@ sub get_stats {
 
   my $pre_perf = get_data( "PERF", $db_name, $db_name, $ip, $port, $username, $password, $uuid );
 
+  # connect failed: get_data returns "err" and has already pushed the connection error to @health_status
+  unless ( ref($pre_perf) eq "HASH" ) {
+    $whole_perf{error}         = "Unable to connect to database $db_name";
+    $whole_perf{health_status} = \@health_status;
+    return \%whole_perf;
+  }
+
   #print Dumper $pre_perf;
   my $act_perf = make_perf( $pre_perf, $uuid );
   my $perf = work_counters( $act_perf, $uuid );
@@ -489,7 +496,10 @@ sub get_query_result {
 
   #warn $query;
   my $sth = $_dbh->prepare($query);
-  $sth->execute();
+  unless ( $sth and $sth->execute() ) {
+    warn "Db2 query failed: " . ( $_dbh->errstr // "unknown error" ) . "\nQuery: $query\n";
+    return \@array;
+  }
 
   while ( my $ref = $sth->fetchrow_hashref() ) {
     push( @array, $ref );

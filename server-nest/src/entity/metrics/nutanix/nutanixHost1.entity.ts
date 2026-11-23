@@ -9,6 +9,8 @@ export const NutanixHost1 = createSchema({
   name: 'metrics_nutanix_host_1',
   columns: {
     capacity_used_percent: {},
+    received: {},
+    transmitted: {},
   },
-  tmpColumns: { avg: [0, 15] },
+  tmpColumns: { avg: [2, 15] },
 });

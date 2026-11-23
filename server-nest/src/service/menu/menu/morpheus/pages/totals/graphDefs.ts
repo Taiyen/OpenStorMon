@@ -1,4 +1,4 @@
-import { METRIC_AGGREGATE } from '@xormon/common/constants/pageResponse.constants';
+import { METRIC_AGGREGATE } from '@const/pageResponse.constants';
 import { Color } from '@const/color.constants';
 import { GraphTabDef } from './MorpheusTotalsBase';
 

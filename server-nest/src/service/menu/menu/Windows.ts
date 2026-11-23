@@ -1,13 +1,12 @@
-import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE, TEXT_STYLE_CLASS, GRAPH_INTERVAL } from '@xormon/common/constants/pageResponse.constants';
+import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE, TEXT_STYLE_CLASS, GRAPH_INTERVAL } from '@const/pageResponse.constants';
 import { Color } from '@const/color.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants';
-import { MenuFolder, MenuLink, Newable } from "@xormon/common/menuResponse.dto";
-import { Page, Tab, Metric, ChartType, MetricAggregate, FourGraphBox, TextBox, MultiGraphBox, SingleGraphBox, MenuFormPageItem, GraphBaseInterval } from "@xormon/common/pageResponse.dto";
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
+import { MenuFolder, MenuLink, Newable } from "@dto/menuResponse.dto";
+import { Page, Tab, Box, TextBox, MultiGraphBox, SingleGraphBox, MenuFormPageItem, GraphBaseInterval } from "@dto/pageResponse.dto";
 import { MetricsWrapper } from "@xormon/service/metrics/MetricsWrapper";
 import { ItemPropertiesWrapper } from '@xormon/service/configuration/ItemPropertiesWrapper';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
-import { Prediction } from '@xormon/service/metrics/Prediction';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import { Heatmap } from './Heatmap';
 import { URL } from './URL';
@@ -18,6 +17,18 @@ import { Summary } from './Summary';
 import { User } from '@xormon/service/users/User';
 import { CustomTop } from './CustomTop';
 import { Advisor } from "@xormon/service/menu/menu/Advisor";
+import { ConfigurationTable } from './ConfigurationTable';
+import { Topology } from "./Topology";
+import { TabFactory, MetricWithDefault, TabOptions } from './TabFactory';
+
+function buildDayWeekMonthContent(tabFactory: TabFactory, mp: MetricWithDefault, options: TabOptions & { headerText: string; }): Box[] {
+  const { headerText, ...rest } = options;
+  return [
+    { type: BOX_TYPE.TextBox, styleClass: TEXT_STYLE_CLASS.h2, text: headerText } as TextBox,
+    tabFactory.buildBox(mp, BOX_TYPE.MultiGraphBox, [GRAPH_INTERVAL.day, GRAPH_INTERVAL.week], rest),
+    tabFactory.buildBox(mp, BOX_TYPE.SingleGraphBox, 'month', rest),
+  ];
+}
 
 export class WindowsFolder extends UniversalGroupAbstractFolder {
   hwType: string = HwTypeKey.WINDOWS;
@@ -50,8 +61,10 @@ export class WindowsRootFolder extends WindowsFolder {
     menuItems.push(new MenuLink('Heatmap', this.hwType + '/heatmap', 'heatmap'));
     menuItems.push(new MenuLink('Advisor', this.hwType + '/advisor', 'advisor'));
     menuItems.push(new MenuLink('VM TOP', this.hwType + '/vm-top', 'vm-top'));
+    menuItems.push(new MenuLink('Topology', this.hwType + '/topology', 'topology'));
 
-    menuItems.push(...await getGroupFoldersMenu(this.request, 'windows/group', 'group', WindowsGroupFolder, undefined, this.hwType));
+    const { groupItems} = await getGroupFoldersMenu(this.request, 'windows/group', 'group', WindowsGroupFolder, undefined, this.hwType);
+    menuItems.push(...groupItems);
 
     let domains = await this.objectItemsRepository.findBy({
       hw_type: this.hwType,
@@ -140,7 +153,6 @@ export class WindowsGroupFolder extends WindowsFolder {
 
 export class WindowsGrouptotalsPage extends WindowsPage {
   async getPage() {
-    const tabs: Tab[] = [];
     const serverIds = (await this.groupItemsRepository.find({
       where: {
         server_group_id: this.itemId,
@@ -152,84 +164,15 @@ export class WindowsGrouptotalsPage extends WindowsPage {
       }
     })).map(item => item.item_id);
 
-    tabs.push({
-      title: 'CPU',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('server', 'cpu_usage')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used),
-          ],
-          uuids: serverIds,
-          aggregated: true,
-          withoutDeleted: true,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'CPU %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('server', 'cpu_usage_perc')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used)
-          ],
-          uuids: serverIds,
-          aggregated: true,
-          withoutDeleted: true,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Memory Used %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('server', 'memory_percent')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.memory.used)
-          ],
-          uuids: serverIds,
-          aggregated: true,
-          withoutDeleted: true,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Memory Used',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('server', 'used_bytes')
-              .getGraph(CHART_TYPE.area, true, 0, Color.metric.memory.used)
-          ],
-          uuids: serverIds,
-          aggregated: true,
-          withoutDeleted: true,
-        } as FourGraphBox
-      ],
-    });
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.WINDOWS, 'server', serverIds);
 
-    tabs.push({
-      title: 'Memory Free',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('server', 'avail_m_bytes')
-              .getGraph(CHART_TYPE.area, true, 2, Color.metric.memory.free),
-          ],
-          uuids: serverIds,
-          aggregated: true,
-          withoutDeleted: true,
-        } as FourGraphBox
-      ],
-    });
+    tabFactory.addTab('CPU', { metric: 'cpu_usage', order: 0, color: Color.metric.cpu.used }, { setAggregated: true, withoutDeleted: true });
+    tabFactory.addTab('CPU %', { metric: 'cpu_usage_perc', order: 0, color: Color.metric.cpu.used }, { setAggregated: true, withoutDeleted: true });
+    tabFactory.addTab('Memory Used %', { metric: 'memory_percent', order: 0, color: Color.metric.memory.used }, { setAggregated: true, withoutDeleted: true });
+    tabFactory.addTab('Memory Used', { metric: 'used_bytes', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.memory.used }, { setAggregated: true, withoutDeleted: true });
+    tabFactory.addTab('Memory Free', { metric: 'avail_m_bytes', type: CHART_TYPE.area, stacked: true, order: 2, color: Color.metric.memory.free }, { setAggregated: true, withoutDeleted: true });
 
-    this.page = new Page("Windows Server Group Totals", tabs);
+    this.page = new Page("Windows Server Group Totals", tabFactory.getTabs());
     return this.page;
   }
 }
@@ -491,87 +434,27 @@ export class WindowsStoragePage extends WindowsPage {
     });
     let title = 'Storage ' + (item !== null ? item.label : this.itemId);
 
-    let tabs: Tab[] = [];
-    tabs.push({
-      title: 'Capacity',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('fixed_disk', 'Size')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.capacity.available),
-            new WindowsMetrics.Metric('fixed_disk', 'UsedSpace')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.data.capacity.used),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Used %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('fixed_disk', 'disk_percent_used')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.capacity.used),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Data',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('fixed_disk', 'DiskReadBytesPersec')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.throughput.read),
-            new WindowsMetrics.Metric('fixed_disk', 'DiskWriteBytesPerse')
-              .getGraph(CHART_TYPE.line, false, -1, Color.metric.data.throughput.write)
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'IO',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('fixed_disk', 'DiskReadsPersec')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.iops.read),
-            new WindowsMetrics.Metric('fixed_disk', 'DiskWritesPersec')
-              .getGraph(CHART_TYPE.line, false, -1, Color.metric.iops.write)
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Latency',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('fixed_disk', 'AvgDisksecPerRead')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.latency.read),
-            new WindowsMetrics.Metric('fixed_disk', 'AvgDisksecPerWrite')
-              .getGraph(CHART_TYPE.line, false, -1, Color.metric.data.latency.write)
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.WINDOWS, this.subsystem, [this.itemId]);
 
-    const page = new Page(title, tabs);
+    tabFactory.addTab('Capacity', [
+      { metric: 'Size', order: 1, color: Color.metric.data.capacity.available },
+      { metric: 'UsedSpace', order: 0, color: Color.metric.primary },
+    ]);
+    tabFactory.addTab('Used %', { metric: 'disk_percent_used', order: 1, color: Color.metric.primary });
+    tabFactory.addTab('Data', [
+      { metric: 'DiskReadBytesPersec', order: 1, color: Color.metric.data.throughput.read },
+      { metric: 'DiskWriteBytesPerse', order: -1, color: Color.metric.data.throughput.write },
+    ]);
+    tabFactory.addTab('IO', [
+      { metric: 'DiskReadsPersec', order: 1, color: Color.metric.iops.read },
+      { metric: 'DiskWritesPersec', order: -1, color: Color.metric.iops.write },
+    ]);
+    tabFactory.addTab('Latency', [
+      { metric: 'AvgDisksecPerRead', order: 1, color: Color.metric.data.latency.read },
+      { metric: 'AvgDisksecPerWrite', order: -1, color: Color.metric.data.latency.write },
+    ]);
+
+    const page = new Page(title, tabFactory.getTabs());
     return page;
   }
 }
@@ -592,98 +475,29 @@ export class WindowsVmPage extends WindowsPage {
     if (summary) {
       tabs.push(summary);
     }
-    tabs.push({
-      title: 'CPU',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('vm', 'cpu_utilization_cores')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used),
-            new WindowsMetrics.Metric('vm', 'vmCPU')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.cpu.available)
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'CPU %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('vm', 'cpu_usage_perc')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used)
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Memory',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('vm', 'memory_total')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.memory.total),
-            new WindowsMetrics.Metric('vm', 'memory_used')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.memory.used),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Memory %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('vm', 'memory_usage_perc')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.memory.used)
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Disk',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('vm', 'disk_read_bytes_persec')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.throughput.read),
-            new WindowsMetrics.Metric('vm', 'disk_write_bytes_persec')
-              .getGraph(CHART_TYPE.line, false, -1, Color.metric.data.throughput.write)
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'LAN',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('vm', 'bytes_received_persec')
-              .getGraph(CHART_TYPE.line, false, -1, Color.metric.network.throughput.read),
-            new WindowsMetrics.Metric('vm', 'bytes_sent_persec')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.network.throughput.write)
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.WINDOWS, this.subsystem, [this.itemId]);
+
+    tabFactory.addTab('CPU', [
+      { metric: 'cpu_utilization_cores', order: 0, color: Color.metric.primary },
+      { metric: 'vmCPU', order: 1, color: Color.metric.cpu.available },
+    ]);
+    tabFactory.addTab('CPU %', { metric: 'cpu_usage_perc', order: 0, color: Color.metric.primary });
+    tabFactory.addTab('Memory', [
+      { metric: 'memory_total', order: 0, color: Color.metric.memory.total },
+      { metric: 'memory_used', order: 1, color: Color.metric.primary },
+    ]);
+    tabFactory.addTab('Memory %', { metric: 'memory_usage_perc', order: 0, color: Color.metric.memory.used });
+    tabFactory.addTab('Disk', [
+      { metric: 'disk_read_bytes_persec', order: 1, color: Color.metric.data.throughput.read },
+      { metric: 'disk_write_bytes_persec', order: -1, color: Color.metric.data.throughput.write },
+    ]);
+    tabFactory.addTab('LAN', [
+      { metric: 'bytes_received_persec', order: -1, color: Color.metric.network.throughput.read },
+      { metric: 'bytes_sent_persec', order: 1, color: Color.metric.network.throughput.write },
+    ]);
+
+    tabs.push(...tabFactory.getTabs());
 
     const page = new Page(title, tabs);
     return page;
@@ -725,24 +539,12 @@ export class WindowsClusterPage extends WindowsPage {
       }
     }
 
-    let tabs: Tab[] = [];
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.WINDOWS, this.subsystem, [this.itemId]);
 
-    tabs.push({
-      title: 'CPU',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('cluster', 'cpu_usage')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.used),
-            new WindowsMetrics.Metric('cluster', 'vCPU')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.cpu.available)
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('CPU', [
+      { metric: 'cpu_usage', order: 0, color: Color.metric.cpu.used },
+      { metric: 'vCPU', order: 0, color: Color.metric.cpu.available },
+    ]);
 
     let vms = await this.objectItemsRepository.find({
       where: {
@@ -756,52 +558,18 @@ export class WindowsClusterPage extends WindowsPage {
         parents: true
       }
     });
-    tabs.push({
-      title: 'VM aggregated',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('vm', 'cpu_utilization_cores')
-              .getAggrGraph(CHART_TYPE.area, true, 0)
-          ],
-          uuids: vms.map(item => item.item_id),
-          aggregated: true,
-        } as FourGraphBox
-      ],
-    });
-    tabs.push({
-      title: 'Memory',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('cluster', 'used_bytes')
-              .getGraph(CHART_TYPE.area, true, 0, Color.metric.memory.used),
-            new WindowsMetrics.Metric('cluster', 'cache_bytes')
-              .getGraph(CHART_TYPE.area, true, 1, Color.metric.memory.cache),
-            new WindowsMetrics.Metric('cluster', 'avail_m_bytes')
-              .getGraph(CHART_TYPE.area, true, 2, Color.metric.memory.available),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Memory %',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('cluster', 'memory_percent')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.memory.used)
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.setSubsystem('vm');
+    tabFactory.setItems(vms.map(item => item.item_id));
+    tabFactory.addTab('VM aggregated', { metric: 'cpu_utilization_cores', type: CHART_TYPE.area, stacked: true, order: 0 }, { setAggregated: true });
+
+    tabFactory.setSubsystem('cluster');
+    tabFactory.setItems([this.itemId]);
+    tabFactory.addTab('Memory', [
+      { metric: 'used_bytes', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.memory.used },
+      { metric: 'cache_bytes', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.memory.cache },
+      { metric: 'avail_m_bytes', type: CHART_TYPE.area, stacked: true, order: 2, color: Color.metric.memory.free },
+    ]);
+    tabFactory.addTab('Memory %', { metric: 'memory_percent', order: 0, color: Color.metric.memory.used });
 
     let servers = await this.objectItemsRepository.find({
       where: {
@@ -816,20 +584,9 @@ export class WindowsClusterPage extends WindowsPage {
       }
     });
 
-    tabs.push({
-      title: 'Nodes',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('server', 'cpu_usage')
-              .getAggrGraph(CHART_TYPE.line, false, 0, METRIC_AGGREGATE.items)
-          ],
-          uuids: servers.map(server => server.item_id),
-          aggregated: true,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.setSubsystem('server');
+    tabFactory.setItems(servers.map(server => server.item_id));
+    tabFactory.addTab('Nodes', { metric: 'cpu_usage', order: 0, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true });
 
     // S2D Magic
     const s2dcluster = await this.objectItemsRepository.findOne({
@@ -845,84 +602,34 @@ export class WindowsClusterPage extends WindowsPage {
     });
 
     if (s2dcluster) {
-      tabs.push({
-        title: 'IO',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new WindowsMetrics.Metric('s2d_cluster', 'read_io')
-                .getGraph(CHART_TYPE.line, false, 1, Color.metric.iops.read),
-              new WindowsMetrics.Metric('s2d_cluster', 'write_io')
-                .getGraph(CHART_TYPE.line, false, -1, Color.metric.iops.write),
-            ],
-            uuids: [s2dcluster.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
-      tabs.push({
-        title: 'Data',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new WindowsMetrics.Metric('s2d_cluster', 'read')
-                .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.throughput.read),
-              new WindowsMetrics.Metric('s2d_cluster', 'write')
-                .getGraph(CHART_TYPE.line, false, -1, Color.metric.data.throughput.write),
-            ],
-            uuids: [s2dcluster.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
-      tabs.push({
-        title: 'Latency',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new WindowsMetrics.Metric('s2d_cluster', 'resp_t_r')
-                .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.latency.read),
-              new WindowsMetrics.Metric('s2d_cluster', 'resp_t_w')
-                .getGraph(CHART_TYPE.line, false, -1, Color.metric.data.latency.write),
-            ],
-            uuids: [s2dcluster.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
-      tabs.push({
-        title: 'Capacity',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new WindowsMetrics.Metric('s2d_cluster', 'capacity_used')
-                .getGraph(CHART_TYPE.area, true, 0, Color.metric.data.capacity.used),
-              new WindowsMetrics.Metric('s2d_cluster', 'capacity_free')
-                .getGraph(CHART_TYPE.area, true, 1, Color.metric.data.capacity.free),
-              new WindowsMetrics.Metric('s2d_cluster', 'capacity_total')
-                .getGraph(CHART_TYPE.line, false, 2, Color.metric.data.capacity.total),
-            ],
-            uuids: [s2dcluster.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.setSubsystem('s2d_cluster');
+      tabFactory.setItems([s2dcluster.item_id]);
+      tabFactory.addTab('IO', [
+        { metric: 'read_io', order: 1, color: Color.metric.iops.read },
+        { metric: 'write_io', order: -1, color: Color.metric.iops.write },
+      ]);
+      tabFactory.addTab('Data', [
+        { metric: 'read', order: 1, color: Color.metric.data.throughput.read },
+        { metric: 'write', order: -1, color: Color.metric.data.throughput.write },
+      ]);
+      tabFactory.addTab('Latency', [
+        { metric: 'resp_t_r', order: 1, color: Color.metric.data.latency.read },
+        { metric: 'resp_t_w', order: -1, color: Color.metric.data.latency.write },
+      ]);
+      tabFactory.addTab('Capacity', [
+        { metric: 'capacity_used', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.data.capacity.used },
+        { metric: 'capacity_free', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.data.capacity.free },
+        { metric: 'capacity_total', order: 2, color: Color.metric.data.capacity.total },
+      ]);
     }
 
     if (itemProperties) {
-      tabs.push({
-        title: 'Configuration',
-        content: [
-          nodesTable.generateBox(),
-        ],
-      });
+      tabFactory.addContentTab('Configuration', [
+        nodesTable.generateBox(),
+      ]);
     }
 
-    const page = new Page(title, tabs);
+    const page = new Page(title, tabFactory.getTabs());
     return page;
   }
 }
@@ -948,91 +655,22 @@ export class WindowsServerPage extends WindowsPage {
     const metricsWrapper = await (new MetricsWrapper(['vCPU'], [this.itemId])).getLastDailyValuesFromTable();
     const maxCpuCore = metricsWrapper[this.itemId]?.['vCPU'];
 
-    tabs.push({
-      title: 'CPU',
-      content: [],
-      subTabs: [{
-        title: 'CPU',
-        tabId: 'cpu',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new WindowsMetrics.Metric('server', 'cpu_usage')
-                .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-              new WindowsMetrics.Metric('server', 'vCPU')
-                .getGraph(CHART_TYPE.line, false, 1, Color.metric.cpu.available)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-          await Prediction.generatePredictionBox({
-            item_id: this.itemId,
-            metric: new WindowsMetrics.Metric('server', 'cpu_usage').getGraph(CHART_TYPE.line, false, 0, Color.palette.redDark),
-            other_metrics: [],
-            frequency: '6h',
-            command: 'predict_cpu',
-            interval: 'year',
-            max: maxCpuCore,
-          }),
-          await Prediction.generatePredictionBox({
-            item_id: this.itemId,
-            metric: new WindowsMetrics.Metric('server', 'cpu_usage').getGraph(CHART_TYPE.line, false, 0, Color.palette.redDark),
-            other_metrics: [],
-            frequency: '5m',
-            command: 'predict_cpu',
-            interval: 'month',
-            max: maxCpuCore,
-          }),
-        ],
-      }, {
-        title: 'CPU %',
-        tabId: 'cpu-percent',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new WindowsMetrics.Metric('server', 'cpu_usage_perc')
-                .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      }, {
-        title: 'CPU queue',
-        tabId: 'cpu-queue',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new WindowsMetrics.Metric('server', 'ProcessorQueueLength')
-                .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      }]
-    });
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.WINDOWS, this.subsystem, [this.itemId]);
 
-    tabs.push({
-      title: 'Process',
-      tabId: 'process',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('server', 'processes')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary),
-            new WindowsMetrics.Metric('server', 'threads')
-              .getGraph(CHART_TYPE.line, false, 0, Color.metric.secondary),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    await tabFactory.addSubtabWithPredictions('CPU', 'cpu', 'CPU', [
+      { metric: 'cpu_usage', order: 0, color: Color.metric.primary },
+      { metric: 'vCPU', order: 1, color: Color.metric.cpu.available },
+    ], [
+      { metric: 'cpu_usage', color: Color.palette.redDark, frequency: '20m', command: 'predict_cpu', interval: 'month', max: maxCpuCore },
+      { metric: 'cpu_usage', color: Color.palette.redDark, frequency: '6h', command: 'predict_cpu', interval: 'year', max: maxCpuCore },
+    ]);
+    tabFactory.addSubtab('CPU', 'cpu-percent', 'CPU %', { metric: 'cpu_usage_perc', order: 0, color: Color.metric.primary });
+    tabFactory.addSubtab('CPU', 'cpu-queue', 'CPU queue', { metric: 'ProcessorQueueLength', order: 0, color: Color.metric.primary });
+
+    tabFactory.addTab('Process', [
+      { metric: 'processes', order: 0, color: Color.metric.primary },
+      { metric: 'threads', order: 0, color: Color.metric.secondary },
+    ], { tabId: 'process' });
 
     let jobs = await this.objectItemsRepository.find({
       where: {
@@ -1051,321 +689,177 @@ export class WindowsServerPage extends WindowsPage {
     const jobUsers = await ItemPropertiesWrapper.getProperty(jobs.map(job => job.item_id), 'user');
 
     if (jobs.length >= 1) {
-      tabs.push({
-        title: 'Job',
-        content: [],
-        subTabs: [
-          {
-            title: 'CPU',
-            tabId: 'job-cpu',
-            content: [
-              {
-                type: BOX_TYPE.TextBox,
-                styleClass: TEXT_STYLE_CLASS.h2,
-                text: "JOB CPU"
-              } as TextBox,
-              {
-                type: BOX_TYPE.MultiGraphBox,
-                graphs: [
-                  {
-                    metrics: [
-                      new WindowsMetrics.Metric('job', 'time_difference')
-                        .getAggrGraph(CHART_TYPE.area, true, 1)
-                    ],
-                    uuids: jobs.map(job => job.item_id),
-                    aggregated: true,
-                    interval: GRAPH_INTERVAL.day,
-                    label: 'PID',
-                    properties: [
-                      {
-                        label: "User",
-                        values: jobUsers
-                      },
-                      {
-                        label: "Command",
-                        values: jobCommands
-                      }
-                    ]
-                  },
-                  {
-                    metrics: [
-                      new WindowsMetrics.Metric('job', 'time_difference')
-                        .getAggrGraph(CHART_TYPE.area, true, 1)
-                    ],
-                    uuids: jobs.map(job => job.item_id),
-                    aggregated: true,
-                    interval: GRAPH_INTERVAL.week,
-                    label: 'PID',
-                    properties: [
-                      {
-                        label: "User",
-                        values: jobUsers
-                      },
-                      {
-                        label: "Command",
-                        values: jobCommands
-                      }
-                    ]
-                  },
-                ],
-              } as MultiGraphBox<GraphBaseInterval>,
-              {
-                type: BOX_TYPE.SingleGraphBox,
-                metrics: [
-                  new WindowsMetrics.Metric('job', 'time_difference')
-                    .getAggrGraph(CHART_TYPE.area, true, 1)
-                ],
-                uuids: jobs.map(job => job.item_id),
-                aggregated: true,
-                interval: GRAPH_INTERVAL.month,
-                label: 'PID',
-                properties: [
-                  {
-                    label: "User",
-                    values: jobUsers
-                  },
-                  {
-                    label: "Command",
-                    values: jobCommands
-                  }
-                ]
-              } as SingleGraphBox
-            ],
-          },
-          {
-            title: 'Memory',
-            tabId: 'job-mem',
-            content: [
-              {
-                type: BOX_TYPE.TextBox,
-                styleClass: TEXT_STYLE_CLASS.h2,
-                text: "JOB MEM"
-              } as TextBox,
-              {
-                type: BOX_TYPE.MultiGraphBox,
-                graphs: [
-                  {
-                    metrics: [
-                      new WindowsMetrics.Metric('job', 'rss')
-                        .getAggrGraph(CHART_TYPE.area, true, 1)
-                    ],
-                    uuids: jobs.map(job => job.item_id),
-                    aggregated: true,
-                    interval: GRAPH_INTERVAL.day,
-                    label: 'PID',
-                    properties: [
-                      {
-                        label: "User",
-                        values: jobUsers
-                      },
-                      {
-                        label: "Command",
-                        values: jobCommands
-                      }
-                    ]
-                  },
-                  {
-                    metrics: [
-                      new WindowsMetrics.Metric('job', 'rss')
-                        .getAggrGraph(CHART_TYPE.area, true, 1)
-                    ],
-                    uuids: jobs.map(job => job.item_id),
-                    aggregated: true,
-                    interval: GRAPH_INTERVAL.week,
-                    label: 'PID',
-                    properties: [
-                      {
-                        label: "User",
-                        values: jobUsers
-                      },
-                      {
-                        label: "Command",
-                        values: jobCommands
-                      }
-                    ]
-                  },
-                ],
-              } as MultiGraphBox<GraphBaseInterval>,
-              {
-                type: BOX_TYPE.SingleGraphBox,
-                metrics: [
-                  new WindowsMetrics.Metric('job', 'rss')
-                    .getAggrGraph(CHART_TYPE.area, true, 1)
-                ],
-                uuids: jobs.map(job => job.item_id),
-                aggregated: true,
-                interval: GRAPH_INTERVAL.month,
-                label: 'PID',
-                properties: [
-                  {
-                    label: "User",
-                    values: jobUsers
-                  },
-                  {
-                    label: "Command",
-                    values: jobCommands
-                  }
-                ]
-              } as SingleGraphBox,
-            ]
-          }
-        ]
-      });
+      const jobIds = jobs.map(job => job.item_id);
+      const jobProperties = [
+        { label: "User", values: jobUsers },
+        { label: "Command", values: jobCommands },
+      ];
+
+      tabFactory.setSubsystem('job');
+      tabFactory.setItems(jobIds);
+
+      tabFactory.addContentSubtab('Job', 'job-cpu', 'CPU', buildDayWeekMonthContent(
+        tabFactory, { metric: 'time_difference', type: CHART_TYPE.area, stacked: true, order: 1 },
+        { setAggregated: true, label: 'PID', properties: jobProperties, headerText: 'JOB CPU' },
+      ));
+      tabFactory.addContentSubtab('Job', 'job-mem', 'Memory', buildDayWeekMonthContent(
+        tabFactory, { metric: 'rss', type: CHART_TYPE.area, stacked: true, order: 1 },
+        { setAggregated: true, label: 'PID', properties: jobProperties, headerText: 'JOB MEM' },
+      ));
+
+      tabFactory.setSubsystem(this.subsystem);
+      tabFactory.setItems([this.itemId]);
     }
 
-    let licenceTable;
-    let itemPropertiesL;
-    const itemPropertiesMax = await this.itemPropertiesRepository.findOne({ where: { item_id: this.itemId, property_name: 'LICENCE_MAX' } });
-    if (itemPropertiesMax) {
-      itemPropertiesL = await this.itemPropertiesRepository.findOne({ where: { item_id: this.itemId, property_name: 'LICENCE_MAX' } });
-      // console.log("moje",itemPropertiesL)
-      // LICENCE header
-      licenceTable = this.table()
-        .addHeader({ value: 'InstanceID' })
-        .addHeader({ value: 'OS' })
-        .addHeader({ value: 'OS-version' })
-        .addHeader({ value: 'LastBoot' })
-        .addHeader({ value: 'License' })
-        .addHeader({ value: 'Cores' })
-        .addHeader({ value: 'Min_MacAddress' })
-        .addHeader({ value: 'Max_MacAddress' })
-        .addHeader({ value: 'Min_WWPNAddress' })
-        .addHeader({ value: 'Max_WWPNAddress' })
-        .addHeader({ value: 'Numa_Spanning_Enabled' })
-        .addHeader({ value: 'IdentifyingNumber' });
-      if (itemPropertiesL) {
-        let licenceLines: { [item_id: string]: { InstanceID: string; OS: string; OS_version: string; LastBoot: string; License: string; Cores: string; Min_MacAddress: string; Max_MacAddress: string; Min_WWPNAddress: string; Max_WWPNAddress: string; Numa_Spanning_Enabled: string; IdentifyingNumber: string; }; } = JSON.parse(itemPropertiesL.property_value);
-        for (const itemId in licenceLines) {
-          const line = licenceLines[itemId];
-          licenceTable.addRow([
-            { order: 0, value: line.InstanceID },
-            { order: 1, value: line.OS },
-            { order: 2, value: line.OS_version },
-            { order: 3, value: line.LastBoot },
-            { order: 4, value: line.License },
-            { order: 5, value: line.Cores },
-            { order: 6, value: line.Min_MacAddress },
-            { order: 7, value: line.Max_MacAddress },
-            { order: 8, value: line.Min_WWPNAddress },
-            { order: 9, value: line.Max_WWPNAddress },
-            { order: 10, value: line.Numa_Spanning_Enabled },
-            { order: 11, value: line.IdentifyingNumber },
-          ]);
-        }
-      }
-    }
-    else {
-      itemPropertiesL = await this.itemPropertiesRepository.findOne({ where: { item_id: this.itemId, property_name: 'LICENCE' } });
-      // console.log("moje",itemPropertiesL)
-      // LICENCE header
-      licenceTable = this.table()
-        .addHeader({ value: 'InstanceID' })
-        .addHeader({ value: 'OS' })
-        .addHeader({ value: 'OS-version' })
-        .addHeader({ value: 'LastBoot' })
-        .addHeader({ value: 'License' })
-        .addHeader({ value: 'Cores' })
-        .addHeader({ value: 'Log.processors' })
-        .addHeader({ value: 'Proc.status' })
-        .addHeader({ value: 'IdentifyingNumber' });
-      if (itemPropertiesL) {
-        let licenceLines: { [item_id: string]: { InstanceID: string; OS: string; OS_version: string; LastBoot: string; License: string; Cores: string; Log_processors: string; Proc_status: string; IdentifyingNumber: string; }; } = JSON.parse(itemPropertiesL.property_value);
-        for (const itemId in licenceLines) {
-          const line = licenceLines[itemId];
-          licenceTable.addRow([
-            { order: 0, value: line.InstanceID },
-            { order: 1, value: line.OS },
-            { order: 2, value: line.OS_version },
-            { order: 3, value: line.LastBoot },
-            { order: 4, value: line.License },
-            { order: 5, value: line.Cores },
-            { order: 6, value: line.Log_processors },
-            { order: 7, value: line.Proc_status },
-            { order: 8, value: line.IdentifyingNumber },
-          ]);
-        }
-      }
-    }
-    const itemProperties = await this.itemPropertiesRepository.findOne({ where: { item_id: this.itemId, property_name: 'ADAPTERS' } });
-    // console.log("moje",itemProperties)
-    // ADAPTERS header
-    let adaptersTable = this.table()
-      .addHeader({ value: 'Description' })
-      .addHeader({ value: 'DHCPServer' })
-      .addHeader({ value: 'DNSHostName' })
-      .addHeader({ value: 'IPAddress' })
-      .addHeader({ value: 'MACAddress' })
-      .addHeader({ value: 'ServiceName' })
-      .addHeader({ value: 'SettingID' });
-    if (itemProperties) {
-      let adaptersLines: { [item_id: string]: { Description: string; DHCPServer: string; DNSHostName: string; IPAddress: string; MACAddress: string; ServiceName: string; SettingID: string; }; } = JSON.parse(itemProperties.property_value);
-      for (const itemId in adaptersLines) {
-        const line = adaptersLines[itemId];
-        adaptersTable.addRow([
-          { order: 0, value: line.Description },
-          { order: 1, value: line.DHCPServer },
-          { order: 2, value: line.DNSHostName },
-          { order: 3, value: line.IPAddress },
-          { order: 4, value: line.MACAddress },
-          { order: 5, value: line.ServiceName },
-          { order: 6, value: line.SettingID },
-        ]);
-      }
-    }
-    const itemPropertiesV = await this.itemPropertiesRepository.findOne({ where: { item_id: this.itemId, property_name: 'VM_CONF' } });
-    // console.log("moje",itemPropertiesV)
-    // VM_CONF header
-    let vm_confTable = this.table()
-      .addHeader({ value: 'VM' })
-      .addHeader({ value: 'vCPU' })
-      .addHeader({ value: 'Reservation' })
-      .addHeader({ value: 'Max_Limit' })
-      .addHeader({ value: 'Weight' })
-      .addHeader({ value: 'Enabled_state_or_Uptime' })
-      .addHeader({ value: 'HeartBeat' })
-      .addHeader({ value: 'MacAddr' })
-      .addHeader({ value: 'DynamicMem' })
-      .addHeader({ value: 'TimeSync' })
-      .addHeader({ value: 'Vss_Status' });
-    if (itemPropertiesV) {
-      let vm_confLines: { [item_id: string]: { VM: string; vCPU: string; Reservation: string; Max_Limit: string; Weight: string; Enabled_state_or_Uptime: string; HeartBeat: string, MacAddr: string, DynamicMem: string, TimeSync: string, Vss_Status: string; }; } = JSON.parse(itemPropertiesV.property_value);
-      for (const itemId in vm_confLines) {
-        const line = vm_confLines[itemId];
-        vm_confTable.addRow([
-          { order: 0, value: line.VM },
-          { order: 1, value: line.vCPU },
-          { order: 2, value: line.Reservation },
-          { order: 3, value: line.Max_Limit },
-          { order: 4, value: line.Weight },
-          { order: 5, value: line.Enabled_state_or_Uptime },
-          { order: 6, value: line.HeartBeat },
-          { order: 6, value: line.MacAddr },
-          { order: 6, value: line.DynamicMem },
-          { order: 6, value: line.TimeSync },
-          { order: 6, value: line.Vss_Status },
-        ]);
-      }
-    }
-    const itemPropertiesD = await this.itemPropertiesRepository.findOne({ where: { item_id: this.itemId, property_name: 'VM_VHD_CONF' } });
-    // console.log("moje",itemPropertiesD)
-    // VM_VHD_CONF header
-    let vm_vhd_confTable = this.table()
-      .addHeader({ value: 'VM' })
-      .addHeader({ value: 'Controller' })
-      .addHeader({ value: 'Location' })
-      .addHeader({ value: 'Path' });
-    if (itemPropertiesV) {
-      let vm_vhd_confLines: { [item_id: string]: { VM: string; Controller: string; Location: string; Path: string; }; } = JSON.parse(itemPropertiesD.property_value);
-      for (const itemId in vm_vhd_confLines) {
-        const line = vm_vhd_confLines[itemId];
-        vm_vhd_confTable.addRow([
-          { order: 0, value: line.VM },
-          { order: 1, value: line.Controller },
-          { order: 2, value: line.Location },
-          { order: 3, value: line.Path },
-        ]);
-      }
-    }
+//    let licenceTable;
+//    let itemPropertiesL;
+//    const itemPropertiesMax = await this.itemPropertiesRepository.findOne({ where: { item_id: this.itemId, property_name: 'LICENCE_MAX' } });
+//    if (itemPropertiesMax) {
+//      itemPropertiesL = await this.itemPropertiesRepository.findOne({ where: { item_id: this.itemId, property_name: 'LICENCE_MAX' } });
+//      // console.log("moje",itemPropertiesL)
+//      // LICENCE header
+//      licenceTable = this.table()
+//        .addHeader({ value: 'Server' })
+//        .addHeader({ value: 'OS' })
+//        .addHeader({ value: 'OS version' })
+//        .addHeader({ value: 'Last Boot' })
+//        .addHeader({ value: 'License' })
+//        .addHeader({ value: 'Cores' })
+//		.addHeader({ value: 'WWPN Address' })
+//        .addHeader({ value: 'Numa Spanning Enabled' })
+//        .addHeader({ value: 'Identifying Number' });
+//      if (itemPropertiesL) {
+//        let licenceLines: { [item_id: string]: { InstanceID: string; OS: string; OS_version: string; LastBoot: string; License: string; Cores: string; CurrentWWNN: string; Numa_Spanning_Enabled: string; IdentifyingNumber: string; }; } = JSON.parse(itemPropertiesL.property_value);
+//        for (const itemId in licenceLines) {
+//          const line = licenceLines[itemId];
+//          licenceTable.addRow([
+//            { order: 0, value: line.InstanceID },
+//            { order: 1, value: line.OS },
+//            { order: 2, value: line.OS_version },
+//            { order: 3, value: line.LastBoot },
+//            { order: 4, value: line.License },
+//            { order: 5, value: line.Cores },
+//            { order: 6, value: line.CurrentWWNN },
+//            { order: 7, value: line.Numa_Spanning_Enabled },
+//            { order: 8, value: line.IdentifyingNumber },
+//          ]);
+//        }
+//      }
+//    }
+//    else {
+//      itemPropertiesL = await this.itemPropertiesRepository.findOne({ where: { item_id: this.itemId, property_name: 'LICENCE' } });
+//      // console.log("moje",itemPropertiesL)
+//      // LICENCE header
+//      licenceTable = this.table()
+//        .addHeader({ value: 'Server' })
+//        .addHeader({ value: 'OS' })
+//        .addHeader({ value: 'OS version' })
+//        .addHeader({ value: 'Last Boot' })
+//        .addHeader({ value: 'License' })
+//        .addHeader({ value: 'Cores' })
+//        .addHeader({ value: 'Log.processors' })
+//        .addHeader({ value: 'Proc.status ' })
+//        .addHeader({ value: 'IdentifyingNumber' });
+//      if (itemPropertiesL) {
+//        let licenceLines: { [item_id: string]: { InstanceID: string; OS: string; OS_version: string; LastBoot: string; License: string; Cores: string; Log_processors: string; Proc_status: string; IdentifyingNumber: string; }; } = JSON.parse(itemPropertiesL.property_value);
+//        for (const itemId in licenceLines) {
+//          const line = licenceLines[itemId];
+//          licenceTable.addRow([
+//            { order: 0, value: line.InstanceID },
+//            { order: 1, value: line.OS },
+//            { order: 2, value: line.OS_version },
+//            { order: 3, value: line.LastBoot },
+//            { order: 4, value: line.License },
+//            { order: 5, value: line.Cores },
+//            { order: 6, value: line.Log_processors },
+//            { order: 7, value: line.Proc_status },
+//            { order: 8, value: line.IdentifyingNumber },
+//          ]);
+//        }
+//      }
+//    }
+//    const itemProperties = await this.itemPropertiesRepository.findOne({ where: { item_id: this.itemId, property_name: 'ADAPTERS' } });
+//    // console.log("moje",itemProperties)
+//    // ADAPTERS header
+//    let adaptersTable = this.table()
+//      .addHeader({ value: 'Description' })
+//      .addHeader({ value: 'DHCP Server' })
+//      .addHeader({ value: 'DNS Host Name' })
+//      .addHeader({ value: 'IP Address' })
+//      .addHeader({ value: 'MAC Address' })
+//      .addHeader({ value: 'Service Name' });
+//    if (itemProperties) {
+//      let adaptersLines: { [item_id: string]: { Description: string; DHCPServer: string; DNSHostName: string; IPAddress: string; MACAddress: string; ServiceName: string; }; } = JSON.parse(itemProperties.property_value);
+//      for (const itemId in adaptersLines) {
+//        const line = adaptersLines[itemId];
+//        adaptersTable.addRow([
+//          { order: 0, value: line.Description },
+//          { order: 1, value: line.DHCPServer },
+//          { order: 2, value: line.DNSHostName },
+//          { order: 3, value: line.IPAddress },
+//          { order: 4, value: line.MACAddress },
+//          { order: 5, value: line.ServiceName },
+//        ]);
+//      }
+//    }
+//    const itemPropertiesV = await this.itemPropertiesRepository.findOne({ where: { item_id: this.itemId, property_name: 'VM_CONF' } });
+//    // console.log("moje",itemPropertiesV)
+//    // VM_CONF header
+//    let vm_confTable = this.table()
+//      .addHeader({ value: 'VM' })
+//      .addHeader({ value: 'vCPU' })
+//      .addHeader({ value: 'Reservation' })
+//      .addHeader({ value: 'Max Limit' })
+//      .addHeader({ value: 'Weight' })
+//      .addHeader({ value: 'Enabled state or Uptime' })
+//      .addHeader({ value: 'Heart Beat' })
+//      .addHeader({ value: 'Mac Address' })
+//      .addHeader({ value: 'Dynamic Mem' })
+//      .addHeader({ value: 'Memory' })
+//      .addHeader({ value: 'Time Sync' })
+//      .addHeader({ value: 'Vss Status' });
+//    if (itemPropertiesV) {
+//      let vm_confLines: { [item_id: string]: { VM: string; vCPU: string; Reservation: string; Max_Limit: string; Weight: string; Enabled_state_or_Uptime: string; HeartBeat: string, MacAddr: string, DynamicMem: string, Memory: string, TimeSync: string, Vss_Status: string; }; } = JSON.parse(itemPropertiesV.property_value);
+//      for (const itemId in vm_confLines) {
+//        const line = vm_confLines[itemId];
+//        vm_confTable.addRow([
+//          { order: 0, value: line.VM },
+//          { order: 1, value: line.vCPU },
+//          { order: 2, value: line.Reservation },
+//          { order: 3, value: line.Max_Limit },
+//          { order: 4, value: line.Weight },
+//          { order: 5, value: line.Enabled_state_or_Uptime },
+//          { order: 6, value: line.HeartBeat },
+//          { order: 7, value: line.MacAddr },
+//          { order: 8, value: line.DynamicMem },
+//          { order: 9, value: line.Memory },
+//          { order: 10, value: line.TimeSync },
+//          { order: 11, value: line.Vss_Status },
+//        ]);
+//      }
+//    }
+//
+//    const itemPropertiesD = await this.itemPropertiesRepository.findOne({ where: { item_id: this.itemId, property_name: 'VM_VHD_CONF' } });
+//    // console.log("moje",itemPropertiesD)
+//    // VM_VHD_CONF header
+//    let vm_vhd_confTable = this.table()
+//      .addHeader({ value: 'VM' })
+//      .addHeader({ value: 'Controller' })
+//      .addHeader({ value: 'Location' })
+//      .addHeader({ value: 'Path' });
+//    if (itemPropertiesV) {
+//      let vm_vhd_confLines: { [item_id: string]: { VM: string; Controller: string; Location: string; Path: string; }; } = JSON.parse(itemPropertiesD.property_value);
+//      for (const itemId in vm_vhd_confLines) {
+//        const line = vm_vhd_confLines[itemId];
+//        vm_vhd_confTable.addRow([
+//          { order: 0, value: line.VM },
+//          { order: 1, value: line.Controller },
+//          { order: 2, value: line.Location },
+//          { order: 3, value: line.Path },
+//        ]);
+//      }
+//    }
+
 
     let vms = await this.objectItemsRepository.find({
       where: {
@@ -1380,125 +874,33 @@ export class WindowsServerPage extends WindowsPage {
       }
     });
     if (vms.length !== 0) {
-      tabs.push({
-        title: 'VM aggregated',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new WindowsMetrics.Metric('vm', 'cpu_utilization_cores')
-                .getAggrGraph(CHART_TYPE.area, true, 0)
-            ],
-            uuids: vms.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox
-        ],
-      });
+      tabFactory.setSubsystem('vm');
+      tabFactory.setItems(vms.map(item => item.item_id));
+      tabFactory.addTab('VM aggregated', { metric: 'cpu_utilization_cores', type: CHART_TYPE.area, stacked: true, order: 0 }, { setAggregated: true });
+      tabFactory.setSubsystem(this.subsystem);
+      tabFactory.setItems([this.itemId]);
     }
 
-    tabs.push({
-      title: 'Memory',
-      content: [],
-      subTabs: [{
-        title: 'Memory',
-        tabId: 'memory',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new WindowsMetrics.Metric('server', 'used_bytes')
-                .getGraph(CHART_TYPE.area, true, 0, Color.metric.memory.used),
-              new WindowsMetrics.Metric('server', 'cache_bytes')
-                .getGraph(CHART_TYPE.area, true, 1, Color.metric.memory.cache),
-              new WindowsMetrics.Metric('server', 'avail_m_bytes')
-                .getGraph(CHART_TYPE.area, true, 2, Color.metric.memory.free),
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      }, {
-        title: 'Memory%',
-        tabId: 'memory-percent',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new WindowsMetrics.Metric('server', 'memory_percent')
-                .getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      }, {
-        title: 'Paging 1',
-        tabId: 'paging-1',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new WindowsMetrics.Metric('server', 'pages_output_persec')
-                .getGraph(CHART_TYPE.line, false, 1, Color.metric.secondary),
-              new WindowsMetrics.Metric('server', 'pages_input_persec')
-                .getGraph(CHART_TYPE.line, false, -1, Color.metric.primary),
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      }, {
-        title: 'Paging 2',
-        tabId: 'paging-2',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new WindowsMetrics.Metric('server', 'disk_tranfers_persec')
-                .getGraph(CHART_TYPE.line, false, 1, Color.metric.secondary),
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      }]
-    });
+    tabFactory.addSubtab('Memory', 'memory', 'Memory', [
+      { metric: 'used_bytes', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.memory.used },
+      { metric: 'cache_bytes', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.memory.cache },
+      { metric: 'avail_m_bytes', type: CHART_TYPE.area, stacked: true, order: 2, color: Color.metric.memory.free },
+    ]);
+    tabFactory.addSubtab('Memory', 'memory-percent', 'Memory %', { metric: 'memory_percent', order: 0, color: Color.metric.primary });
+    tabFactory.addSubtab('Memory', 'paging-1', 'Paging 1', [
+      { metric: 'pages_output_persec', order: 1, color: Color.metric.secondary },
+      { metric: 'pages_input_persec', order: -1, color: Color.metric.primary },
+    ]);
+    tabFactory.addSubtab('Memory', 'paging-2', 'Paging 2', { metric: 'disk_tranfers_persec', order: 1, color: Color.metric.secondary });
 
-    tabs.push({
-      title: 'Disk',
-      content: [],
-      subTabs: [{
-        title: 'IO',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new WindowsMetrics.Metric('server', 'disk_reads_persec')
-                .getGraph(CHART_TYPE.line, false, 1, Color.metric.iops.read),
-              new WindowsMetrics.Metric('server', 'disk_writes_persec')
-                .getGraph(CHART_TYPE.line, false, -1, Color.metric.iops.write)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      }, {
-        title: 'Data',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new WindowsMetrics.Metric('server', 'disk_read_bytes_persec')
-                .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.throughput.read),
-              new WindowsMetrics.Metric('server', 'disk_write_bytes_persec')
-                .getGraph(CHART_TYPE.line, false, -1, Color.metric.data.throughput.write)
-            ],
-            uuids: [this.itemId],
-            aggregated: false,
-          } as FourGraphBox,
-        ]
-      }]
-    });
+    tabFactory.addSubtab('Disk', 'io', 'IO', [
+      { metric: 'disk_reads_persec', order: 1, color: Color.metric.iops.read },
+      { metric: 'disk_writes_persec', order: -1, color: Color.metric.iops.write },
+    ]);
+    tabFactory.addSubtab('Disk', 'data', 'Data', [
+      { metric: 'disk_read_bytes_persec', order: 1, color: Color.metric.data.throughput.read },
+      { metric: 'disk_write_bytes_persec', order: -1, color: Color.metric.data.throughput.write },
+    ]);
 
     let fixed_disk = await this.objectItemsRepository.find({
       where: {
@@ -1512,34 +914,95 @@ export class WindowsServerPage extends WindowsPage {
         parents: true
       }
     });
-    tabs.push({
-      title: 'LAN',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('server', 'bytes_received_persec')
-              .getGraph(CHART_TYPE.line, false, -1, Color.metric.network.throughput.read),
-            new WindowsMetrics.Metric('server', 'bytes_sent_persec')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.network.throughput.write)
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    tabFactory.addTab('LAN', [
+      { metric: 'bytes_received_persec', order: -1, color: Color.metric.network.throughput.read },
+      { metric: 'bytes_sent_persec', order: 1, color: Color.metric.network.throughput.write },
+    ]);
 
-    if (itemProperties && itemPropertiesL) {
+    tabs.push(...tabFactory.getTabs());
+
+// subtab Server
+    const w_server = await this.objectItemsRepository.findBy({
+		hw_type: this.hwType,
+		item_id: this.itemId
+	});
+	// itemId: this.itemId
+    // console.log("my win server",w_server)
+    const licenceTablex = new ConfigurationTable(w_server.map( server => server.item_id), [
+      'OS', 'OS_version', 'Last_Boot', 'Licence', 'Cores', 'Log_processors', 'Processor_status', 'TotalVisibleMemory', 'IdentifyingNumber'
+    ]);
+    // console.log("my win licenceTablex",licenceTablex)
+    licenceTablex.setItemLabel('Server');
+    licenceTablex.setAcl(this.request);
+
+
+// subtab Net Adapter
+    const net_adaptersx = await this.objectItemsRepository.findBy({
+      hw_type: this.hwType,
+ 	  subsystem: 'net_adapter',
+      parents: {
+        parent: this.itemId
+      }
+    });
+    // console.log("moje win net_adaptersx",net_adaptersx)
+    const adaptersTablex = new ConfigurationTable(net_adaptersx.map( net_adapter => net_adapter.item_id), [
+         'DHCPServer', 'DNSHostName', 'IPAddress', 'MACAddress', 'ServiceName'
+    ]);
+	// console.log("moje win adaptersTablex",adaptersTablex)
+
+    adaptersTablex.setItemLabel('Description');
+    adaptersTablex.setAcl(this.request);
+    //   adaptersTablex.sortByColumn(0, 'desc', true);
+
+// subtab VMs if there are any - not for standalone server
+    const vmsx = await this.objectItemsRepository.findBy({
+      hw_type: this.hwType,
+ 	  subsystem: 'vm',
+      parents: {
+        parent: this.itemId
+      }
+    });
+    // console.log("moje win vms",vmsx)
+
+    const vm_confTablex = new ConfigurationTable(vmsx.map(vm => vm.item_id), [
+         'vCPU','Reservation','Max_Limit','Weight','Enabled_state_or_Uptime','HeartBeat','MacAddr','DynamicMem','Memory','wwns','Volume_total','Volume_used','TimeSync','Vss_Status'
+    ]);
+	// console.log("moje win vm_confTablex",vm_confTablex)
+
+    vm_confTablex.setItemLabel('VM');
+    vm_confTablex.setAcl(this.request);
+    //   vm_confTablex.sortByColumn(0, 'desc', true);
+
+// subtab disk controller
+    const controllers = await this.objectItemsRepository.findBy({
+      hw_type: this.hwType,
+ 	  subsystem: 'controller',
+      parents: {
+        parent: this.itemId
+      }
+    });
+    // console.log("xx---moje win controllers",controllers)
+    const vm_vhd_confTablex = new ConfigurationTable(controllers.map( controller => controller.item_id), [
+         'Location', 'Path'
+    ], ['vm']);
+	// console.log("xx---moje win vm_vhd_confTablex",vm_vhd_confTablex)
+    vm_vhd_confTablex.setItemLabel('Controller');
+    vm_vhd_confTablex.setAcl(this.request);
+    //   vm_vhd_confTablex.sortByColumn(0, 'desc', true);
+
+
+//    if (itemProperties && itemPropertiesL) {
       tabs.push({
         title: 'Configuration',
-        content: [
-          licenceTable.generateBox(),
-          adaptersTable.generateBox(),
-          vm_confTable.generateBox(),
-          vm_vhd_confTable.generateBox(),
+        content: [],
+        subTabs: [
+          { title: 'OS', content: [await licenceTablex.generate()] },
+          { title: 'Network', content: [await adaptersTablex.generate()] },
+          { title: 'VM', content: [await vm_confTablex.generate()] },
+          { title: 'Disk', content: [await vm_vhd_confTablex.generate()] },
         ],
       });
-    }
+//    }
 
     let server_storages = await this.objectItemsRepository.find({
       where: {
@@ -1556,7 +1019,7 @@ export class WindowsServerPage extends WindowsPage {
     });
     // console.log("moje fixed disk",server_storages);
 
-    const configurationTableStorages = this.configTable(server_storages.map(fixed_disk => fixed_disk.item_id), ['TotalSpace', 'UsedSpace', 'FreeSpace']);
+    const configurationTableStorages = this.configTable(server_storages.map(fixed_disk => fixed_disk.item_id), ['TotalSpace', 'UsedSpace', 'FreeSpace', 'wwns', 'FriendlyName']);
     configurationTableStorages.setItemLabel("Storage");
     configurationTableStorages.setAcl(this.request);
 
@@ -1584,57 +1047,22 @@ export class WindowsS2ddiskPage extends WindowsPage {
     });
     let title = 'S2D Disk ' + (item !== null ? item.label : this.itemId);
 
-    let tabs: Tab[] = [];
-    tabs.push({
-      title: 'IO',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('s2d_disk', 'read_io')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.iops.read),
-            new WindowsMetrics.Metric('s2d_disk', 'write_io')
-              .getGraph(CHART_TYPE.line, false, -1, Color.metric.iops.write),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Data',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('s2d_disk', 'read')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.throughput.read),
-            new WindowsMetrics.Metric('s2d_disk', 'write')
-              .getGraph(CHART_TYPE.line, false, -1, Color.metric.data.throughput.write),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Latency',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('s2d_disk', 'resp_t_r')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.latency.read),
-            new WindowsMetrics.Metric('s2d_disk', 'resp_t_w')
-              .getGraph(CHART_TYPE.line, false, -1, Color.metric.data.latency.write),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.WINDOWS, this.subsystem, [this.itemId]);
 
-    const page = new Page(title, tabs);
+    tabFactory.addTab('IO', [
+      { metric: 'read_io', order: 1, color: Color.metric.iops.read },
+      { metric: 'write_io', order: -1, color: Color.metric.iops.write },
+    ]);
+    tabFactory.addTab('Data', [
+      { metric: 'read', order: 1, color: Color.metric.data.throughput.read },
+      { metric: 'write', order: -1, color: Color.metric.data.throughput.write },
+    ]);
+    tabFactory.addTab('Latency', [
+      { metric: 'resp_t_r', order: 1, color: Color.metric.data.latency.read },
+      { metric: 'resp_t_w', order: -1, color: Color.metric.data.latency.write },
+    ]);
+
+    const page = new Page(title, tabFactory.getTabs());
     return page;
   }
 }
@@ -1650,105 +1078,29 @@ export class WindowsS2dvolumePage extends WindowsPage {
     });
     let title = 'S2D Volume ' + (item !== null ? item.label : this.itemId);
 
-    let tabs: Tab[] = [];
-    tabs.push({
-      title: 'IO',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('s2d_volume', 'read_io')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.iops.read),
-            new WindowsMetrics.Metric('s2d_volume', 'write_io')
-              .getGraph(CHART_TYPE.line, false, -1, Color.metric.iops.write),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Data',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('s2d_volume', 'read')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.throughput.read),
-            new WindowsMetrics.Metric('s2d_volume', 'write')
-              .getGraph(CHART_TYPE.line, false, -1, Color.metric.data.throughput.write),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Latency',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('s2d_volume', 'resp_t_r')
-              .getGraph(CHART_TYPE.line, false, 1, Color.metric.data.latency.read),
-            new WindowsMetrics.Metric('s2d_volume', 'resp_t_w')
-              .getGraph(CHART_TYPE.line, false, -1, Color.metric.data.latency.write),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
-    tabs.push({
-      title: 'Capacity',
-      content: [
-        {
-          type: BOX_TYPE.FourGraphBox,
-          metrics: [
-            new WindowsMetrics.Metric('s2d_volume', 'capacity_used')
-              .getGraph(CHART_TYPE.area, true, 0, Color.metric.data.capacity.used),
-            new WindowsMetrics.Metric('s2d_volume', 'capacity_free')
-              .getGraph(CHART_TYPE.area, true, 1, Color.metric.data.capacity.free),
-            new WindowsMetrics.Metric('s2d_volume', 'capacity_total')
-              .getGraph(CHART_TYPE.line, false, 2, Color.metric.data.capacity.total),
-          ],
-          uuids: [this.itemId],
-          aggregated: false,
-        } as FourGraphBox,
-      ],
-    });
+    const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.WINDOWS, this.subsystem, [this.itemId]);
 
-    const page = new Page(title, tabs);
+    tabFactory.addTab('IO', [
+      { metric: 'read_io', order: 1, color: Color.metric.iops.read },
+      { metric: 'write_io', order: -1, color: Color.metric.iops.write },
+    ]);
+    tabFactory.addTab('Data', [
+      { metric: 'read', order: 1, color: Color.metric.data.throughput.read },
+      { metric: 'write', order: -1, color: Color.metric.data.throughput.write },
+    ]);
+    tabFactory.addTab('Latency', [
+      { metric: 'resp_t_r', order: 1, color: Color.metric.data.latency.read },
+      { metric: 'resp_t_w', order: -1, color: Color.metric.data.latency.write },
+    ]);
+    tabFactory.addTab('Capacity', [
+      { metric: 'capacity_used', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.data.capacity.used },
+      { metric: 'capacity_free', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.data.capacity.free },
+      { metric: 'capacity_total', order: 2, color: Color.metric.data.capacity.total },
+    ]);
+
+    const page = new Page(title, tabFactory.getTabs());
     return page;
   }
-}
-
-export class WindowsMetrics {
-  static Metric = class extends Metric {
-    constructor(subsystem: string, metric: string) {
-      super();
-      this.metric = metric;
-
-      const definition = MetricsWrapper.getMetric(ClassKey.VIRTUALIZATION, HwTypeKey.WINDOWS, subsystem, metric);
-      if (definition) {
-        Object.assign(this, definition);
-      }
-    }
-    getGraph(type: ChartType, stacked?: boolean, order?: number, color?: string) {
-      this.type = type;
-      this.stacked = stacked ? stacked : false;
-      this.order = order ? order : 0;
-      this.color = color ? color : undefined;
-      return this;
-    }
-    getAggrGraph(type: ChartType, stacked?: boolean, order?: number, aggregate?: MetricAggregate) {
-      this.type = type;
-      this.stacked = stacked ? stacked : false;
-      this.order = order ? order : 0;
-      this.aggregate = aggregate ? aggregate : METRIC_AGGREGATE.items;
-      return this;
-    }
-  };
 }
 
 export class WindowsVmtopPage extends WindowsPage {
@@ -1778,6 +1130,25 @@ export class WindowsVmtopPage extends WindowsPage {
 
     const page = new Page(this.title, tabs);
     return page;
+  }
+}
+
+export class WindowsTopologyPage extends WindowsPage {
+  title: string = 'Topology';
+
+  async getPage() {
+    let title = 'Topology';
+    let tabs: Tab[] = [];
+
+    const item = this.itemId
+      ? await this.objectItemsRepository.findOneBy({ item_id: this.itemId })
+      : undefined;
+    const topologyTab = await Topology.getTopologyRequestTab(this.hwType, item?.subsystem, this.itemId);
+
+    tabs.push(topologyTab);
+
+    this.page = new Page(title, tabs);
+    return this.page;
   }
 }
 

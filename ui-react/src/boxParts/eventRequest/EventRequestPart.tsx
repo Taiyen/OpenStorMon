@@ -8,14 +8,16 @@ import { RangePickerProps } from 'antd/es/date-picker';
 import axios, { AxiosError } from 'axios';
 import dayjs from "dayjs";
 import { FC, useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { TimeRange } from 'src/component/dataTimePicker/XmDateTimePicker';
-import XmRangeDatePicker, { RANGE_PICKER_PRESETS } from 'src/component/dataTimePicker/XmRangeDatePicker';
-import { GridScope } from 'src/component/grid/Grid';
-import { ColProps } from "src/component/grid/gridTypes";
+import XmRangeDatePicker from 'src/component/dataTimePicker/XmRangeDatePicker';
+import { RANGE_PICKER_PRESETS } from 'src/component/dataTimePicker/rangePickerPresets';
+import { ColProps } from "src/component/table/tableTypes";
+import { XmTableScope } from 'src/component/table/XmTable';
 import { Log } from 'src/service/log.service';
 import { postApi } from 'src/util/apiCalls';
 import { GLOB } from 'src/util/Glob';
+import "./eventRequest.less";
 
 const RANGE_DATE_PICKER_EVENT_PRESETS: NonNullable<RangePickerProps['presets']> = [
   RANGE_PICKER_PRESETS.lastWeek,
@@ -32,12 +34,12 @@ const EventRequestPart: FC<BoxPart<EventRequestBox>> = ({ box }) => {
 
   const defaultRange = useMemo<TimeRange>(() => {
     return {
-      start: dayjs().subtract(1, 'week').startOf('day').toDate(),
-      end: dayjs().endOf('day').toDate()
+      start: DateUtil.now().subtract(1, 'week').startOf('day').toDate(),
+      end: DateUtil.now().endOf('day').toDate()
     };
   }, []);
 
-  const [gs] = useState(() => new GridScope<EventRow>());
+  const [tscope] = useState(() => new XmTableScope<EventRow>());
   const [range, setRange] = useState<TimeRange>(defaultRange);
   const [isLoading, setIsLoading] = useState(false);
   const [data, setData] = useState<EventRow[]>([]);
@@ -118,6 +120,7 @@ const EventRequestPart: FC<BoxPart<EventRequestBox>> = ({ box }) => {
       dataIndex: ['data', index],
       sorter: (a, b) => (a.data[index] || '').localeCompare(b.data[index] || ''),
       filter: { field: ['data', index] },
+      overflowModal: true
     }));
 
     return [...staticCols, ...dynamicCols];
@@ -126,7 +129,7 @@ const EventRequestPart: FC<BoxPart<EventRequestBox>> = ({ box }) => {
 
   return (
     <>
-      <div style={{ marginBottom: '1em' }}>
+      <div className='xm-event-request-header'>
         <XmRangeDatePicker
           defaultValue={[dayjs(range.start), dayjs(range.end)]}
           presets={RANGE_DATE_PICKER_EVENT_PRESETS}
@@ -136,12 +139,13 @@ const EventRequestPart: FC<BoxPart<EventRequestBox>> = ({ box }) => {
           <ReloadOutlined />
         </Button>
       </div>
-      <gs.Grid
+      <tscope.XmTable
         dataSource={data}
         columns={cols}
         loading={isLoading}
-        topOffset={160}
+        fillHeight
         rowKey={(r: EventRow) => r.event_id}
+        widthOptions={{ mode: "fill" }}
       />
     </>
   );

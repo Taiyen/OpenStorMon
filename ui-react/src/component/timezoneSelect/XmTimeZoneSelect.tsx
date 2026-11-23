@@ -1,4 +1,4 @@
-import { Select, SelectProps } from "antd";
+import { SelectProps } from "antd";
 import { XmSelect } from "src/component/select/XmSelect";
 
 const timeZoneList = [
@@ -348,17 +348,18 @@ interface XmTimeZoneSelectProps extends SelectProps {
   local?: string;
 }
 
+const zoneOptions = timeZoneList.map(zone => ({ value: zone, label: zone }));
+
 const XmTimeZoneSelect = ({ local, ...rest }: XmTimeZoneSelectProps) => {
   return (
-    <XmSelect
-      showSearch={{ optionFilterProp: 'children', filterOption: (input: string, { value }) => (value as string).toLowerCase().includes(input.toLowerCase()) }}
+    <XmSelect<string, typeof zoneOptions[0]>
+      showSearch={{ optionFilterProp: 'label', filterOption: (input: string, { value }) => value.toLowerCase().includes(input.toLowerCase()) }}
       placeholder="Select Time zone"
       defaultValue={local}
       {...rest}
       ignoreReadonly
-    >
-      {timeZoneList.map(zone => <Select.Option value={zone} key={zone}>{zone}</Select.Option>)}
-    </XmSelect>
+      options={zoneOptions}
+    />
   );
 };
 

@@ -1,49 +1,50 @@
 import { Injectable } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { InjectRepository } from "@nestjs/typeorm";
-import { Heatmap as HeatmapEntity } from '@xormon/entity/heatmap.entity';
-import { HeatmapTier } from "@xormon/entity/heatmapTier.entity";
-import { HeatmapTierItem } from "@xormon/entity/heatmapTierItem.entity";
-import { ItemProperty } from "@xormon/entity/itemProperty.entity";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
+import { Heatmap as HeatmapEntity } from '@entity/heatmap.entity';
+import { HeatmapTier } from "@entity/heatmapTier.entity";
+import { HeatmapTierItem } from "@entity/heatmapTierItem.entity";
+import { ItemProperty } from "@entity/itemProperty.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
 import { Cloud, Container, Storage, Virtualization } from '@xormon/service/metrics/Classes';
 import { MetricsWrapper } from "@xormon/service/metrics/MetricsWrapper";
 import { FindManyOptions, In, Like, Not, Repository } from "typeorm";
 
-import { HeatmapTierInterval } from "@xormon/common/elements/heatmapTier.elements";
-import { ItemRelation } from "@xormon/entity/itemRelation.entity";
+import { HeatmapTierInterval } from "@common/elements/heatmapTier.elements";
+import { ItemRelation } from "@entity/itemRelation.entity";
 import { Heatmap } from '@xormon/service/menu/menu/Heatmap';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { Color } from '@const/color.constants';
 
 import { TaskMonitor } from "./TaskMonitor";
-import { TargetDestination } from "@xormon/entity/targetDestination.entity";
-import { TargetDestinationHostcfg } from "@xormon/entity/targetDestinationHostcfg.entity";
+import { TargetDestination } from "@entity/targetDestination.entity";
+import { TargetDestinationHostcfg } from "@entity/targetDestinationHostcfg.entity";
 import { DestinationSender } from "./destinationSender";
 
 const defaultIntervals:{[type:string]: HeatmapTierInterval[]} = {
   read: [
-    { limit: 2, color: '#008000' },
-    { limit: 2.4, color: '#29f929' },
-    { limit: 2.8, color: '#81fa51' },
-    { limit: 3.2, color: '#c9f433' },
-    { limit: 3.6, color: '#FFFF66' },
-    { limit: 4, color: '#ffff00' },
-    { limit: 4.6, color: '#FFCC00' },
-    { limit: 5, color: '#ffa500' },
-    { limit: 5.4, color: '#fa610e' },
-    { limit: 5.8, color: '#ff0000' }
+    { limit: 2, color: Color.taskServer.heatmap.read.limit_2 },
+    { limit: 2.4, color: Color.taskServer.heatmap.read.limit_2_4 },
+    { limit: 2.8, color: Color.taskServer.heatmap.read.limit_2_8 },
+    { limit: 3.2, color: Color.taskServer.heatmap.read.limit_3_2 },
+    { limit: 3.6, color: Color.taskServer.heatmap.read.limit_3_6 },
+    { limit: 4, color: Color.taskServer.heatmap.read.limit_4 },
+    { limit: 4.6, color: Color.taskServer.heatmap.read.limit_4_6 },
+    { limit: 5, color: Color.taskServer.heatmap.read.limit_5 },
+    { limit: 5.4, color: Color.taskServer.heatmap.read.limit_5_4 },
+    { limit: 5.8, color: Color.taskServer.heatmap.read.limit_5_8 }
   ],
   write: [
-    { limit: 2, color: '#008000' },
-    { limit: 2.4, color: '#29f929' },
-    { limit: 2.8, color: '#81fa51' },
-    { limit: 3.2, color: '#c9f433' },
-    { limit: 3.6, color: '#FFFF66' },
-    { limit: 4, color: '#ffff00' },
-    { limit: 4.6, color: '#FFCC00' },
-    { limit: 5, color: '#ffa500' },
-    { limit: 5.4, color: '#fa610e' },
-    { limit: 5.8, color: '#ff0000' }
+    { limit: 2, color: Color.taskServer.heatmap.write.limit_2 },
+    { limit: 2.4, color: Color.taskServer.heatmap.write.limit_2_4 },
+    { limit: 2.8, color: Color.taskServer.heatmap.write.limit_2_8 },
+    { limit: 3.2, color: Color.taskServer.heatmap.write.limit_3_2 },
+    { limit: 3.6, color: Color.taskServer.heatmap.write.limit_3_6 },
+    { limit: 4, color: Color.taskServer.heatmap.write.limit_4 },
+    { limit: 4.6, color: Color.taskServer.heatmap.write.limit_4_6 },
+    { limit: 5, color: Color.taskServer.heatmap.write.limit_5 },
+    { limit: 5.4, color: Color.taskServer.heatmap.write.limit_5_4 },
+    { limit: 5.8, color: Color.taskServer.heatmap.write.limit_5_8 }
   ]
 }
 interface HeatmapItem {

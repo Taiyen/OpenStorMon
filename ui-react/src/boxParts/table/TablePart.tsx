@@ -2,12 +2,12 @@ import { TableBase } from "@dto/pageResponse.dto";
 import { FC, useMemo } from "react";
 import { useReloadPage } from 'src/hook/useReloadPage';
 import { BoxPart } from "../BoxPart";
-import Table, { baseTable } from "./Table";
+import BoxTable, { baseTable } from "./BoxTable";
 
 const TablePart: FC<BoxPart<TableBase>> = ({ box }) => {
   const [columns, data] = useMemo(() => baseTable(box), [box]);
   useReloadPage(box.reload);
-  return <Table {...box} columns={columns} data={data} topOffset={195} />;
+  return <BoxTable {...box} columns={columns} data={data} fillHeight />;
 };
 
 export default TablePart;

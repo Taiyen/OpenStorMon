@@ -32,7 +32,7 @@ my $server = IO::Socket->new(
     LocalHost => Xormon::getServiceHost(),
     LocalPort => $port,
     ReusePort => 1,
-    Listen => 5,
+    Listen => $Xormon::LISTEN_BACKLOG,
 ) || die "Can't open socket: $@";
 Xormon::log("Service listening on port $port");
 
@@ -41,10 +41,12 @@ my $client;
  # waiting for a new client connection
 while ($client = $server->accept()) {
 
-  my $pid;
-  unless ( defined( $pid = fork() ) ) {
-    Xormon::error("Wait for fork");
+  my $pid = fork();
+  unless ( defined $pid ) {
+    # without the next, the parent would fall into the child branch (undef == 0) and exit
+    Xormon::error("Fork failed: $!");
     sleep 5;
+    next;
   }
   if ($pid == 0) {
     # get information about a newly connected client
@@ -59,10 +61,12 @@ while ($client = $server->accept()) {
     #     <configuration_from_hostcfg>
     #   }
     # }
-    # read up to 2048 characters from the connected client
-    my $data = "";
-    $client->recv($data, 2048);
-    my $decoded = from_json($data);
+    my $data = Xormon::recvTask($client);
+    my $decoded = eval { decode_json($data) };
+    unless ( ref($decoded) eq "HASH" ) {
+      Xormon::error( "Invalid task message from " . $client->peerhost() . ": " . ( $@ || "not a JSON object" ) );
+      exit();
+    }
     my $cfg = $decoded->{data};
     $logger = XormonLogger->new( 'db2', $cfg->{hostcfg_id}, $cfg->{hostalias} );
     $logger->info("Connection from $client_address:$client_port");
@@ -81,14 +85,21 @@ while ($client = $server->accept()) {
         $xormon->setDestinations($decoded->{'destinations'});
       }
 
-      # get data from technology
-      my $dataToBackend = api2json($xormon, $cfg);
-      #print Dumper $dataToBackend;
-      # send data to backend
-      my $rc = $xormon->saveJSON2($dataToBackend);
+      # a die inside the fetch must not skip endJob, otherwise the job stays "running" and blocks a slot
+      my $rc = eval {
+        # get data from technology
+        my $dataToBackend = api2json($xormon, $cfg);
+        #print Dumper $dataToBackend;
+        # send data to backend
+        $xormon->saveJSON2($dataToBackend);
+      };
+      if ($@) {
+        $logger->error("Task [fetch] for ".$cfg->{hostalias}." failed: $@");
+      }
       ############################### END AGENT SECTION ###############################
       # status code
       my $status;
+      $rc //= "";
       if ($rc eq "201") {
         $status = "successful";
       } elsif ($rc eq "401") {
@@ -170,7 +181,10 @@ sub api2json {
     return $data->{perf};
   } else {
       $logger->info("$data->{error}\n");
-      $xormon->hasData(0, "Unable to get data")
+      # still report the connection error so the health status turns red
+      $xormon->saveStatus($data->{health_status}) if ( ref($data->{health_status}) eq "ARRAY" && @{$data->{health_status}} );
+      $xormon->hasData(0, "Unable to get data");
+      return ();
   }
 }
 
@@ -203,8 +217,8 @@ sub apitest {
     return $test->stop();
   }
 
-  my $data = Db2::get_stats($db_name, $port, $username, $password, $ip, $alias, $uuid);
-  if ( $data and $data ne "err" and $data->{perf} ) {
+  my $data = eval { Db2::get_stats($db_name, $port, $username, $password, $ip, $alias, $uuid) };
+  if ( ref($data) eq "HASH" and $data->{perf} ) {
     push(@rows, "Data ok.");
     $test->addSection("Data test", 1 , \@rows);
     return $test->stop();

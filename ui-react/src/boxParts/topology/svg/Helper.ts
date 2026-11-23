@@ -1,4 +1,5 @@
-import { DeviceProps, NodeSize as ObjectSize, PortProps } from "./component/Basic";
+import { NodeSize as ObjectSize } from "../store/types";
+import { DeviceProps, PortProps } from "./component/Basic";
 type CalculateRedirect<T> = (baseHeight: number, baseWidth: number) => (data: T) => ObjectSize;
 
 export const calculateNodeSize: CalculateRedirect<PortProps['connectionPoints']> = (baseHeight, baseWidth) => (connectionPoints) => {

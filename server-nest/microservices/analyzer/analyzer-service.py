@@ -7,6 +7,7 @@ Based on venv capability start HTTP server
 
 """
 import socket
+import sys
 import traceback
 import time
 import configparser
@@ -41,19 +42,36 @@ def is_v2_capable():
 
 if __name__ == '__main__':
 
+    # a previous instance may still be releasing the port after restart - wait for it
+    # instead of giving up right away
+    PORT_WAIT_SECONDS = 60
+    waited = 0
+    while not is_port_open(HOST, PORT) and waited < PORT_WAIT_SECONDS:
+        if waited == 0:
+            print(f'Address {HOST}:{PORT} is in use, waiting up to {PORT_WAIT_SECONDS}s for it to be released.', flush=True)
+        time.sleep(2)
+        waited += 2
+
     if not is_port_open(HOST, PORT):
-        print(f'Address {HOST}:{PORT} is already in use.')
-        time.sleep(60)
+        print(f'Address {HOST}:{PORT} is already in use.', flush=True)
+        sys.exit(1)
     else:
         if is_v2_capable():
             print("Starting analyzer_service_v2")
+            import inspect
             import uvicorn
+            extra_options = {}
+            # exit well within the process manager's 10 s SIGTERM->SIGKILL window
+            # (option exists since uvicorn 0.21 - older installs keep the default)
+            if 'timeout_graceful_shutdown' in inspect.signature(uvicorn.Config.__init__).parameters:
+                extra_options['timeout_graceful_shutdown'] = 5
             uvicorn.run(
                 "analyzer_service_v2:app",
                 host=HOST,
                 port=PORT,
                 reload=False,
                 workers=WORKERS,
+                **extra_options,
                 #limit_concurrency=CONCURRENCY_LIMIT,
                 #limit_max_requests=10
             )

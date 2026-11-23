@@ -1,6 +1,8 @@
 .wrapper-glob-health-status .ant-drawer-content-wrapper {
   width: unset !important;
   max-width: 100%;
+  // without min-width the table shrinks too much in virtual mode on Firefox, Chrome works fine
+  min-width: min(70em, 100%);
 
   .ant-table-tbody {
     .detail-cell {

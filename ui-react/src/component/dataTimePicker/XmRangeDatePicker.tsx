@@ -1,79 +1,30 @@
 import { DateUtil } from "@dto/util/DateUtil";
-import { DatePicker, GetRef } from "antd";
-import type { RangePickerProps } from 'antd/es/date-picker';
-import dayjs from "dayjs";
-import { forwardRef } from "react";
+import { forwardRef, useMemo } from "react";
+import DeferredRangePicker from './DeferredRangePicker';
+import { fromDisplayTz, type AntdValue, type XmRangeDatePickerProps, type XmRangeDatePickerRef } from './rangePickerAntd';
+import { RANGE_DATE_PICKER_DEFAULT_PRESETS } from './rangePickerPresets';
+import StockRangePicker from './StockRangePicker';
+import './XmRangeDatePicker.less';
 
-type ValueDate = NonNullable<RangePickerProps['presets']>[number];
+export type { XmRangeDatePickerProps, XmRangeDatePickerRef };
 
-const { RangePicker } = DatePicker;
+const toDisplayTz = (range: NonNullable<AntdValue>): NonNullable<AntdValue> =>
+  [DateUtil.toDisplayTz(range[0]), DateUtil.toDisplayTz(range[1])];
 
-export const RANGE_PICKER_PRESETS = {
-  lastHour: { label: 'Last Hour', value: () => [dayjs().subtract(1, 'hour'), dayjs()] },
-  last24h: { label: 'Last 24h', value: () => [dayjs().subtract(1, 'day'), dayjs()] },
-  lastDay: {
-    label: 'Last Day', value: () => [
-      dayjs().subtract(1, 'day').startOf('day'),
-      dayjs().subtract(1, 'day').endOf('day'),
-    ]
-  },
-  lastWeek: {
-    label: 'Last Week', value: () => [
-      dayjs().subtract(1, 'week').startOf('day'),
-      dayjs().endOf('day'),
-    ]
-  },
-  lastMonth: {
-    label: 'Last Month', value: () => [
-      dayjs().subtract(1, 'month').startOf('day'),
-      dayjs().endOf('day'),
-    ]
-  },
-  last3Months: {
-    label: 'Last 3 Months', value: () => [
-      dayjs().subtract(3, 'months').startOf('day'),
-      dayjs().endOf('day'),
-    ]
-  },
-  last6Months: {
-    label: 'Last 6 Months', value: () => [
-      dayjs().subtract(6, 'months').startOf('day'),
-      dayjs().endOf('day'),
-    ]
-  },
-  lastYear: {
-    label: 'Last Year', value: () => [
-      dayjs().subtract(1, 'year').startOf('day'),
-      dayjs().endOf('day'),
-    ]
-  },
-} as const satisfies Record<string, ValueDate>;
-
-export const RANGE_DATE_PICKER_DEFAULT_PRESETS: NonNullable<RangePickerProps['presets']> = [
-  RANGE_PICKER_PRESETS.lastHour,
-  RANGE_PICKER_PRESETS.last24h,
-  RANGE_PICKER_PRESETS.lastWeek,
-  RANGE_PICKER_PRESETS.lastYear,
-];
-
-export const RANGE_DATE_PICKER_EXPORT_REPORT_PRESETS: NonNullable<RangePickerProps['presets']> = [
-  RANGE_PICKER_PRESETS.lastHour,
-  RANGE_PICKER_PRESETS.lastDay,
-  RANGE_PICKER_PRESETS.lastWeek,
-  RANGE_PICKER_PRESETS.lastYear,
-];
-
-export type XmRangeDatePickerRef = GetRef<typeof RangePicker>;
-
-const XmRangeDatePicker = forwardRef<XmRangeDatePickerRef, RangePickerProps>((props, ref) => {
-  return (
-    <RangePicker
-      ref={ref}
-      presets={RANGE_DATE_PICKER_DEFAULT_PRESETS}
-      format={DateUtil.DATETIME_FORMAT}
-      {...props}
-    />
-  );
+const XmRangeDatePicker = forwardRef<XmRangeDatePickerRef, XmRangeDatePickerProps>((props, ref) => {
+  const { value, defaultValue, onChange } = props;
+  // Both pickers read controlled mode from the key's presence and re-sync on every new `value` identity.
+  const displayValue = useMemo(() => value && toDisplayTz(value), [value]);
+  const merged: XmRangeDatePickerProps = {
+    presets: RANGE_DATE_PICKER_DEFAULT_PRESETS,
+    format: DateUtil.DATETIME_FORMAT,
+    ...props,
+    ...('value' in props && { value: displayValue }),
+    defaultValue: defaultValue && toDisplayTz(defaultValue),
+    onChange: onChange && ((range, dateStrings) => onChange(range && fromDisplayTz(range), dateStrings)),
+  };
+  const deferred = !!merged.showTime || merged.picker === 'time';
+  return deferred ? <DeferredRangePicker {...merged} ref={ref} /> : <StockRangePicker {...merged} ref={ref} />;
 });
 
 export default XmRangeDatePicker;

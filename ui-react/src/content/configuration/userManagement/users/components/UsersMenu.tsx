@@ -1,7 +1,7 @@
 import { PlusOutlined, SearchOutlined } from "@ant-design/icons";
 import { Button, Card, Input, Menu, Spin } from "antd";
 import { MenuItemType } from "antd/es/menu/interface";
-import { ChangeEvent, FC, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, FC, useDeferredValue, useMemo, useState } from "react";
 import { XmHelp } from "src/component/help/XmHelp";
 import { useUsersGroupsStore, useUsersStore } from "../../store/storeUserManagement";
 
@@ -18,11 +18,10 @@ const UsersMenu: FC = () => {
   const setIsCreateUserMode = useUsersStore(s => s.setIsCreateUserMode);
   const setIsUserModalOpen = useUsersStore(s => s.setIsUserModalOpen);
 
-  const [dataUsers, setDataUsers] = useState<MenuUserDTO[]>([]);
-
   const [inputSearch, setInputSearch] = useState('');
+  const deferredSearch = useDeferredValue(inputSearch);
 
-  const filteredMenuData = useMemo(
+  const dataUsers = useMemo(
     () =>
       usersData
         ?.map(
@@ -31,14 +30,10 @@ const UsersMenu: FC = () => {
             label: username,
           })
         )
-        ?.filter((item) => item?.label?.toLowerCase()?.includes(inputSearch?.toLowerCase()))
-        ?.sort((a, b) => a?.label?.localeCompare(b?.label)),
-    [inputSearch, usersData]
+        ?.filter((item) => item?.label?.toLowerCase()?.includes(deferredSearch?.toLowerCase()))
+        ?.sort((a, b) => a?.label?.localeCompare(b?.label)) ?? [],
+    [deferredSearch, usersData]
   );
-
-  useEffect(() => {
-    setDataUsers(filteredMenuData);
-  }, [filteredMenuData, setDataUsers]);
 
   const onSearch = (e: ChangeEvent<HTMLInputElement>) => {
     const { value } = e.target;

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpStatus, Post, UsePipes } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { ApiKeyResponseDTO, PublicEndpointsResponseDTO } from '@xormon/common/publicApi.dto';
-import { TokenRequestDTO } from '@xormon/common/tokenRequest.dto';
+import { ApiKeyResponseDTO, PublicEndpointsResponseDTO } from '@dto/publicApi.dto';
+import { TokenRequestDTO } from '@dto/tokenRequest.dto';
 import { JoiValidationPipe } from '@xormon/pipe/joiValidation.pipe';
 import * as Joi from 'joi';
 import { ApiKey } from './ApiKey';

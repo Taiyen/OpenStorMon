@@ -1,15 +1,17 @@
 import { Body, Controller, Delete, ForbiddenException, Get, HttpStatus, InternalServerErrorException, NotFoundException, Param, Post, Query, Req, UseInterceptors } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { MenuClassFolder, MenuFolder, MenuItem, MenuLink, MenuResponseDTO } from '@xormon/common/menuResponse.dto';
-import { CustomTopRequest, CustomTopResponseDTO, OverviewRequest, OverviewResponseDTO, EstimatorRequest, EstimatorResponseDTO, PageResponseDTO, TabResponseDTO, TopologyRequest, TableRowsResponseDTO, TableContentRequest, Page, StateTimelineBox, StateTimelineResponseDTO } from '@xormon/common/pageResponse.dto';
+import { MenuClassFolder, MenuFolder, MenuItem, MenuLink, MenuResponseDTO } from '@dto/menuResponse.dto';
+import { CustomTopRequest, CustomTopResponseDTO, OverviewRequest, OverviewResponseDTO, EstimatorRequest, EstimatorResponseDTO, PageResponseDTO, TabResponseDTO, TopologyRequest, TableRowsResponseDTO, TableContentRequest, Page, StateTimelineBox, StateTimelineResponseDTO, TableBoxResponseDTO, SummaryResponseDTO, PerformanceFilterRequestDTO, PerformanceFilterResponseDTO, PerformanceFilterResponseWrapperDTO, PerformanceFacet, PerformanceFacetValue, GraphTableProperty, TrendsResponseDTO } from '@dto/pageResponse.dto';
 import { Architecture } from '@xormon/service/architecture/Architecture';
 import { StorageGroupService } from '@xormon/service/storage_group/storage_group.service';
 import { MenuService } from './menu.service';
 import { storageGlobalPages } from './menu/Stor';
 
 import { getDataSource } from '@xormon/config/dataSource';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { In } from 'typeorm';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { AgentMappingInterceptor } from '@xormon/interceptor/agentMapping.interceptor';
+import { NetflowInterceptor } from '@xormon/interceptor/netflow.interceptor';
 import { MenuAccessInterceptor } from '@xormon/interceptor/menuAccess.interceptor';
 import { Request } from 'express';
 import { User } from '../users/User';
@@ -17,16 +19,24 @@ import { MenuHandler } from './MenuHandler';
 import { CustomTop } from './menu/CustomTop';
 import { Overview } from './menu/Overview';
 import { Estimator } from './menu/Estimator';
+import { Trends } from './menu/Trends';
 import { Topology } from './menu/Topology';
 import { ServerGroupService } from '../server_group/serverGroup.service';
-import { GroupGroupFolder, GroupGroupsResponseDTO } from '@xormon/common/storageGroups.dto';
+import { GroupGroupFolder, GroupGroupsResponseDTO } from '@dto/storageGroups.dto';
 import { PerformanceTable, LazyContentRequest } from './menu/PerformanceTable';
 import { ItemGroupWrapper } from '../custom_group/ItemGroupWrapper';
-import { MenuFavoriteResponseDTO, MenuFavorites, MenuFavoritesDTO, MenuFavoritesResponseDTO } from '@xormon/common/menuFavorites.dto';
+import { MenuFavoriteResponseDTO, MenuFavorites, MenuFavoritesDTO, MenuFavoritesResponseDTO } from '@dto/menuFavorites.dto';
 import { Cmdb } from "./menu/Cmdb";
 import { ServerGroup } from "../../entity/serverGroup.entity";
 import { HealthStatusTimelineBuilder } from "./menu/HealthStatusTimelineBuilder";
+import { markGroupLinks, withGroupId } from './menu/groupLinks';
 import { Status, StatusType } from "../../entity/healthStatus.entity";
+import { PerformanceBuilder } from "../metrics/PerformanceBuilder";
+import { ExporterValuesEnum } from "@const/exporter.constants";
+import { PERFORMANCE_NAME_FILTER_KEY } from "@const/pageResponse.constants";
+import { Summary } from "./menu/Summary";
+import { ACLCheck } from "../acl/ACLCheck";
+import { ITEM_STATUS } from '@const/aclResponse.constants';
 
 @ApiTags('Menu')
 @ApiBearerAuth()
@@ -42,7 +52,8 @@ export class MenuController {
   * @returns menu page
   */
   @Get('v1/page/:hw_type/:type')
-  @UseInterceptors(AgentMappingInterceptor, MenuAccessInterceptor)
+  // NetflowInterceptor first = outermost, appends its tab after the agent tabs are merged
+  @UseInterceptors(NetflowInterceptor, AgentMappingInterceptor, MenuAccessInterceptor)
   async getPage(
     @Req() request: Request,
     @Param('hw_type') hw_type: string,
@@ -169,6 +180,7 @@ export class MenuController {
               classChildrenItems.push(new MenuFolder(item.label, item.hw_type.toLowerCase(), item.hw_type.toLowerCase()));
             }
           }
+          classChildrenItems.sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' }));
         }
 
         return { _class, classChildrenItems };
@@ -184,7 +196,7 @@ export class MenuController {
 
       const results = await Promise.all(classes.map(processClass));
       const menuItems = results.map(({ _class, classChildrenItems }) => {
-        const classFolder = new MenuClassFolder(_class.label, _class.class, false);
+        const classFolder = new MenuClassFolder(_class.label, _class.class, false, null);
         if (classChildrenItems?.filter(item => !item.isGroupedGroupFolder).length > 0) {
           classFolder.isActive = true;
           classFolder.children = classChildrenItems;
@@ -343,7 +355,7 @@ export class MenuController {
     let menuItems: MenuItem[] = [];
 
     // sgroup total
-    menuItems.push(new MenuLink('Total', 'sgroup/total?item_id=' + storageGroup.storage_group_id, 'sgroup'));
+    menuItems.push(new MenuLink('Totals', 'sgroup/total?item_id=' + storageGroup.storage_group_id, 'sgroup'));
     menuItems.push(new MenuLink('Capacity', 'sgroup/capacity?item_id=' + storageGroup.storage_group_id, 'capacity'));
 
     storageGroup.storage_group_devices = storageGroup.storage_group_devices.filter(d => d._item);
@@ -441,7 +453,10 @@ export class MenuController {
     const menuHandler = new MenuHandler(hw_type, request);
     //menuHandler.setDebug();
 
-    if (subsystemOrFolderType === "group" && hw_type !== "oracledb") {
+    // "group" is the server-group folder for most devices, but a few have a
+    // subsystem of their own by that name (oracledb; cloudian, where a group is
+    // the tenant owning the buckets) and must reach their own menu handler.
+    if (subsystemOrFolderType === "group" && !["oracledb", "cloudian"].includes(hw_type)) {
       if (!itemIds) {
         return {
           statusCode: HttpStatus.OK,
@@ -459,6 +474,7 @@ export class MenuController {
     }
 
     let menuItems = await menuHandler.getFolder(subsystemOrFolderType, itemIds, undefined, group_id);
+    if (group_id) markGroupLinks(menuItems, group_id);
 
     return {
       statusCode: HttpStatus.OK,
@@ -592,9 +608,11 @@ export class MenuController {
         childGroupId = String(item.itemId);
       }
 
-      // Fix group_id in the url field
+      // Fix group_id in the url field; a grouped copy of a page must not share the direct copy's url
       if (item.url?.includes('group_id=')) {
         item.url = this.applyGroupIdToStr(item.url, currentGroupId);
+      } else if (currentGroupId) {
+        item.url = withGroupId(item.url, currentGroupId);
       }
 
       // Fix group_id in itemId (some implementations append it there)
@@ -706,11 +724,77 @@ export class MenuController {
     };
   }
 
+  @Get('v1/summary/:item_id')
+  async getSummary(@Req() req: Request, @Param('item_id') itemId: string): Promise<SummaryResponseDTO> {
+    // Item check
+    const item = await getDataSource().getRepository(ObjectItem).findOneBy({ item_id: itemId });
+    if (!item) {
+      throw new NotFoundException("Item not found");
+    }
+
+    // ACL check
+    const user = await User.getUserByRequest(req, true);
+    if (await ACLCheck.getItemStatus(user.groups.map(g => g.group_id), itemId, false) === ITEM_STATUS.denied) {
+      throw new ForbiddenException("Access denied");
+    }
+
+    let summary = await (new Summary(itemId, req)).gen();
+    if (!summary) {
+      summary = await Summary.genWithoutDefinition(itemId, req);
+    }
+
+    return {
+      statusCode: HttpStatus.OK,
+      data: summary,
+    };
+  }
+
   @Post('v1/estimator')
   async getEstimatorData(@Body() request: EstimatorRequest, @Req() req: Request): Promise<EstimatorResponseDTO> {
     return {
       statusCode: HttpStatus.OK,
       data: await Estimator.getPage(request, req),
+    };
+  }
+
+  @Get('v1/trends')
+  async getTrendsData(@Req() req: Request): Promise<TrendsResponseDTO> {
+    return {
+      statusCode: HttpStatus.OK,
+      data: await Trends.getPage(req),
+    };
+  }
+
+  @Get('v1/trends/:hwType')
+  async getTrendsDataForHwType(@Req() req: Request, @Param('hwType') hwType: string): Promise<TrendsResponseDTO> {
+    return {
+      statusCode: HttpStatus.OK,
+      data: await Trends.getPage(req, hwType === 'overview' ? undefined : hwType),
+    };
+  }
+
+  @Get('v1/trends/:hwType/tab/:tab')
+  async getTrendsTab(@Req() req: Request, @Param('hwType') hwType: string, @Param('tab') tab: string): Promise<TabResponseDTO> {
+    return {
+      statusCode: HttpStatus.OK,
+      data: await Trends.getTab(req, hwType === 'overview' ? undefined : hwType, tab),
+    };
+  }
+
+  @UseInterceptors(MenuAccessInterceptor)
+  @Get('v1/tools/trends')
+  async getTrendsTree(@Req() request: Request): Promise<MenuResponseDTO> {
+    let menuItems = [];
+    try {
+      const { data: root } = await this.getRoot(request);
+      menuItems = Trends.getTrendsMenuTree(root);
+    } catch (e) {
+      throw new InternalServerErrorException('Failed to get trends menu: ' + e.message);
+    }
+
+    return {
+      statusCode: HttpStatus.OK,
+      data: menuItems,
     };
   }
 
@@ -769,11 +853,214 @@ export class MenuController {
     };
   }
 
+  /**
+   * Server-side filtering/faceting for PerformanceBox: narrows the candidate
+   * item set by sidebar (selectedFilters) and table header (columnFilters)
+   * criteria, and returns per-label facet counts, without ever shipping the
+   * full item/property universe to the browser.
+   */
+  @Post('v1/performance-filter/:hw_type/:type')
+  async getPerformanceFilterData(
+    @Req() request: Request,
+    @Param('hw_type') hw_type: string,
+    @Param('type') type: string,
+    @Body() body: PerformanceFilterRequestDTO
+  ): Promise<PerformanceFilterResponseWrapperDTO> {
+    const menuHandler = new MenuHandler(hw_type, request);
+
+    const ingredients = await menuHandler.getPerformanceIngredients(
+      type,
+      body.item_id,
+      body.group_id,
+      body.tab
+    );
+    const { properties, filterProperties } = ingredients;
+
+    // MenuAccessInterceptor does not guard this route (item_id arrives in the body), so enforce
+    // the ACL here regardless of what the page's buildBoxIngredients() already filtered.
+    const itemIds = await ACLCheck.filterItemsWithRequest(request, ingredients.itemIds);
+    if (ingredients.itemIds.length > 0 && itemIds.length === 0) {
+      throw new ForbiddenException('Access denied');
+    }
+
+    const selectedFilters = body.selectedFilters ?? {};
+    const columnFilters = body.columnFilters ?? {};
+
+    // labels considered by facets/filtering: sidebar filterProperties + any property/column labels referenced by columnFilters
+    const propertyLabels = new Set<string>([...(filterProperties ?? []), ...properties.map(p => p.label)]);
+
+    const propertyByLabel = new Map<string, GraphTableProperty>(properties.map(p => [p.label, p]));
+
+    // The Name column is a synthetic display column (item.metadata.name / ObjectItem.label),
+    // not a GraphTableProperty or metric — resolve it separately so filtering by name actually
+    // narrows `uuids` instead of silently matching everything (see matchesSearch/matchesSelected below).
+    const nameByItemId = new Map<string, string>();
+    if (itemIds.length) {
+      const objectItemsRepository = getDataSource().getRepository(ObjectItem);
+      const objectItems = await objectItemsRepository.find({ where: { item_id: In(itemIds) } });
+      for (const item of objectItems) {
+        nameByItemId.set(item.item_id, item.label ?? item.item_id);
+      }
+    }
+
+    // metric-column labels: any columnFilters key that isn't a known property label or the synthetic name key
+    const metricLabels = Object.keys(columnFilters).filter(label => !propertyByLabel.has(label) && label !== PERFORMANCE_NAME_FILTER_KEY);
+
+    // fetch metric averages (best-effort: label is treated as the metric key) for the metric columns being filtered on
+    const metricValuesByLabel = new Map<string, Record<string, string>>();
+    for (const metricLabel of metricLabels) {
+      try {
+        const builder = new PerformanceBuilder([metricLabel], itemIds);
+        await builder.init();
+        await builder.getAggregates(body.start, body.end, [ExporterValuesEnum.avg]);
+        const avgMax = builder.getAvgMaxPerMetric() as Record<string, Record<string, { avg: number; max: number }>>;
+        const values: Record<string, string> = {};
+        for (const itemId of Object.keys(avgMax)) {
+          const metricValue = avgMax[itemId]?.[metricLabel];
+          if (metricValue && metricValue.avg !== null && metricValue.avg !== undefined) {
+            values[itemId] = String(metricValue.avg);
+          }
+        }
+        // Only record the label as a known metric if it actually resolved to
+        // some values — an empty result usually means `metricLabel` isn't a
+        // real metric key (e.g. it's the unfiltered Name/Parent column), and
+        // treating it as "known but valueless" would make matchesSearch
+        // reject every item instead of leaving that column unfiltered.
+        if (Object.keys(values).length > 0) {
+          metricValuesByLabel.set(metricLabel, values);
+        }
+      } catch (e) {
+        console.error(`[PerformanceFilter] failed to fetch metric values for column '${metricLabel}':`, e);
+      }
+    }
+
+    // Sidebar checkboxes (selectedFilters) are exact-match, multi-value OR sets.
+    // Table header filters (columnFilters) are free-text search boxes (see
+    // Grid.tsx handleSearch/XmFilterDropDown): a single case-insensitive
+    // substring term, not a discrete value list — must match that semantics or
+    // every real search term fails to match and empties the result set.
+    const matchesSelected = (itemId: string, label: string, selected: string[]): boolean => {
+      if (!selected || selected.length === 0) {
+        return true;
+      }
+      if (label === PERFORMANCE_NAME_FILTER_KEY) {
+        const itemValue = nameByItemId.get(itemId);
+        return itemValue !== undefined && selected.includes(itemValue);
+      }
+      const property = propertyByLabel.get(label);
+      if (property) {
+        const itemValue = property.values?.[itemId]?.value;
+        return itemValue !== undefined && itemValue !== null && selected.includes(String(itemValue));
+      }
+      const metricValues = metricValuesByLabel.get(label);
+      if (metricValues) {
+        const itemValue = metricValues[itemId];
+        return itemValue !== undefined && selected.includes(itemValue);
+      }
+      if (filterProperties?.includes(label)) {
+        const itemValue = nameByItemId.get(itemId);
+        return itemValue !== undefined && selected.includes(itemValue);
+      }
+      // unknown label: don't filter out
+      return true;
+    };
+
+    const matchesSearch = (itemId: string, label: string, terms: string[]): boolean => {
+      const term = terms?.[0];
+      if (!term) {
+        return true;
+      }
+      if (label === PERFORMANCE_NAME_FILTER_KEY) {
+        const itemValue = nameByItemId.get(itemId);
+        return itemValue !== undefined && itemValue.toLowerCase().includes(term.toLowerCase());
+      }
+      const property = propertyByLabel.get(label);
+      if (!property && !metricValuesByLabel.has(label)) {
+        if (filterProperties?.includes(label)) {
+          const itemValue = nameByItemId.get(itemId);
+          return itemValue !== undefined && itemValue.toLowerCase().includes(term.toLowerCase());
+        }
+        return true;
+      }
+      const itemValue = property
+        ? property.values?.[itemId]?.value
+        : metricValuesByLabel.get(label)?.[itemId];
+      if (itemValue === undefined || itemValue === null) {
+        return false;
+      }
+      return String(itemValue).toLowerCase().includes(term.toLowerCase());
+    };
+
+    const matchesLabel = (itemId: string, label: string, selected: string[], isColumnFilter: boolean): boolean =>
+      isColumnFilter ? matchesSearch(itemId, label, selected) : matchesSelected(itemId, label, selected);
+
+    // narrow itemIds by all active filters (sidebar + column)
+    const isColumnLabel = (label: string): boolean => label in columnFilters && !(label in selectedFilters);
+    const activeFilters: Record<string, string[]> = { ...selectedFilters, ...columnFilters };
+    let uuids = itemIds.filter(itemId =>
+      Object.keys(activeFilters).every(label => matchesLabel(itemId, label, activeFilters[label], isColumnLabel(label)))
+    );
+
+    // compute facets only for sidebar-filterable properties — table header filters
+    // are free-text search boxes with no discrete value list to report back.
+    const facets: PerformanceFacet[] = [];
+    for (const label of propertyLabels) {
+      const otherFilters = Object.keys(activeFilters).filter(l => l !== label);
+      const candidateIds = itemIds.filter(itemId =>
+        otherFilters.every(otherLabel => matchesLabel(itemId, otherLabel, activeFilters[otherLabel], isColumnLabel(otherLabel)))
+      );
+
+      const counts = new Map<string, number>();
+      const property = propertyByLabel.get(label);
+      const metricValues = metricValuesByLabel.get(label);
+      for (const itemId of candidateIds) {
+        let value: string | undefined;
+        if (property) {
+          const v = property.values?.[itemId]?.value;
+          value = v !== undefined && v !== null ? String(v) : undefined;
+        } else if (metricValues) {
+          value = metricValues[itemId];
+        } else {
+          value = nameByItemId.get(itemId);
+        }
+        if (value === undefined) {
+          continue;
+        }
+        counts.set(value, (counts.get(value) ?? 0) + 1);
+      }
+
+      const values: PerformanceFacetValue[] = Array.from(counts.entries()).map(([value, count]) => ({ value, count }));
+      facets.push({ label, values });
+    }
+
+    const totalMatched = uuids.length;
+    if (body.top !== undefined && body.top !== null) {
+      uuids = uuids.slice(0, body.top);
+    }
+
+    return {
+      statusCode: HttpStatus.OK,
+      data: {
+        facets,
+        uuids,
+        totalMatched,
+      },
+    };
+  }
+
   @Post('v1/topology')
   async getTopologyData(@Req() request: Request, @Body() topologyRequest: TopologyRequest): Promise<OverviewResponseDTO> {
     return {
       statusCode: HttpStatus.OK,
       data: await Topology.getPage(topologyRequest, request),
+    };
+  }
+
+  @Post('v1/topology/table')
+  async getTopologyTable(@Req() request: Request, @Body() topologyRequest: TopologyRequest): Promise<TableBoxResponseDTO> {
+    return {
+      statusCode: HttpStatus.OK,
+      data: await Topology.getTable(topologyRequest, request),
     };
   }
 

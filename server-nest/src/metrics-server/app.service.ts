@@ -1,8 +1,8 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { InjectEntityManager } from '@nestjs/typeorm';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { MetricsBodyDTO } from '@xormon/dto/metricsBody.dto';
-import { Aggregation } from '@xormon/entity/aggregation.entity';
+import { Aggregation } from '@entity/aggregation.entity';
 import { XormonException } from '@xormon/exception/xormon.exception';
 import { EntityManager, ObjectLiteral, Repository } from 'typeorm';
 
@@ -41,7 +41,7 @@ export class AppService {
     const table1data = metrics
       .filter((datapoint) => {
         const age = now - new Date(datapoint.time).getTime();
-        if (age < -this.futureTimestampLimit) { // allow some future timestamps, but not too far in the future
+        if (hw_type !== 'as400' && age < -this.futureTimestampLimit) { // allow some future timestamps, but not too far in the future
           this.logger.warn(`FutureTimestampSkip [${hw_type} ${subsystem} ${datapoint.item_id}]: ${datapoint.time}`);
           return false;
         }

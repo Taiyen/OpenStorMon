@@ -1,0 +1,2445 @@
+[
+ {
+  "phrase": "storage array",
+  "class": "storage",
+  "subsystem": "device",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[0] (whyCatalogCannot: kind_spelling)"
+ },
+ {
+  "phrase": "storage arrays",
+  "class": "storage",
+  "subsystem": "device",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[1] (whyCatalogCannot: kind_spelling)"
+ },
+ {
+  "phrase": "file system",
+  "class": null,
+  "subsystem": "fs",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[2] (whyCatalogCannot: kind_spelling)"
+ },
+ {
+  "phrase": "brocade",
+  "class": "san",
+  "subsystem": null,
+  "platform": "sanbrcd",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[3] (whyCatalogCannot: platform_pin)"
+ },
+ {
+  "phrase": "cisco",
+  "class": "lan",
+  "subsystem": null,
+  "platform": "lancisco",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[4] (whyCatalogCannot: platform_pin)"
+ },
+ {
+  "phrase": "citrix hypervisor",
+  "class": "virtualization",
+  "subsystem": null,
+  "platform": "xenserver",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[5] (whyCatalogCannot: platform_pin)"
+ },
+ {
+  "phrase": "citrix xenserver",
+  "class": "virtualization",
+  "subsystem": null,
+  "platform": "xenserver",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[6] (whyCatalogCannot: platform_pin)"
+ },
+ {
+  "phrase": "storwize",
+  "class": "storage",
+  "subsystem": null,
+  "platform": "swiz",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[7] (whyCatalogCannot: platform_pin)"
+ },
+ {
+  "phrase": "vsp",
+  "class": "storage",
+  "subsystem": null,
+  "platform": "vspg",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[8] (whyCatalogCannot: platform_pin)"
+ },
+ {
+  "phrase": "hus vm",
+  "class": "storage",
+  "subsystem": null,
+  "platform": "vspg",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[9] (whyCatalogCannot: platform_pin)"
+ },
+ {
+  "phrase": "wmvare",
+  "class": "virtualization",
+  "subsystem": null,
+  "platform": "vmware",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[10] (whyCatalogCannot: platform_pin)"
+ },
+ {
+  "phrase": "xen server",
+  "class": "virtualization",
+  "subsystem": null,
+  "platform": "xenserver",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[11] (whyCatalogCannot: platform_pin)"
+ },
+ {
+  "phrase": "client network adapter",
+  "class": "virtualization",
+  "subsystem": "client_network_adapter",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[12] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "client network adapters",
+  "class": "virtualization",
+  "subsystem": "client_network_adapter",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[13] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "morpheus cloud",
+  "class": "virtualization",
+  "subsystem": "cloud",
+  "platform": "morpheus",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[14] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "morpheus clouds",
+  "class": "virtualization",
+  "subsystem": "cloud",
+  "platform": "morpheus",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[15] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "esxi host cluster",
+  "class": "virtualization",
+  "subsystem": "cluster",
+  "platform": "vmware",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[16] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "esxi host clusters",
+  "class": "virtualization",
+  "subsystem": "cluster",
+  "platform": "vmware",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[17] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "hpe morpheus cluster",
+  "class": "virtualization",
+  "subsystem": "cluster",
+  "platform": "morpheus",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[18] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "morpheus cluster",
+  "class": "virtualization",
+  "subsystem": "cluster",
+  "platform": "morpheus",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[20] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "morpheus clusters",
+  "class": "virtualization",
+  "subsystem": "cluster",
+  "platform": "morpheus",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[21] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "nutanix host cluster",
+  "class": "virtualization",
+  "subsystem": "cluster",
+  "platform": "nutanix",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[22] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "data center",
+  "class": "virtualization",
+  "subsystem": "datacenter",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[24] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "data centers",
+  "class": "virtualization",
+  "subsystem": "datacenter",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[25] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "datacenter",
+  "class": "virtualization",
+  "subsystem": "datacenter",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[26] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "datacenters",
+  "class": "virtualization",
+  "subsystem": "datacenter",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[27] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "ovirt datacenter",
+  "class": "virtualization",
+  "subsystem": "datacenter",
+  "platform": "ovirt",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[28] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "ovirt datacenters",
+  "class": "virtualization",
+  "subsystem": "datacenter",
+  "platform": "ovirt",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[29] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "datastore",
+  "class": "virtualization",
+  "subsystem": "datastore",
+  "platform": "vmware",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[30] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "datastores",
+  "class": "virtualization",
+  "subsystem": "datastore",
+  "platform": "vmware",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[32] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "hpe morpheus datastore",
+  "class": "virtualization",
+  "subsystem": "datastore",
+  "platform": "morpheus",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[33] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "morpheus datastore",
+  "class": "virtualization",
+  "subsystem": "datastore",
+  "platform": "morpheus",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[34] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "morpheus datastores",
+  "class": "virtualization",
+  "subsystem": "datastore",
+  "platform": "morpheus",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[35] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "timescale db db",
+  "class": "database",
+  "subsystem": "db",
+  "platform": "timescaledb",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[36] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "timescale db dbs",
+  "class": "database",
+  "subsystem": "db",
+  "platform": "timescaledb",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[37] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "timescaledb db",
+  "class": "database",
+  "subsystem": "db",
+  "platform": "timescaledb",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[38] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "timescaledb dbs",
+  "class": "database",
+  "subsystem": "db",
+  "platform": "timescaledb",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[39] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "lenovo",
+  "class": "storage",
+  "subsystem": "device",
+  "platform": "eseries",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[40] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "msa",
+  "class": "storage",
+  "subsystem": "device",
+  "platform": "dothill",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[41] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "disks",
+  "class": "virtualization",
+  "subsystem": "disk",
+  "platform": "ovirt",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[42] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "nutanix disk",
+  "class": "virtualization",
+  "subsystem": "disk",
+  "platform": "nutanix",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[43] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "nutanix disks",
+  "class": "virtualization",
+  "subsystem": "disk",
+  "platform": "nutanix",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[45] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "ovirt disk",
+  "class": "virtualization",
+  "subsystem": "disk",
+  "platform": "ovirt",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[46] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "ovirt disks",
+  "class": "virtualization",
+  "subsystem": "disk",
+  "platform": "ovirt",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[47] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "datastore folder",
+  "class": "virtualization",
+  "subsystem": "ds_folder",
+  "platform": "vmware",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[48] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "datastore folders",
+  "class": "virtualization",
+  "subsystem": "ds_folder",
+  "platform": "vmware",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[49] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "esxi",
+  "class": "virtualization",
+  "subsystem": "esxi",
+  "platform": "vmware",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[50] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "esxi machine",
+  "class": "virtualization",
+  "subsystem": "esxi",
+  "platform": "vmware",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[51] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "esxi machines",
+  "class": "virtualization",
+  "subsystem": "esxi",
+  "platform": "vmware",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[52] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "compellent fcport",
+  "class": "storage",
+  "subsystem": "fcport",
+  "platform": "compellent",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[53] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "compellent port",
+  "class": "storage",
+  "subsystem": "fcport",
+  "platform": "compellent",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[54] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "compellent ports",
+  "class": "storage",
+  "subsystem": "fcport",
+  "platform": "compellent",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[55] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "fiber adapter",
+  "class": "virtualization",
+  "subsystem": "fiber",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[56] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "fiber adapters",
+  "class": "virtualization",
+  "subsystem": "fiber",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[57] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "fibre adapter",
+  "class": "virtualization",
+  "subsystem": "fiber",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[58] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "fibre adapters",
+  "class": "virtualization",
+  "subsystem": "fiber",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[59] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "vios fibre adapter",
+  "class": "virtualization",
+  "subsystem": "fiber",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[60] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "fibre channel hba",
+  "class": "virtualization",
+  "subsystem": "fibrechannel",
+  "platform": "vmware",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[61] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "fibre channel hbas",
+  "class": "virtualization",
+  "subsystem": "fibrechannel",
+  "platform": "vmware",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[62] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "gpfs filesystem",
+  "class": "storage",
+  "subsystem": "filesystem",
+  "platform": "gpfs",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[63] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "morpheus filesystem",
+  "class": "virtualization",
+  "subsystem": "filesystem",
+  "platform": "morpheus",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[64] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "morpheus filesystems",
+  "class": "virtualization",
+  "subsystem": "filesystem",
+  "platform": "morpheus",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[65] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "hyper-v disk",
+  "class": "virtualization",
+  "subsystem": "fixed_disk",
+  "platform": "windows",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[66] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "hyper-v disks",
+  "class": "virtualization",
+  "subsystem": "fixed_disk",
+  "platform": "windows",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[67] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "windows local disk",
+  "class": "virtualization",
+  "subsystem": "fixed_disk",
+  "platform": "windows",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[68] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "windows local disks",
+  "class": "virtualization",
+  "subsystem": "fixed_disk",
+  "platform": "windows",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[69] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "file system",
+  "class": "virtualization",
+  "subsystem": "fs",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[71] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "file systems",
+  "class": "virtualization",
+  "subsystem": "fs",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[72] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "filesystem agents",
+  "class": "virtualization",
+  "subsystem": "fs",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[73] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "linux filesystem",
+  "class": "virtualization",
+  "subsystem": "fs",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[74] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "physical ethernet adapter",
+  "class": "virtualization",
+  "subsystem": "generic",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[75] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "physical ethernet adapters",
+  "class": "virtualization",
+  "subsystem": "generic",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[76] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "power lan adapter",
+  "class": "virtualization",
+  "subsystem": "generic",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[77] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "power lan adapters",
+  "class": "virtualization",
+  "subsystem": "generic",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[78] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "vios lan adapter",
+  "class": "virtualization",
+  "subsystem": "generic",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[79] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "vios lan adapters",
+  "class": "virtualization",
+  "subsystem": "generic",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[80] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "ibm power sas",
+  "class": "virtualization",
+  "subsystem": "genericphysical",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[81] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "sas",
+  "class": "virtualization",
+  "subsystem": "genericphysical",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[82] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "virtual lan adapter",
+  "class": "virtualization",
+  "subsystem": "genericv",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[83] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "virtual lan adapters",
+  "class": "virtualization",
+  "subsystem": "genericv",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[84] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "vlan adapter",
+  "class": "virtualization",
+  "subsystem": "genericv",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[85] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "vlan adapters",
+  "class": "virtualization",
+  "subsystem": "genericv",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[86] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "ibm power vscsi",
+  "class": "virtualization",
+  "subsystem": "genericvirtual",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[87] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "vscsi",
+  "class": "virtualization",
+  "subsystem": "genericvirtual",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[88] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "os agent group",
+  "class": "virtualization",
+  "subsystem": "group",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[89] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "os agent groups",
+  "class": "virtualization",
+  "subsystem": "group",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[90] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "hardware management console",
+  "class": "virtualization",
+  "subsystem": "hmc",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[91] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "hardware management consoles",
+  "class": "virtualization",
+  "subsystem": "hmc",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[92] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "hmc",
+  "class": "virtualization",
+  "subsystem": "hmc",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[93] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "hmcs",
+  "class": "virtualization",
+  "subsystem": "hmc",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[94] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "morpheus host",
+  "class": "virtualization",
+  "subsystem": "host",
+  "platform": "morpheus",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[97] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "morpheus hosts",
+  "class": "virtualization",
+  "subsystem": "host",
+  "platform": "morpheus",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[98] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "morpheus vm host",
+  "class": "virtualization",
+  "subsystem": "host",
+  "platform": "morpheus",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[99] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "ovirt host",
+  "class": "virtualization",
+  "subsystem": "host",
+  "platform": "ovirt",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[100] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "ovirt hosts",
+  "class": "virtualization",
+  "subsystem": "host",
+  "platform": "ovirt",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[101] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "xenserver host",
+  "class": "virtualization",
+  "subsystem": "host",
+  "platform": "xenserver",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[102] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "xenserver hosts",
+  "class": "virtualization",
+  "subsystem": "host",
+  "platform": "xenserver",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[103] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "host group",
+  "class": "storage",
+  "subsystem": "host_group",
+  "platform": "eseries",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[104] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "timescaledb hw type",
+  "class": "database",
+  "subsystem": "hw_type",
+  "platform": "timescaledb",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[107] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "timescaledb hw types",
+  "class": "database",
+  "subsystem": "hw_type",
+  "platform": "timescaledb",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[108] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "morpheus instance",
+  "class": "virtualization",
+  "subsystem": "instance",
+  "platform": "morpheus",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[109] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "morpheus instances",
+  "class": "virtualization",
+  "subsystem": "instance",
+  "platform": "morpheus",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[110] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "oracle",
+  "class": "database",
+  "subsystem": "instance",
+  "platform": "oracledb",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[111] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "pci slot",
+  "class": "virtualization",
+  "subsystem": "ioslot",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[112] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "pci slots",
+  "class": "virtualization",
+  "subsystem": "ioslot",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[113] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "iscsiport",
+  "class": "storage",
+  "subsystem": "iscsiport",
+  "platform": "compellent",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[114] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "hyper-v process",
+  "class": "virtualization",
+  "subsystem": "job",
+  "platform": "windows",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[115] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "hyper-v processes",
+  "class": "virtualization",
+  "subsystem": "job",
+  "platform": "windows",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[116] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "os agent job",
+  "class": "virtualization",
+  "subsystem": "job",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[118] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "windows process",
+  "class": "virtualization",
+  "subsystem": "job",
+  "platform": "windows",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[121] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "windows processes",
+  "class": "virtualization",
+  "subsystem": "job",
+  "platform": "windows",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[122] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "lan os agent",
+  "class": "virtualization",
+  "subsystem": "lan",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[123] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "lan os agents",
+  "class": "virtualization",
+  "subsystem": "lan",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[124] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "linux lan",
+  "class": "virtualization",
+  "subsystem": "lan",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[125] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "linux lan interface",
+  "class": "virtualization",
+  "subsystem": "lan",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[126] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "linux lan interfaces",
+  "class": "virtualization",
+  "subsystem": "lan",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[127] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "linux lans",
+  "class": "virtualization",
+  "subsystem": "lan",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[128] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "xenserver lan",
+  "class": "virtualization",
+  "subsystem": "lan",
+  "platform": "xenserver",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[135] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "backup repo",
+  "class": "tape",
+  "subsystem": "library",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[136] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "tape libraries",
+  "class": "tape",
+  "subsystem": "device",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[137] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "tape library",
+  "class": "tape",
+  "subsystem": "device",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[138] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "tape library devices",
+  "class": "tape",
+  "subsystem": "device",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[139] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "etherchannel",
+  "class": "virtualization",
+  "subsystem": "linkaggregation",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[140] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "etherchannels",
+  "class": "virtualization",
+  "subsystem": "linkaggregation",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[141] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "container on proxmox",
+  "class": "virtualization",
+  "subsystem": "lxc",
+  "platform": "proxmox",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[142] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "containers on proxmox",
+  "class": "virtualization",
+  "subsystem": "lxc",
+  "platform": "proxmox",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[143] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "lxc",
+  "class": "virtualization",
+  "subsystem": "lxc",
+  "platform": "proxmox",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[144] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "lxc container",
+  "class": "virtualization",
+  "subsystem": "lxc",
+  "platform": "proxmox",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[145] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "lxc containers",
+  "class": "virtualization",
+  "subsystem": "lxc",
+  "platform": "proxmox",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[146] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "lxc on proxmox",
+  "class": "virtualization",
+  "subsystem": "lxc",
+  "platform": "proxmox",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[148] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "lxcs",
+  "class": "virtualization",
+  "subsystem": "lxc",
+  "platform": "proxmox",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[149] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "proxmox container",
+  "class": "virtualization",
+  "subsystem": "lxc",
+  "platform": "proxmox",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[150] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "proxmox containers",
+  "class": "virtualization",
+  "subsystem": "lxc",
+  "platform": "proxmox",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[151] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "proxmox lxc",
+  "class": "virtualization",
+  "subsystem": "lxc",
+  "platform": "proxmox",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[152] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "proxmox lxc container",
+  "class": "virtualization",
+  "subsystem": "lxc",
+  "platform": "proxmox",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[153] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "proxmox lxc containers",
+  "class": "virtualization",
+  "subsystem": "lxc",
+  "platform": "proxmox",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[154] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "proxmox lxcs",
+  "class": "virtualization",
+  "subsystem": "lxc",
+  "platform": "proxmox",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[155] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "morpheus network",
+  "class": "virtualization",
+  "subsystem": "network",
+  "platform": "morpheus",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[156] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "morpheus networks",
+  "class": "virtualization",
+  "subsystem": "network",
+  "platform": "morpheus",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[157] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "nodes under lenovo",
+  "class": "storage",
+  "subsystem": "node",
+  "platform": "eseries",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[159] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "proxmox node",
+  "class": "virtualization",
+  "subsystem": "node",
+  "platform": "proxmox",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[160] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "proxmox nodes",
+  "class": "virtualization",
+  "subsystem": "node",
+  "platform": "proxmox",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[164] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "linux pgs",
+  "class": "virtualization",
+  "subsystem": "pgs_device",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[168] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "linux pgs device",
+  "class": "virtualization",
+  "subsystem": "pgs_device",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[169] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "linux pgs devices",
+  "class": "virtualization",
+  "subsystem": "pgs_device",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[170] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "pgs",
+  "class": "virtualization",
+  "subsystem": "pgs_device",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[171] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "pgs device",
+  "class": "virtualization",
+  "subsystem": "pgs_device",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[172] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "pgs devices",
+  "class": "virtualization",
+  "subsystem": "pgs_device",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[173] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "lan interface",
+  "class": "lan",
+  "subsystem": "physical",
+  "platform": "lancisco",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[174] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "lan interfaces",
+  "class": "lan",
+  "subsystem": "physical",
+  "platform": "lancisco",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[175] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "hdisk",
+  "class": "virtualization",
+  "subsystem": "physicalvolume",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[176] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "hdisks",
+  "class": "virtualization",
+  "subsystem": "physicalvolume",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[177] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "compellent pool",
+  "class": "storage",
+  "subsystem": "pool",
+  "platform": "compellent",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[178] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "shared processor pool",
+  "class": "virtualization",
+  "subsystem": "pool",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[179] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "shared processor pools",
+  "class": "virtualization",
+  "subsystem": "pool",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[180] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "xenserver pool",
+  "class": "virtualization",
+  "subsystem": "pool",
+  "platform": "xenserver",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[181] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "xenserver pools",
+  "class": "virtualization",
+  "subsystem": "pool",
+  "platform": "xenserver",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[182] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "eseries port",
+  "class": "storage",
+  "subsystem": "port",
+  "platform": "eseries",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[183] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "vmware resource pool",
+  "class": "virtualization",
+  "subsystem": "respool",
+  "platform": "vmware",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[184] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "s2d disk",
+  "class": "virtualization",
+  "subsystem": "s2d_disk",
+  "platform": "windows",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[187] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "s2d disks",
+  "class": "virtualization",
+  "subsystem": "s2d_disk",
+  "platform": "windows",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[188] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "cluster shared volume",
+  "class": "virtualization",
+  "subsystem": "s2d_volume",
+  "platform": "windows",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[191] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "cluster shared volumes",
+  "class": "virtualization",
+  "subsystem": "s2d_volume",
+  "platform": "windows",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[192] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "linux san",
+  "class": "virtualization",
+  "subsystem": "san",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[193] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "linux san interface",
+  "class": "virtualization",
+  "subsystem": "san",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[194] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "linux san interfaces",
+  "class": "virtualization",
+  "subsystem": "san",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[195] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "linux sans",
+  "class": "virtualization",
+  "subsystem": "san",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[196] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "ldom san adapter",
+  "class": "virtualization",
+  "subsystem": "sanldom",
+  "platform": "solaris",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[199] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "ldom san adapters",
+  "class": "virtualization",
+  "subsystem": "sanldom",
+  "platform": "solaris",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[200] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "solaris san ldom",
+  "class": "virtualization",
+  "subsystem": "sanldom",
+  "platform": "solaris",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[201] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "compellent sasport",
+  "class": "storage",
+  "subsystem": "sasport",
+  "platform": "compellent",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[202] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "timescale db schema",
+  "class": "database",
+  "subsystem": "schema",
+  "platform": "timescaledb",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[203] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "timescale db schemas",
+  "class": "database",
+  "subsystem": "schema",
+  "platform": "timescaledb",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[204] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "timescaledb schema",
+  "class": "database",
+  "subsystem": "schema",
+  "platform": "timescaledb",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[205] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "timescaledb schemas",
+  "class": "database",
+  "subsystem": "schema",
+  "platform": "timescaledb",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[206] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "power sea",
+  "class": "virtualization",
+  "subsystem": "sea",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[207] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "sea adapter",
+  "class": "virtualization",
+  "subsystem": "sea",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[208] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "sea adapters",
+  "class": "virtualization",
+  "subsystem": "sea",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[209] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "shared ethernet adapter",
+  "class": "virtualization",
+  "subsystem": "sea",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[210] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "shared ethernet adapters",
+  "class": "virtualization",
+  "subsystem": "sea",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[211] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "vios sea",
+  "class": "virtualization",
+  "subsystem": "sea",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[212] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "hyper-v host",
+  "class": "virtualization",
+  "subsystem": "server",
+  "platform": "windows",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[213] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "hyper-v hosts",
+  "class": "virtualization",
+  "subsystem": "server",
+  "platform": "windows",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[214] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "hyperv host",
+  "class": "virtualization",
+  "subsystem": "server",
+  "platform": "windows",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[215] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "hyperv hosts",
+  "class": "virtualization",
+  "subsystem": "server",
+  "platform": "windows",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[216] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "os agent",
+  "class": "virtualization",
+  "subsystem": "server",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[217] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "os agents",
+  "class": "virtualization",
+  "subsystem": "server",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[218] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "physical server",
+  "class": "virtualization",
+  "subsystem": "server",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[219] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "physical servers",
+  "class": "virtualization",
+  "subsystem": "server",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[220] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "power server",
+  "class": "virtualization",
+  "subsystem": "server",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[221] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "power servers",
+  "class": "virtualization",
+  "subsystem": "server",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[222] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "power10",
+  "class": "virtualization",
+  "subsystem": "server",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[223] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "power10 server",
+  "class": "virtualization",
+  "subsystem": "server",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[224] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "server",
+  "class": "virtualization",
+  "subsystem": "server",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[225] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "servers",
+  "class": "virtualization",
+  "subsystem": "server",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[226] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "switch",
+  "class": "san",
+  "subsystem": "device",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[227] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "switches",
+  "class": "san",
+  "subsystem": "device",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[228] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "brocade fabric switch",
+  "class": "san",
+  "subsystem": "device",
+  "platform": "sanbrcd",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[229] (whyCatalogCannot: platform_pin)"
+ },
+ {
+  "phrase": "brocade fabric switches",
+  "class": "san",
+  "subsystem": "device",
+  "platform": "sanbrcd",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[230] (whyCatalogCannot: platform_pin)"
+ },
+ {
+  "phrase": "san device",
+  "class": "san",
+  "subsystem": "device",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[231] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "san devices",
+  "class": "san",
+  "subsystem": "device",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[232] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "cisco san switch",
+  "class": "san",
+  "subsystem": null,
+  "platform": "sancisco",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[233] (whyCatalogCannot: platform_pin)"
+ },
+ {
+  "phrase": "cisco fabric switch",
+  "class": "san",
+  "subsystem": null,
+  "platform": "sancisco",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[234] (whyCatalogCannot: platform_pin)"
+ },
+ {
+  "phrase": "jobs",
+  "class": null,
+  "subsystem": "job",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[235] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "ibm power vm",
+  "class": "virtualization",
+  "subsystem": "server_vm",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[236] (whyCatalogCannot: product_policy)"
+ },
+ {
+  "phrase": "ibm power vms",
+  "class": "virtualization",
+  "subsystem": "server_vm",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[237] (whyCatalogCannot: product_policy)"
+ },
+ {
+  "phrase": "power vm",
+  "class": "virtualization",
+  "subsystem": "server_vm",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[238] (whyCatalogCannot: product_policy)"
+ },
+ {
+  "phrase": "power vms",
+  "class": "virtualization",
+  "subsystem": "server_vm",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[239] (whyCatalogCannot: product_policy)"
+ },
+ {
+  "phrase": "powervm",
+  "class": "virtualization",
+  "subsystem": "server_vm",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[240] (whyCatalogCannot: product_policy)"
+ },
+ {
+  "phrase": "proxmox storage",
+  "class": "virtualization",
+  "subsystem": "storage",
+  "platform": "proxmox",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[241] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "proxmox storages",
+  "class": "virtualization",
+  "subsystem": "storage",
+  "platform": "proxmox",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[242] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "xenserver storage",
+  "class": "virtualization",
+  "subsystem": "storage",
+  "platform": "xenserver",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[243] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "xenserver storages",
+  "class": "virtualization",
+  "subsystem": "storage",
+  "platform": "xenserver",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[244] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "nutanix storage container",
+  "class": "virtualization",
+  "subsystem": "storage_container",
+  "platform": "nutanix",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[245] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "nutanix storage containers",
+  "class": "virtualization",
+  "subsystem": "storage_container",
+  "platform": "nutanix",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[246] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "storage container",
+  "class": "virtualization",
+  "subsystem": "storage_container",
+  "platform": "nutanix",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[247] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "ovirt storage domain",
+  "class": "virtualization",
+  "subsystem": "storage_domain",
+  "platform": "ovirt",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[248] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "ovirt storage domains",
+  "class": "virtualization",
+  "subsystem": "storage_domain",
+  "platform": "ovirt",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[249] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "storage domain",
+  "class": "virtualization",
+  "subsystem": "storage_domain",
+  "platform": "ovirt",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[250] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "storage domains",
+  "class": "virtualization",
+  "subsystem": "storage_domain",
+  "platform": "ovirt",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[251] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "nutanix storage pool",
+  "class": "virtualization",
+  "subsystem": "storage_pool",
+  "platform": "nutanix",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[252] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "nutanix storage pools",
+  "class": "virtualization",
+  "subsystem": "storage_pool",
+  "platform": "nutanix",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[255] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "timescale db subsystem",
+  "class": "database",
+  "subsystem": "subsystem",
+  "platform": "timescaledb",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[256] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "timescale db subsystems",
+  "class": "database",
+  "subsystem": "subsystem",
+  "platform": "timescaledb",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[257] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "timescaledb subsystem",
+  "class": "database",
+  "subsystem": "subsystem",
+  "platform": "timescaledb",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[258] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "timescaledb subsystems",
+  "class": "database",
+  "subsystem": "subsystem",
+  "platform": "timescaledb",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[259] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "timescale db table",
+  "class": "database",
+  "subsystem": "table",
+  "platform": "timescaledb",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[260] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "timescale db tables",
+  "class": "database",
+  "subsystem": "table",
+  "platform": "timescaledb",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[261] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "timescaledb table",
+  "class": "database",
+  "subsystem": "table",
+  "platform": "timescaledb",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[262] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "timescaledb tables",
+  "class": "database",
+  "subsystem": "table",
+  "platform": "timescaledb",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[263] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "vcenter",
+  "class": "virtualization",
+  "subsystem": "vcenter",
+  "platform": "vmware",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[264] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "vcenters",
+  "class": "virtualization",
+  "subsystem": "vcenter",
+  "platform": "vmware",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[265] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "nutanix virtual disk",
+  "class": "virtualization",
+  "subsystem": "vdisk",
+  "platform": "nutanix",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[266] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "nutanix virtual disks",
+  "class": "virtualization",
+  "subsystem": "vdisk",
+  "platform": "nutanix",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[267] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "power virtual switch",
+  "class": "virtualization",
+  "subsystem": "virtual_switch",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[268] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "power virtual switches",
+  "class": "virtualization",
+  "subsystem": "virtual_switch",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[269] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "power vswitch",
+  "class": "virtualization",
+  "subsystem": "virtual_switch",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[270] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "vios virtual switch",
+  "class": "virtualization",
+  "subsystem": "virtual_switch",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[271] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "veth",
+  "class": "virtualization",
+  "subsystem": "virtualethernet",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[272] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "virtual ethernet adapter",
+  "class": "virtualization",
+  "subsystem": "virtualethernet",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[273] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "virtual ethernet adapters",
+  "class": "virtualization",
+  "subsystem": "virtualethernet",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[274] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "npiv",
+  "class": "virtualization",
+  "subsystem": "virtualfibrenpiv",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[275] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "npiv adapter",
+  "class": "virtualization",
+  "subsystem": "virtualfibrenpiv",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[276] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "npiv adapters",
+  "class": "virtualization",
+  "subsystem": "virtualfibrenpiv",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[277] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "hyper-v vm",
+  "class": "virtualization",
+  "subsystem": "vm",
+  "platform": "windows",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[279] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "hyper-v vms",
+  "class": "virtualization",
+  "subsystem": "vm",
+  "platform": "windows",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[280] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "ibm power",
+  "class": "virtualization",
+  "subsystem": null,
+  "platform": "power",
+  "source": "Q09a 2026-10-02: NG hw_types power, IBM Power Systems, virtualization; platform name without a kind"
+ },
+ {
+  "phrase": "ibm ps",
+  "class": "virtualization",
+  "subsystem": "vm",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[282] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "lpar",
+  "class": "virtualization",
+  "subsystem": "vm",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[283] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "lpars",
+  "class": "virtualization",
+  "subsystem": "vm",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[284] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "logical partition",
+  "class": "virtualization",
+  "subsystem": "vm",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[285] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "logical partitions",
+  "class": "virtualization",
+  "subsystem": "vm",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[286] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "morpheus vm",
+  "class": "virtualization",
+  "subsystem": "vm",
+  "platform": "morpheus",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[287] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "morpheus vms",
+  "class": "virtualization",
+  "subsystem": "vm",
+  "platform": "morpheus",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[288] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "nutanix vm",
+  "class": "virtualization",
+  "subsystem": "vm",
+  "platform": "nutanix",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[289] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "nutanix vms",
+  "class": "virtualization",
+  "subsystem": "vm",
+  "platform": "nutanix",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[292] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "ovirt vm",
+  "class": "virtualization",
+  "subsystem": "vm",
+  "platform": "ovirt",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[293] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "ovirt vms",
+  "class": "virtualization",
+  "subsystem": "vm",
+  "platform": "ovirt",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[294] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "power systems",
+  "class": "virtualization",
+  "subsystem": "vm",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[295] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "proxmox vm",
+  "class": "virtualization",
+  "subsystem": "vm",
+  "platform": "proxmox",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[296] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "proxmox vms",
+  "class": "virtualization",
+  "subsystem": "vm",
+  "platform": "proxmox",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[299] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "windows vm",
+  "class": "virtualization",
+  "subsystem": "vm",
+  "platform": "windows",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[302] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "windows vms",
+  "class": "virtualization",
+  "subsystem": "vm",
+  "platform": "windows",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[303] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "xenserver vm",
+  "class": "virtualization",
+  "subsystem": "vm",
+  "platform": "xenserver",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[304] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "xenserver vms",
+  "class": "virtualization",
+  "subsystem": "vm",
+  "platform": "xenserver",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[305] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "vm folder",
+  "class": "virtualization",
+  "subsystem": "vm_folder",
+  "platform": "vmware",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[306] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "vm folders",
+  "class": "virtualization",
+  "subsystem": "vm_folder",
+  "platform": "vmware",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[307] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "ldom vlan adapter",
+  "class": "virtualization",
+  "subsystem": "vnetldom",
+  "platform": "solaris",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[308] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "ldom vlan adapters",
+  "class": "virtualization",
+  "subsystem": "vnetldom",
+  "platform": "solaris",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[309] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "ldom vnet",
+  "class": "virtualization",
+  "subsystem": "vnetldom",
+  "platform": "solaris",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[310] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "solaris vnet ldom",
+  "class": "virtualization",
+  "subsystem": "vnetldom",
+  "platform": "solaris",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[311] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "lun",
+  "class": "storage",
+  "subsystem": "volume",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[312] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "luns",
+  "class": "storage",
+  "subsystem": "volume",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[313] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "compellent volume",
+  "class": "storage",
+  "subsystem": "volume",
+  "platform": "compellent",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[314] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "compellent volumes",
+  "class": "storage",
+  "subsystem": "volume",
+  "platform": "compellent",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[315] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "hpe morpheus volumes",
+  "class": "virtualization",
+  "subsystem": "volume",
+  "platform": "morpheus",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[316] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "morpheus volume",
+  "class": "virtualization",
+  "subsystem": "volume",
+  "platform": "morpheus",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[317] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "morpheus volumes",
+  "class": "virtualization",
+  "subsystem": "volume",
+  "platform": "morpheus",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[318] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "xenserver volume",
+  "class": "virtualization",
+  "subsystem": "volume",
+  "platform": "xenserver",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[319] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "xenserver volumes",
+  "class": "virtualization",
+  "subsystem": "volume",
+  "platform": "xenserver",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[320] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "linux zfs disk",
+  "class": "virtualization",
+  "subsystem": "zfs_disk",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[321] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "linux zfs disks",
+  "class": "virtualization",
+  "subsystem": "zfs_disk",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[322] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "linux zfs pool",
+  "class": "virtualization",
+  "subsystem": "zfs_pool",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[325] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "linux zfs pools",
+  "class": "virtualization",
+  "subsystem": "zfs_pool",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[326] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "linux zfs volume",
+  "class": "virtualization",
+  "subsystem": "zfs_volume",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[329] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "linux zfs volumes",
+  "class": "virtualization",
+  "subsystem": "zfs_volume",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[330] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "zfs volume",
+  "class": "virtualization",
+  "subsystem": "zfs_volume",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[333] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "zfs volumes",
+  "class": "virtualization",
+  "subsystem": "zfs_volume",
+  "platform": "linux",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[334] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "controller",
+  "class": "storage",
+  "subsystem": "node",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[335] (whyCatalogCannot: kind_spelling)"
+ },
+ {
+  "phrase": "controllers",
+  "class": "storage",
+  "subsystem": "node",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[336] (whyCatalogCannot: kind_spelling)"
+ },
+ {
+  "phrase": "proxmox linux container",
+  "class": "virtualization",
+  "subsystem": "lxc",
+  "platform": "proxmox",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[337] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "proxmox linux containers",
+  "class": "virtualization",
+  "subsystem": "lxc",
+  "platform": "proxmox",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[338] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "linux container on proxmox",
+  "class": "virtualization",
+  "subsystem": "lxc",
+  "platform": "proxmox",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[339] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "linux containers on proxmox",
+  "class": "virtualization",
+  "subsystem": "lxc",
+  "platform": "proxmox",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[340] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "processor pool",
+  "class": "virtualization",
+  "subsystem": "pool",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[341] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "processor pools",
+  "class": "virtualization",
+  "subsystem": "pool",
+  "platform": "power",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[342] (whyCatalogCannot: generator_gap_synonym)"
+ },
+ {
+  "phrase": "hypervisor host",
+  "class": "virtualization",
+  "subsystem": "esxi",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[343] (whyCatalogCannot: kind_spelling)"
+ },
+ {
+  "phrase": "hypervisor hosts",
+  "class": "virtualization",
+  "subsystem": "esxi",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[344] (whyCatalogCannot: kind_spelling)"
+ },
+ {
+  "phrase": "tape library device",
+  "class": "tape",
+  "subsystem": "device",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[345] (whyCatalogCannot: kind_spelling)"
+ },
+ {
+  "phrase": "commvault library",
+  "class": "backup",
+  "subsystem": "library",
+  "platform": "commvault",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[346] (whyCatalogCannot: kind_spelling)"
+ },
+ {
+  "phrase": "commvault libraries",
+  "class": "backup",
+  "subsystem": "library",
+  "platform": "commvault",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[347] (whyCatalogCannot: kind_spelling)"
+ },
+ {
+  "phrase": "veeam backup repository",
+  "class": "backup",
+  "subsystem": "backuprepositoryinfo",
+  "platform": "veeam",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[348] (whyCatalogCannot: kind_spelling)"
+ },
+ {
+  "phrase": "veeam backup repositories",
+  "class": "backup",
+  "subsystem": "backuprepositoryinfo",
+  "platform": "veeam",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[349] (whyCatalogCannot: kind_spelling)"
+ },
+ {
+  "phrase": "frame",
+  "class": "virtualization",
+  "subsystem": "cmcserver",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[350] (whyCatalogCannot: kind_spelling)"
+ },
+ {
+  "phrase": "backup repository",
+  "class": "backup",
+  "subsystem": "backuprepository",
+  "platform": "veeam",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[351] (whyCatalogCannot: kind_spelling)"
+ },
+ {
+  "phrase": "backup repositories",
+  "class": "backup",
+  "subsystem": "backuprepository",
+  "platform": "veeam",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[352] (whyCatalogCannot: kind_spelling)"
+ },
+ {
+  "phrase": "lan card",
+  "class": "virtualization",
+  "subsystem": "host_nic",
+  "platform": "ovirt",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[353] (whyCatalogCannot: kind_spelling)"
+ },
+ {
+  "phrase": "lan cards",
+  "class": "virtualization",
+  "subsystem": "host_nic",
+  "platform": "ovirt",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[354] (whyCatalogCannot: kind_spelling)"
+ },
+ {
+  "phrase": "network card",
+  "class": "virtualization",
+  "subsystem": "host_nic",
+  "platform": "ovirt",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[355] (whyCatalogCannot: kind_spelling)"
+ },
+ {
+  "phrase": "network cards",
+  "class": "virtualization",
+  "subsystem": "host_nic",
+  "platform": "ovirt",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[356] (whyCatalogCannot: kind_spelling)"
+ },
+ {
+  "phrase": "guest",
+  "class": "virtualization",
+  "subsystem": "vm",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[357] (whyCatalogCannot: kind_spelling)"
+ },
+ {
+  "phrase": "guests",
+  "class": "virtualization",
+  "subsystem": "vm",
+  "platform": null,
+  "source": "scope-alias-supplements.json subsystemScopeAliases[358] (whyCatalogCannot: kind_spelling)"
+ },
+ {
+  "phrase": "cloud repository",
+  "class": "backup",
+  "subsystem": "cloudrepository",
+  "platform": "veeam",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[359] (whyCatalogCannot: kind_spelling)"
+ },
+ {
+  "phrase": "cloud repositories",
+  "class": "backup",
+  "subsystem": "cloudrepository",
+  "platform": "veeam",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[360] (whyCatalogCannot: kind_spelling)"
+ },
+ {
+  "phrase": "k8s",
+  "class": "container",
+  "subsystem": null,
+  "platform": "kubernetes",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[361] (whyCatalogCannot: not given)"
+ },
+ {
+  "phrase": "hyper-v",
+  "class": "virtualization",
+  "subsystem": null,
+  "platform": "windows",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[362] (whyCatalogCannot: not given)"
+ },
+ {
+  "phrase": "hyperv",
+  "class": "virtualization",
+  "subsystem": null,
+  "platform": "windows",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[363] (whyCatalogCannot: not given)"
+ },
+ {
+  "phrase": "database",
+  "class": "database",
+  "subsystem": "db",
+  "platform": "postgres",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[364] (whyCatalogCannot: not given)"
+ },
+ {
+  "phrase": "database",
+  "class": "database",
+  "subsystem": "db",
+  "platform": "sqlserver",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[365] (whyCatalogCannot: not given)"
+ },
+ {
+  "phrase": "tape drive",
+  "class": "backup",
+  "subsystem": "tapedrive",
+  "platform": "netbackup",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[366] (whyCatalogCannot: not given)"
+ },
+ {
+  "phrase": "tape drives",
+  "class": "backup",
+  "subsystem": "tapedrive",
+  "platform": "netbackup",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[367] (whyCatalogCannot: not given)"
+ },
+ {
+  "phrase": "repository info",
+  "class": "backup",
+  "subsystem": "backuprepositoryinfo",
+  "platform": "veeam",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[368] (whyCatalogCannot: not given)"
+ },
+ {
+  "phrase": "repository infos",
+  "class": "backup",
+  "subsystem": "backuprepositoryinfo",
+  "platform": "veeam",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[369] (whyCatalogCannot: not given)"
+ },
+ {
+  "phrase": "namespace",
+  "class": "container",
+  "subsystem": "project",
+  "platform": "openshift",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[370] (whyCatalogCannot: not given)"
+ },
+ {
+  "phrase": "namespaces",
+  "class": "container",
+  "subsystem": "project",
+  "platform": "openshift",
+  "source": "scope-alias-supplements.json subsystemScopeAliases[371] (whyCatalogCannot: not given)"
+ },
+ {
+  "phrase": "wan",
+  "class": "lan",
+  "subsystem": "sdwanmember",
+  "platform": "fortigate",
+  "source": "owner decision 2026-09-28: WAN and SD-WAN words name FortiGate's SD-WAN members (NG kind sdwanmember, labelled SD-WAN)"
+ },
+ {
+  "phrase": "sd-wan",
+  "class": "lan",
+  "subsystem": "sdwanmember",
+  "platform": "fortigate",
+  "source": "owner decision 2026-09-28: WAN and SD-WAN words name FortiGate's SD-WAN members (NG kind sdwanmember, labelled SD-WAN)"
+ },
+ {
+  "phrase": "sdwan",
+  "class": "lan",
+  "subsystem": "sdwanmember",
+  "platform": "fortigate",
+  "source": "owner decision 2026-09-28: WAN and SD-WAN words name FortiGate's SD-WAN members (NG kind sdwanmember, labelled SD-WAN)"
+ },
+ {
+  "phrase": "sd wan",
+  "class": "lan",
+  "subsystem": "sdwanmember",
+  "platform": "fortigate",
+  "source": "owner decision 2026-09-28: WAN and SD-WAN words name FortiGate's SD-WAN members (NG kind sdwanmember, labelled SD-WAN)"
+ },
+ {
+  "phrase": "sd-wan member",
+  "class": "lan",
+  "subsystem": "sdwanmember",
+  "platform": "fortigate",
+  "source": "owner decision 2026-09-28: WAN and SD-WAN words name FortiGate's SD-WAN members (NG kind sdwanmember, labelled SD-WAN)"
+ },
+ {
+  "phrase": "sd-wan members",
+  "class": "lan",
+  "subsystem": "sdwanmember",
+  "platform": "fortigate",
+  "source": "owner decision 2026-09-28: WAN and SD-WAN words name FortiGate's SD-WAN members (NG kind sdwanmember, labelled SD-WAN)"
+ },
+ {
+  "phrase": "sdwan member",
+  "class": "lan",
+  "subsystem": "sdwanmember",
+  "platform": "fortigate",
+  "source": "owner decision 2026-09-28: WAN and SD-WAN words name FortiGate's SD-WAN members (NG kind sdwanmember, labelled SD-WAN)"
+ },
+ {
+  "phrase": "sdwan members",
+  "class": "lan",
+  "subsystem": "sdwanmember",
+  "platform": "fortigate",
+  "source": "owner decision 2026-09-28: WAN and SD-WAN words name FortiGate's SD-WAN members (NG kind sdwanmember, labelled SD-WAN)"
+ },
+ {
+  "phrase": "link monitor",
+  "class": "lan",
+  "subsystem": "linkmonitor",
+  "platform": "fortigate",
+  "source": "owner decision 2026-09-28: link monitor and link health words name FortiGate's link monitors (NG kind linkmonitor)"
+ },
+ {
+  "phrase": "link monitors",
+  "class": "lan",
+  "subsystem": "linkmonitor",
+  "platform": "fortigate",
+  "source": "owner decision 2026-09-28: link monitor and link health words name FortiGate's link monitors (NG kind linkmonitor)"
+ },
+ {
+  "phrase": "link-monitor",
+  "class": "lan",
+  "subsystem": "linkmonitor",
+  "platform": "fortigate",
+  "source": "owner decision 2026-09-28: link monitor and link health words name FortiGate's link monitors (NG kind linkmonitor)"
+ },
+ {
+  "phrase": "link health",
+  "class": "lan",
+  "subsystem": "linkmonitor",
+  "platform": "fortigate",
+  "source": "owner decision 2026-09-28: link monitor and link health words name FortiGate's link monitors (NG kind linkmonitor)"
+ },
+ {
+  "phrase": "link health monitor",
+  "class": "lan",
+  "subsystem": "linkmonitor",
+  "platform": "fortigate",
+  "source": "owner decision 2026-09-28: link monitor and link health words name FortiGate's link monitors (NG kind linkmonitor)"
+ },
+ {
+  "phrase": "link health monitors",
+  "class": "lan",
+  "subsystem": "linkmonitor",
+  "platform": "fortigate",
+  "source": "owner decision 2026-09-28: link monitor and link health words name FortiGate's link monitors (NG kind linkmonitor)"
+ },
+ {
+  "phrase": "wan interface",
+  "class": "lan",
+  "subsystem": "physical",
+  "platform": "fortigate",
+  "source": "owner decision 2026-09-28: WAN interfaces and ports are FortiGate's physical interfaces (NG kind physical)"
+ },
+ {
+  "phrase": "wan interfaces",
+  "class": "lan",
+  "subsystem": "physical",
+  "platform": "fortigate",
+  "source": "owner decision 2026-09-28: WAN interfaces and ports are FortiGate's physical interfaces (NG kind physical)"
+ },
+ {
+  "phrase": "wan port",
+  "class": "lan",
+  "subsystem": "physical",
+  "platform": "fortigate",
+  "source": "owner decision 2026-09-28: WAN interfaces and ports are FortiGate's physical interfaces (NG kind physical)"
+ },
+ {
+  "phrase": "wan ports",
+  "class": "lan",
+  "subsystem": "physical",
+  "platform": "fortigate",
+  "source": "owner decision 2026-09-28: WAN interfaces and ports are FortiGate's physical interfaces (NG kind physical)"
+ },
+ {
+  "phrase": "vms",
+  "class": null,
+  "subsystem": "vm",
+  "platform": null,
+  "source": "integrator 2026-09-29 (XBOT-013): vms and virtual machines name NG's kind vm on every platform that records it"
+ },
+ {
+  "phrase": "virtual machine",
+  "class": null,
+  "subsystem": "vm",
+  "platform": null,
+  "source": "integrator 2026-09-29 (XBOT-013): vms and virtual machines name NG's kind vm on every platform that records it"
+ },
+ {
+  "phrase": "virtual machines",
+  "class": null,
+  "subsystem": "vm",
+  "platform": null,
+  "source": "integrator 2026-09-29 (XBOT-013): vms and virtual machines name NG's kind vm on every platform that records it"
+ },
+ {
+  "phrase": "mssql",
+  "platform": "sqlserver",
+  "subsystem": null,
+  "class": "database",
+  "source": "Q09a 2026-10-02: verified alias of NG hw_types sqlserver (database)"
+ },
+ {
+  "phrase": "ibmpower",
+  "platform": "power",
+  "subsystem": null,
+  "class": "virtualization",
+  "source": "Q09a 2026-10-02: verified alias of NG hw_types power (virtualization)"
+ },
+ {
+  "phrase": "fortinet",
+  "platform": "fortigate",
+  "subsystem": null,
+  "class": "lan",
+  "source": "Q09a 2026-10-02: verified alias of NG hw_types fortigate (lan)"
+ }
+]

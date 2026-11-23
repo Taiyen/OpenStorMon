@@ -1,7 +1,7 @@
 import { Column, Entity, JoinColumn, ManyToOne, OneToOne, PrimaryGeneratedColumn } from 'typeorm';
 import { Report } from './report.entity';
-import { REPORT_ITEM_FORMAT, REPORT_ITEM_TYPE, ReportItemFormat, ReportItemType } from '@xormon/common/constants/reportItem.constants';
-import { ReportItemDataElement } from '@xormon/common/elements/reportItem.elements';
+import { REPORT_ITEM_FORMAT, REPORT_ITEM_TYPE, ReportItemFormat, ReportItemType } from '@const/reportItem.constants';
+import { ReportItemDataElement } from '@common/elements/reportItem.elements';
 import { Class } from './class.entity';
 import { HwType } from './hwType.entity';
 import { ItemGroup } from './itemGroup.entity';
@@ -41,7 +41,7 @@ export class ReportItem {
   @Column({ nullable: true })
   item_index: number;
 
-  // item group section 
+  // item group section
 
   @ManyToOne(() => Class, (_class) => _class.report_items, { cascade: true, onDelete: 'CASCADE' })
   @JoinColumn({ name: 'class' })

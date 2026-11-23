@@ -1,12 +1,12 @@
-import { UNIT } from "@xormon/common/constants/subsystemMetricsResponse.constants";
-import { StartEnd, TableCell, TableHeaderGroupBox } from "@xormon/common/pageResponse.dto";
+import { UNIT } from "@const/subsystemMetricsResponse.constants";
+import { StartEnd, TableCell, TableHeaderGroupBox } from "@dto/pageResponse.dto";
 import { getDataSource } from "@xormon/config/dataSource";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
 import { IMetricType } from "@xormon/service/metrics/Classes";
 import { MetricsWrapper } from "@xormon/service/metrics/MetricsWrapper";
 import { In } from "typeorm";
 import { TableHeaderGroup } from "./TableHeaderGroup";
-import { HeatmapTierInterval } from "@xormon/common/elements/heatmapTier.elements";
+import { HeatmapTierInterval } from "@common/elements/heatmapTier.elements";
 import { Color } from "@const/color.constants";
 import { metricTypes } from "@xormon/service/metrics/Definitions";
 import { ITableColumn } from "./Table";
@@ -126,7 +126,7 @@ export class PerformanceTable extends TableBase {
         const lastDailyValues = await (new MetricsWrapper(metrics, items.map(item => item.item_id))).getLastDailyValuesFromTable();
 
         for (const item of items) {
-            const row: ITableColumn[] = [{ order: 0, value: item.label }];
+            const row: ITableColumn[] = [{ order: 0, value: item.label, url: new URL().generateFromObject(item) }];
             let i = 1;
 
             for (const header of headers) {

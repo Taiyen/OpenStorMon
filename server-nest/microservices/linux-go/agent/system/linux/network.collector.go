@@ -38,7 +38,7 @@ type LinuxNetworkCollector struct {
 	NetworkConfig config.NetworkConfig
 	prev          *NetworkIfSnapshot
 	logger        *logger.Logger
-	useIfConfig		bool
+	useIfConfig   bool
 }
 
 func (c *LinuxNetworkCollector) TryInit() error {
@@ -144,7 +144,9 @@ func (c *LinuxNetworkCollector) Collect() (model.ConfigurationMetricsCollection,
 	c.logger.Debug("Current snapshot: %+v", currentSnap)
 	c.logger.Debug("Devices: %+v", devices)
 
-	if c.prev != nil {
+	if c.prev != nil && currentSnap.Timestamp.Sub(c.prev.Timestamp) < time.Second {
+		c.logger.Debug("Interval since previous snapshot is under a second, skipping diff calculation")
+	} else if c.prev != nil {
 		c.logger.Debug("Previous snapshot: %+v", c.prev)
 		recieved_total := uint64(0)
 		send_total := uint64(0)
@@ -441,13 +443,13 @@ func (c *LinuxNetworkCollector) parseIPLink(ipLink string, devices map[string]st
 		}
 
 		if inet, exists := devices[name]; exists && inet != "" {
-				newNetworkSnapshot.PerIf[name] = NetworkCounters{
-					RecvBytes:    parseUint64(RXB),
-					TransBytes:   parseUint64(TXB),
-					RecvPackets:  parseUint64(RXP),
-					TransPackets: parseUint64(TXP),
-				}
+			newNetworkSnapshot.PerIf[name] = NetworkCounters{
+				RecvBytes:    parseUint64(RXB),
+				TransBytes:   parseUint64(TXB),
+				RecvPackets:  parseUint64(RXP),
+				TransPackets: parseUint64(TXP),
 			}
+		}
 		// filter: skip lo, check regex selection
 		// if regexp.MustCompile(sel).MatchString(name) {
 		// 	//TODO: come back here to understand this logic, seems like we are only adding interfaces that have an IP address, but what about the others? maybe we want to add them with empty IP?

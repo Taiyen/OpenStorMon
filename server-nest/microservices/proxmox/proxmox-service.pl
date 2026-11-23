@@ -63,7 +63,7 @@ while ($client = $server->accept()) {
         my $data = "";
         $client->recv($data, 2048);
 
-        my $decoded = from_json($data);
+        my $decoded = decode_json($data);
         my $cfg = $decoded->{data};
 
         Xormon::log("Received task: ".$decoded->{task});
@@ -136,16 +136,20 @@ sub api2json {
     my $xormon = shift;
 	my $data = shift;
 
-    my $connected = Test::connTest($data->{host}, $data->{port});
-    if ($connected == 1) {
+    trimHosts($data);
+    my ($host, $fallback) = pickHost($data);
+    if (defined $host) {
         $xormon->isConnected(1);
     } else {
-        $xormon->isConnected(0, "TCP connection to " . $data->{host} . ":" . $data->{port} . " has failed!");
+        $xormon->isConnected(0, connFailedMessage($data) . " has failed!");
         $xormon->hasData(-1);
         return ();
     }
+    if ($host ne $data->{host}) {
+        Xormon::log("[".$data->{hostalias}."] TCP connection to ".$data->{host}.":".$data->{port}." has failed, using backup host $host");
+    }
 
-    my $proxmox = Proxmox->new($data->{protocol}, $data->{host}, $data->{port}, $data->{backup_host});
+    my $proxmox = Proxmox->new($data->{protocol}, $host, $data->{port}, $fallback);
     my $auth = $proxmox->authCredentials($data->{username}, $data->{password}, $data->{domain}, $data->{hostalias});
 
     my %perf;
@@ -505,8 +509,14 @@ sub api2json {
                     "hw_type" => "proxmox",
                     "subsystem" => "vm",
                     "parents" => [$node_id, $cluster_id],
-                    "hostcfg_id" => $data->{hostcfg_id}
+                    "hostcfg_id" => $data->{hostcfg_id},
                 );
+
+                if (defined $conf{$vm_id}{uuid}) {
+                    # for agent mapping
+                    $vm_arch{"mapping_value"} = $conf{$vm_id}{uuid};
+                }
+
                 push(@architecture, \%vm_arch);
 
                 # vm host arch
@@ -837,15 +847,19 @@ sub apitest {
 
     my $test = Test->new($client);
 
-    my $connected = Test::connTest($data->{host}, $data->{port});
-    if ($connected == 1) {
+    trimHosts($data);
+    my ($host, $fallback) = pickHost($data);
+    if (!defined $host) {
+        $test->addSection("TCP connection test", 0, connFailedMessage($data) . " has failed! Open it on the firewall.");
+        $test->stop();
+        return;
+    } elsif ($host eq $data->{host}) {
         $test->addSection("TCP connection test", 1);
     } else {
-        $test->addSection("TCP connection test", 0, "TCP connection to " . $data->{host} . ":" . $data->{port} . " has failed! Open it on the firewall.");
-        $test->stop();
+        $test->addSection("TCP connection test", 1, "TCP connection to " . $data->{host} . ":" . $data->{port} . " has failed, using backup host $host");
     }
 
-    my $proxmox = Proxmox->new($data->{protocol}, $data->{host}, $data->{port}, $data->{backup_host});
+    my $proxmox = Proxmox->new($data->{protocol}, $host, $data->{port}, $fallback);
 
     my $authTest = $proxmox->authTest($data->{username}, $data->{password}, $data->{domain}, $data->{name});
     if ($authTest == 1) {
@@ -911,6 +925,58 @@ sub apitest {
         }
     }
     return $test->stop();
+}
+
+# Strips surrounding whitespace from the host and the backup host of the device configuration,
+# so both are compared and connected to in the same form.
+sub trimHosts {
+  my $data = shift;
+
+  for my $key ('host', 'backup_host') {
+    $data->{$key} =~ s/^\s+|\s+$//g if defined $data->{$key};
+  }
+}
+
+# The backup host from the device configuration (already trimmed by trimHosts), or undef when
+# it is not filled in (the form can save an empty string) or is the same as the primary host.
+sub backupHost {
+  my $data = shift;
+
+  my $backup = $data->{backup_host};
+  return undef if !defined $backup || $backup eq '' || $backup eq $data->{host};
+
+  return $backup;
+}
+
+# Picks the host to collect from: the primary host when its API port accepts a TCP connection,
+# otherwise the backup host. The TCP check runs first because a powered-off node usually doesn't
+# refuse the connection but lets it time out, and two login attempts against it (30 s each) would
+# exceed the 30 s timeout of the connection test in the UI before the switch to the backup host.
+# Returns (host, fallback): the fallback is the backup host to try when the login on the primary
+# host fails, and undef when the backup host is already in use. Returns () when neither host is reachable.
+sub pickHost {
+  my $data = shift;
+
+  my $backup = backupHost($data);
+
+  if (Test::connTest($data->{host}, $data->{port}) == 1) {
+    return ($data->{host}, $backup);
+  }
+  if (defined $backup && Test::connTest($backup, $data->{port}) == 1) {
+    return ($backup, undef);
+  }
+
+  return ();
+}
+
+sub connFailedMessage {
+  my $data = shift;
+
+  my $backup = backupHost($data);
+  my $message = "TCP connection to " . $data->{host} . ":" . $data->{port};
+  $message .= " and to backup host " . $backup . ":" . $data->{port} if defined $backup;
+
+  return $message;
 }
 
 sub genNodeVmId {

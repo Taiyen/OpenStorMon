@@ -90,7 +90,7 @@ sub collect {
   $logger = XormonLogger->new( 'oceanstor', $cfg->{hostcfg_id}, $cfg->{hostalias} );
   unless ( exists $cfg->{'node1Host'} )         { $logger->error("Cannot continue, 'node1Host' is not configured!") && return "error"; }
   #$port = $cfg->{'apiPort'} if exists $cfg->{'apiPort'};
-  $port = $cfg->{'apiPort'} if exists $cfg->{'apiPort'} && defined $cfg->{'apiPort'};
+  $port = $cfg->{'apiPort'} if exists $cfg->{'apiPort'} && defined $cfg->{'apiPort'} && $cfg->{'apiPort'} ne '';
 
   unless ( exists $cfg->{'apiUsername'} )      { $logger->error("Cannot continue, 'apiUsername' is not configured!") && return "error"; }
   unless ( exists $cfg->{'apiPassword'} )      { $logger->error("Cannot continue, 'apiPassword' is not configured!") && return "error"; }
@@ -2018,7 +2018,7 @@ sub connection_test {
   $storage_name = $cfg->{hostalias};
   $st_serial = $cfg->{hostcfg_id};
   #$port = $cfg->{'apiPort'} if exists $cfg->{'apiPort'};
-  $port = $cfg->{'apiPort'} if exists $cfg->{'apiPort'} && defined $cfg->{'apiPort'};
+  $port = $cfg->{'apiPort'} if exists $cfg->{'apiPort'} && defined $cfg->{'apiPort'} && $cfg->{'apiPort'} ne '';
   if (defined $cfg->{'userType'}){
     $user_type = $cfg->{'userType'};
   }

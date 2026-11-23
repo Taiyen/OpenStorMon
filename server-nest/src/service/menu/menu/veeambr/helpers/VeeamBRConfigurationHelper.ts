@@ -1,6 +1,6 @@
 import { Backup } from '@xormon/service/metrics/class/Backup';
-import { Unit } from '@xormon/common/subsystemMetricsResponse.dto';
-import { UnitPrefix } from '@xormon/common/pageResponse.dto';
+import { Unit } from '@dto/subsystemMetricsResponse.dto';
+import { UnitPrefix } from '@dto/pageResponse.dto';
 
 export interface SchemaColumn {
   key: string;

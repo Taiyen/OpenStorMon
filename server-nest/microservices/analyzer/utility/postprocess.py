@@ -13,6 +13,7 @@ from utility.logger import log
 multipliers = {
     "1m":  int(24*60),
     "5m":  int(24*12),
+    "20m": int(24*3),
     "1h":  int(24),
     "6h":  int(4),
     "1d":  int(1)
@@ -55,7 +56,20 @@ def times_to_fill(prediction):
 
             if worse_full > local_full:
                 worse_full = local_full
+        elif ("days_to_70_percent_fill" in prediction[model_name].keys() and
+            "days_to_100_percent_fill" in prediction[model_name].keys()):
 
+            local_less = prediction[model_name]["days_to_70_percent_fill"]
+            local_full = prediction[model_name]["days_to_100_percent_fill"]
+
+            local_less = int(local_less)
+            local_full = int(local_full)
+
+            if worse_less > local_less:
+                worse_less = local_less
+
+            if worse_full > local_full:
+                worse_full = local_full
         else:
             log(f"{model_name} - times to fill are not ready")
 

@@ -1,7 +1,7 @@
 import { Limit } from "@dto/backendResponse.dto";
 import { useState } from "react";
-import { GridScope } from "src/component/grid/Grid";
-import { ColProps, IGridEntry } from "src/component/grid/gridTypes";
+import { XmTableScope } from "src/component/table/XmTable";
+import { ColProps, XmTableEntry } from "src/component/table/tableTypes";
 import { GLOB } from "src/util/Glob";
 
 interface Props {
@@ -10,9 +10,9 @@ interface Props {
 
 type Row = Limit & { timeStamp: number; };
 const Table = ({ data }: Props) => {
-  const [gs] = useState(() => new GridScope<Row>());
+  const [tscope] = useState(() => new XmTableScope<Row>());
 
-  return <gs.Grid
+  return <tscope.XmTable
     className='xm-class-table xm-table-limits'
     dataSource={data.map(r => ({ ...r, timeStamp: new Date(r.expiration).getTime() }))}
     columns={columns}
@@ -22,7 +22,7 @@ const Table = ({ data }: Props) => {
   />;
 };
 
-const columns: ColProps<Row & IGridEntry>[] = [
+const columns: ColProps<Row & XmTableEntry>[] = [
   {
     key: "technology",
     title: "Technology",

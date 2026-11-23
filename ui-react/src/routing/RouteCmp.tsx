@@ -1,10 +1,11 @@
 import { AxiosError } from "axios";
-import { FC, useEffect, useState } from "react";
-import { useMatch, useNavigate } from "react-router-dom";
+import { FC, useEffect, useState, type JSX } from "react";
+import { useMatch, useNavigate } from "react-router";
 import { useAppGlobStore } from "src/appGlobalStore";
 import { menuItemsRight } from "src/data/menu-items";
 import { RoutePath } from "src/data/Routes";
 import { MenuNode } from "src/model/MenuNode";
+import { commitSelection } from "src/routing/domain/NavDomain";
 import { Log } from "src/service/log.service";
 import { MenuService } from "src/service/menu.service";
 import { GLOB } from "src/util/Glob";
@@ -43,9 +44,7 @@ export const RouteCmp: FC = () => {
           const firstPath = MenuNode.getNodePath(MenuNode.selectFirst(mi.children));
           firstPath && navigate(cmpPath + firstPath, { replace: true });
         }
-        GLOB.selectedAllType = null;
-        GLOB.selectedClass = cmpPath;
-        GLOB.selectedType = null;
+        commitSelection(cmpPath, null, null, null);
         useAppGlobStore.setState({
           leftMenu: mi?.children ? mi
             : mi.path === RoutePath.PROFILE ? { key: RoutePath.PROFILE, title: 'User Profile', children: [{ ...mi, path: '' }] } : null

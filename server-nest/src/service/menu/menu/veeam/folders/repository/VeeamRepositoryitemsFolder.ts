@@ -1,6 +1,6 @@
-import { MenuItem, MenuLink } from "@xormon/common/menuResponse.dto";
+import { MenuItem, MenuLink } from "@dto/menuResponse.dto";
 import { VeeamSubsystemFolder } from '../../base/VeeamSubsystemFolder';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { VeeamBackupRepository } from '../../repositories/VeeamBackupRepository';
 
 const HWTYPE = HwTypeKey.VEEAM;

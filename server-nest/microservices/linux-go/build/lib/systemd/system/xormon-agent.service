@@ -14,7 +14,6 @@ Group=xormon
 Restart=always
 RestartSec=5
 
-NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
 ProtectHome=true

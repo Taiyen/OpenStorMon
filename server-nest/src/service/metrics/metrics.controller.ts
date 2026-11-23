@@ -1,11 +1,11 @@
 import { Body, Controller, Get, HttpCode, HttpException, HttpStatus, Param, ParseIntPipe, Post, Query, Req, Res, UseInterceptors, UseGuards } from '@nestjs/common';
 import { UserModifyGuard } from '@xormon/guard/userModify.guard';
 import { ApiBearerAuth, ApiBody, ApiHeader, ApiTags } from '@nestjs/swagger';
-import { ArrayResponseDTO, BasicResponseDTO } from '@xormon/common/basicResponse.dto';
-import { DELETED_ITEMS, TIMESERIES_TOP_ORDER } from '@xormon/common/constants/timeseriesRequest.contants';
-import { SubsystemMetrics, SubsystemMetricsResponseDTO } from '@xormon/common/subsystemMetricsResponse.dto';
-import { PredictionRequestDTO, TimeseriesRequestDTO, TimeseriesRequestParams, TimeseriesTopOrder } from '@xormon/common/timeseriesRequest.dto';
-import { ItemParent, PredictionDTO, PredictionModel, PredictionResponseDTO, TimeseriesDTO, TimeseriesItem, TimeseriesResponseDTO } from '@xormon/common/timeseriesResponse.dto';
+import { ArrayResponseDTO, BasicResponseDTO } from '@dto/basicResponse.dto';
+import { DELETED_ITEMS, TIMESERIES_TOP_ORDER } from '@const/timeseriesRequest.contants';
+import { SubsystemMetrics, SubsystemMetricsResponseDTO } from '@dto/subsystemMetricsResponse.dto';
+import { PredictionRequestDTO, TimeseriesRequestDTO, TimeseriesRequestParams, TimeseriesTopOrder } from '@dto/timeseriesRequest.dto';
+import { ItemParent, PredictionDTO, PredictionModel, PredictionResponseDTO, TimeseriesDTO, TimeseriesItem, TimeseriesResponseDTO } from '@dto/timeseriesResponse.dto';
 import { MetricsBodyDTO } from '@xormon/dto/metricsBody.dto';
 import { URL } from '@xormon/service/menu/menu/URL';
 import { Request, Response } from 'express';
@@ -23,6 +23,7 @@ import { Prediction, command, frequency } from './Prediction';
 import { User } from '../users/User';
 import { Settings } from '../configuration/Settings';
 import { PerformanceBuilder } from './PerformanceBuilder';
+import { ACLCheck } from '../acl/ACLCheck';
 
 export interface MetricItems {
   [key: string]: {
@@ -264,16 +265,19 @@ export class MetricsController {
 
     const handleDays = (days: number, max: number): string | number => {
       if (days >= max) {
-        return `${max}+`;
+        return max === 365 ? '>Year' : '>Month';
       } else {
         return Math.round(days);
       }
     };
 
-    let originalDataInMin: 1 | 5 | 60 | 360 | 1440;
+    let originalDataInMin: 1 | 5 | 20 | 60 | 360 | 1440;
     switch (predictionRequest.frequency) {
       case '5m':
         originalDataInMin = 5;
+        break;
+      case '20m':
+        originalDataInMin = 20;
         break;
       case '1h':
         originalDataInMin = 60;
@@ -321,6 +325,9 @@ export class MetricsController {
         firstData = startTime;
       }
 
+      let maxDays = originalDataInMin == 5 ? 31 : 365;
+      maxDays = originalDataInMin == 20 ? 31 : maxDays;
+
       const modelData: PredictionModel = {
         metadata: {
           label: predictionData[predictionType].name
@@ -334,12 +341,12 @@ export class MetricsController {
             ? Prediction.isDefaultDisplayed(predictionType, !isAnyDisplayed)
             : true,
           description: predictionData[predictionType].description,
-          days_to_100_percent_fill: handleDays(predictionData[predictionType].days_to_100_percent_fill, originalDataInMin == 5 ? 31 : 365),
+          days_to_100_percent_fill: handleDays(predictionData[predictionType].days_to_100_percent_fill, maxDays),
           days_to_90_percent_fill: predictionRequest.command === 'predict_capacity'
-            ? handleDays(predictionData[predictionType].days_to_90_percent_fill, originalDataInMin == 5 ? 31 : 365)
+            ? handleDays(predictionData[predictionType].days_to_90_percent_fill, maxDays)
             : undefined,
           days_to_70_percent_fill: predictionRequest.command === 'predict_cpu' || predictionRequest.command === 'predict_vm' || predictionRequest.command === 'predict_memory'
-            ? handleDays(predictionData[predictionType].days_to_70_percent_fill, originalDataInMin == 5 ? 31 : 365)
+            ? handleDays(predictionData[predictionType].days_to_70_percent_fill, maxDays)
             : undefined,
           slope: predictionData[predictionType].slope,
           std: predictionData[predictionType].std,
@@ -430,6 +437,14 @@ export class MetricsController {
       }
     }
 
+    // custom source, not item based (ACL skipped in TimeseriesInterceptor)
+    if (timeseriesRequest.custom?.netflow) {
+      return {
+        statusCode: HttpStatus.OK,
+        data: await new PerformanceBuilder().getNetflowTimeseries(timeseriesRequest, { top, order, fixed: fixedUIDs, interval: overrideInterval }),
+      };
+    }
+
     if (timeseriesRequest.uuid.length === 0) {
       return {
         statusCode: HttpStatus.OK,
@@ -446,6 +461,24 @@ export class MetricsController {
       await transform.transformIds();
 
       timeseriesRequest.uuid = transform.getIdsTransformed();
+    }
+
+    // ACL: filter requested ids before anything is computed. "Others" / "Deleted (N)" aggregate series carry
+    // no uuid and pass the TimeseriesInterceptor, so nothing the user can't see may reach the aggregation.
+    const aclGroupIds: number[] = await ACLCheck.getUserGroupsFromRequest(request);
+    if (!ACLCheck.isEverythingGranted(aclGroupIds)) {
+      timeseriesRequest.uuid = await ACLCheck.filterTimeseriesIds(aclGroupIds, timeseriesRequest.uuid);
+      if (fixedUIDs) {
+        // query string may come as a single value
+        const allowed = new Set(timeseriesRequest.uuid);
+        fixedUIDs = (Array.isArray(fixedUIDs) ? fixedUIDs : [fixedUIDs]).filter((id) => allowed.has(id));
+      }
+      if (timeseriesRequest.uuid.length === 0) {
+        return {
+          statusCode: HttpStatus.OK,
+          data: data,
+        };
+      }
     }
 
 
@@ -467,6 +500,7 @@ export class MetricsController {
 
     const performanceBuilder = await new PerformanceBuilder(timeseriesRequest.metrics, timeseriesRequest.uuid)
       .setWithDeleted(includeDeleted !== DELETED_ITEMS.hide ? true : false)
+      .setAclGroups(aclGroupIds)
       .init();
 
     let interval = performanceBuilder.getInterval(timeseriesRequest.start, timeseriesRequest.end);
@@ -599,7 +633,7 @@ export class MetricsController {
       if (objectItem.parents && objectItem.parents[0]) {
         parentsById[objectItem.item_id] = {
           'label': objectItem.parents[0]._parent.label,
-          'url': parentType.hasPage ? new URL().generateFromObject(objectItem.parents[0]._parent, undefined, timeseriesRequest.path, user, objectItem) : undefined
+          'url': parentType?.hasPage ? new URL().generateFromObject(objectItem.parents[0]._parent, undefined, timeseriesRequest.path, user, objectItem) : undefined
         } as ItemParent;
       }
     }
@@ -648,10 +682,11 @@ export class MetricsController {
       topItems = +top;// +settings.GLOB_TOP_ITEMS ? +settings.GLOB_TOP_ITEMS : 100;
     }
 
-    if (topItems !== 0 && topItems < itemIds.length) {
+    // sort by first metric
+    const firstMetric = Object.keys(items)[0];
 
-      // sort by first metric
-      const firstMetric = Object.keys(items)[0];
+    // no metric returned data => nothing to sort
+    if (topItems !== 0 && topItems < itemIds.length && firstMetric !== undefined) {
 
       switch (order) {
         case TIMESERIES_TOP_ORDER.avg:
@@ -703,13 +738,20 @@ export class MetricsController {
         data.metadata.metrics[metric].others = otherItems.length;
         data.metadata.metrics[metric].items = data.metadata.metrics[metric].items - otherItems.length;
 
-        const timeseries = otherItems.map(i => i.timeseries) as number[][];
+        const timeseries = otherItems.map(i => i.timeseries) as (number | null)[][];
 
+        // null stays null when all items have null at that point
         const reducedTimeseries = isStacked
-          ? timeseries.reduce((r, a) => a.map((b, i) => (r[i] || 0) + b), [])
-          : timeseries.reduce((r, a, t) => a.map((b, i) => ((r[i] || 0) * t + b) / (t + 1)), []);
+          ? timeseries.reduce<(number | null)[]>((r, a) => a.map((b, i) => b === null ? (r[i] ?? null) : (r[i] ?? 0) + b), [])
+          : timeseries.reduce<(number | null)[]>((r, a, t) => a.map((b, i) => b === null ? (r[i] ?? null) : ((r[i] ?? 0) * t + b) / (t + 1)), []);
 
         items[metric] = [...fixedItems[metric], ...unfixedItems[metric].filter(i => !othersIds.includes(i.metadata.uuid))];// items.slice(0, topItems);
+
+        if (f) {
+          data.metadata.others = othersIds.length;
+          data.metadata.items = data.metadata.items - othersIds.length;
+          f = false;
+        }
 
         if (skipOthers) {
           continue;
@@ -718,24 +760,18 @@ export class MetricsController {
         let sum: number, avg: number, max: number, min: number;
 
         const filtered = reducedTimeseries.filter((e): e is number => { return e !== null; });
-        sum = reducedTimeseries.reduce((a, b) => a + b, 0);
+        sum = filtered.reduce((a, b) => a + b, 0);
         avg = + Number(sum / filtered.length).toPrecision(5) || 0;
         max = Math.max(...filtered);
         //min = Math.min(...filtered);
-
-        if (f) {
-          data.metadata.others = othersIds.length;
-          data.metadata.items = data.metadata.items - othersIds.length;
-          f = false;
-        }
 
         // top
         items[metric].push({
           metadata: {
             uuid: null,
             name: 'Others',
-            start: items[metric][0]['metadata']['start'],
-            end: items[metric][0]['metadata']['end'],
+            start: items[metric][0]?.metadata.start ?? null,
+            end: items[metric][0]?.metadata.end ?? null,
             interval: interval,
             avg: avg,
             //min: min,
@@ -759,13 +795,13 @@ export class MetricsController {
           continue;
         }
 
-        const timeseries = deletedItems[metric].map(i => i.timeseries) as number[][];
-        const reducedTimeseries = timeseries.reduce((r, a) => a.map((b, i) => (r[i] || 0) + b), []);
+        const timeseries = deletedItems[metric].map(i => i.timeseries) as (number | null)[][];
+        const reducedTimeseries = timeseries.reduce<(number | null)[]>((r, a) => a.map((b, i) => b === null ? (r[i] ?? null) : (r[i] ?? 0) + b), []);
 
         let sum: number, avg: number, max: number;
 
         const filtered = reducedTimeseries.filter((e): e is number => { return e !== null; });
-        sum = reducedTimeseries.reduce((a, b) => a + b, 0);
+        sum = filtered.reduce((a, b) => a + b, 0);
         avg = + Number(sum / filtered.length).toPrecision(5) || 0;
         max = Math.max(...filtered);
 
@@ -775,8 +811,8 @@ export class MetricsController {
             metadata: {
               uuid: null,
               name: `Deleted (${deletedIds.length})`,
-              start: items[metric][0]['metadata']['start'],
-              end: items[metric][0]['metadata']['end'],
+              start: items[metric][0]?.metadata.start ?? null,
+              end: items[metric][0]?.metadata.end ?? null,
               interval: interval,
               avg: avg,
               max: max,

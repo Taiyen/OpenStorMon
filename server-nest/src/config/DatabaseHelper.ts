@@ -1,10 +1,10 @@
 import { TableGenerator } from "@xormon/service/metrics/TableGenerator";
 import { getDataSource } from "./dataSource";
 import { App } from "@xormon/service/configuration/App";
-import { isNewerVersion } from "@xormon/common/publicUrl";
-import { EntityMetadata } from "typeorm";
+import { isNewerVersion } from "@common/publicUrl";
+import { EntityMetadata, QueryRunner } from "typeorm";
 import { Grafana } from "@xormon/service/dashboard/Grafana";
-import { DashboardItem } from "@xormon/entity/dashboardItem.entity";
+import { DashboardItem } from "@entity/dashboardItem.entity";
 import { getSchemaOptions } from "../entity/metrics/CustomSchema";
 
 export interface IChangeDashboardTab {
@@ -64,31 +64,30 @@ export class DatabaseHelper {
   }
 
   public static async renamePerfTable(table: string, newTableName: string, dataSource?: any): Promise<void> {
-    const isTableExists = typeof dataSource.hasTable === 'function'
-      ? await dataSource.hasTable('metrics.' + table)
-      : await this.tableExists(table, dataSource, 'metrics');
+    const isQueryRunner = typeof dataSource.hasTable === 'function';
+    const exists = (name: string): Promise<boolean> => isQueryRunner
+      ? dataSource.hasTable('metrics.' + name)
+      : this.tableExists(name, dataSource, 'metrics');
+    const query = (sql: string, params?: any[]) => isQueryRunner
+      ? dataSource.query(sql, params)
+      : dataSource.manager.connection.query(sql, params);
 
-    if (isTableExists) {
+    if (await exists(table)) {
       const intervals = ["1d", "6h", "1h", "20m", "5m", "1m"];
 
       for (const interval of intervals) {
-        const isViewExists = typeof dataSource.hasTable === 'function'
-          ? await dataSource.hasTable(`metrics.${table}_${interval}`)
-          : await this.tableExists(`${table}_${interval}`, dataSource, 'metrics');
-        if (isViewExists) {
-          if (typeof dataSource.hasTable === 'function') {
-            await dataSource.query(`ALTER TABLE metrics.${table}_${interval} RENAME TO ${newTableName}_${interval};`);
-          } else {
-            await dataSource.manager.connection.query(`ALTER TABLE metrics.${table}_${interval} RENAME TO ${newTableName}_${interval};`);
-          }
+        if (await exists(`${table}_${interval}`)) {
+          // a continuous aggregate must be renamed via ALTER MATERIALIZED VIEW: before timescaledb 2.15.3 ALTER TABLE renames
+          // only the postgres view and leaves the old name in the timescale catalog (the aggregate is then not found by name)
+          const isAggregate = (await query(
+            `SELECT 1 FROM timescaledb_information.continuous_aggregates WHERE view_schema = 'metrics' AND view_name = $1`,
+            [`${table}_${interval}`],
+          )).length > 0;
+          await query(`ALTER ${isAggregate ? 'MATERIALIZED VIEW' : 'TABLE'} metrics.${table}_${interval} RENAME TO ${newTableName}_${interval};`);
         }
       }
 
-      if (typeof dataSource.hasTable === 'function') {
-        await dataSource.query(`ALTER TABLE metrics.${table} RENAME TO ${newTableName};`);
-      } else {
-        await dataSource.manager.connection.query(`ALTER TABLE metrics.${table} RENAME TO ${newTableName};`);
-      }
+      await query(`ALTER TABLE metrics.${table} RENAME TO ${newTableName};`);
     }
   }
 
@@ -129,6 +128,95 @@ export class DatabaseHelper {
     }
 
     return;
+  }
+
+  /**
+   * Renames a subsystem of a hw type in the DB: the perf table metrics_<hwType>_<subsystem> with its aggregates,
+   * the subsystems row (+ acl), object_items, tool definitions scoped by hw_type + subsystem and stored page URLs.
+   * item_ids stay as they are. Safe to re-run; for down() call it with the names swapped.
+   * The class definition, perf entity and collector have to be renamed in the same change.
+   */
+  public static async renameSubsystem(hwType: string, oldSubsystem: string, newSubsystem: string, dataSource: any): Promise<void> {
+    const params = [hwType, oldSubsystem, newSubsystem];
+
+    // perf table + aggregates; an empty target table (created by the app before the migration ran) is dropped first
+    const table = `metrics_${hwType}_${oldSubsystem}`;
+    const newTable = `metrics_${hwType}_${newSubsystem}`;
+    if (await this.tableExists(table, dataSource, 'metrics') && await this.tableExists(newTable, dataSource, 'metrics')) {
+      const [{ has_data }] = await dataSource.query(`SELECT EXISTS (SELECT 1 FROM metrics.${newTable} LIMIT 1) AS has_data`);
+      if (has_data) {
+        console.warn(`[DatabaseHelper] [renameSubsystem] both metrics.${table} and metrics.${newTable} contain data, perf table not renamed`);
+      } else {
+        await this.deletePerfTable(newTable, dataSource);
+      }
+    }
+    if (!await this.tableExists(newTable, dataSource, 'metrics')) {
+      await this.renamePerfTable(table, newTable, dataSource);
+    }
+
+    // subsystems + acl (FK without ON UPDATE CASCADE): new row -> acl -> delete the old row
+    await dataSource.query(`
+      INSERT INTO public.subsystems (hw_type, subsystem, label, properties)
+      SELECT hw_type, $3, label, properties FROM public.subsystems WHERE hw_type = $1 AND subsystem = $2
+      ON CONFLICT (hw_type, subsystem) DO NOTHING
+    `, params);
+    await dataSource.query(`UPDATE public.acl SET subsystem = $3 WHERE hw_type = $1 AND subsystem = $2`, params);
+    await dataSource.query(`DELETE FROM public.subsystems WHERE hw_type = $1 AND subsystem = $2`, params.slice(0, 2));
+
+    await dataSource.query(`UPDATE public.object_items SET subsystem = $3 WHERE hw_type = $1 AND subsystem = $2`, params);
+
+    // the subsystem inside the JSON data of exports / report items (before their subsystem column changes)
+    for (const table of ['exports', 'report_items']) {
+      await dataSource.query(`
+        UPDATE public.${table}
+        SET data = replace(data::text, '"subsystem": ' || to_jsonb($2::text)::text, '"subsystem": ' || to_jsonb($3::text)::text)::jsonb
+        WHERE hw_type = $1 AND subsystem = $2 AND data IS NOT NULL
+      `, params);
+    }
+    await dataSource.query(`
+      UPDATE public.exports
+      SET data = jsonb_set(data #- ARRAY['properties', $2::text], ARRAY['properties', $3::text], data -> 'properties' -> $2::text)
+      WHERE hw_type = $1 AND subsystem = $2 AND jsonb_typeof(data -> 'properties') = 'object' AND data -> 'properties' ? $2::text
+    `, params);
+
+    // tool definitions with hw_type + subsystem columns
+    const subsystemTables = [
+      'alerting_groups', 'custom_groups', 'report_items', 'exports', 'dashboard_custom_graphs', 'tag_value_rules',
+      'item_property_change_filter_rules', 'otel_export_selections', 'device_group_hw_alerting',
+    ];
+    for (const table of subsystemTables) {
+      await dataSource.query(`UPDATE public.${table} SET subsystem = $3 WHERE hw_type = $1 AND subsystem = $2`, params);
+    }
+
+    // stored API page URLs: /api/menu/v1/page/<hw>/<subsystem>[-<page>][?...|#...]
+    const apiUrl = `(/${this.regexEscape(hwType)}/)${this.regexEscape(oldSubsystem)}([-?#]|$)`;
+    for (const table of ['dashboard_page_items', 'grafana_items']) {
+      await dataSource.query(`UPDATE public.${table} SET url = regexp_replace(url, $1, '\\1' || $2 || '\\2') WHERE url ~ $1`, [apiUrl, newSubsystem]);
+    }
+    await dataSource.query(`
+      UPDATE public.dashboard_items
+      SET options = jsonb_set(options, '{url}', to_jsonb(regexp_replace(options ->> 'url', $1, '\\1' || $2 || '\\2')))
+      WHERE jsonb_typeof(options) = 'object' AND options ->> 'url' ~ $1
+    `, [apiUrl, newSubsystem]);
+
+    // menu favorites hold the browser URL (/<class>/device/<label>/<subsystem>[-<page>]?item_id=...), often without
+    // the hw type -> only rows of items of the hw type, the subsystem must be the last path segment;
+    // url is part of the PK, so a row whose new URL already exists is skipped
+    const favoriteUrl = `/${this.regexEscape(oldSubsystem)}((-[A-Za-z0-9_]+)?([?#]|$))`;
+    await dataSource.query(`
+      UPDATE public.menu_favorites f
+      SET url = regexp_replace(f.url, $2, '/' || $3 || '\\1')
+      FROM public.object_items o
+      WHERE o.item_id = f.item_id AND o.hw_type = $1 AND f.url ~ $2
+        AND NOT EXISTS (
+          SELECT 1 FROM public.menu_favorites d
+          WHERE d.user_id = f.user_id AND d.label = f.label AND d.url = regexp_replace(f.url, $2, '/' || $3 || '\\1')
+        )
+    `, [hwType, favoriteUrl, newSubsystem]);
+  }
+
+  private static regexEscape(value: string): string {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
 
   static async refreshContinuousAggregationTables(dataSource: any, entity: EntityMetadata, intervals: string[] = ['20m', '1h', '6h', '1d']) {
@@ -201,48 +289,43 @@ export class DatabaseHelper {
     ))[0] !== undefined;
   }
 
-  static async changeIds(hwType: string, subsystem: string, ids: { [oldId: string]: string; }, dataSource: any, intervals = ["1d", "6h", "1h", "20m", "5m", "1m"]): Promise<void> {
+  static async changeIds(hwType: string, subsystem: string, ids: { [oldId: string]: string; }, queryRunner: QueryRunner, intervals = ["1d", "6h", "1h", "20m", "5m", "1m"]): Promise<void> {
     try {
+      const batchSize = 1000;
+      type Batch = { oldIds: string[], newIds: string[]; };
+      const batches: Batch[] = [];
+      let currentBatch: Batch = { oldIds: [], newIds: [] };
 
-      let queryString = `( values ('1', '1')`;
-      let idsString = `('foobar'`;
       for (const oldId in ids) {
-        queryString += `, ('${oldId}', '${ids[oldId]}')`;
-        idsString += `, '${ids[oldId]}'`;
-      }
-      queryString += ")";
-      idsString += ")";
+        currentBatch.oldIds.push(oldId);
+        currentBatch.newIds.push(ids[oldId]);
 
-      // object items
-      const query = `update public.object_items as t set item_id = c.item_id
-        from ${queryString} as c(old_item_id, item_id)
-        where c.old_item_id = t.item_id
-        and c.item_id not in (
-          SELECT item_id FROM public.object_items oi WHERE item_id IN ${idsString}
-        );`;
-
-      if (typeof dataSource.hasTable === 'function') {
-        await dataSource.query(query);
-      } else {
-        await dataSource.manager.connection.query(query);
+        if (currentBatch.oldIds.length === batchSize) {
+          batches.push(currentBatch);
+          currentBatch = { oldIds: [], newIds: [] };
+        }
       }
 
-      // tmp table
+      if (currentBatch.oldIds.length > 0) {
+        batches.push(currentBatch);
+      }
+
+      for (const batch of batches) {
+        await queryRunner.query(`UPDATE public.object_items AS t SET item_id = c.item_id
+          FROM unnest($1::varchar[], $2::varchar[]) AS c(old_item_id, item_id)
+          WHERE c.old_item_id = t.item_id
+          AND NOT EXISTS (SELECT 1 FROM public.object_items oi WHERE oi.item_id = c.item_id);`,
+          [batch.oldIds, batch.newIds]
+        );
+      }
+
       const tmpTable = `temp_${hwType}_${subsystem}_id_change`;
-      if (typeof dataSource.hasTable === 'function') {
-        await dataSource.query(`CREATE TABLE ${tmpTable} (old_item_id varchar, item_id varchar);`);
-        await dataSource.query(`INSERT INTO ${tmpTable} ${queryString};`);
-      } else {
-        await dataSource.manager.connection.query(`CREATE TABLE ${tmpTable} (old_item_id varchar, item_id varchar);`);
-        await dataSource.manager.connection.query(`INSERT INTO ${tmpTable} ${queryString};`);
+      await queryRunner.query(`CREATE TABLE ${tmpTable} (old_item_id varchar, item_id varchar);`);
+      for (const batch of batches) {
+        await queryRunner.query(`INSERT INTO ${tmpTable} SELECT * FROM unnest($1::varchar[], $2::varchar[]);`, [batch.oldIds, batch.newIds]);
       }
 
-      let tableColumns: string[] = [];
-      if (typeof dataSource.hasTable === 'function') {
-        tableColumns = (await dataSource.query(`SELECT column_name FROM information_schema.columns WHERE table_schema = 'metrics' AND table_name = 'metrics_${hwType}_${subsystem}_5m';`)).map((c: any) => c.column_name);
-      } else {
-        tableColumns = (await dataSource.manager.connection.query(`SELECT column_name FROM information_schema.columns WHERE table_schema = 'metrics' AND table_name = 'metrics_${hwType}_${subsystem}_5m';`)).map((c: any) => c.column_name);
-      }
+      let tableColumns: string[] = (await queryRunner.query(`SELECT column_name FROM information_schema.columns WHERE table_schema = 'metrics' AND table_name = 'metrics_${hwType}_${subsystem}_5m';`)).map((c: any) => c.column_name);
 
       if (tableColumns.length === 0) {
         console.log("No performance table found, skipping...");
@@ -297,17 +380,10 @@ export class DatabaseHelper {
       for (const part of chunks) {
         const json = JSON.stringify({ sqlCommands: part }).replaceAll("'", "''");
 
-        if (typeof dataSource.hasTable === 'function') {
-          await dataSource.query(`
-            INSERT INTO queue.task_queue (type, payload, status, number_of_items, priority)
-            VALUES ('sql_commands', '${json}', 'pending', 1, 16)
-          `);
-        } else {
-          await dataSource.manager.connection.query(`
-            INSERT INTO queue.task_queue (type, payload, status, number_of_items, priority)
-            VALUES ('sql_commands', '${json}', 'pending', 1, 16)
-          `);
-        }
+        await queryRunner.query(`
+          INSERT INTO queue.task_queue (type, payload, status, number_of_items, priority)
+          VALUES ('sql_commands', '${json}', 'pending', 1, 16)
+        `);
       }
 
     } catch (e) {

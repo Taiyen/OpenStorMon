@@ -1,13 +1,11 @@
-import { ClassKey } from "@const/class.constants";
 import { ItemGroupPreview } from "@dto/architecture.dto";
-import { isClassLPAR } from "src/data/Class";
-import { AdditionalPayload, ApiPrams } from "../../XmRule";
+import { AdditionalPayload, ApiPrams, ruleHwType } from "../../XmRule";
 import { RuleGroup } from "../../XmRuleList";
 import { UsePreviewModal } from "./Preview";
 
 type CgPreviewHandlerType = (
   cls: string,
-  hwType: string,
+  hwType: string | undefined,
   subsystem: string,
   showModal: ReturnType<UsePreviewModal>[0],
   additionalApiParams?: ApiPrams
@@ -25,7 +23,7 @@ const cgPreviewHandler: CgPreviewHandlerType = (cls, hwType, subsystem, showModa
 
 interface RowData {
   cls: string;
-  hwType: string;
+  hwType?: string;
   subsystem: string;
   parents?: RuleGroup['parents'];
   regex?: string[];
@@ -50,11 +48,12 @@ export function makePreviewApiData(
 ): ItemGroupPreview {
   return {
     class: cls,
-    hw_type: additionalPayload?.hw_type || (isClassLPAR(cls) && cls !== ClassKey.TAPE ? hwType : undefined),
+    hw_type: additionalPayload?.hw_type || ruleHwType(cls, hwType),
     subsystem,
     regex,
     tags: tags?.map(t => t.tag_id),
     linuxExclude,
+    withDeleted: additionalPayload?.withDeleted,
     item_ids: items?.filter(item => !item.disabled).map(item => item.item_id),
     parents: parents && {
       intersection: parents.intersection,

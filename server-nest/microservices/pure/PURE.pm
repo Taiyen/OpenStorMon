@@ -42,6 +42,7 @@ my $debug = 0;
 
 my $storage_name = "";
 my $active_minute = "";
+my $local_array_id = "";
 my $debug_data = "";
 my %performance_data;
 my %configuration_data;
@@ -102,6 +103,7 @@ sub collect_data_by_version{
     set_data_health_status();
   }
   if ($type eq "perf" && $version =~ m/^2/){
+    fetch_local_array_id();
     set_data_host_group2();
     set_data_host2();
     set_data_volume2();
@@ -123,7 +125,9 @@ sub collect_data_by_version{
     set_data_port_eth_conf();
     set_data_protection_group_conf();
     set_data_volume_group_conf();
-    set_data_snapshot();
+    if ($cfg->{show_snapshot_table}) {
+      set_data_snapshot();
+    }
     set_data_mirror();
     set_data_health_status2();
   }
@@ -761,6 +765,11 @@ sub set_metrics{
         $data_out{$st_type}{$section}{$element}{$t}{data_rate} =  sum_metrics($data_out{$st_type}{$section}{$element}{$t},"write", "read");
         $data_out{$st_type}{$section}{$element}{$t}{resp_t_w} = calculate_weighted_average($data_out{$st_type}{$section}{$element}{$t}, "local_resp_t_w", "local_write_io","mirrored_resp_t_w", "mirrored_write_io");
         $data_out{$st_type}{$section}{$element}{$t}{resp_t} = calculate_weighted_average($data_out{$st_type}{$section}{$element}{$t}, "resp_t_r", "read_io","resp_t_w", "write_io");
+        if ($section eq "volume"){
+          $data_out{$st_type}{$section}{$element}{$t}{san_resp_t_w} = calculate_weighted_average($data_out{$st_type}{$section}{$element}{$t}, "san_local_resp_t_w", "local_write_io","san_mirrored_resp_t_w", "mirrored_write_io");
+          $data_out{$st_type}{$section}{$element}{$t}{service_resp_t_w} = calculate_weighted_average($data_out{$st_type}{$section}{$element}{$t}, "service_local_resp_t_w", "local_write_io","service_mirrored_resp_t_w", "mirrored_write_io");
+          $data_out{$st_type}{$section}{$element}{$t}{queue_resp_t_w} = calculate_weighted_average($data_out{$st_type}{$section}{$element}{$t}, "queue_local_resp_t_w", "local_write_io","queue_mirrored_resp_t_w", "mirrored_write_io");
+        }
         if ($section eq "pod"){
           $data_out{$st_type}{$section}{$element}{$t}{replication_total} = sum_metrics($data_out{$st_type}{$section}{$element}{$t},"replication_out", "replication_in");
         }
@@ -1391,6 +1400,17 @@ sub get_metrics{
       $convert_metric{writes_per_sec} = "local_write_io";
       $convert_metric{mirrored_write_bytes_per_sec} = "mirrored_write";
       $convert_metric{usec_per_mirrored_write_op} = "mirrored_resp_t_w";
+      if ($section eq "volume"){
+        $convert_metric{san_usec_per_read_op} = "san_resp_t_r";
+        $convert_metric{san_usec_per_write_op} = "san_local_resp_t_w";
+        $convert_metric{san_usec_per_mirrored_write_op} = "san_mirrored_resp_t_w";
+        $convert_metric{service_usec_per_read_op} = "service_resp_t_r";
+        $convert_metric{service_usec_per_write_op} = "service_local_resp_t_w";
+        $convert_metric{service_usec_per_mirrored_write_op} = "service_mirrored_resp_t_w";
+        $convert_metric{queue_usec_per_read_op} = "queue_resp_t_r";
+        $convert_metric{queue_usec_per_write_op} = "queue_local_resp_t_w";
+        $convert_metric{queue_usec_per_mirrored_write_op} = "queue_mirrored_resp_t_w";
+      }
       if ($section eq "pod"){
         $convert_metric{"lag"} = "replication_lag";
         $convert_metric{"bytes_per_sec_to_remote"} = "replication_out";
@@ -1460,15 +1480,17 @@ sub set_data_host2{
   my $data = cmd("$api_version/hosts/performance?resolution=300000","GET",1,"hosts-performance");
   if ($data eq "" || !defined $data->{items} || ref($data->{items}) ne "ARRAY"){return;}
   %performance_data = set_metrics("perf",$section,$data,"name",\%performance_data);
+  if ($local_array_id ne ""){
+    my $data_ba = cmd_retry("$api_version/hosts/performance/by-array?resolution=300000","GET",1,"hosts-performance-by-array");
+    if ($data_ba ne "" && defined $data_ba->{items} && ref($data_ba->{items}) eq "ARRAY"){
+      overwrite_read_metrics($section, $data_ba, "name");
+    }
+  }
   $data = cmd("$api_version/hosts", "GET", 0, "hosts");
-  #print Dumper \$data;
   if ($data eq "" || !defined $data->{items} || ref($data->{items}) ne "ARRAY"){return;}
   my %config_data;
   %config_data = set_metrics("conf",$section,$data,"name",\%config_data);
-  #print Dumper \%config_data;
   set_capacity($section,\%config_data);
-
-  #print Dumper \$performance_data{$st_type}{$section};
 }
 
 sub set_data_pool2{
@@ -1500,6 +1522,38 @@ sub set_capacity{
   }
 }
 
+sub overwrite_read_metrics{
+  my $section = shift;
+  my $data    = shift;
+  my $key     = shift;
+  my %read_keys = (
+    reads_per_sec      => { out => "read_io",  mult => 1,     rounded => 0 },
+    read_bytes_per_sec => { out => "read",      mult => 1,     rounded => 0 },
+    usec_per_read_op   => { out => "resp_t_r",  mult => 0.001, rounded => 3 },
+  );
+  foreach my $item (@{$data->{items}}){
+    next unless defined $item->{array} && defined $item->{array}{id};
+    next unless $item->{array}{id} eq $local_array_id;
+    my $id = defined $item->{$key} ? $item->{$key} : "";
+    next if $id eq "";
+    my $uid = Xormon::create_hash_key($st_serial.$section.$id);
+    my $t = defined $item->{time} ? $item->{time} : "";
+    next if $t eq "";
+    if (!$enviroment){ $t = time() * 1000; }
+    $t = $t / 1000;
+    foreach my $api_key (keys %read_keys){
+      if (Xormon::isdigit($item->{$api_key})){
+        $performance_data{$st_type}{$section}{$uid}{$t}{ $read_keys{$api_key}{out} } = round($item->{$api_key} * $read_keys{$api_key}{mult}, $read_keys{$api_key}{rounded});
+      }
+    }
+    my $entry = $performance_data{$st_type}{$section}{$uid}{$t};
+    next unless defined $entry;
+    $entry->{io_rate}   = sum_metrics($entry, "write_io",  "read_io");
+    $entry->{data_rate} = sum_metrics($entry, "write",     "read");
+    $entry->{resp_t}    = calculate_weighted_average($entry, "resp_t_r", "read_io", "resp_t_w", "write_io");
+  }
+}
+
 sub set_data_pod2{
   my $section = "pod";
 
@@ -1509,8 +1563,8 @@ sub set_data_pod2{
   my $count = scalar @{ $data_config_raw->{items} };
   my $data;
   if ($count > 1000){
-    my @all_results = ();
     my @ids = map { $_->{id} } @{ $data_config_raw->{items} };
+    my @all_results = ();
     my $batch_size = 100;
     for (my $i = 0; $i < @ids; $i += $batch_size) {
       my $end = $i + $batch_size - 1;
@@ -1524,7 +1578,6 @@ sub set_data_pod2{
       }
     }
     $data = { items => \@all_results };
-    #print Dumper \$data;
   }
   else{
     $data = cmd("$api_version/pods/performance?resolution=300000","GET",1,"pods-performance");
@@ -1536,6 +1589,32 @@ sub set_data_pod2{
   %config_data = set_metrics("conf",$section,$data_config_raw,"name",\%config_data);
   set_capacity($section,\%config_data);
 
+  if ($local_array_id ne ""){
+    my @ba_items;
+    if ($count > 1000){
+      my @ids = map { $_->{id} } @{ $data_config_raw->{items} };
+      my $batch_size = 100;
+      for (my $i = 0; $i < @ids; $i += $batch_size){
+        my $end = $i + $batch_size - 1;
+        $end = $#ids if $end > $#ids;
+        my $ids_string = join(",", @ids[$i .. $end]);
+        my $batch_num = int($i / $batch_size) + 1;
+        my $data_perf = cmd_retry("$api_version/pods/performance/by-array?resolution=300000&ids=$ids_string","GET",1,"pods-performance-by-array_$batch_num");
+        if ($data_perf ne "" && defined $data_perf->{items} && ref($data_perf->{items}) eq "ARRAY"){
+          push(@ba_items, @{ $data_perf->{items} });
+        }
+      }
+    }
+    else{
+      my $data_ba = cmd_retry("$api_version/pods/performance/by-array?resolution=300000","GET",1,"pods-performance-by-array");
+      if ($data_ba ne "" && defined $data_ba->{items} && ref($data_ba->{items}) eq "ARRAY"){
+        @ba_items = @{ $data_ba->{items} };
+      }
+    }
+    if (@ba_items){
+      overwrite_read_metrics($section, {items => \@ba_items}, "name");
+    }
+  }
 
   ### add lag metric ###
   $data = cmd("$api_version/pod-replica-links/lag?resolution=300000","GET",1,"pods-performance-lag");
@@ -1561,8 +1640,8 @@ sub set_data_volume2{
   my $count = scalar @{ $data_config_raw->{items} };
   my $data;
   if ($count > 1000){
-    my @all_results = ();
     my @ids = map { $_->{id} } @{ $data_config_raw->{items} };
+    my @all_results = ();
     my $batch_size = 100;
     for (my $i = 0; $i < @ids; $i += $batch_size) {
       my $end = $i + $batch_size - 1;
@@ -1576,7 +1655,6 @@ sub set_data_volume2{
       }
     }
     $data = { items => \@all_results };
-    #print Dumper \$data;
   }
   else{
     $data = cmd("$api_version/volumes/performance?resolution=300000","GET",1,"volumes-performance");
@@ -1586,11 +1664,65 @@ sub set_data_volume2{
   %perf_data = set_metrics("perf",$section,$data,"id",\%perf_data);
 
   %config_data = set_metrics("conf",$section,$data_config_raw,"serial",\%config_data);
+  my %id_to_real_uid;
   foreach my $uid (keys %config_data){
     if (!defined $config_data{$uid}{id}){next;}
     my $fake_uid = Xormon::create_hash_key_long($st_serial.$section.$config_data{$uid}{id}); ### for migration
     if (defined $perf_data{$st_type}{$section}{$fake_uid}){
       $performance_data{$st_type}{$section}{$uid} = $perf_data{$st_type}{$section}{$fake_uid};
+    }
+    $id_to_real_uid{ $config_data{$uid}{id} } = $uid;
+  }
+  if ($local_array_id ne ""){
+    my @ba_items;
+    if ($count > 1000){
+      my @ids = map { $_->{id} } @{ $data_config_raw->{items} };
+      my $batch_size = 100;
+      for (my $i = 0; $i < @ids; $i += $batch_size){
+        my $end = $i + $batch_size - 1;
+        $end = $#ids if $end > $#ids;
+        my $ids_string = join(",", @ids[$i .. $end]);
+        my $batch_num = int($i / $batch_size) + 1;
+        my $data_perf = cmd_retry("$api_version/volumes/performance/by-array?resolution=300000&ids=$ids_string","GET",1,"volumes-performance-by-array_$batch_num");
+        if ($data_perf ne "" && defined $data_perf->{items} && ref($data_perf->{items}) eq "ARRAY"){
+          push(@ba_items, @{ $data_perf->{items} });
+        }
+      }
+    }
+    else{
+      my $data_ba = cmd_retry("$api_version/volumes/performance/by-array?resolution=300000","GET",1,"volumes-performance-by-array");
+      if ($data_ba ne "" && defined $data_ba->{items} && ref($data_ba->{items}) eq "ARRAY"){
+        @ba_items = @{ $data_ba->{items} };
+      }
+    }
+    if (@ba_items){
+      my %read_keys = (
+        reads_per_sec      => { out => "read_io",  mult => 1,     rounded => 0 },
+        read_bytes_per_sec => { out => "read",      mult => 1,     rounded => 0 },
+        usec_per_read_op   => { out => "resp_t_r",  mult => 0.001, rounded => 3 },
+      );
+      foreach my $item (@ba_items){
+        next unless defined $item->{array} && defined $item->{array}{id};
+        next unless $item->{array}{id} eq $local_array_id;
+        my $id = defined $item->{id} ? $item->{id} : "";
+        next if $id eq "";
+        my $uid = $id_to_real_uid{$id};
+        next unless defined $uid;
+        my $t = defined $item->{time} ? $item->{time} : "";
+        next if $t eq "";
+        if (!$enviroment){ $t = time() * 1000; }
+        $t = $t / 1000;
+        foreach my $api_key (keys %read_keys){
+          if (Xormon::isdigit($item->{$api_key})){
+            $performance_data{$st_type}{$section}{$uid}{$t}{ $read_keys{$api_key}{out} } = round($item->{$api_key} * $read_keys{$api_key}{mult}, $read_keys{$api_key}{rounded});
+          }
+        }
+        my $entry = $performance_data{$st_type}{$section}{$uid}{$t};
+        next unless defined $entry;
+        $entry->{io_rate}   = sum_metrics($entry, "write_io",  "read_io");
+        $entry->{data_rate} = sum_metrics($entry, "write",     "read");
+        $entry->{resp_t}    = calculate_weighted_average($entry, "resp_t_r", "read_io", "resp_t_w", "write_io");
+      }
     }
   }
   set_capacity($section,\%config_data);
@@ -1603,6 +1735,12 @@ sub set_data_host_group2{
   my $data = cmd("$api_version/host-groups/performance?resolution=300000","GET",1,"host-groups-performance");
   if ($data eq "" || !defined $data->{items} || ref($data->{items}) ne "ARRAY"){return;}
   %performance_data = set_metrics("perf",$section,$data,"name",\%performance_data);
+  if ($local_array_id ne ""){
+    my $data_ba = cmd_retry("$api_version/host-groups/performance/by-array?resolution=300000","GET",1,"host-groups-performance-by-array");
+    if ($data_ba ne "" && defined $data_ba->{items} && ref($data_ba->{items}) eq "ARRAY"){
+      overwrite_read_metrics($section, $data_ba, "name");
+    }
+  }
   $data = cmd("$api_version/host-groups", "GET", 0, "host-groups");
   if ($data eq "" || !defined $data->{items} || ref($data->{items}) ne "ARRAY"){return;}
   my %config_data;
@@ -2444,6 +2582,20 @@ sub logout{
   cmd($cmd,"DELETE",1);
 }
 
+# API port from the hostcfg, 443 when unset.
+sub api_port{
+  return $cfg->{'apiPort'} || 443;
+}
+
+sub cmd_retry{
+  my $result = cmd(@_);
+  if ($result eq ""){
+    sleep(1);
+    $result = cmd(@_);
+  }
+  return $result;
+}
+
 sub cmd{
   my $cmd = shift;
   my $type = shift;
@@ -2490,7 +2642,7 @@ sub cmd{
       }
     }
   }
-  my $url = "https://$cfg->{'apiHost'}/api/$cmd";
+  my $url = "https://$cfg->{'apiHost'}:" . api_port() . "/api/$cmd";
   my $ua  = LWP::UserAgent->new( ssl_opts => { SSL_cipher_list => 'DEFAULT:!DH', verify_hostname => 0, SSL_verify_mode => 0 } );
   my $req = HTTP::Request->new( $type => $url );
   $req->header( 'Content-Type' => 'application/json' );
@@ -2836,7 +2988,7 @@ sub connection_test {
   data_structure(1);
 
   #### connection network test ####
-  my ($code, $text) = Xormon::conntest_tcp($cfg->{'apiHost'},443);
+  my ($code, $text) = Xormon::conntest_tcp($cfg->{'apiHost'},api_port());
   #$text = "TCP connection is OK";
   $test->addSection("API host network connection", $code, $text);
   if ($code == 0){
@@ -3082,6 +3234,17 @@ sub set_data_volume_group_conf{
   my $data = cmd("$api_version/volume-groups", "GET", 1, "volume-groups");
   if ($data eq "" || !defined $data->{items} || ref($data->{items}) ne "ARRAY"){return;}
   %configuration_data = set_metrics("conf",$section,$data,"id",\%configuration_data);
+}
+
+sub fetch_local_array_id{
+  my $data = cmd("$api_version/arrays", "GET", 1, "pools");
+  if ($data eq "" || !defined $data->{items} || ref($data->{items}) ne "ARRAY" || !@{$data->{items}}){return;}
+  if (defined $data->{items}[0]{id}){
+    $local_array_id = $data->{items}[0]{id};
+  }
+  elsif (defined $data->{items}[0]{context} && defined $data->{items}[0]{context}{id}){
+    $local_array_id = $data->{items}[0]{context}{id};
+  }
 }
 
 sub set_data_snapshot{

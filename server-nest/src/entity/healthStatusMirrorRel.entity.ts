@@ -1,8 +1,8 @@
 import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryColumn, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
 import { ConsistencyGroup } from "./consistencyGroup.entity";
 import { HealthStatusMirror } from "./healthStatusMirror.entity";
-import { Severity } from "@xormon/common/constants/healthStatusMirror.constants";
-import { MirrorRole } from "@xormon/common/healthStatusMirror.dto";
+import { Severity } from "@const/healthStatusMirror.constants";
+import { MirrorRole } from "@dto/healthStatusMirror.dto";
 
 @Entity({ name: 'health_status_mirror_rel', synchronize: false })
 export class HealthStatusMirrorRel {

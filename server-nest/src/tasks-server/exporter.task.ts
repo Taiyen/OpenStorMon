@@ -1,11 +1,11 @@
 import { Injectable, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Item } from '@xormon/common/architecture.dto';
-import { EXPORT_TYPE } from '@xormon/common/constants/exporter.constants';
-import { ExportTimeseriesRequestDTO, ExportConfigurationRequestDTO, ExportMappingRequestDTO } from '@xormon/common/exporter.dto';
-import { Export as ExporterEntity } from '@xormon/entity/export.entity';
-import { MailGroup } from '@xormon/entity/mailGroup.entity';
+import { Item } from '@dto/architecture.dto';
+import { EXPORT_TYPE } from '@const/exporter.constants';
+import { ExportTimeseriesRequestDTO, ExportConfigurationRequestDTO, ExportMappingRequestDTO } from '@dto/exporter.dto';
+import { Export as ExporterEntity } from '@entity/export.entity';
+import { MailGroup } from '@entity/mailGroup.entity';
 import { MailService } from '@xormon/mail/mail.service';
 import { App } from '@xormon/service/configuration/App';
 import { CustomGroupWrapper } from '@xormon/service/custom_group/CustomGroupWrapper';

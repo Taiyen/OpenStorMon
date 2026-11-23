@@ -1,14 +1,21 @@
 import { getDataSource } from '@xormon/config/dataSource';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { ACCESS_RATING } from '@const/aclResponse.constants';
+import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import { FindManyOptions, In, IsNull, Not } from 'typeorm';
 import { IAvgMaxMetricItem, MetricsWrapper } from './MetricsWrapper';
 import { retentionConfig } from '@xormon/config/retention.config';
 import { Heartbeat } from './Heartbeat';
-import { ExporterValuesEnum } from '@xormon/common/constants/exporter.constants';
-import { AgentMapping } from '@xormon/entity/agentMapping.entity';
+import { ExporterValuesEnum } from '@const/exporter.constants';
+import { AgentMapping } from '@entity/agentMapping.entity';
 import { IMetric } from "./Classes";
 import { IMultiSpecification } from "../reporter/Reporter";
-import { Interval } from "@xormon/common/timeseriesRequest.dto";
+import { Interval, TimeseriesCustom, TimeseriesRequestDTO, TimeseriesRequestParams } from "@dto/timeseriesRequest.dto";
+import { TimeseriesDTO } from "@dto/timeseriesResponse.dto";
+import { HwTypeKey } from "@const/hwTypeKey.constants";
+import { NetflowItem, NetflowTimeseries } from "./netflow/NetflowTimeseries";
+import { AggregateType } from "@dto/aggregateTask.dto";
+import { assertRawWindow, rawSampleQuery, RawSampleOperator } from './raw-sample-query';
 
 type TimestampInSeconds = number;
 
@@ -51,8 +58,12 @@ interface IMetricItemAggregate {
   [item_id: string]: {
     [ExporterValuesEnum.avg]?: IMetricItemMetric,
     [ExporterValuesEnum.max]?: IMetricItemMetric,
+    min?: IMetricItemMetric,
   };
 }
+
+/** A statistic of each object's values over the window, as aggregates() reads it. */
+export type WindowAggregate = ExporterValuesEnum.avg | ExporterValuesEnum.max | 'min';
 interface MetricItemStructure {
   sourceTable?: string;
   tables?: {
@@ -85,8 +96,6 @@ interface IItemIdSpecification {
     subsystem: string;
   };
 }
-
-export type AggregateType = '5m' | '20m' | '1h' | '6h' | '1d';
 
 export enum MetricInterval {
   INTERVAL_1_M = 1,
@@ -145,6 +154,7 @@ export class PerformanceBuilder {
   private debug: boolean = false;
   public withDeleted: boolean = false;
   private deletedIds: string[] = [];
+  private aclGroupIds: number[] | undefined = undefined;
   private initialized: boolean = false;
   private exists: boolean = true;
   private excluded: IExcluded = {};
@@ -153,6 +163,8 @@ export class PerformanceBuilder {
   private timeseriesState: IMetricItem = {};
   private min5minutesInterval: string[];
   private summedMetrics: SummedMetricsDefiniton = {};
+  /** Minutes between the points the last window read took. */
+  public readInterval?: number;
 
   constructor(
     private metrics: string[] = [],
@@ -162,6 +174,44 @@ export class PerformanceBuilder {
   addItem(itemId: string) {
     this.itemIds.push(itemId);
     return this;
+  }
+
+  /** Exact retained source samples; independent of the existing rollup API. */
+  async getRawAggregates(start: number, end: number, op: RawSampleOperator) {
+    assertRawWindow(start, end);
+    const result: Record<string, Record<string, {value: number | null; count: number; first: string | null; last: string | null}>> = {};
+    if (!this.itemIds.length) return result;
+    if (!this.initialized) await this.init();
+    const queries: {sql: string; params: unknown[]; columns: string[]}[] = [];
+    const covered = new Set<string>();
+    for (const platform of Object.values(this.structure)) {
+      for (const source of Object.values(platform)) {
+        // Agent/rollup-only columns need proven sample alignment — don't guess it here.
+        for (const [table, keys] of Object.entries(source.tables ?? {})) {
+          const columns = this.metrics.filter(key => keys.includes(key));
+          if (!columns.length) continue;
+          const physical = this.entityManager.getRepository(table).metadata.columns.map(column => column.databaseName);
+          const query = rawSampleQuery(table, columns, physical, source.itemIds, start, end, op);
+          queries.push({...query, columns});
+          for (const id of source.itemIds) for (const key of columns) covered.add(`${id}\0${key}`);
+        }
+      }
+    }
+    if (this.itemIds.some(id => this.metrics.some(key => !covered.has(`${id}\0${key}`)))) {
+      throw new Error('raw sample source is unavailable for one or more requested item/metric pairs');
+    }
+    for (const query of queries) {
+      for (const row of await this.entityManager.query(query.sql, query.params)) {
+        result[row.item_id] ??= {};
+        query.columns.forEach((key, index) => {
+          const value = row[`value_${index}`];
+          result[row.item_id][key] = {value: value == null ? null : Number(value), count: Number(row[`count_${index}`]),
+            first: row[`first_${index}`] == null ? null : new Date(row[`first_${index}`]).toISOString(),
+            last: row[`last_${index}`] == null ? null : new Date(row[`last_${index}`]).toISOString()};
+        });
+      }
+    }
+    return result;
   }
 
   addItems(itemIds: string[]) {
@@ -176,6 +226,16 @@ export class PerformanceBuilder {
 
   setDebug() {
     this.debug = true;
+    return this;
+  }
+
+  /**
+   * ACL of the requesting user for items the builder discovers itself (deleted siblings of the requested items).
+   * Requested ids must be filtered by the caller. Without groups no ACL is applied (internal use).
+   */
+  setAclGroups(groupIds: number[]) {
+    this.aclGroupIds = groupIds;
+
     return this;
   }
 
@@ -571,6 +631,7 @@ export class PerformanceBuilder {
           interval = overrideInterval;
         }
       }
+      this.readInterval = interval;
 
       for (const hwType in this.structure) {
         for (const subsystem in this.structure[hwType]) {
@@ -667,7 +728,7 @@ export class PerformanceBuilder {
         }
       }
 
-      if (!unionQuery) return this;
+      if (!unionQuery) return {};
 
       if (agentMappingIds.length > 0) {
         unionQuery = `with map (agent_id, item_id) as (values ${agentMappingIds})\n` + unionQuery;
@@ -747,7 +808,7 @@ export class PerformanceBuilder {
   async aggregates(
     start: TimestampInSeconds,
     end: TimestampInSeconds,
-    aggregateTypes: (ExporterValuesEnum.avg | ExporterValuesEnum.max)[],
+    aggregateTypes: WindowAggregate[],
     overrideInterval?: 1 | 5 | 20 | 60 | 360 | 1440
   ) {
 
@@ -777,6 +838,7 @@ export class PerformanceBuilder {
       if (interval === Metric.INTERVAL_1_M && Object.keys(this.structure).find((hwType) => this.min5minutesInterval.includes(hwType))) {
         interval = Metric.INTERVAL_5_M;
       }
+      this.readInterval = interval;
 
       for (const hwType in this.structure) {
         for (const subsystem in this.structure[hwType]) {
@@ -950,7 +1012,7 @@ export class PerformanceBuilder {
   async getAggregates(
     start?: number,
     end?: number,
-    aggregateTypes?: (ExporterValuesEnum.avg | ExporterValuesEnum.max)[],
+    aggregateTypes?: WindowAggregate[],
     overrideInterval?: 1 | 5 | 60 | 360 | 1440
   ) {
 
@@ -962,7 +1024,7 @@ export class PerformanceBuilder {
     return this.aggregateState;
   }
 
-  transormAggregateToSingleType(type: ExporterValuesEnum.avg | ExporterValuesEnum.max) {
+  transormAggregateToSingleType(type: WindowAggregate) {
     const items: IMetricItem = {};
 
     if (!this.aggregateState) return {};
@@ -1221,44 +1283,76 @@ export class PerformanceBuilder {
     end: TimestampInSeconds,
     overrideInterval?: Interval
   ): Promise<IMetricSimpleItem> {
+    let op: string;
+    let fn: string;
+    switch (operator) {
+      case "gt":
+        op = ">";
+        fn = any ? 'max' : 'min';
+        break;
+      case "lt":
+        op = "<";
+        fn = any ? 'min' : 'max';
+        break;
+      case "ge":
+        op = ">=";
+        fn = any ? 'max' : 'min';
+        break;
+      case "le":
+        op = "<=";
+        fn = any ? 'min' : 'max';
+        break;
+      case "eq":
+        op = "=";
+        fn = 'avg';
+        break;
+    }
+    if (!this.initialized) {
+      await this.init();
+    }
+    let interval = this.getInterval(start, end);
+    if (overrideInterval !== undefined) {
+      interval = overrideInterval;
+    }
+    return this.valuesOverWindow(metric, fn, start, end, interval, " where subquery.mValue " + op + " '" + value + "'");
+  }
+
+  /** Each item's statistic of one metric over the window in one grouped read, no threshold; an item without samples has no entry. */
+  async getWindowStatistic(
+    metric: string,
+    fn: WindowAggregate,
+    start: TimestampInSeconds,
+    end: TimestampInSeconds,
+    overrideInterval?: Interval
+  ): Promise<IMetricSimpleItem> {
+    if (!this.initialized) {
+      await this.init();
+    }
+    let interval = overrideInterval !== undefined ? overrideInterval : this.getInterval(start, end);
+    // an average reads the 5-minute points, as aggregates() does
+    if (fn === ExporterValuesEnum.avg && interval === Metric.INTERVAL_1_M) {
+      interval = Metric.INTERVAL_5_M;
+    }
+    return this.valuesOverWindow(metric, fn, start, end, interval, '');
+  }
+
+  private async valuesOverWindow(
+    metric: string,
+    fn: string,
+    start: TimestampInSeconds,
+    end: TimestampInSeconds,
+    interval: number,
+    where: string
+  ): Promise<IMetricSimpleItem> {
     if (!this.initialized) {
       await this.init();
     }
     if (this.exists) {
-
-      let op: string;
-      let fn: string;
-      switch (operator) {
-        case "gt":
-          op = ">";
-          fn = any ? 'max' : 'min';
-          break;
-        case "lt":
-          op = "<";
-          fn = any ? 'min' : 'max';
-          break;
-        case "ge":
-          op = ">=";
-          fn = any ? 'max' : 'min';
-          break;
-        case "le":
-          op = "<=";
-          fn = any ? 'min' : 'max';
-          break;
-        case "eq":
-          op = "=";
-          fn = 'avg';
-          break;
-      }
-
-
-      let interval = this.getInterval(start, end);
       let unionQuery: string = '';
       let agentMappingIds: string = '';
-
-      if (overrideInterval !== undefined) {
-        interval = overrideInterval;
-      }
+      this.readInterval = interval === Metric.INTERVAL_1_M && Object.keys(this.structure).some((hwType) => this.min5minutesInterval.includes(hwType))
+        ? Metric.INTERVAL_5_M
+        : interval;
 
       for (const hwType in this.structure) {
         for (const subsystem in this.structure[hwType]) {
@@ -1354,7 +1448,7 @@ export class PerformanceBuilder {
         return {};
       }
 
-      const fnQuery = "select * from (" + unionQuery + ") as subquery where subquery.mValue " + op + " '" + value + "'";
+      const fnQuery = "select * from (" + unionQuery + ") as subquery" + where;
 
       let startTime = Date.now();
 
@@ -1381,48 +1475,49 @@ export class PerformanceBuilder {
   }
 
   async genStructure(): Promise<boolean> {
-    let items: ObjectItem[] =
-      this.itemIds.length > 65535
-        ? await this.entityManager
-          .getRepository(ObjectItem)
-          .createQueryBuilder('object_items')
-          .where('object_items.item_id = ANY (:itemIds)', { itemIds: this.itemIds })
-          .leftJoinAndSelect('object_items.hw_type_entity', 'hw_type_entity')
-          .getMany()
-        : await this.entityManager.getRepository(ObjectItem).find({
-          where: {
-            item_id: In(this.itemIds),
-          },
-          relations: {
-            hw_type_entity: true,
-            parents: {
-              _parent: true,
-            },
-          },
-        });
+    // ANY instead of IN – IN binds one parameter per id and fails over 65535
+    let items: ObjectItem[] = await this.entityManager
+      .getRepository(ObjectItem)
+      .createQueryBuilder('object_items')
+      .leftJoinAndSelect('object_items.hw_type_entity', 'hw_type_entity')
+      .leftJoinAndSelect('object_items.parents', 'parents')
+      .leftJoinAndSelect('parents._parent', '_parent')
+      .where('object_items.item_id = ANY (:itemIds)', { itemIds: this.itemIds })
+      .withDeleted()
+      .getMany();
 
     //withDeleted
     if (this.withDeleted && items.length > 1) {
-      let parents = items.map((item) => item.parents.map((parent) => parent.parent)).flat();
-      parents = parents.filter((value, index) => parents.indexOf(value) === index);
+      const parents = [...new Set(items.flatMap((item) => item.parents.map((parent) => parent.parent)))];
+      const hwTypes = [...new Set(items.map((item) => item.hw_type_entity.hw_type))];
+      const subsystems = [...new Set(items.map((item) => item.subsystem))];
 
-      const deletedItems = await this.entityManager.getRepository(ObjectItem).find({
-        where: {
-          hw_type: In(items.map((item) => item.hw_type_entity.hw_type)),
-          subsystem: In(items.map((item) => item.subsystem)),
-          parents: {
-            _parent: In(parents),
-          },
-          deletedAt: Not(IsNull()),
-        },
-        relations: {
-          hw_type_entity: true,
-          parents: {
-            _parent: true,
-          },
-        },
-        withDeleted: true,
-      });
+      let deletedItems = await this.entityManager
+        .getRepository(ObjectItem)
+        .createQueryBuilder('object_items')
+        .leftJoinAndSelect('object_items.hw_type_entity', 'hw_type_entity')
+        .innerJoinAndSelect('object_items.parents', 'parents')
+        .leftJoinAndSelect('parents._parent', '_parent')
+        .where('object_items.hw_type = ANY (:hwTypes)', { hwTypes })
+        .andWhere('object_items.subsystem = ANY (:subsystems)', { subsystems })
+        .andWhere('parents.parent = ANY (:parents)', { parents })
+        .andWhere('object_items.deletedAt IS NOT NULL')
+        .withDeleted()
+        .getMany();
+
+      // ACL: deleted siblings are found by parent, not requested, so filter them here. Rated by hw_type / subsystem
+      // (rate() doesn't see soft-deleted rows by id), i.e. a deleted item is visible with a class / hw type / subsystem grant.
+      if (this.aclGroupIds && !ACLCheck.isEverythingGranted(this.aclGroupIds) && deletedItems.length > 0) {
+        const ratings = await ACLCheck.rate(
+          this.aclGroupIds,
+          deletedItems.map((item) => ({ item_id: item.item_id, hw_type: item.hw_type, subsystem: item.subsystem }))
+        );
+        const allowedDeleted = new Set<string>();
+        for (const rating of ACCESS_RATING.strict) {
+          (ratings[rating] ?? []).forEach((entry) => allowedDeleted.add(entry.item_id));
+        }
+        deletedItems = deletedItems.filter((item) => allowedDeleted.has(item.item_id));
+      }
 
       this.deletedIds = deletedItems.map((item) => item.item_id);
 
@@ -1706,74 +1801,121 @@ export class PerformanceBuilder {
 
   private async getTable(table: string, hwType: string, start: number, end: number, interval?: number): Promise<string> {
     interval = interval ? interval : this.getInterval(start, end);
-    return await this.getTableByInterval(table, hwType, interval);
+    return PerformanceBuilder.getTableByInterval(table, hwType, interval, this.min5minutesInterval);
   }
 
   public getInterval(start: TimestampInSeconds, end: TimestampInSeconds): number {
+    return PerformanceBuilder.getInterval(start, end, { hwTypes: Object.keys(this.structure), min5minutesInterval: this.min5minutesInterval });
+  }
+
+  /**
+   * The aggregate (in minutes) to read a window from — the single place that decides it.
+   *
+   * 1. by window length (skipped with `finest`, which starts from 1m),
+   * 2. raised to the finest aggregate the retention still keeps for `start`,
+   * 3. 1m → 5m when any of `hwTypes` has no 1m aggregate.
+   */
+  static getInterval(
+    start: TimestampInSeconds,
+    end: TimestampInSeconds,
+    opts: { hwTypes?: string[]; finest?: boolean; min5minutesInterval?: string[] } = {},
+  ): number {
     let interval = Metric.INTERVAL_1_M;
-    const length = end - start;
-    if (length >= 60 * 60 * 24 * 90) {
-      interval = Metric.INTERVAL_1_D;
-    } else if (length >= 60 * 60 * 24 * 14) {
-      //interval = Metric.INTERVAL_6_H;
-      interval = Metric.INTERVAL_1_H;
-    } else if (length >= 60 * 60 * 24 * 1.5) {
-      //interval = Metric.INTERVAL_1_H;
-      interval = Metric.INTERVAL_20_M;
-    } else if (length >= 60 * 60 * 6) {
-      interval = Metric.INTERVAL_5_M;
-    }
-
-    const retentionInMonths = retentionConfig;
-    const monthInSeconds = 30 * 24 * 60 * 60;
-
-    let table_interval: number;
-    const now = new Date().getTime() / 1000;
-    if (now - 1 * monthInSeconds < start) {
-      table_interval = Metric.INTERVAL_1_M;
-    } else {
-      if (now - retentionInMonths['5m'] * monthInSeconds < start) {
-        table_interval = Metric.INTERVAL_5_M;
-      } else if (now - retentionInMonths['1h'] * monthInSeconds < start) {
-        table_interval = Metric.INTERVAL_1_H;
-      } else if (now - retentionInMonths['6h'] * monthInSeconds < start) {
-        table_interval = Metric.INTERVAL_6_H;
-      } else {
-        table_interval = Metric.INTERVAL_1_D;
+    if (!opts.finest) {
+      const length = end - start;
+      if (length >= 60 * 60 * 24 * 90) {
+        interval = Metric.INTERVAL_1_D;
+      } else if (length >= 60 * 60 * 24 * 14) {
+        interval = Metric.INTERVAL_1_H;
+      } else if (length >= 60 * 60 * 24 * 1.5) {
+        interval = Metric.INTERVAL_20_M;
+      } else if (length >= 60 * 60 * 6) {
+        interval = Metric.INTERVAL_5_M;
       }
     }
-    if (table_interval > interval) {
-      interval = table_interval;
+
+    const monthInSeconds = 30 * 24 * 60 * 60;
+    const age = Date.now() / 1000 - start;
+
+    let tableInterval: number;
+    if (age < retentionConfig['1m'] * monthInSeconds) {
+      tableInterval = Metric.INTERVAL_1_M;
+    } else if (age < retentionConfig['5m'] * monthInSeconds) {
+      tableInterval = Metric.INTERVAL_5_M;
+    } else if (age < retentionConfig['1h'] * monthInSeconds) {
+      tableInterval = Metric.INTERVAL_1_H;
+    } else if (age < retentionConfig['6h'] * monthInSeconds) {
+      tableInterval = Metric.INTERVAL_6_H;
+    } else {
+      tableInterval = Metric.INTERVAL_1_D;
+    }
+    if (tableInterval > interval) {
+      interval = tableInterval;
     }
 
-    if (interval === Metric.INTERVAL_1_M && Object.keys(this.structure).find((hwType) => this.min5minutesInterval.includes(hwType))) {
+    if (interval === Metric.INTERVAL_1_M && PerformanceBuilder.hasMin5Minutes(opts.hwTypes, opts.min5minutesInterval)) {
       interval = Metric.INTERVAL_5_M;
     }
 
     return interval;
   }
 
-  private async getTableByInterval(table: string, hwType: string, interval: number): Promise<string> {
-    if (interval === Metric.INTERVAL_1_M) {
-      if (this.min5minutesInterval.includes(hwType)) {
-        table = `${table}_5m`;
-        interval = Metric.INTERVAL_5_M;
-      } else {
-        table = `${table}_1m`;
-        interval = Metric.INTERVAL_1_M;
-      }
-    } else if (interval === Metric.INTERVAL_5_M) {
-      table = `${table}_5m`;
-    } else if (interval === Metric.INTERVAL_20_M) {
-      table = `${table}_20m`;
-    } else if (interval === Metric.INTERVAL_1_H) {
-      table = `${table}_1h`;
-    } else if (interval === Metric.INTERVAL_6_H) {
-      table = `${table}_6h`;
-    } else {
-      table = `${table}_1d`;
+  /** Whether any of the hw types has no 1m aggregate. */
+  static hasMin5Minutes(hwTypes: string[] = [], min5minutesInterval?: string[]): boolean {
+    if (hwTypes.length === 0) {
+      return false;
     }
+    const min5 = min5minutesInterval ?? MetricsWrapper.getMin5MinutesInterval();
+    return hwTypes.some((hwType) => min5.includes(hwType));
+  }
 
-    return table;
+  /**
+   * Timeseries for TimeseriesRequestDTO.custom.netflow — not item based, reads
+   * the netflow_agg_<source> aggregate matching the requested range.
+   */
+  async getNetflowTimeseries(request: TimeseriesRequestDTO, params: Pick<TimeseriesRequestParams, 'top' | 'order' | 'fixed' | 'interval'>): Promise<TimeseriesDTO> {
+    return (await this.netflowTimeseries(request.custom.netflow, request.start, request.end, params.interval)).get(request, params);
+  }
+
+  /**
+   * All netflow keys (uuids + property values) in the range — the item list
+   * of a custom netflow graph, resolved when its page is generated.
+   */
+  async getNetflowItems(netflow: TimeseriesCustom['netflow'], start: TimestampInSeconds, end: TimestampInSeconds): Promise<NetflowItem[]> {
+    return (await this.netflowTimeseries(netflow, start, end)).items(netflow, start, end);
+  }
+
+  private async netflowTimeseries(netflow: TimeseriesCustom['netflow'], start: TimestampInSeconds, end: TimestampInSeconds, overrideInterval?: number): Promise<NetflowTimeseries> {
+    this.min5minutesInterval ??= MetricsWrapper.getMin5MinutesInterval();
+
+    let interval: number = overrideInterval ?? this.getInterval(start, end);
+    // netflow (LAN) is a min-5-minute technology, there is no _1m aggregate
+    if (interval < Metric.INTERVAL_5_M) {
+      interval = Metric.INTERVAL_5_M;
+    }
+    interval = NetflowTimeseries.capInterval(netflow, interval);
+
+    const table = PerformanceBuilder.getTableByInterval(Metric.SCHEMA + NetflowTimeseries.sourceTable(netflow), HwTypeKey.NETFLOW, interval, this.min5minutesInterval);
+    return new NetflowTimeseries(table, interval);
+  }
+
+  /**
+   * The aggregate table to read `interval` from: `<table>_<suffix>`, where `table` is the base
+   * name with schema (`metrics.metrics_<hw>_<subsystem>`, its `_1` second table, a netflow source…).
+   * A 1m read of a hw type without a 1m aggregate goes to `_5m`.
+   */
+  static getTableByInterval(table: string, hwType: string, interval: number, min5minutesInterval?: string[]): string {
+    if (interval === Metric.INTERVAL_1_M) {
+      return PerformanceBuilder.hasMin5Minutes([hwType], min5minutesInterval) ? `${table}_5m` : `${table}_1m`;
+    } else if (interval === Metric.INTERVAL_5_M) {
+      return `${table}_5m`;
+    } else if (interval === Metric.INTERVAL_20_M) {
+      return `${table}_20m`;
+    } else if (interval === Metric.INTERVAL_1_H) {
+      return `${table}_1h`;
+    } else if (interval === Metric.INTERVAL_6_H) {
+      return `${table}_6h`;
+    }
+    return `${table}_1d`;
   }
 }

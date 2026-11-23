@@ -17,6 +17,7 @@ export const OvirtHost = createSchema({
     free_mem: {},
     ksm_mem: {},
     used_swap: {},
+    active_vms: {},
   },
-  tmpColumns: { avg: [1, 7] },
+  tmpColumns: { avg: [2, 7] },
 });

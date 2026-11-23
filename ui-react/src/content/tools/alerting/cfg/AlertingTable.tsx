@@ -11,23 +11,26 @@ import dayjs from "dayjs";
 import { FC, Key, PropsWithChildren, ReactElement, useContext, useEffect, useState } from 'react';
 import { FaCheck } from 'react-icons/fa';
 import { XmButton } from 'src/component/button/XmButton';
-import { ColProps, IGridEntry } from "src/component/grid/gridTypes";
 import XmSaveButton from 'src/component/saveButton/XmSaveButton';
 import { RuleGroup } from 'src/component/selectItems/XmRuleList';
 import cgPreviewHandler, { makePreviewApiData } from 'src/component/selectItems/comp/preview/CgPreviewHandler';
-import { usePreviewModal } from 'src/component/selectItems/comp/preview/Preview';
+import { showPreviewModal, usePreviewModal } from 'src/component/selectItems/comp/preview/Preview';
+import { XmAlertTableDashboardStarIcon } from "src/component/tableUtil/XmDashboardStarIcon";
+import { ColProps, XmTableEntry } from "src/component/table/tableTypes";
 import { groups2Rules } from "src/content/configuration/cg/cgTypes";
 import { GLOB } from 'src/util/Glob';
 import { TextUtil } from 'src/util/TextUtil';
 import { UnitHelper } from 'src/util/UnitHelper';
-import { GridScope } from '../../../../component/grid/Grid';
+import { XmTableScope } from '../../../../component/table/XmTable';
 import { usePrompt } from '../../../../hook/usePrompt';
 import { Log } from '../../../../service/log.service';
 import { AlertingGlobalContext } from '../Alerting';
 import { AlertTableData, AlertTriggerOn, IntegrationTarget } from '../AlertingTypes';
 import { deleteAlertGroups } from '../alertingService';
-import { AlertingCfgBaseProps, AlertingContext } from './AlertingCfgBase';
+import { AlertingCfgBaseProps, AlertingContext, CIP_HW_TYPE } from './AlertingCfgBase';
 import { ALERT_WARN_ICON, AlertTableNested, getItemGroup } from './AlertingTableNested';
+import { AlertGroupTimelineButton } from './AlertGroupTimelineModal';
+import { CustomIpsPreview } from './CustomIps';
 
 const noWarnIcon = <FaCheck className='text-success' />;
 
@@ -68,21 +71,41 @@ export class AlertGroupTableData extends AlertGroupFullAlert {
   }
 }
 
+const FORM_SYNC_DEBOUNCE_MS = 400;
+
 export const AlertingTable: FC<AlertingTableProps> = (props: AlertingTableProps) => {
   const { tabIndex } = props;
 
   const [context, setContext] = useContext(AlertingContext);
 
-  const { alertTabs, setGroup, removeGroup } = context.useStore();
-  const tab = alertTabs[tabIndex];
+  const useStore = context.useStore;
+  const tab = useStore(s => s.alertTabs[tabIndex]);
+  const setGroup = useStore(s => s.setGroup);
+  const removeGroup = useStore(s => s.removeGroup);
 
   const alertGroupTableData = tab.alertGroups;
   const rowKeyToExpand = tab.expandRowKey;
-  const [gs] = useState(() => new GridScope<AlertGroupTableData>('plain'));
+  const [tscope] = useState(() => new XmTableScope<AlertGroupTableData>('plain'));
   const [expandedRowKeys, setExpandedRowKeys] = useState<Key[]>(() => rowKeyToExpand ? [rowKeyToExpand] : []);
   const [submitting, setSubmitting] = useState<boolean[]>([]);
   const [globCtx] = useContext(AlertingGlobalContext);
   const [showModal, modalContextHolder] = usePreviewModal();
+  const [pendingSync] = useState(() => new Map<string, { timer: ReturnType<typeof setTimeout>; sync: () => void; }>());
+  const cancelSync = (name: string): void => {
+    const entry = pendingSync.get(name);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    pendingSync.delete(name);
+  };
+  // Persist pending edits before the table unmounts on a subtab switch.
+  useEffect(() => () => {
+    const entries = [...pendingSync.values()];
+    pendingSync.clear();
+    entries.forEach(entry => {
+      clearTimeout(entry.timer);
+      entry.sync();
+    });
+  }, [pendingSync]);
 
   useEffect(() => {
     if (!rowKeyToExpand || expandedRowKeys.includes(rowKeyToExpand)) return;
@@ -91,7 +114,7 @@ export const AlertingTable: FC<AlertingTableProps> = (props: AlertingTableProps)
 
   if (!globCtx.classesAll?.length) return;
 
-  function onExpand(expanded: boolean, record: AlertGroupTableData & IGridEntry) {
+  function onExpand(expanded: boolean, record: AlertGroupTableData & XmTableEntry) {
     if (expanded) {
       expandedRowKeys.push(record.key);
     }
@@ -118,6 +141,8 @@ export const AlertingTable: FC<AlertingTableProps> = (props: AlertingTableProps)
     if (record.alerting_group_id) {
       return props.putAlertGroup(dto).then(response => {
         const savedGroup = props.buildGroupsData(response.data.data)[0];
+        // A group created this session keeps its client key; built data carries alerting_group_id.
+        savedGroup.key = record.key;
         setGroup(tabIndex, savedGroup);
         setTimeout(() => {
           form.resetFields();
@@ -163,9 +188,14 @@ export const AlertingTable: FC<AlertingTableProps> = (props: AlertingTableProps)
     }) as CreateAlertGroupDTO;
   }
 
-  const handlePreview = ({ rule, custom_group_id, class: cls, hw_type, subsystem }: AlertGroupTableData): React.MouseEventHandler<HTMLElement> => e => {
+  const handlePreview = ({ rule, custom_group_id, class: cls, hw_type, subsystem, custom_ips }: AlertGroupTableData): React.MouseEventHandler<HTMLElement> => e => {
     e.preventDefault();
     e.stopPropagation();
+
+    if (cls === CIP_HW_TYPE.class) { // preview for Custom IP Alert - the IPs are the items, nothing to resolve
+      showPreviewModal(<CustomIpsPreview ips={custom_ips ?? []} />);
+      return;
+    }
 
     if (custom_group_id) { // preview for CG Alert
       const { class: cls, hw_type, subsystem, groups } = globCtx.customGroupsAll.find(cg => cg.custom_group_id == custom_group_id);
@@ -204,7 +234,7 @@ export const AlertingTable: FC<AlertingTableProps> = (props: AlertingTableProps)
 
   const grayoutCell: ColProps<AlertGroupTableData>['onCell'] = record => ({ className: (record.enabled ? '' : 'text-gray ') });
 
-  const cols: ColProps<AlertGroupTableData & IGridEntry>[] = [
+  const cols: ColProps<AlertGroupTableData & XmTableEntry>[] = [
     {
       key: "name", title: "Name", dataIndex: "label", minWidth: "30em",
       sorter: (l, r) => l.label && r.label ? (GLOB.naturalSort(l.label, r.label)) : 0,
@@ -262,7 +292,11 @@ export const AlertingTable: FC<AlertingTableProps> = (props: AlertingTableProps)
       </Form.Item>
     },
     {
-      key: "actions", dataIndex: "alerting_id", width: '5em', render: (alertId, record, index) => <div style={{ textAlign: 'end' }}>
+      key: "actions", dataIndex: "alerting_id", width: '6em', render: (alertId, record, index) => <div style={{ textAlign: 'end' }}>
+
+        <AlertGroupTimelineButton record={record} />
+
+        <XmAlertTableDashboardStarIcon findItems={globCtx.alertsInDash} alertingGroupID={record.alerting_group_id} shareGroupId={record.group?.group_id} />
 
         <EditAlertGroupButton edit={(alertGroup, form) => props.edit(alertGroup, form)} record={record} />
 
@@ -272,7 +306,7 @@ export const AlertingTable: FC<AlertingTableProps> = (props: AlertingTableProps)
           onClick={handlePreview(record)}
         />
 
-        <SaveAlertGroupButton record={record} btn={{ loading: submitting[index] }} />
+        <SaveAlertGroupButton record={record} tabIndex={tabIndex} btn={{ loading: submitting[index] }} />
 
         <Popconfirm disabled={readonly} title={<span>
           Delete alert group definition <strong>{record.label}</strong> with all alerts?
@@ -308,18 +342,37 @@ export const AlertingTable: FC<AlertingTableProps> = (props: AlertingTableProps)
   ];
 
   const onFormFinish: FormProviderProps['onFormFinish'] = (name, info) => {
+    cancelSync(name);
     const form = info.forms[name];
     void saveAlertGroup(form as FormInstance<AlertGroupTableData>);
   };
 
+  const syncGroup = (name: string, info: Parameters<FormProviderProps['onFormChange']>[1]): void =>
+    setGroup(tabIndex, { ...info.forms[name].getFieldsValue(true), touched: true });
+
   const onFormChange: FormProviderProps['onFormChange'] = (name, info) => {
-    setGroup(tabIndex, info.forms[name].getFieldsValue(true));
+    const group = useStore.getState().alertTabs[tabIndex]?.alertGroups.find(g => String(g.key) === name);
+    // First edit updates the store at once (save icon turns red); the rest is debounced.
+    if (!group?.touched) {
+      syncGroup(name, info);
+      return;
+    }
+    cancelSync(name);
+    const sync = (): void => syncGroup(name, info);
+    pendingSync.set(name, {
+      timer: setTimeout(() => {
+        pendingSync.delete(name);
+        sync();
+      }, FORM_SYNC_DEBOUNCE_MS),
+      sync
+    });
   };
 
   return <>
     <Form.Provider onFormFinish={onFormFinish} onFormChange={onFormChange}>
-      <gs.Grid className='xm-alerting-table xm-form-no-message'
+      <tscope.XmTable className='xm-alerting-table xm-form-no-message'
         dataSource={alertGroupTableData}
+        fillHeight
         renderProps={{ noClipboard: true }}
         expandable={{
           expandRowByClick: true, expandedRowKeys: expandedRowKeys, onExpand: onExpand,
@@ -336,7 +389,7 @@ export const AlertingTable: FC<AlertingTableProps> = (props: AlertingTableProps)
           }
         }}
       >
-      </gs.Grid>
+      </tscope.XmTable>
     </Form.Provider>
     {modalContextHolder}
   </>;
@@ -364,8 +417,18 @@ const BodyWrapper: FC<PropsWithChildren> = props => {
 const FormRow: FC<PropsWithChildren> = (props) => {
   const child = props.children as BodyEl;
   const [form] = Form.useForm<AlertGroupTableData>();
+  const [context] = useContext(AlertingContext);
   const group = child?.props?.record;
-  usePrompt({ message: 'You have unsaved Alert!' }, form.isFieldsTouched() || group?.touched || !group?.alerting_group_id);
+
+  const useStore = context.useStore;
+  const isDirty = useStore(s => {
+    for (const tab of s.alertTabs) {
+      const g = tab.alertGroups.find(ag => ag.key === group?.key);
+      if (g) return g.touched || !g.alerting_group_id;
+    }
+    return group?.touched || !group?.alerting_group_id;
+  });
+  usePrompt({ message: 'You have unsaved Alert!' }, isDirty);
 
   return <Form
     form={form}
@@ -377,9 +440,16 @@ const FormRow: FC<PropsWithChildren> = (props) => {
   </Form>;
 };
 
-const SaveAlertGroupButton: FC<{ record: AlertGroupTableData, btn?: ButtonProps; }> = props => {
+const SaveAlertGroupButton: FC<{ record: AlertGroupTableData, tabIndex: number, btn?: ButtonProps; }> = props => {
   const { readonly } = GLOB.userInfo;
   const form = Form.useFormInstance<AlertGroupTableData>();
+  const [context] = useContext(AlertingContext);
+
+  const useStore = context.useStore;
+  const isTouched = useStore(s => {
+    const g = s.alertTabs[props.tabIndex]?.alertGroups.find(ag => ag.key === props.record.key) ?? props.record;
+    return g.touched || !g.alerting_group_id;
+  });
 
   const onSave: React.MouseEventHandler<HTMLElement> = e => {
     e.preventDefault();
@@ -390,7 +460,7 @@ const SaveAlertGroupButton: FC<{ record: AlertGroupTableData, btn?: ButtonProps;
   return <XmSaveButton
     {...props.btn}
     type='text'
-    isTouched={form.isFieldsTouched() || props.record.touched || !props.record.alerting_group_id}
+    isTouched={isTouched}
     className={readonly ? '' : 'hover-info'}
     title="Save alert group"
     onClick={onSave}

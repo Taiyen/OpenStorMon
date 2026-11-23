@@ -2,7 +2,7 @@ import { CopyOutlined, DeleteOutlined, EditOutlined, QuestionCircleOutlined } fr
 import { Tier } from '@dto/heatmap.dto';
 import { Button, Popconfirm } from 'antd';
 import { FC, useState } from 'react';
-import { GridScope } from 'src/component/grid/Grid';
+import { XmTableScope } from 'src/component/table/XmTable';
 import { GLOB } from 'src/util/Glob';
 import HeatmapTableChildren from './HeatmapTierTableChildren/HeatmapTierTableChildren';
 
@@ -17,9 +17,9 @@ interface Props {
 const HeatmapTierTable: FC<Props> = (props) => {
   const { dataTiers, isLoading, getEditTier, deleteTier, cloneTier } = props;
 
-  const [gs] = useState(() => new GridScope<Tier>());
+  const [tscope] = useState(() => new XmTableScope<Tier>());
   return (
-    <gs.Grid
+    <tscope.XmTable
       loading={isLoading}
       dataSource={dataTiers}
       rowKey={(record: Tier) => record.heatmap_tier_id}
@@ -27,16 +27,16 @@ const HeatmapTierTable: FC<Props> = (props) => {
       expandable={{
         expandedRowRender: (record) => <HeatmapTableChildren record={record} />
       }}
-      topOffset={150}
+      fillHeight
     >
-      <gs.Col
+      <tscope.Col
         title='Label'
         dataIndex='label'
         filter={{ field: ['label'] }}
         sorter={(a, b) => GLOB.naturalSort(a.label, b.label)}
         minWidth={130}
       />
-      <gs.Col
+      <tscope.Col
         title='Limit pool'
         dataIndex='limit_pool'
         align='center'
@@ -44,7 +44,7 @@ const HeatmapTierTable: FC<Props> = (props) => {
         sorter={{ compare: (a, b) => a.limit_pool - b.limit_pool }}
         minWidth={100}
       />
-      <gs.Col
+      <tscope.Col
         title='Limit volume'
         dataIndex='limit_volume'
         align='center'
@@ -52,7 +52,7 @@ const HeatmapTierTable: FC<Props> = (props) => {
         sorter={{ compare: (a, b) => a.limit_volume - b.limit_volume }}
         minWidth={120}
       />
-      <gs.Col
+      <tscope.Col
         title='Duplicate'
         dataIndex='duplicate'
         align='center'
@@ -67,7 +67,7 @@ const HeatmapTierTable: FC<Props> = (props) => {
           </Button>
         )}
       />
-      <gs.Col
+      <tscope.Col
         title='Edit'
         dataIndex='edit'
         align='center'
@@ -82,7 +82,7 @@ const HeatmapTierTable: FC<Props> = (props) => {
           </Button>
         )}
       />
-      <gs.Col
+      <tscope.Col
         title='Delete'
         dataIndex='delete'
         align='center'
@@ -104,7 +104,7 @@ const HeatmapTierTable: FC<Props> = (props) => {
           ) : null
         }
       />
-    </gs.Grid>
+    </tscope.XmTable>
   );
 };
 

@@ -1,7 +1,7 @@
 import { CommvaultFolder } from '../base/CommvaultFolder';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { MenuFolder, MenuLink, MenuItem, Newable } from '@xormon/common/menuResponse.dto';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { MenuFolder, MenuLink, MenuItem, Newable } from '@dto/menuResponse.dto';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { deviceConfig, mediaAgentsConfig } from '../config/menu.config.v2';
 import { CommvaultMediaAgentsFolder } from './CommvaultMediaAgentsFolder';
 import { CommvaultStorageFolder } from './CommvaultStorageFolder';

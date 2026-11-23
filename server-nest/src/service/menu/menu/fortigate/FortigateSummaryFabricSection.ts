@@ -1,10 +1,10 @@
-import { STATUS } from '@xormon/common/constants/healthStatus.constants';
-import { SummaryBox, SummaryBoxConfigurationSection } from '@xormon/common/pageResponse.dto';
+import { STATUS } from '@const/healthStatus.constants';
+import { SummaryBox, SummaryBoxConfigurationSection } from '@dto/pageResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { HealthStatus as HealthStatusEntity } from '@xormon/entity/healthStatus.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { HealthStatus as HealthStatusEntity } from '@entity/healthStatus.entity';
 import { In } from 'typeorm';
 import { HealthStatus } from '../HealthStatus';
 import { URL } from '../URL';

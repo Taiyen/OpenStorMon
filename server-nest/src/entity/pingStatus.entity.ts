@@ -22,6 +22,9 @@ export class PingStatus {
   })
   status: Status;
 
+  @Column()
+  label: string;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamp with time zone' })
   readonly createdAt?: Date;
 

@@ -10,6 +10,8 @@ import { ChartType, MetricAggregate } from '@dto/pageResponse.dto';
 import { Segmented, Tooltip } from 'antd';
 import { ReactNode, useMemo, useState } from 'react';
 import { XmButton } from 'src/component/button/XmButton';
+import OptionDetail from 'src/component/select/OptionDetail';
+import { optionDetail } from 'src/component/select/optionMeta';
 import { XmSelect } from 'src/component/select/XmSelect';
 import { GLOB } from 'src/util/Glob';
 import { UnitHelper } from 'src/util/UnitHelper';
@@ -28,12 +30,14 @@ const AGGREGATION_LABELS: Record<string, string> = {
   [METRIC_AGGREGATE.avg]: 'Avg',
 };
 
-//!! Max is temporarily not selectable — graph aggregation doesn't combine items for it yet (#3905)
 const AGGREGATION_OPTIONS = [
   { value: '', label: AGGREGATION_LABELS[''] },
   { value: METRIC_AGGREGATE.sum, label: AGGREGATION_LABELS[METRIC_AGGREGATE.sum] },
+  { value: METRIC_AGGREGATE.max, label: AGGREGATION_LABELS[METRIC_AGGREGATE.max] },
   { value: METRIC_AGGREGATE.avg, label: AGGREGATION_LABELS[METRIC_AGGREGATE.avg] },
 ];
+
+const REORDER_HINT = <>Drag rows to reorder — sets legend order and stacking layers<br />Lines always draw above areas</>;
 
 const metricLabel = (m: IMetric) => m.longLabel || m.label || m.metric;
 
@@ -94,7 +98,8 @@ function useMetricApi({ value = [], onChange, available }: Props) {
       const shortcut = UnitHelper.getMetricShortcut(m);
       return {
         value: m.metric,
-        label: UnitHelper.getMetricOptionLabel(metricLabel(m), shortcut),
+        label: metricLabel(m),
+        detail: shortcut,
         text: shortcut ? `${metricLabel(m)} ${shortcut}` : metricLabel(m),
         disabled: lockedUnit != null && m.unit !== lockedUnit,
       };
@@ -119,7 +124,7 @@ function useMetricApi({ value = [], onChange, available }: Props) {
   return { readonly, value, addOptions, selectedMetrics, lockedUnitLabel, labelFor, add, update, remove, clear, move };
 }
 
-function AddMetricSelect({ api, loading }: { api: ReturnType<typeof useMetricApi>; loading?: boolean; }) {
+function AddMetricSelect({ api, loading }: Readonly<{ api: ReturnType<typeof useMetricApi>; loading?: boolean; }>) {
   const [open, setOpen] = useState(false);
   return (
     <XmSelect
@@ -132,22 +137,24 @@ function AddMetricSelect({ api, loading }: { api: ReturnType<typeof useMetricApi
       options={api.addOptions}
       onSelect={(m: string) => api.add(m)}
       onDeselect={(m: string) => api.remove(m)}
-      showSearch
-      optionFilterProp="text"
-      onDropdownVisibleChange={setOpen}
+      showSearch={{ optionFilterProp: 'text' }}
+      onOpenChange={setOpen}
       defaultActiveFirstOption={false}
-      optionRender={option => option.data.disabled
-        ? <Tooltip title={`Only "${api.lockedUnitLabel}" metrics can be mixed in one graph`}>
-          <span className="xm-mv-opt-locked">{option.label}</span>
-        </Tooltip>
-        : option.label}
+      optionRender={option => {
+        const content = <OptionDetail label={option.label} detail={optionDetail(option.data)} />;
+        return option.data.disabled
+          ? <Tooltip title={`Only "${api.lockedUnitLabel}" metrics can be mixed in one graph`}>
+            <span className="xm-mv-opt-locked">{content}</span>
+          </Tooltip>
+          : content;
+      }}
       maxTagCount={0}
       maxTagPlaceholder={() => (open ? '' : 'Add metric')}
     />
   );
 }
 
-function SortableRow({ id, className, children }: { id: string; className: string; children: ReactNode; }) {
+function SortableRow({ id, className, children }: Readonly<{ id: string; className: string; children: ReactNode; }>) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -164,7 +171,7 @@ function SortableRow({ id, className, children }: { id: string; className: strin
   );
 }
 
-function SortableList({ api, children }: { api: ReturnType<typeof useMetricApi>; children: ReactNode; }) {
+function SortableList({ api, children }: Readonly<{ api: ReturnType<typeof useMetricApi>; children: ReactNode; }>) {
   const onDragEnd = (e: DragEndEvent) => {
     if (e.over) api.move(String(e.active.id), String(e.over.id));
   };
@@ -177,7 +184,7 @@ function SortableList({ api, children }: { api: ReturnType<typeof useMetricApi>;
   );
 }
 
-function CountHeader({ api }: { api: ReturnType<typeof useMetricApi>; }) {
+function CountHeader({ api }: Readonly<{ api: ReturnType<typeof useMetricApi>; }>) {
   return (
     <div className="xm-mv-count">
       <span>{api.value.length} selected</span>
@@ -214,7 +221,9 @@ export default function GraphBuilderMetricsField(props: Readonly<Props>) {
       <AddMetricSelect api={api} loading={props.loading} />
       {!!api.value.length && (
         <div className="xm-mv-head">
-          <span />
+          <Tooltip title={REORDER_HINT}>
+            <span className="xm-mv-head-drag"><HolderOutlined /></span>
+          </Tooltip>
           <span>Metric</span>
           <span>Type</span>
           <span>Aggregation</span>
@@ -229,9 +238,9 @@ export default function GraphBuilderMetricsField(props: Readonly<Props>) {
           const colorEnabled = !api.readonly && !autoPerItem;
           const autoColor = Color.getIndexColor(idx);
           const colorTooltip = api.readonly ? undefined
-            : !colorEnabled ? 'Color is auto-assigned per item — choose an aggregation to pick it'
-              : entry.color ? 'Metric color'
-                : 'Auto color (by position) — pick to bind it to the metric';
+            : colorEnabled ? entry.color ? 'Metric color'
+              : 'Auto color (by position) — pick to bind it to the metric'
+              : 'Color is auto-assigned per item — choose an aggregation to pick it';
           return (
             <SortableRow key={entry.metric} id={entry.metric} className="xm-mv-row">
               <span className="xm-mv-col-name">{api.labelFor(entry.metric)}</span>
@@ -259,7 +268,7 @@ export default function GraphBuilderMetricsField(props: Readonly<Props>) {
                   />
                 </span>
               </Tooltip>
-              <XmButton type="text" className={!api.readonly ? 'hover-danger' : undefined} title="Remove metric"
+              <XmButton type="text" className={api.readonly ? undefined : 'hover-danger'} title="Remove metric"
                 icon={<DeleteOutlined />} disabled={api.readonly} onClick={() => api.remove(entry.metric)} />
             </SortableRow>
           );

@@ -1,3 +1,5 @@
+@import './RuleVars.less';
+
 @gap: .5em;
 @disableColor: #d9d9d9;
 
@@ -33,26 +35,50 @@
       background-color: inherit;
       border-bottom: 1px solid @disableColor;
 
+      &:last-child {
+        border-bottom: none;
+      }
+
       .ant-collapse-header {
-        padding: .25em @gap;
-        padding-right: 0.25em;
+        // left inset same as body so the chevron lines up with rule sections
+        padding: .25em .25em .25em @rule-body-padding-x;
 
-        .xm-btn-controller:first-child {
-          padding-left: .2em;
-        }
+        // same preview/delete columns as rule sections - offset by body padding + section border
+        .ant-collapse-extra>div {
+          display: flex;
+          margin-right: calc(@rule-body-padding-x + 1px);
 
-        .xm-btn-controller.rule:first-child {
-          padding-left: .1em;
-        }
+          .xm-btn-controller {
+            padding: 0;
+            margin: 0;
+            width: @rule-preview-width;
+          }
 
-        .xm-btn-controller:last-child {
-          margin-left: 0.3em;
+          .xm-btn-controller:last-child {
+            width: @rule-delete-width;
+          }
         }
       }
     }
 
-    .ant-collapse-item-active .ant-collapse-header {
-      border-bottom: none;
+    .ant-collapse-item-active {
+      .ant-collapse-header {
+        border-bottom: none;
+      }
+
+      .ant-collapse-panel-active {
+        background-color: inherit;
+      }
+    }
+
+    .ant-collapse-body {
+      padding-top: 1em;
+      padding-bottom: 1em;
+      padding-inline: @rule-body-padding-x;
+    }
+
+    .ant-collapse-item:last-child .ant-collapse-body {
+      padding-bottom: 0;
     }
 
     .ant-collapse-content {

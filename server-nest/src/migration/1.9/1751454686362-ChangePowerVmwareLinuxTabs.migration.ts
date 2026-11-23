@@ -2,7 +2,7 @@ import { MigrationInterface, QueryRunner } from "typeorm";
 import { DatabaseHelper, IChangeDashboardTab } from "@xormon/config/DatabaseHelper";
 import { DashboardWrapper } from "@xormon/service/dashboard/DashboardWrapper";
 import { Request } from 'express';
-import { DashboardItem } from "@xormon/entity/dashboardItem.entity";
+import { DashboardItem } from "@entity/dashboardItem.entity";
 import { createDataSource, getDataSource } from "@xormon/config/dataSource";
 import { initializeTransactionalContext, StorageDriver } from "typeorm-transactional";
 import { MenuHandler } from "@xormon/service/menu/MenuHandler";

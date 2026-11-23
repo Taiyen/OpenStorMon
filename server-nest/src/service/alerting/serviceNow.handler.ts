@@ -1,7 +1,7 @@
 import { Injectable, OnApplicationShutdown } from "@nestjs/common";
-import { PROTO } from "@xormon/common/hostcfgs/hostcfgData.types";
-import { SettingsItem } from "@xormon/common/settings.dto";
-import { HealthStatus } from "@xormon/entity/healthStatus.entity";
+import { PROTO } from "@common/hostcfgs/hostcfgData.types";
+import { SettingsItem } from "@dto/settings.dto";
+import { HealthStatus } from "@entity/healthStatus.entity";
 import { RequestBuilder, RequestMethod, RequestResponse } from "@xormon/request/request.builder";
 import { LoggerFactory } from "@xormon/service/log/WinstonLogger";
 import { PartialObjectItem } from "@xormon/tasks-server/healthStatus.task";
@@ -79,15 +79,15 @@ export class ServiceNowHandler implements OnApplicationShutdown {
             if (response.statusCode && response.statusCode >= 200 && response.statusCode < 300) {
                 this.winstonLogger.info(`POST request to ${url} succeeded with status code: ${response.statusCode}`);
             } else {
-                this.winstonLogger.error(`POST request to ${url} returned status code: ${response.statusCode}`);
-            }
-            if (response.error) {
-                throw new Error(`Failed request with error: ${response.error}`);
+                throw new Error(`${url} returned status code ${response.statusCode}: ${String(response.body ?? '').substring(0, 500)}`);
             }
         } catch (error) {
             // console.log('[sendserviceNow] ERROR caught:', error?.message || error);
             // console.log('[sendserviceNow] ERROR type:', error?.constructor?.name);
-            throw error;
+            // simpleRequest rejects with a plain object { error }, not an Error
+            if (error instanceof Error) throw error;
+            const inner = error?.error ?? error;
+            throw new Error(`Request to ${url} failed: ${inner?.message || inner?.code || (typeof inner === 'string' ? inner : JSON.stringify(inner))}`);
         }
     }
 
@@ -157,19 +157,6 @@ export class ServiceNowHandler implements OnApplicationShutdown {
             // console.log('[testServiceNow] response.error:', response.error);
             // console.log('[testServiceNow] response.body:', response.body?.substring(0, 500));
 
-            if (response.error) {
-                if (response.error.code === 'ENOTFOUND') {
-                    return {
-                        success: false,
-                        message: `DNS lookup failed: Cannot resolve hostname ${settings.SERVICENOW_INSTANCE}.service-now.com`
-                    };
-                }
-                return {
-                    success: false,
-                    message: `Connection failed: ${JSON.stringify(response.error)}`
-                };
-            }
-
             if (response.statusCode === 401) {
                 return {
                     success: false,
@@ -190,7 +177,12 @@ export class ServiceNowHandler implements OnApplicationShutdown {
             };
 
         } catch (error) {
-            const errorMessage = error?.message || (typeof error === 'string' ? error : JSON.stringify(error));
+            // simpleRequest rejects with a plain object { error }, not an Error
+            const inner = error?.error ?? error;
+            if (inner?.code === 'ENOTFOUND') {
+                return { success: false, message: `DNS lookup failed: Cannot resolve hostname ${inner.hostname}` };
+            }
+            const errorMessage = inner?.message || inner?.code || (typeof inner === 'string' ? inner : JSON.stringify(inner));
             // console.log('[testServiceNow] ERROR:', errorMessage);
             // console.log('[testServiceNow] ERROR type:', error?.constructor?.name);
             return {

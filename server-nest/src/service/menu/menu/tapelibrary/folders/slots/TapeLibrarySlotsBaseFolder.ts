@@ -1,5 +1,5 @@
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { MenuLink, MenuItem } from '@xormon/common/menuResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { MenuLink, MenuItem } from '@dto/menuResponse.dto';
 import { TapeLibrarySubsystemFolder } from '../../base/TapeLibrarySubsystemFolder';
 import { Request } from 'express';
 

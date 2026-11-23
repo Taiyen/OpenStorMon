@@ -90,7 +90,7 @@ export const ImportTypeCard: FC<Props> = (props) => {
         />
       }
       {...HostCfgCardProps}
-      bodyStyle={{ paddingLeft: "1em" }}
+      styles={{ body: { paddingLeft: "1em" } }}
     >
       {isChecked &&
         <>
@@ -104,7 +104,7 @@ export const ImportTypeCard: FC<Props> = (props) => {
                 <Card
                   title={"Appliance"}
                   {...HostCfgCardProps}
-                  bodyStyle={{ paddingLeft: "1em" }}
+                  styles={{ body: { paddingLeft: "1em" } }}
                 >
                   <Form.Item
                     label={"URL"}
@@ -135,7 +135,7 @@ export const ImportTypeCard: FC<Props> = (props) => {
                 <Card
                   title={"Configuration file"}
                   {...HostCfgCardProps}
-                  bodyStyle={{ paddingLeft: "1em" }}
+                  styles={{ body: { paddingLeft: "1em" } }}
                 >
 
                   <Form.Item
@@ -165,7 +165,7 @@ export const ImportTypeCard: FC<Props> = (props) => {
               : <Card
                 title={"File Upload"}
                 {...HostCfgCardProps}
-                bodyStyle={{ paddingLeft: "1em" }}
+                styles={{ body: { paddingLeft: "1em" } }}
               >
                 <Form.Item
                   label={"File"}

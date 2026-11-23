@@ -6,6 +6,10 @@ export enum ExportTool {
   REST = 'rest', MANAGER = 'manager' //,CCI = 'cci',
 }
 
+export enum AccessMethod {
+  DIRECT = 'direct', OPS_CENTER = 'opsCenter'
+}
+
 export class VspgProps extends RestDeviceProps {
   @Required
   node1Host: string = undefined;
@@ -17,6 +21,21 @@ export class VspgProps extends RestDeviceProps {
   apiUsername: string = undefined;
   @Required
   apiPassword: string = undefined;
+
+  @Required
+  @DefaultValue(AccessMethod.DIRECT)
+  @EnumType(AccessMethod)
+  accessMethod: AccessMethod = AccessMethod.DIRECT;
+  @Required
+  opsCenterHost: string;
+  @Required
+  opsUsername: string;
+  @Required
+  opsPassword: string;
+  @Required
+  deviceID: string;
+  @Unrequired
+  cfgManagerHost: string;
 
   @Required
   @DefaultValue(ExportTool.REST)
@@ -132,4 +151,4 @@ export const VspgDataDescription: IHostcfgDataDescription = {
     type: "string",
   },
   ...RestDeviceDescription
-}
+};

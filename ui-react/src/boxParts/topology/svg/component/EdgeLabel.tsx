@@ -1,10 +1,15 @@
-import { getEdgeColor } from '@parts/topology/EdgesWrapper';
-import { EdgeLabel as LabelData } from '@parts/topology/store/slice/topology';
+import { getEdgeStroke } from '@parts/topology/EdgesWrapper';
+import { EdgeLabel as LabelData } from '@parts/topology/store/types';
 import { debounce, DebouncedFunc } from 'lodash-es';
-import React, { useContext, useEffect, useRef, useState } from 'react';
-import { DefaultProps, TOPOLOGY_BACKGROUND_ID } from '../RootSvg';
+import React, { memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
+import { GLOB } from 'src/util/Glob';
+import { TOPOLOGY_BACKGROUND_CLASS } from '../RootSvg';
+import { DefaultProps } from '../context';
 import { Label, Rect } from './Basic';
-import { getPositionOnSVG, Position } from './Edge';
+import { Position } from '../../store/types';
+import { getPositionOnSVG } from './Edge';
+
 export interface HoverLabelProps {
   id: string;
   label: LabelData;
@@ -12,40 +17,37 @@ export interface HoverLabelProps {
   draggedLabelId: string | undefined;
   mousePosition: Position;
   onMouseDown?: React.MouseEventHandler<SVGElement>,
-  onMouseUp?: React.MouseEventHandler<SVGElement>,
-  edgeRef: React.RefObject<SVGPathElement>;
-  rootSVGRef: React.RefObject<SVGSVGElement>;
+  edgeRef: React.RefObject<SVGPathElement | null>;
+  rootSVGRef: React.RefObject<SVGSVGElement | null>;
   onDragStart?: () => void;
   onDragEnd?: () => void;
-  onAction: () => void;
+  /** Marks this label as the one the pointer is on, so it sorts on top. */
+  onAction: (key: string) => void;
 }
 
 //TODO: connect label on trajectory of visible edge only (now: clickable + visible edge)
-const HoverLabel = ({ label, mousePosition, edgeRef, rootSVGRef, onDragStart, onDragEnd, onAction, id, draggedLabelId, disabled }: HoverLabelProps) => {
+const HoverLabel = memo(({ label, mousePosition, edgeRef, rootSVGRef, onDragStart, onDragEnd, onAction, id, draggedLabelId, disabled }: HoverLabelProps) => {
   const { colors } = useContext(DefaultProps);
   const [position, setPosition] = useState<{ point: Position, side: 'top' | 'right'; }>();
   const [mousePositionPrev, setMousePositionPrev] = useState<typeof mousePosition>();
   const [isDragged, setIsDragged] = useState(false);
   const [isMouseOn, setIsMouseOn] = useState(false);
   const { fontSize } = useContext(DefaultProps);
-  const textRefs = useRef(label.isWwn ? [
-    React.createRef<SVGTextElement>(), // source text
-    React.createRef<SVGTextElement>(), // target text
-    React.createRef<SVGTextElement>(), // utilization %
-  ] : [
-    React.createRef<SVGTextElement>(),// source text
-    React.createRef<SVGTextElement>(), // target text
-  ]);
+  const infoRowCount = getInfoRows(label).length;
+  const textRefs = useMemo(() => ({ // source text, target text, info rows
+    current: Array.from({ length: 2 + infoRowCount }, () => React.createRef<SVGTextElement>())
+  }), [infoRowCount]);
 
   const [rectDOM, setRectDOM] = useState<Record<'height' | 'width', number>>();
 
   const rootSVG: SVGSVGElement | undefined = rootSVGRef.current || undefined;
   const edge: SVGPathElement | undefined = edgeRef.current || undefined;
   const [keepLabel, setKeepLabel] = useState(false);
+  const containerRef = useRef<SVGGElement>(null);
   const [labelScaleSize, setLabelScaleSize] = useState(1);
-  const debounceDragLabel = useRef<DebouncedFunc<() => void>>();
+  const debounceDragLabel = useRef<DebouncedFunc<() => void>>(undefined);
 
-  const frameReqId = useRef<number>();
+  const frameReqId = useRef<number>(undefined);
   const debounceLeaveEdge = useRef(
     debounce(() => {
       setPosition(undefined);
@@ -56,7 +58,7 @@ const HoverLabel = ({ label, mousePosition, edgeRef, rootSVGRef, onDragStart, on
     if (!position)
       return;
 
-    const backgroundRect = document.getElementById(TOPOLOGY_BACKGROUND_ID);
+    const backgroundRect = rootSVG.querySelector(`.${TOPOLOGY_BACKGROUND_CLASS}`);
     const hideLabel = ({ target }) => {
       if (target !== backgroundRect)
         return;
@@ -130,7 +132,7 @@ const HoverLabel = ({ label, mousePosition, edgeRef, rootSVGRef, onDragStart, on
         return;
       }
 
-      // util text
+      // info text
       if (width < measuredBBox.width)
         width = measuredBBox.width;
     });
@@ -191,7 +193,7 @@ const HoverLabel = ({ label, mousePosition, edgeRef, rootSVGRef, onDragStart, on
   };
 
   const handleMouseLeave: React.MouseEventHandler<SVGElement> = ({ relatedTarget }) => {
-    if (isSVGObject(relatedTarget) && classesOfEdgeLabel.some(className => relatedTarget.id == `${className}-${id}`)) {
+    if (relatedTarget instanceof Node && containerRef.current?.contains(relatedTarget)) { // still on this label
       // console.log('NO leave', relatedTarget.classList, { target }); // DEBUG
       return;
     }
@@ -211,34 +213,43 @@ const HoverLabel = ({ label, mousePosition, edgeRef, rootSVGRef, onDragStart, on
       return;
 
     setIsMouseOn(true);
+    onAction(id);
     if (isDragged)
       return;
 
-    setIsMouseOn(true);
     debounceLeaveEdge.cancel();
   };
 
   const handleMouseDown: React.MouseEventHandler<SVGElement> = () => {
     handleDragStart();
-    onAction();
+    onAction(id);
   };
 
   const handleCheckbox = (chacked: boolean) => setKeepLabel(chacked);
   const handleDoubleClick: React.MouseEventHandler<SVGElement> = () => {
     debounceDragLabel.current.cancel();
     setKeepLabel(prev => !prev);
-    onAction();
+    onAction(id);
   };
 
   const handleZoom = (e: React.WheelEvent<SVGElement>) => {
     const scale = e.deltaY * .002;
-    onAction();
+    onAction(id);
     setLabelScaleSize(prev => {
       if (prev - scale < 1)
         return 1;
 
       return prev - scale;
     });
+  };
+
+  /** Every part of the label reacts to the pointer the same way: hover, drag, reset, scale. */
+  const pointerHandlers = {
+    onMouseEnter: handleMouseEnter,
+    onMouseLeave: handleMouseLeave,
+    onMouseDown: handleMouseDown,
+    onDoubleClick: handleDoubleClick,
+    onWheel: handleZoom,
   };
 
   //
@@ -270,7 +281,7 @@ const HoverLabel = ({ label, mousePosition, edgeRef, rootSVGRef, onDragStart, on
       containerClassName += ' not-dragged';
   }
 
-  return <g className={containerClassName}>
+  return <g className={containerClassName} ref={containerRef}>
     {rectDOM && <>
       <rect
         id={`${CONTAINER_AREA_CLASS}-${id}`}
@@ -296,15 +307,11 @@ const HoverLabel = ({ label, mousePosition, edgeRef, rootSVGRef, onDragStart, on
       }
       <rect className={`${TEXT_CONTAINER_CLASS}`}
         id={`${TEXT_CONTAINER_CLASS}-${id}`}
-        onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
-        onMouseDown={handleMouseDown}
+        {...pointerHandlers}
         x={xRect}
         y={yRect}
         width={widthRect}
         height={heightRect}
-        onDoubleClick={handleDoubleClick}
-        onWheel={handleZoom}
         style={{
           fill: colors?.svgFill,
           stroke: colors?.svgNodeBorder
@@ -312,11 +319,7 @@ const HoverLabel = ({ label, mousePosition, edgeRef, rootSVGRef, onDragStart, on
       />
       <LabelArrow {...position}
         id={id}
-        onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
-        onMouseDown={handleMouseDown}
-        onDoubleClick={handleDoubleClick}
-        onWheel={handleZoom}
+        {...pointerHandlers}
       />
     </>
     }
@@ -326,21 +329,17 @@ const HoverLabel = ({ label, mousePosition, edgeRef, rootSVGRef, onDragStart, on
       fontSize={fontSize * labelScaleSize}
       x={xRect}
       y={yRect}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
-      onMouseDown={handleMouseDown}
-      onDoubleClick={handleDoubleClick}
-      onWheel={handleZoom}
+      {...pointerHandlers}
       disabled={disabled}
       style={disabled || draggedLabelId && draggedLabelId !== id ? { fill: colors.svgTextDisable } : undefined}
     />
   </g>;
-};
+});
 
 type LabelTextProps = React.SVGProps<SVGTextElement> & Position & {
   id: string;
   label: LabelData;
-  refs: React.MutableRefObject<React.RefObject<SVGTextElement>[]>;
+  refs: React.RefObject<React.RefObject<SVGTextElement | null>[]>;
   fontSize: number;
   disabled: boolean;
 };
@@ -349,13 +348,49 @@ const LabelText = ({ id, label, refs, x, y, fontSize, disabled, ...rest }: Label
   const { colors } = useContext(DefaultProps);
   const initScale = useRef(fontSize);
   const [widestElement, setWidestElement] = useState<Record<'height' | 'width', number>>({ height: 0, width: 0 });
-  const [sourceRef, targetRef, utilRef] = refs.current;
+  const [sourceRef, targetRef, ...infoRefs] = refs.current;
+  const infoRows = getInfoRows(label);
+  const navigate = useNavigate();
+  const pressPoint = useRef<Position>(undefined);
+
+  /** A press that moved is a label drag, not a click */
+  const isClick = (e: React.MouseEvent) => {
+    const press = pressPoint.current;
+    return !!press && Math.hypot(e.clientX - press.x, e.clientY - press.y) <= CLICK_TOLERANCE;
+  };
+
+  const openLink = (e: React.MouseEvent, url: string) => {
+    if (!isClick(e))
+      return;
+
+    const path = GLOB.menuService.getRouteLink(url);
+    if (e.ctrlKey || e.metaKey || e.button === 1)
+      window.open(path, '_blank');
+    else if (e.button === 0)
+      navigate(path);
+  };
+
+  const sideProps = (className: string, url?: string): Partial<React.SVGProps<SVGTextElement>> => !url || disabled ? { className } : {
+    className: `${className} ${TEXT_URL_CLASS}`,
+    style: rest.style ?? { fill: undefined },
+    onMouseDown: (e) => {
+      pressPoint.current = { x: e.clientX, y: e.clientY };
+      if (e.button === 1)
+        e.preventDefault();
+
+      rest.onMouseDown?.(e);
+    },
+    onClick: (e) => openLink(e, url),
+    onAuxClick: (e) => openLink(e, url),
+  };
+
   const commonProps: React.SVGProps<SVGTextElement> = {
     rx: "1",
     ry: "1",
     dominantBaseline: 'hanging',
     fontSize
   };
+
   const iconWidth = edgeIconWidth(initScale.current, fontSize);
   const BBox = useRef<Record<'source' | 'target', DOMRect>>({
     source: undefined,
@@ -366,60 +401,59 @@ const LabelText = ({ id, label, refs, x, y, fontSize, disabled, ...rest }: Label
     const source = sourceRef.current.getBBox();
     const target = targetRef.current.getBBox();
     BBox.current = { source, target };
-    let wider = source.width > target.width ? source : target;
-    if (label.isWwn) {
-      const util = utilRef.current.getBBox();
-      if (wider.width + LABEL_CONTENT_PADDING + iconWidth < util.width) {
-        setWidestElement({
-          width: util.width,
-          height: util.height
-        });
+    const wider = source.width > target.width ? source : target;
+    const rowsWidth = wider.width + LABEL_CONTENT_PADDING + iconWidth;
+    const widestInfo = infoRefs.reduce<DOMRect | undefined>((widest, { current }) => {
+      const info = current.getBBox();
+      return !widest || info.width > widest.width ? info : widest;
+    }, undefined);
 
-        return;
-      }
+    if (widestInfo && rowsWidth < widestInfo.width) {
+      setWidestElement({
+        width: widestInfo.width,
+        height: widestInfo.height
+      });
+
+      return;
     }
 
     setWidestElement({
-      width: wider.width + LABEL_CONTENT_PADDING + iconWidth,
+      width: rowsWidth,
       height: wider.height
     });
   }, [fontSize]);
 
   let iconX = x + LABEL_CONTENT_PADDING;
   let labelX = iconX + iconWidth + LABEL_CONTENT_PADDING;
-  let utilizationX = iconX;
+  const infoX = infoRows.map(() => iconX);
   if (BBox.current.source) { // when sourceRef, then targetRef also
     const rowSourceWidth = iconWidth + LABEL_CONTENT_PADDING + BBox.current.source.width;
     const rowTargetWidth = iconWidth + LABEL_CONTENT_PADDING + BBox.current.target.width;
     const wider = rowSourceWidth > rowTargetWidth ? rowSourceWidth : rowTargetWidth;
 
-    (() => {
-      if (Math.round(wider * 10) / 10 < Math.round(widestElement.width * 10) / 10) { // center source & target rows
-        const leftPadding = (widestElement.width - wider) / 2;
-        iconX += leftPadding;
-        labelX += leftPadding;
-        return;
-      }
+    if (Math.round(wider * 10) / 10 < Math.round(widestElement.width * 10) / 10) { // center source & target rows
+      const leftPadding = (widestElement.width - wider) / 2;
+      iconX += leftPadding;
+      labelX += leftPadding;
+    }
 
-      if (!utilRef)
-        return;
-      // center util row
-      const rowUtilWidth = utilRef.current.getBBox().width;
-      const leftPadding = (widestElement.width - rowUtilWidth) / 2;
-      utilizationX += leftPadding;
-    })();
+    // center info rows
+    infoRefs.forEach(({ current }, indx) => {
+      if (current)
+        infoX[indx] += (widestElement.width - current.getBBox().width) / 2;
+    });
   }
 
   const labelSourceY = y + LABEL_CONTENT_PADDING;
   const labelTargetY = labelSourceY + widestElement.height;
-  const utilizationY = labelSourceY + 2 * widestElement.height + LABEL_CONTENT_PADDING;
-  const devideLineY = utilizationY - widestElement.height / 5;
+  const infoY = (indx: number) => labelSourceY + (2 + indx) * widestElement.height + LABEL_CONTENT_PADDING;
+  const devideLineY = infoY(0) - widestElement.height / 5;
 
   return <g>
     <EdgeIcon key={`${TEXT_ICON_CLASS}-${id}`}
       id={`${TEXT_ICON_CLASS}-${id}`}
-      isWwn={label.isWwn}
       utilization={label.utilization}
+      hs={label.hs}
       x={iconX}
       y={labelSourceY}
       sourceTextHeight={widestElement.height}
@@ -431,7 +465,7 @@ const LabelText = ({ id, label, refs, x, y, fontSize, disabled, ...rest }: Label
       ref={sourceRef}
       {...rest}
       {...commonProps}
-      className={`${TEXT_SOURCE_CLASS}`}
+      {...sideProps(TEXT_SOURCE_CLASS, label.urls?.source)}
       x={labelX}
       y={labelSourceY}
       label={label.source}
@@ -441,15 +475,15 @@ const LabelText = ({ id, label, refs, x, y, fontSize, disabled, ...rest }: Label
       ref={targetRef}
       {...commonProps}
       {...rest}
-      className={`${TEXT_TARGET_CLASS}`}
+      {...sideProps(TEXT_TARGET_CLASS, label.urls?.target)}
       x={labelX}
       y={labelTargetY}
       label={label.target}
     />
     {
-      label.isWwn && <>
-        <line id={`${TEXT_UTIL_CLASS}-${id}`}
-          className='xm-label-util-dividing-line'
+      !!infoRows.length && <>
+        <line id={`${TEXT_INFO_CLASS}-line-${id}`}
+          className={INFO_DIVIDER_CLASS}
           strokeWidth={1.5}
           x1={x + LABEL_CONTENT_PADDING}
           y1={devideLineY}
@@ -459,33 +493,33 @@ const LabelText = ({ id, label, refs, x, y, fontSize, disabled, ...rest }: Label
             stroke: colors.svgNodeBorder
           }}
         />
-        <Label key={`${TEXT_UTIL_CLASS}-${id}`}
-          id={`${TEXT_UTIL_CLASS}-${id}`}
-          ref={utilRef}
+        {infoRows.map((row, indx) => <Label key={`${TEXT_INFO_CLASS}-${indx}-${id}`}
+          id={`${TEXT_INFO_CLASS}-${indx}-${id}`}
+          ref={infoRefs[indx]}
           {...commonProps}
           {...rest}
-          className={`${TEXT_UTIL_CLASS}`}
-          x={utilizationX}
-          y={utilizationY}
-          label={label.utilization !== undefined ? `utilization:  ${label.utilization}%` : "utilization: ??"}
-        />
+          className={`${TEXT_INFO_CLASS}`}
+          x={infoX[indx]}
+          y={infoY(indx)}
+          label={row}
+        />)}
       </>
     }
   </g>;
 };
 
-interface EdgeIconProps extends Position {
+interface EdgeIconProps extends Position, Pick<LabelData, 'hs'> {
   id: string;
-  isWwn: boolean;
   utilization: number;
   sourceTextHeight: number;
   fontSize: number;
   disabled: boolean;
 }
 
-const EdgeIcon = ({ id, x, y, sourceTextHeight, fontSize, isWwn, utilization, disabled }: EdgeIconProps) => {
+const EdgeIcon = ({ id, x, y, sourceTextHeight, fontSize, utilization, disabled, hs }: EdgeIconProps) => {
+  const { colors } = useContext(DefaultProps);
   const initScale = useRef(fontSize);
-  const color = getEdgeColor(isWwn, utilization, disabled);
+  const color = disabled ? colors.svgTextDisable : getEdgeStroke({ utilization, hs }, disabled);
   const commonProps = {
     className: TEXT_ICON_CLASS,
     id
@@ -581,7 +615,7 @@ interface CheckBoxProps extends Position {
 const Checkbox = ({ id, checked, onChange, onMouseLeave, ...rest }: CheckBoxProps) => {
   const { colors } = useContext(DefaultProps);
   const handleClick = () => onChange(!checked);
-  let x = rest.x, y = rest.y - CHECKBOX_PADDING;
+  const x = rest.x, y = rest.y - CHECKBOX_PADDING;
 
   let checkedPath = '';
   if (checked) { // Empirically calculated, something simpler whould be better.
@@ -644,30 +678,46 @@ function getTwoClosestPointsOnPath(
   precision = 2
 ): Position[] {
   const pathLength = path.getTotalLength();
-  const closest: { x: number; y: number; distance: number; t: number; }[] = [];
-
-  for (let t = 0; t <= pathLength; t += precision) {
+  const distanceAt = (t: number) => {
     const point = path.getPointAtLength(t);
-    const dx = point.x - x;
-    const dy = point.y - y;
-    const distance = Math.sqrt(dx * dx + dy * dy);
-    const current = { x: point.x, y: point.y, distance, t };
 
-    if (closest.length < 2) {
-      closest.push(current);
-      closest.sort((a, b) => a.distance - b.distance);
-    } else if (distance < closest[1].distance) {
-      if (distance < closest[0].distance) {
-        closest[1] = closest[0];
-        closest[0] = current;
-      } else {
-        closest[1] = current;
-      }
+    return { x: point.x, y: point.y, distance: Math.hypot(point.x - x, point.y - y), t };
+  };
+
+  /**
+   * How many samples the coarse pass takes before the refinement below narrows in.
+   */
+  const COARSE_SAMPLES = 96 as const;
+  let step = Math.max(precision, pathLength / COARSE_SAMPLES);
+  let best = distanceAt(0);
+  for (let t = step; t <= pathLength; t += step) {
+    const current = distanceAt(t);
+    if (current.distance < best.distance)
+      best = current;
+  }
+
+  // Narrow the window around the best sample until it is as tight as the linear scan would have been.
+  while (step > precision) {
+    step /= 2;
+    for (const t of [best.t - step, best.t + step]) {
+      if (t < 0 || t > pathLength)
+        continue;
+
+      const current = distanceAt(t);
+      if (current.distance < best.distance)
+        best = current;
     }
   }
 
-  return closest.map(p => ({ x: p.x, y: p.y }));
+  const neighbour = distanceAt(Math.min(pathLength, Math.max(0, best.t + (best.t + precision <= pathLength ? precision : -precision))));
+
+  return [best, neighbour].sort((a, b) => a.distance - b.distance).map(p => ({ x: p.x, y: p.y }));
 }
+
+const getInfoRows = ({ text, utilization }: LabelData): string[] => [
+  ...(utilization != null ? [`utilization:  ${utilization}%`] : []),
+  ...(text ? [text] : []),
+];
 
 export const isSVGObject = (obj: unknown): obj is SVGElement => (obj as SVGElement)?.classList !== undefined;
 
@@ -695,9 +745,10 @@ const TEXT_LEFT_PADDING = 3 as const;
 // Colored edge svg icon
 //
 const ICON_CIRCLE_SIZE = 3 as const;
+const CLICK_TOLERANCE = 3 as const; // px the pointer may move between press and release of a link click
 
 //
-// Keep one className of each edge label svg object as constant. Array is used to determinate onMouseEnter & onMouseLeave functionality
+// Keep one className of each edge label svg object as constant. Array is used to tell whether the pointer is on an edge label
 //
 const CHECKBOX_CLASS = 'xm-label-checkbox' as const;
 const CHECKBOX_TEXT_CLASS = 'xm-label-checkbox-state' as const;
@@ -707,8 +758,17 @@ export const ARROW_CLASS = 'xm-label-arrow' as const;
 const CHECKBOX_LABEL_CLASS = 'xm-label-checkbox-label' as const;
 const TEXT_SOURCE_CLASS = 'xm-label-text-source' as const;
 const TEXT_TARGET_CLASS = 'xm-label-text-target' as const;
-const TEXT_UTIL_CLASS = 'xm-label-text-util' as const;
+const TEXT_INFO_CLASS = 'xm-label-text-info' as const;
+export const TEXT_URL_CLASS = 'xm-label-url' as const;
+const INFO_DIVIDER_CLASS = 'xm-label-info-dividing-line' as const;
 const TEXT_ICON_CLASS = 'xm-label-text-icon' as const;
+
+/**
+ * True when the pointer sits on an edge label. The viewport asks through this so it does not have
+ * to know that "edge label" means one of the classes below.
+ */
+export const isOnEdgeLabel = (target: unknown): boolean =>
+  isSVGObject(target) && classesOfEdgeLabel.some(className => target.classList.contains(className));
 
 export const classesOfEdgeLabel = [
   CHECKBOX_CLASS,
@@ -719,9 +779,9 @@ export const classesOfEdgeLabel = [
   CHECKBOX_LABEL_CLASS,
   TEXT_SOURCE_CLASS,
   TEXT_TARGET_CLASS,
-  TEXT_UTIL_CLASS,
+  TEXT_INFO_CLASS,
+  INFO_DIVIDER_CLASS,
   TEXT_ICON_CLASS
 ] as const;
-
 
 export default HoverLabel;

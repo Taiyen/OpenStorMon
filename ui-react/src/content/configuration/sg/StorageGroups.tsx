@@ -1,14 +1,15 @@
-import { BasicResponseDTO } from '@dto/basicResponse.dto';
-import { Device, DevicesResponseDTO, GroupGroupsFolderResponseDTO, GroupsFolderResponseDTO, StorageGroup, StorageGroupDTO, StorageGroupResponseDTO, StorageGroupsResponseDTO } from "@dto/storageGroups.dto";
+import { Device, DevicesResponseDTO, GroupFolderTree, GroupGroupFolderTree, GroupGroupsFolderResponseDTO, GroupsFolderResponseDTO, StorageGroup, StorageGroupDTO, StorageGroupResponseDTO, StorageGroupsResponseDTO } from "@dto/storageGroups.dto";
 import axios, { AxiosError } from 'axios';
 import { createContext, Dispatch, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { API_URL } from "src/data/Api";
+import { useLatestGet, useLatestRequest } from 'src/hook/useLatestRequest';
 import { MenuNode } from 'src/model/MenuNode';
 import { GLOB } from 'src/util/Glob';
-import { postApi, putApi } from 'src/util/apiCalls';
+import { getApi, postApi, putApi } from 'src/util/apiCalls';
 import { Log } from "../../../service/log.service";
 import { MenuDataNode } from '../cg/CustomFolderContextMenu';
 import { ContextState, foldersToDataNodes, GroupFolderContextMenu } from './GroupFolderContextMenu';
+import { collectFolderIds, findFolder } from '../FolderContextMenuBase';
 import SgTable from './SgTable';
 import SgForm from './form/SgForm';
 import { FormData } from "./interface";
@@ -104,18 +105,7 @@ const reducer = (state: InitState, action: DispatchParms) => {
   }
 };
 
-interface Data<P> extends BasicResponseDTO {
-  data: P[];
-}
-
 export const FoldersContext = createContext<{ folders: MenuDataNode[]; }>(undefined);
-
-const getData = async function <P, T extends Data<P>>(set: React.Dispatch<React.SetStateAction<P[]>>, url: string, error: string) {
-  await axios.get<T>(url).then(
-    ({ data: { data } }) => set(data),
-    (reason: AxiosError) => Log.error(error, reason)
-  );
-};
 
 const StorageGroups = () => {
   const [storageGroups, setStorageGroups] = useState<StorageGroup[]>([]);
@@ -126,14 +116,23 @@ const StorageGroups = () => {
   const [devices, setDevices] = useState<Device[]>([]);
   const [folders, setFolders] = useState<MenuDataNode[]>();
   const [createdFolderId, setCreatedFolderId] = useState<string>();
+  const [deletedFolderIds, setDeletedFolderIds] = useState<string[]>([]);
   const [{ reload, loading, fetchSG, fetchDevice, sgForm, remove }, dispatch] = useReducer(reducer, initialState);
   const isMounted = useRef(false); /// prevents runnning useEffects when component did mount
+  const [requestSgs] = useLatestGet<StorageGroupsResponseDTO>();
+  const [requestDevices] = useLatestGet<DevicesResponseDTO>();
+  const [requestFolders] = useLatestRequest<{ folders: GroupFolderTree[]; groupFolders: GroupGroupFolderTree[]; }>();
 
   const contextMenu = useRef<GroupFolderContextMenu>(
     new GroupFolderContextMenu(
       () => ({ folders }),
       ({ folders }: ContextState) => setFolders(folders),
-      undefined,
+      item => {
+        const fresh = findFolder(contextMenu.current.getState().folders, item.key) ?? item;
+        const ids = collectFolderIds(fresh);
+        setDeletedFolderIds(prev => [...prev, ...ids]);
+        setStorageGroups(prev => prev.filter(sg => !ids.includes(sg.group_folder_id)));
+      },
       { class: 'storage' }
     )
   );
@@ -143,19 +142,34 @@ const StorageGroups = () => {
   }, [folders]);
 
   useEffect(() => {
+    if (sgForm.formType === 'EDIT' && deletedFolderIds.includes(sgForm.sg?.group_folder_id))
+      dispatch({ type: act.formClose });
+  }, [deletedFolderIds, sgForm.formType, sgForm.sg?.group_folder_id]);
+
+  useEffect(() => {
     contextMenu.current.onFolderCreated = (id) => setCreatedFolderId(id);
   }, []);
 
-  const getSGs = () => getData<StorageGroup, StorageGroupsResponseDTO>(setStorageGroups, '/api/storage_group/v1', "Get storage group failed");
-  const getDevices = () => getData<Device, DevicesResponseDTO>(setDevices, '/api/architecture/v1/items?subsystem=device&class=storage', "Get devices failed");
+  const getSGs = async () => {
+    const storageGroups = await requestSgs('/api/storage_group/v1', { errorMessage: "Get storage group failed" });
+    if (storageGroups) setStorageGroups(storageGroups);
+  };
+  const getDevices = async () => {
+    const devices = await requestDevices('/api/architecture/v1/items?subsystem=device&class=storage', { errorMessage: "Get devices failed" });
+    if (devices) setDevices(devices);
+  };
 
   const fetchFolders = async () => {
     const params = { class: 'storage' };
-    const { data: { data: folders } } = await axios.get<GroupsFolderResponseDTO>(API_URL.GROUPS_FOLDERS, { params });
-    const { data: { data: groupFolders } } = await axios.get<GroupGroupsFolderResponseDTO>(API_URL.GROUPS_FOLDERS + '/groups', { params });
+    const menu = await requestFolders(async signal => {
+      const { data: { data: folders } } = await getApi<GroupsFolderResponseDTO>(API_URL.GROUPS_FOLDERS, signal, { params });
+      const { data: { data: groupFolders } } = await getApi<GroupGroupsFolderResponseDTO>(API_URL.GROUPS_FOLDERS + '/groups', signal, { params });
+      return { folders, groupFolders };
+    }, { errorMessage: "Get folders failed" });
+    if (!menu) return;
 
-    const personalFolderMenu = foldersToDataNodes([{ group_folder_id: GroupFolderContextMenu.ROOT, label: '/', children: folders }], '', contextMenu);
-    const groupFolderMenu: MenuDataNode[] = groupFolders.map(gcgf => {
+    const personalFolderMenu = foldersToDataNodes([{ group_folder_id: GroupFolderContextMenu.ROOT, label: '/', children: menu.folders }], '', contextMenu);
+    const groupFolderMenu: MenuDataNode[] = menu.groupFolders.map(gcgf => {
       const mdn: MenuDataNode = {
         ...gcgf, key: gcgf.group_id + '', value: gcgf.group_id + '', titleText: gcgf.label, fullPath: gcgf.label,
         children: foldersToDataNodes(gcgf.children, gcgf.label, contextMenu)
@@ -247,8 +261,7 @@ const StorageGroups = () => {
 
   const removeSG = (storage_group_id: string) => {
     function onResolve() {
-      const menu = GLOB.menuService.storagesBy.group.children;
-      menu.splice(menu.findIndex(mn => mn.itemId === storage_group_id), 1);
+      void GLOB.menuService.reloadStorageGroups();
       dispatch({ type: act.reload });
     }
 

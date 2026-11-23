@@ -201,6 +201,7 @@ sub collect {
   set_data_cpu();
   set_data_port();
   set_data_device();
+  set_data_quota();
   #}
   #print Dumper \$performance_data{$st_type}{pool};
   delete_empty_metrics();
@@ -211,6 +212,13 @@ sub collect {
   my $size_key = keys %performance_data;
   my $rc = $xormon->saveJSON2(\%performance_data);
   my $status = get_status($rc, "saveJSON2 (performance)");
+  if (( exists $service_data_in->{last_conf_timestamp} ) && ( Xormon::isdigit($service_data_in->{last_conf_timestamp}) ) && ( $act_timestamp - $service_data_in->{last_conf_timestamp} <= 3600 ) && ( -f "$debug_data_configuration/config-$st_serial.out" )) {
+    my %quota_cfg = map { $_ => $configuration_data{$_} } grep { defined $configuration_data{$_}{TYPE} && $configuration_data{$_}{TYPE} eq "quota" } keys %configuration_data;
+    if (%quota_cfg) {
+      $rc = $xormon->saveConfJSON(\%quota_cfg);
+      $status = get_status($rc, "saveConfJSON (configuration quotas)");
+    }
+  }
   #set_data_debug();
 
   ### host_cfg_data
@@ -232,7 +240,7 @@ sub collect {
     #set_architecture();
     #set_data_drive_cfg();
     set_data_node_cfg();
-    set_data_quota_cfg();
+    #set_data_quota_cfg();
 
     #$status = set_architecture();
     $service_data_out->{last_conf_timestamp} = $act_timestamp;
@@ -564,7 +572,6 @@ sub logout_api{
     else{
       $logger->error( "ERROR: Logout to API failed" . __FILE__ . ":" . __LINE__ );
       $logger->error( $res->content );
-      print Dumper \$res;
       return 0;
     }
   }
@@ -617,7 +624,6 @@ sub login_api {
     else{
       $logger->error( "ERROR: Login to API failed" . __FILE__ . ":" . __LINE__ );
       $logger->error( $res->content );
-      print Dumper \$res;
       return 0;
     }
   }
@@ -989,7 +995,7 @@ sub check_url{
   else{
     $prefix =~ s/platform//g;
     $prefix =~ s/\/$api_version//g;
-    my @href = grep {/\/\d+$prefix/} @{$urls->{directory}};
+    my @href = sort { ($b =~ /^\/(\d+)/)[0] <=> ($a =~ /^\/(\d+)/)[0] } grep {/\/\d+$prefix/} @{$urls->{directory}};
     if (defined $href[0] && $href[0] ne ""){
       if (defined $postfix){
         return "platform$href[0]?$postfix";
@@ -2161,59 +2167,141 @@ sub set_data_drive_old{
   return;
 }
 
-sub set_data_quota_cfg{
+sub set_data_quota {
+  my $type = "quota";
   my $cmd = "platform/$api_version/quota/quotas?resolve_names=true";
   my $data = cmd($cmd, "$debug_data/quota.json");
   if ($data eq "0" || !defined $data->{'quotas'} || ref($data->{'quotas'}) ne "ARRAY"){return;}
+  my $timestamp = time();
   foreach my $quota (@{$data->{quotas}}){
-    if (!defined $quota->{id} && $quota->{id} eq ""){next;}
-    my $path = $quota->{path};
-    my $type = $quota->{type};
-    my $physical_usage = $quota->{usage}->{physical};
-    my $logical_usage = $quota->{usage}->{logical};
-    my $advisory_limit = $quota->{thresholds}->{advisory};
-    my $soft_limit = $quota->{thresholds}->{soft};
-    my $hard_limit = $quota->{thresholds}->{hard};
-    my $persona = $quota->{persona};
-    my $linked = $quota->{linked};
-    if (!defined $path || !defined $type){next;}
-    if (!defined $physical_usage){$physical_usage = "";}
-    if (!defined $logical_usage){$logical_usage = "";}
-    if (!defined $advisory_limit){$advisory_limit = "";}
-    if (!defined $soft_limit){$soft_limit = "";}
-    if (!defined $hard_limit){$hard_limit = "";}
+    if (!defined $quota->{id} || $quota->{id} eq ""){next;}
+    my $path  = $quota->{path};
+    my $qtype = $quota->{type};
+    if (!defined $path || !defined $qtype){next;}
+    my $physical_capacity_used = $quota->{usage}->{physical};
+    my $logical_capacity_used  = $quota->{usage}->{fslogical} // $quota->{usage}->{logical};
+    my $advisory_quota         = $quota->{thresholds}->{advisory};
+    my $soft_quota             = $quota->{thresholds}->{soft};
+    my $hard_quota             = $quota->{thresholds}->{hard};
+    my $efficiency_ratio       = $quota->{efficiency_ratio};
+    my $data_reduction_ratio   = $quota->{reduction_ratio};
+    my $persona                = $quota->{persona};
+    my $linked                 = $quota->{linked};
     if (!defined $linked){$linked = "";}
     if (defined $persona){
       my $name = $persona->{name};
-      my $id = $persona->{id};
-      if (!defined $name && defined $id){
-        $name = $id;
-      }
-      if (defined $name){
-        $type = "$type: $name";
-      }
+      my $id   = $persona->{id};
+      if (!defined $name && defined $id){$name = $id;}
+      if (defined $name){$qtype = "$qtype: $name";}
     }
-    if ($linked eq "1" || $linked eq "true"){
-      $type = "$type linked";
-    }
+    if ($linked eq "1" || $linked eq "true"){$qtype = "$qtype linked";}
     my $hash_key = Xormon::create_hash_key($st_serial."quota".$quota->{id});
-    $configuration_data{$hash_key}{'hard_physical_usage_percent'} = get_used_percent($physical_usage,$hard_limit);
-    $configuration_data{$hash_key}{'hard_logical_usage_percent'} = get_used_percent($logical_usage,$hard_limit);
-    $configuration_data{$hash_key}{'soft_physical_usage_percent'} = get_used_percent($physical_usage,$soft_limit);
-    $configuration_data{$hash_key}{'soft_logical_usage_percent'} = get_used_percent($logical_usage,$soft_limit);
-    $configuration_data{$hash_key}{'advisory_physical_usage_percent'} = get_used_percent($physical_usage,$advisory_limit);
-    $configuration_data{$hash_key}{'advisory_logical_usage_percent'} = get_used_percent($logical_usage,$advisory_limit);
-    $configuration_data{$hash_key}{advisory_quota} = $advisory_limit;
-    $configuration_data{$hash_key}{hard_quota} = $hard_limit;
-    $configuration_data{$hash_key}{logical_usage}= $logical_usage;
-    $configuration_data{$hash_key}{path} = $path;
-    $configuration_data{$hash_key}{physical_usage} = $physical_usage;
-    $configuration_data{$hash_key}{soft_quota} = $soft_limit;
-    $configuration_data{$hash_key}{type} = $type;
-    $configuration_data{$hash_key}{label} = $type;
-    $configuration_data{$hash_key}{TYPE} =  "quota";
+    if (Xormon::isdigit($physical_capacity_used)){
+      $performance_data{$st_type}{$type}{$hash_key}{$timestamp}{physical_capacity_used} = $physical_capacity_used;
+    }
+    if (Xormon::isdigit($logical_capacity_used)){
+      $performance_data{$st_type}{$type}{$hash_key}{$timestamp}{logical_capacity_used} = $logical_capacity_used;
+    }
+    if (Xormon::isdigit($advisory_quota)){
+      $performance_data{$st_type}{$type}{$hash_key}{$timestamp}{advisory_quota} = $advisory_quota;
+    }
+    if (Xormon::isdigit($soft_quota)){
+      $performance_data{$st_type}{$type}{$hash_key}{$timestamp}{soft_quota} = $soft_quota;
+    }
+    if (Xormon::isdigit($hard_quota)){
+      $performance_data{$st_type}{$type}{$hash_key}{$timestamp}{hard_quota} = $hard_quota;
+    }
+    if (Xormon::isdigit($efficiency_ratio)){
+      $performance_data{$st_type}{$type}{$hash_key}{$timestamp}{efficiency_ratio} = $efficiency_ratio;
+    }
+    if (Xormon::isdigit($data_reduction_ratio)){
+      $performance_data{$st_type}{$type}{$hash_key}{$timestamp}{data_reduction_ratio} = $data_reduction_ratio;
+    }
+    my $hard_phys_pct = get_used_percent($physical_capacity_used, $hard_quota);
+    my $hard_log_pct  = get_used_percent($logical_capacity_used,  $hard_quota);
+    my $soft_phys_pct = get_used_percent($physical_capacity_used, $soft_quota);
+    my $soft_log_pct  = get_used_percent($logical_capacity_used,  $soft_quota);
+    my $adv_phys_pct  = get_used_percent($physical_capacity_used, $advisory_quota);
+    my $adv_log_pct   = get_used_percent($logical_capacity_used,  $advisory_quota);
+    if (Xormon::isdigit($hard_phys_pct)){$performance_data{$st_type}{$type}{$hash_key}{$timestamp}{hard_physical_capacity_used_percent} = $hard_phys_pct;}
+    if (Xormon::isdigit($hard_log_pct)) {$performance_data{$st_type}{$type}{$hash_key}{$timestamp}{hard_logical_capacity_used_percent}  = $hard_log_pct;}
+    if (Xormon::isdigit($soft_phys_pct)){$performance_data{$st_type}{$type}{$hash_key}{$timestamp}{soft_physical_capacity_used_percent} = $soft_phys_pct;}
+    if (Xormon::isdigit($soft_log_pct)) {$performance_data{$st_type}{$type}{$hash_key}{$timestamp}{soft_logical_capacity_used_percent}  = $soft_log_pct;}
+    if (Xormon::isdigit($adv_phys_pct)) {$performance_data{$st_type}{$type}{$hash_key}{$timestamp}{advisory_physical_capacity_used_percent} = $adv_phys_pct;}
+    if (Xormon::isdigit($adv_log_pct))  {$performance_data{$st_type}{$type}{$hash_key}{$timestamp}{advisory_logical_capacity_used_percent}  = $adv_log_pct;}
+    $configuration_data{$hash_key}{label}          = "$path ($qtype)";
+    $configuration_data{$hash_key}{TYPE}           = "quota";
+    $configuration_data{$hash_key}{path}           = $path;
+    $configuration_data{$hash_key}{type}           = $qtype;
+    $configuration_data{$hash_key}{logical_capacity_used}  = $logical_capacity_used  // "";
+    $configuration_data{$hash_key}{physical_capacity_used} = $physical_capacity_used // "";
+    $configuration_data{$hash_key}{advisory_quota} = $advisory_quota         // "";
+    $configuration_data{$hash_key}{soft_quota}     = $soft_quota             // "";
+    $configuration_data{$hash_key}{hard_quota}     = $hard_quota             // "";
+    $configuration_data{$hash_key}{hard_physical_capacity_used_percent}     = get_used_percent($physical_capacity_used, $hard_quota);
+    $configuration_data{$hash_key}{hard_logical_capacity_used_percent}      = get_used_percent($logical_capacity_used,  $hard_quota);
+    $configuration_data{$hash_key}{soft_physical_capacity_used_percent}     = get_used_percent($physical_capacity_used, $soft_quota);
+    $configuration_data{$hash_key}{soft_logical_capacity_used_percent}      = get_used_percent($logical_capacity_used,  $soft_quota);
+    $configuration_data{$hash_key}{advisory_physical_capacity_used_percent} = get_used_percent($physical_capacity_used, $advisory_quota);
+    $configuration_data{$hash_key}{advisory_logical_capacity_used_percent}  = get_used_percent($logical_capacity_used,  $advisory_quota);
+    if (Xormon::isdigit($efficiency_ratio))     {$configuration_data{$hash_key}{efficiency_ratio}     = $efficiency_ratio;}
+    if (Xormon::isdigit($data_reduction_ratio)) {$configuration_data{$hash_key}{data_reduction_ratio} = $data_reduction_ratio;}
   }
 }
+
+#sub set_data_quota_cfg{
+#  my $cmd = "platform/$api_version/quota/quotas?resolve_names=true";
+#  my $data = cmd($cmd, "$debug_data/quota.json");
+#  if ($data eq "0" || !defined $data->{'quotas'} || ref($data->{'quotas'}) ne "ARRAY"){return;}
+#  foreach my $quota (@{$data->{quotas}}){
+#    if (!defined $quota->{id} && $quota->{id} eq ""){next;}
+#    my $path = $quota->{path};
+#    my $type = $quota->{type};
+#    my $physical_capacity_used = $quota->{usage}->{physical};
+#    my $logical_capacity_used  = $quota->{usage}->{fslogical} // $quota->{usage}->{logical};
+#    my $advisory_quota         = $quota->{thresholds}->{advisory};
+#    my $soft_quota             = $quota->{thresholds}->{soft};
+#    my $hard_quota             = $quota->{thresholds}->{hard};
+#    my $persona = $quota->{persona};
+#    my $linked = $quota->{linked};
+#    if (!defined $path || !defined $type){next;}
+#    if (!defined $physical_capacity_used){$physical_capacity_used = "";}
+#    if (!defined $logical_capacity_used){$logical_capacity_used = "";}
+#    if (!defined $advisory_quota){$advisory_quota = "";}
+#    if (!defined $soft_quota){$soft_quota = "";}
+#    if (!defined $hard_quota){$hard_quota = "";}
+#    if (!defined $linked){$linked = "";}
+#    if (defined $persona){
+#      my $name = $persona->{name};
+#      my $id = $persona->{id};
+#      if (!defined $name && defined $id){
+#        $name = $id;
+#      }
+#      if (defined $name){
+#        $type = "$type: $name";
+#      }
+#    }
+#    if ($linked eq "1" || $linked eq "true"){
+#      $type = "$type linked";
+#    }
+#    my $hash_key = Xormon::create_hash_key($st_serial."quota".$quota->{id});
+#    $configuration_data{$hash_key}{'hard_physical_usage_percent'} = get_used_percent($physical_capacity_used, $hard_quota);
+#    $configuration_data{$hash_key}{'hard_logical_usage_percent'} = get_used_percent($logical_capacity_used,  $hard_quota);
+#    $configuration_data{$hash_key}{'soft_physical_usage_percent'} = get_used_percent($physical_capacity_used, $soft_quota);
+#    $configuration_data{$hash_key}{'soft_logical_usage_percent'} = get_used_percent($logical_capacity_used,  $soft_quota);
+#    $configuration_data{$hash_key}{'advisory_physical_usage_percent'} = get_used_percent($physical_capacity_used, $advisory_quota);
+#    $configuration_data{$hash_key}{'advisory_logical_usage_percent'} = get_used_percent($logical_capacity_used,  $advisory_quota);
+#    $configuration_data{$hash_key}{advisory_quota} = $advisory_quota;
+#    $configuration_data{$hash_key}{hard_quota}     = $hard_quota;
+#    $configuration_data{$hash_key}{logical_usage}  = $logical_capacity_used;
+#    $configuration_data{$hash_key}{path}           = $path;
+#    $configuration_data{$hash_key}{physical_usage} = $physical_capacity_used;
+#    $configuration_data{$hash_key}{soft_quota}     = $soft_quota;
+#    $configuration_data{$hash_key}{type}           = $type;
+#    $configuration_data{$hash_key}{label}          = "$path ($type)";
+#    $configuration_data{$hash_key}{TYPE}           = "quota";
+#  }
+#}
 
 sub get_used_percent {
   my $used  = shift;

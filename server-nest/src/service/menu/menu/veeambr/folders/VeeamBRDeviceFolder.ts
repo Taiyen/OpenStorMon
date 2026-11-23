@@ -1,5 +1,5 @@
 import { VeeamBRFolder } from '../base/VeeamBRFolder';
-import { MenuFolder, MenuLink, MenuItem, Newable } from '@xormon/common/menuResponse.dto';
+import { MenuFolder, MenuLink, MenuItem, Newable } from '@dto/menuResponse.dto';
 import { deviceConfig, deviceFolders, deviceFolderLabels } from '../config/menu.config';
 import { VeeamBRJobsFolder } from './VeeamBRJobsFolder';
 import { VeeamBRRepositoriesFolder } from './VeeamBRRepositoriesFolder';

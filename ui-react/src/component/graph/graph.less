@@ -1,26 +1,18 @@
+@import (reference) '/src/styles/_mixins.less';
+
 #root,
 .ant-modal-root {
-
-  .ant-col .xm-graph .xm-plotly .plotly .svg-container {
-    contain: unset;
-  }
-
   .xm-graph {
-
     @xm-pred-tbl-border-color: #aaa;
 
     &-mobile {
       cursor: pointer;
 
-      .main-svg {
-        rect {
-          cursor: pointer;
-        }
+      .main-svg rect {
+        cursor: pointer;
       }
 
-      .xm-graph-table,
-      .xm-plot-btns,
-      .modebar-container {
+      .xm-graph-table {
         pointer-events: none;
       }
 
@@ -36,16 +28,13 @@
 
     position: relative;
     padding: 0.5em;
-    // flex: 1 1 auto;
     min-height: 50px;
-    // min-width: 100px;
-    // max-width: 99%;
     line-height: 0;
-    background-color: var(--xm-bg-secondary); // var(--ant-color-bg-container);
+    background-color: var(--xm-bg-secondary);
 
     .loading {
       position: absolute;
-      background-color: transparent; // rgba(0, 0, 0, 0.1);
+      background-color: transparent;
       z-index: 9;
       top: 0;
       bottom: 0;
@@ -70,12 +59,35 @@
         right: 2.75em;
       }
 
+      &.offset-right-0 {
+        right: 0.5em;
+      }
+
       .inactive {
-        color: var(--ant-color-text-secondary); // #aaaa;
+        color: var(--ant-color-text-secondary);
 
         &:hover {
-          color: var(--ant-color-text); // #aaa6;
+          color: var(--ant-color-text);
         }
+      }
+    }
+
+    // dashboard-type graph with a legend: the plot yields space instead of overflowing its box
+    &.xm-graph-with-legend {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+
+      .xm-plotly {
+        flex: 1 1 0;
+        min-height: 0;
+        height: auto;
+      }
+
+      .xm-graph-legend {
+        flex: 0 0 auto;
+        max-height: 40%;
+        overflow-y: auto;
       }
     }
 
@@ -87,7 +99,7 @@
         z-index: 3;
       }
 
-      &.xm-graph-in-dash button[data-attr='favorite'].modebar-btn .icon path {
+      &.xm-graph-in-dash button[data-attr="favorite"].modebar-btn .icon path {
         fill: var(--xm-fav-color) !important;
       }
 
@@ -98,7 +110,8 @@
 
         .svg-container {
           display: grid;
-          contain: strict;
+          // no size containment: after a resize Plotly sets height 100%, which only the children can fill
+          contain: layout paint;
 
           .main-svg {
             grid-area: 1/1;
@@ -124,17 +137,29 @@
       }
     }
 
-    .xm-grid {
-      max-width: 99%; // stop growth on resolutions < 1200px
-      padding-right: 1px;
+    // the hamburger menu (GraphBtns) clicks these buttons on the user's behalf
+    &.xm-graph-menu-collapsed .modebar-container {
+      display: none;
+    }
+
+    // zoomed graph: make the reset-axes button stand out so the way back is obvious
+    &.xm-graph-zoomed .modebar-btn[data-attr="zoom"][data-val="reset"] svg path {
+      fill: var(--ant-color-primary-hover) !important;
+    }
+
+    .xm-table {
+      width: 100%;
+      padding: 0 0.5em;
+      margin-bottom: 0.5em;
+
+      table {
+        width: 100%;
+        min-width: unset !important;
+      }
 
       .ant-table {
         font-size: 0.9em;
         background-color: var(--xm-bg-secondary);
-
-        .xm-col-prop {
-          //text-wrap: balance;
-        }
 
         .ant-table-title {
           padding-bottom: 0;
@@ -144,11 +169,27 @@
         .ant-table-container {
           .ant-table-thead>tr:last-child>th {
             .reverse-order-mixin() {
-
               .ant-table-filter-column,
               .ant-table-column-sorters {
                 display: flex;
                 flex-direction: row-reverse;
+              }
+
+              .ant-table-filter-column {
+                justify-content: flex-start;
+
+                >.ant-table-column-title {
+                  flex: 1 1 auto;
+                }
+              }
+
+              .ant-table-column-sorters {
+                flex: 1 1 auto;
+                justify-content: space-between;
+
+                >.ant-table-column-title {
+                  flex: 0 1 auto;
+                }
               }
             }
 
@@ -160,7 +201,7 @@
             }
 
             .sorting-selector(@sort-type) {
-              &:not(:nth-child(-n + 1))[aria-sort="@{sort-type}"] {
+              &:not(:first-child)[aria-sort="@{sort-type}"] {
                 .reverse-order-mixin();
               }
             }
@@ -170,16 +211,10 @@
           }
 
           .ant-table-thead>tr>th {
-            background-color: var(--xm-bg-secondary); //var(--ant-color-bg-container);
-
-            &:last-child {
-              // ? break sorter
-              //z-index: -1; // Otherwise in case of total graph type. Scroll overlap the last data <th> tag.
-            }
+            background-color: var(--xm-bg-secondary);
           }
 
           table {
-
             tr {
               line-height: 1.2;
 
@@ -190,9 +225,7 @@
 
             >tbody>tr>td.square-td,
             thead>tr>th.square-td {
-              // padding: 0 2px 0 3px;
-              padding: 1px 0;
-              // width: 1em;
+              .square-td-cell();
             }
 
             td,
@@ -240,7 +273,6 @@
       }
 
       table {
-
         th {
           .xm-tr-separator-td();
         }
@@ -254,21 +286,32 @@
   }
 }
 
-body {
-  .xm-plot-dropdown .ant-dropdown-menu li.ant-dropdown-menu-item {
-    width: min-content;
-    padding: 4px 6px;
-    display: block;
-    margin: 0 auto;
-    line-height: 1rem;
+.xm-graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.8em;
+  padding: 0 0.3em 2px;
+  font-size: 0.85em;
+  line-height: 1.4;
 
-    >* {
-      margin: 0;
-      vertical-align: middle;
-    }
+  &__item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35em;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 
-    .ant-dropdown-menu-title-content {
-      font-size: 0.75em;
-    }
+  &__swatch {
+    flex: 0 0 auto;
+    width: 9px;
+    height: 9px;
+    border: 1px solid var(--ant-color-border);
+  }
+
+  &__metric {
+    color: var(--ant-color-text-secondary);
   }
 }

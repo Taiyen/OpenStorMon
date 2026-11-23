@@ -22,7 +22,10 @@ type LinuxServiceServer struct {
 	subsystemSecondTableMap map[string]SecondTableDefinition
 	architectureChannel     chan []*pb.Architecture
 	configurationChannel    chan ItemPropertyObject
+	healthStatusChannel     chan []HealthStatusRow
 	syslogChannel           chan [][]interface{}
+	aixLogChannel           chan [][]interface{}
+	processSnapshotChannel  chan [][]interface{}
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -86,7 +89,10 @@ func (ls *LinuxServiceServer) Start(port int, tlsPort int, controlPort int) erro
 	ls.InitPerMetricSubsystemChannels()
 	ls.InitArchitectureChannel()
 	ls.InitConfigurationChannel()
+	ls.InitHealthStatusChannel()
 	ls.InitSysLogChannel(datasource)
+	ls.InitAixLogChannel(datasource)
+	ls.InitProcessSnapshotChannel(datasource)
 	ls.appConfig.StartSavedArchIdsSweeper(ls.ctx)
 
 	//start per-metric subsystem channel processors here (not implemented yet)

@@ -1,18 +1,18 @@
-import { MenuFolder, MenuItem, MenuLink, Newable } from "@xormon/common/menuResponse.dto";
-import { ChartType, FourGraphBox, MetricAggregate, Page, Tab, Metric } from "@xormon/common/pageResponse.dto";
+import { MenuFolder, MenuItem, MenuLink, Newable } from "@dto/menuResponse.dto";
+import { ChartType, FourGraphBox, MetricAggregate, Page, Tab, Metric } from "@dto/pageResponse.dto";
 import { getDataSource } from "@xormon/config/dataSource";
-import { ItemProperty } from "@xormon/entity/itemProperty.entity";
-import { ItemRelation } from "@xormon/entity/itemRelation.entity";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
+import { ItemProperty } from "@entity/itemProperty.entity";
+import { ItemRelation } from "@entity/itemRelation.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
 import { ConfigurationTable } from "./ConfigurationTable";
 import { ACLCheck } from "@xormon/service/acl/ACLCheck";
-import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE } from "@xormon/common/constants/pageResponse.constants";
+import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE } from "@const/pageResponse.constants";
 import { MetricsWrapper } from "@xormon/service/metrics/MetricsWrapper";
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
 import { Heatmap } from "./Heatmap";
 import { Table } from "./Table";
-import { UNIT } from "@xormon/common/constants/subsystemMetricsResponse.constants";
+import { UNIT } from "@const/subsystemMetricsResponse.constants";
 import { URL } from './URL';
 import { AbstractFolder, AbstractPage } from "./AbstractMenu";
 import { Color } from "@const/color.constants";
@@ -499,19 +499,19 @@ export class AzureTablePage extends AbstractAzureAccountPage {
 
 const getVMTotalsTabs = (vms: string[]) => {
     const tabFactory = new TabFactory(ClassKey.CLOUD, HwTypeKey.AZURE, "vm", vms);
-    tabFactory.addTab("CPU", { metric: "cpu_util", default: MPDefault.LINE, aggregate: METRIC_AGGREGATE.items }, undefined, undefined, true);
+    tabFactory.addTab("CPU", { metric: "cpu_util", default: MPDefault.LINE, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true });
     tabFactory.addTab("Disk", [
         { metric: "read_bytes", default: MPDefault.READ_LINE, aggregate: METRIC_AGGREGATE.items },
         { metric: "write_bytes", default: MPDefault.WRITE_LINE, aggregate: METRIC_AGGREGATE.items }
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("LAN", [
         { metric: "received_bytes", default: MPDefault.READ_LINE, aggregate: METRIC_AGGREGATE.items },
         { metric: "sent_bytes", default: MPDefault.WRITE_LINE, aggregate: METRIC_AGGREGATE.items }
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
     tabFactory.addTab("IO", [
         { metric: "read_ops", default: MPDefault.READ_LINE, aggregate: METRIC_AGGREGATE.items },
         { metric: "write_ops", default: MPDefault.WRITE_LINE, aggregate: METRIC_AGGREGATE.items }
-    ], undefined, undefined, true);
+    ], { setAggregated: true });
 
     return tabFactory.getTabs();
 }

@@ -1,8 +1,8 @@
 import { Module } from '@nestjs/common';
 import { LLMController } from './llm.controller';
 import { LLMService } from './llm.service';
-import { LLMHistory } from '@xormon/entity/llmHistory.entity';
-import { LLMHistoryMessage } from '@xormon/entity/llmHistoryMessage.entity';
+import { LLMHistory } from '@entity/llmHistory.entity';
+import { LLMHistoryMessage } from '@entity/llmHistoryMessage.entity';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 @Module({

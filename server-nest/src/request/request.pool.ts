@@ -1,7 +1,7 @@
 import { RequestBuilder, RequestOptions, RequestResponse } from "./request.builder";
 import * as https from "https"
 import * as http from "http"
-import { PROTO } from "@xormon/common/hostcfgs/hostcfgData.types";
+import { PROTO } from "@common/hostcfgs/hostcfgData.types";
 class Mutex {
   private currentCount = 0;
   private queue: ((value: unknown) => void)[] = [];
@@ -42,9 +42,9 @@ export class RequestPool {
   private agent: https.Agent | http.Agent;
   private requestTimestamps = [];
 
-  constructor(private maxConcurrentRequests: number = 25, 
-    protocol: PROTO = PROTO.HTTPS, 
-    timeoutRetires: number = 1, 
+  constructor(private maxConcurrentRequests: number = 25,
+    protocol: PROTO = PROTO.HTTPS,
+    timeoutRetires: number = 1,
     selfsignedCerts: boolean = true,
     private slidingWindowLimit: number = null,
     private windowDurationMs: number = 60 * 1000

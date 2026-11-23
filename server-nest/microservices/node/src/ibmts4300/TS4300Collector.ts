@@ -3,6 +3,18 @@
  *
  * Comprehensive collector for TS4300 based on TS4500 architecture
  * with full API integration, status mapping, and robust error handling
+ *
+ * Configuration options (Advanced settings):
+ * - deriveFcPortWwn (boolean, default: true): Derive the FC port name of drives with library-assigned
+ *   names (WWNN 5000E11..., WWPN = WWNN + 1). The API returns only the WWNN, SAN switches report the WWPN,
+ *   so the derived WWPN connects drives to switch ports in the SAN Switch - Tape topology.
+ *   Set to false when the library uses a different naming scheme.
+ *
+ * @example
+ * // Disable FC port name derivation in device configuration:
+ * {
+ *   "deriveFcPortWwn": false
+ * }
  */
 
 import { BaseCollector, TapeLibraryData, LibraryInfo, DriveInfo, MediaInfo, EventInfo, TapeArchitecture, TapeAnalysisResult, TapeCustomerSummary, EthernetPortUtils } from '../tape-core';
@@ -1045,6 +1057,9 @@ export class TS4300Collector extends BaseCollector {
     this.logger.debug(`generateArchitecture - Adding drives, hostcfgId: ${hostcfgId}`, 1);
     this.logger.debug(`generateArchitecture - drives data: ${JSON.stringify(data.drives, null, 2)}`, 2);
 
+    // Derivation of the FC port name can be disabled in Advanced settings ("deriveFcPortWwn": false)
+    const deriveFcPortWwn = TapeUtils.sanitizeBoolean((this.config as any).deriveFcPortWwn, true);
+
     (data.drives || []).forEach(drive => {
       const driveId = this.hashId(`${hostcfgId}_drive_${drive.serialNumber}`);
       this.logger.debug(`generateArchitecture - drive ${drive.location} (${drive.serialNumber}): generated item_id = ${driveId}`, 2);
@@ -1071,7 +1086,14 @@ export class TS4300Collector extends BaseCollector {
       };
 
       // Add WWN for drive if available - important for mapping
-      if (isLogicalLibrary && drive.wwnn) {
+      // FC drive: node name as wwn (target=false), derived port name as target_wwn - SAN switches report the WWPN
+      const derivedWwpn = deriveFcPortWwn && TS4300Utils.isFibreChannelInterface(drive.interface)
+        ? TS4300Utils.deriveDriveWwpn(formattedWWN)
+        : undefined;
+      if (derivedWwpn) {
+        driveItem.wwn = formattedWWN;
+        driveItem.target_wwn = derivedWwpn;
+      } else if (isLogicalLibrary && drive.wwnn) {
         driveItem.target_wwn = formattedWWN
       } else if (drive.wwnn) {
         driveItem.wwn = formattedWWN

@@ -2,11 +2,13 @@ import { Item } from "@dto/architecture.dto";
 import { Form } from "antd";
 import { NamePath } from "antd/es/form/interface";
 import { DefaultOptionType, SelectProps } from "antd/es/select";
-import { PropsWithChildren, useState } from "react";
+import { PropsWithChildren, useCallback, useMemo, useState, type JSX } from "react";
 import { XmSelect } from "src/component/select/XmSelect";
 import { GLOB } from "src/util/Glob";
 import TagsList, { TagItem } from "../comp/TagsList";
 import TreeTitle from "../comp/TreeTitle";
+
+const formatLabel = (item: Item) => item.root_parent?.label ? `${item.label} (${item.root_parent.label})` : item.label;
 
 interface Props<FormItem> extends PropsWithChildren {
   makeItemOfList: (item: FormItem) => TagItem,
@@ -37,18 +39,6 @@ function ModalSelectItems<FormItem extends { item_id: string; }, FormType extend
   //   e.preventDefault();
   // };
 
-  function makeTreeObj(item: Item): DefaultOptionType {
-    return {
-      value: item.item_id,
-      search: item.root_parent?.label ? `${item.label} (${item.root_parent.label})` : item.label,
-      label: <TreeTitle
-        checked={items?.some(({ item_id }) => item_id === item.item_id)}
-        label={makeLabel(item)}
-      // onChange={handleSelect(item)} // ! select dropdown is closing when selected same item twice in a row
-      />
-    };
-  }
-
   const handleDropdownClick: React.MouseEventHandler<HTMLDivElement> = e => {
     const cls = (e.target as Element).getAttribute('class');
     if (!cls || cls.includes('ant-checkbox-input') || cls.includes('xm-item-root-parent'))
@@ -70,16 +60,35 @@ function ModalSelectItems<FormItem extends { item_id: string; }, FormType extend
 
   const handleSearch = (value: string) => setSearchValue(value);
 
-  const formatLabel = (item: Item) => item.root_parent?.label ? `${item.label} (${item.root_parent.label})` : item.label;
-  const options = treeItems.sort((a, b) => GLOB.naturalSort(formatLabel(a), formatLabel(b))).map(makeTreeObj);
+  const sortedItems = useMemo(
+    () => treeItems
+      .map(item => ({ item, label: formatLabel(item) }))
+      .sort((a, b) => GLOB.naturalSort(a.label, b.label)),
+    [treeItems]
+  );
+
+  const selectedIds = useMemo(() => new Set(items?.map(({ item_id }) => item_id)), [items]);
+
+  const options = useMemo(
+    () => sortedItems.map(({ item, label }): DefaultOptionType => ({
+      value: item.item_id,
+      label,
+      search: label,
+      itemLabel: makeLabel(item),
+    })),
+    [sortedItems, makeLabel]
+  );
+
+  const optionRender: SelectProps['optionRender'] = useCallback(
+    ({ value, data }) => <TreeTitle checked={selectedIds.has(value as string)} label={data.itemLabel} />,
+    [selectedIds]
+  );
 
   return <>
     <div className='xm-select-controls'>
       {children}
       <XmSelect
         className="xm-tree-select"
-        searchValue={searchValue}
-        onSearch={handleSearch}
         open={openDropdown}
         {...treeSelectProps}
         value={null} // it keeps placeholder, after item select
@@ -88,11 +97,15 @@ function ModalSelectItems<FormItem extends { item_id: string; }, FormType extend
         size='middle'
         style={{ flex: 1 }}
         placeholder="Search"
-        showSearch={{ optionFilterProp: 'search' }}
+        showSearch={{ optionFilterProp: 'search', searchValue, onSearch: handleSearch }}
         options={options}
+        optionRender={optionRender}
         onClick={handleClick}
         onBlur={handleBlur}
         onSelect={handleSelect}
+        popupMatchSelectWidth={false}
+        classNames={{ root: 'xm-select', popup: { root: 'xm-select-dropdown xm-tree-select-popup' } }}
+        getPopupContainer={trigger => trigger.closest('.xm-select-controls') ?? document.body}
         popupRender={menu => (
           <div onClick={handleDropdownClick}>
             {menu}

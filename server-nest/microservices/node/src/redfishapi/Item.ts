@@ -241,4 +241,8 @@ export class Item {
     return data.Status ?? null;
   }
 
+  getLogs() {
+    return this.data.logs ?? null;
+  }
+
 }

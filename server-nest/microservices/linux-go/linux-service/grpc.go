@@ -13,7 +13,6 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
-
 /*
  GRPC SERVICE DEFINITIONS
 */
@@ -51,6 +50,11 @@ func (ls *LinuxServiceServer) GetAgentMappingInfo(ctx context.Context, req *pb.M
 		// the agent reads from DMI; retry once with the bytes swapped before
 		// giving up.
 		item, err = ls.FindMappedItem(ctx, req, true)
+	}
+	if err != nil && req.CloudInstanceId != "" {
+		// Machine-id based mapping found nothing; fall back to the cloud
+		// instance id the agent read from /var/lib/cloud/data/instance-id.
+		item, err = ls.FindMappedItemByCloudId(ctx, req.CloudInstanceId)
 	}
 	if err != nil {
 		return &pb.MappingResponse{
@@ -137,11 +141,33 @@ func (ls *LinuxServiceServer) SendItemProperties(ctx context.Context, req *pb.It
 			req.Items[itemId].Properties["ip_address"] = joined
 		}
 	}
-	ls.configurationChannel <- PbConfObjectToMap(req)
+	items := PbConfObjectToMap(req)
+	if rows := extractHealthStatus(items); len(rows) > 0 {
+		ls.healthStatusChannel <- rows
+	}
+	ls.configurationChannel <- items
 	return &emptypb.Empty{}, nil
 }
 
 func (ls *LinuxServiceServer) SendSysLogEntries(ctx context.Context, req *pb.SysLogEntryBatch) (*emptypb.Empty, error) {
-	ls.syslogChannel <- Map(req.Entries, LinuxSyslogEntryToInterfaceSlice)
+	var syslogEntries, aixEntries []*pb.SysLogEntry
+	for _, e := range req.Entries {
+		if isAixErrlogEntry(e) {
+			aixEntries = append(aixEntries, e)
+		} else {
+			syslogEntries = append(syslogEntries, e)
+		}
+	}
+	if len(syslogEntries) > 0 {
+		ls.syslogChannel <- Map(syslogEntries, LinuxSyslogEntryToInterfaceSlice)
+	}
+	if len(aixEntries) > 0 {
+		ls.aixLogChannel <- Map(aixEntries, AixLogEntryToInterfaceSlice)
+	}
+	return &emptypb.Empty{}, nil
+}
+
+func (ls *LinuxServiceServer) SendProcessSnapshots(ctx context.Context, req *pb.ProcessSnapshotBatch) (*emptypb.Empty, error) {
+	ls.processSnapshotChannel <- Map(req.Snapshots, LinuxProcessSnapshotToInterfaceSlice)
 	return &emptypb.Empty{}, nil
 }

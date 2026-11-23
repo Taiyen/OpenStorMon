@@ -1,23 +1,24 @@
 import { getDataSource } from '@xormon/config/dataSource';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { Architecture } from '@xormon/service/architecture/Architecture';
 import { In, IsNull, Not } from 'typeorm';
 import * as _Class from './Classes';
 import { Database, IConfiguration, ISubsystemConfiguration, IMetric, ITechnology, San, Storage, Virtualization, Lan, Backup, Serversp, ICustomConfigurationTable, Tape } from './Classes';
 import { getHwTypesByGranularity } from './granularity.helper';
-import { MetricGranularity } from '@xormon/common/constants/metricGranularity.constants';
+import { MetricGranularity } from '@const/metricGranularity.constants';
 import { ClassKey } from "@const/class.constants";;;
 import { Heartbeat } from './Heartbeat';
 import { Metric } from './Metric';
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { PerformanceBuilder } from './PerformanceBuilder';
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 import { Bucket } from '../menu/menu/Top';
-import { HwType } from '@xormon/entity/hwType.entity';
-import { ExporterValuesEnum } from '@xormon/common/constants/exporter.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwType } from '@entity/hwType.entity';
+import { ExporterValuesEnum } from '@const/exporter.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { MetricTypeKey } from "./Definitions";
 import { pingMetric } from "../../common/elements/alert.elements";
 import { findInSchema } from "../../entity/metrics/CustomSchema";
-import { CustomTableDataElement } from "@xormon/common/elements/reportItem.elements";
+import { CustomTableDataElement } from "@common/elements/reportItem.elements";
 import { CustomTable } from "../../entity/customTable.entity";
 
 interface IMetricItemTimeseriesItem {
@@ -85,6 +86,15 @@ interface IItemIdSpecification {
     hw_type: string;
     subsystem: string;
   };
+}
+
+export type MetricExclude = 'alerting' | 'customGroup' | 'exporter' | 'reporter' | 'dashboard_graph';
+
+// declared keeps the raw (pre-default) definition, so a stated value can be told apart from a default
+export interface MetricSource {
+  definition: IMetric;
+  declared: Readonly<Partial<IMetric>>;
+  origin: 'metrics' | 'page';
 }
 
 export class MetricsWrapper {
@@ -312,13 +322,14 @@ export class MetricsWrapper {
       await this.init();
     }
     if (this.exists) {
-      let interval = Metric.getInterval(start, end);
-      let unionQuery: string = '';
+      const hwTypes = Object.keys(this.structure);
       let min5minutesInterval = MetricsWrapper.getMin5MinutesInterval();
+      let interval: number = overrideInterval ?? PerformanceBuilder.getInterval(start, end, { hwTypes, min5minutesInterval });
+      let unionQuery: string = '';
       let itemSpecification: IItemIdSpecification = {};
 
-      if (overrideInterval !== undefined) {
-        interval = overrideInterval;
+      if (interval === Metric.INTERVAL_1_M && PerformanceBuilder.hasMin5Minutes(hwTypes, min5minutesInterval)) {
+        interval = Metric.INTERVAL_5_M;
       }
 
       for (const hwType in this.structure) {
@@ -326,25 +337,8 @@ export class MetricsWrapper {
           if (!this.structure[hwType][subsystem].itemIds || !this.structure[hwType][subsystem].metrics) {
             continue;
           }
-          let table: string;
+          const table = MetricsWrapper.tableFor(hwType, subsystem, interval, min5minutesInterval);
           let timeColumn: string = 'bucket';
-          if (interval === Metric.INTERVAL_1_M) {
-            if (min5minutesInterval.includes(hwType)) {
-              table = Metric.SCHEMA + 'metrics_' + hwType + '_' + subsystem + '_5m';
-              interval = Metric.INTERVAL_5_M;
-            } else {
-              table = Metric.SCHEMA + 'metrics_' + hwType + '_' + subsystem + '_1m';
-              interval = Metric.INTERVAL_1_M;
-            }
-          } else if (interval === Metric.INTERVAL_5_M) {
-            table = Metric.SCHEMA + 'metrics_' + hwType + '_' + subsystem + '_5m';
-          } else if (interval === Metric.INTERVAL_1_H) {
-            table = Metric.SCHEMA + 'metrics_' + hwType + '_' + subsystem + '_1h';
-          } else if (interval === Metric.INTERVAL_6_H) {
-            table = Metric.SCHEMA + 'metrics_' + hwType + '_' + subsystem + '_6h';
-          } else {
-            table = Metric.SCHEMA + 'metrics_' + hwType + '_' + subsystem + '_1d';
-          }
 
           let dbArray = '(\'\', ';
           for (const [i, value] of this.structure[hwType][subsystem].itemIds.entries()) {
@@ -541,15 +535,13 @@ export class MetricsWrapper {
       await this.init();
     }
     if (this.exists) {
-      let interval = Metric.getInterval(start, end);
-      let unionQuery: string = '';
+      const hwTypes = Object.keys(this.structure);
       let min5minutesInterval = MetricsWrapper.getMin5MinutesInterval();
+      let interval: number = overrideInterval ?? PerformanceBuilder.getInterval(start, end, { hwTypes, min5minutesInterval });
+      let unionQuery: string = '';
       let itemSpecification: IItemIdSpecification = {};
 
-      if (overrideInterval !== undefined) {
-        interval = overrideInterval;
-      }
-      if (type === ExporterValuesEnum.avg && interval === Metric.INTERVAL_1_M) {
+      if (interval === Metric.INTERVAL_1_M && (type === ExporterValuesEnum.avg || PerformanceBuilder.hasMin5Minutes(hwTypes, min5minutesInterval))) {
         interval = Metric.INTERVAL_5_M;
       }
 
@@ -558,25 +550,8 @@ export class MetricsWrapper {
           if (!this.structure[hwType][subsystem].itemIds || !this.structure[hwType][subsystem].metrics) {
             continue;
           }
-          let table: string;
+          const table = MetricsWrapper.tableFor(hwType, subsystem, interval, min5minutesInterval);
           let timeColumn: string = 'bucket';
-          if (interval === Metric.INTERVAL_1_M) {
-            if (min5minutesInterval.includes(hwType)) {
-              table = Metric.SCHEMA + 'metrics_' + hwType + '_' + subsystem + '_5m';
-              interval = Metric.INTERVAL_5_M;
-            } else {
-              table = Metric.SCHEMA + 'metrics_' + hwType + '_' + subsystem + '_1m';
-              interval = Metric.INTERVAL_1_M;
-            }
-          } else if (interval === Metric.INTERVAL_5_M) {
-            table = Metric.SCHEMA + 'metrics_' + hwType + '_' + subsystem + '_5m';
-          } else if (interval === Metric.INTERVAL_1_H) {
-            table = Metric.SCHEMA + 'metrics_' + hwType + '_' + subsystem + '_1h';
-          } else if (interval === Metric.INTERVAL_6_H) {
-            table = Metric.SCHEMA + 'metrics_' + hwType + '_' + subsystem + '_6h';
-          } else {
-            table = Metric.SCHEMA + 'metrics_' + hwType + '_' + subsystem + '_1d';
-          }
 
           let dbArray = '(\'\', ';
           for (const [i, value] of this.structure[hwType][subsystem].itemIds.entries()) {
@@ -895,8 +870,7 @@ export class MetricsWrapper {
             continue;
           }
 
-          const table = MetricsWrapper.getTable(hwType, subsystem, start, end);
-          const days = Math.ceil((end - start) / 60 / 60 / 24);
+          const table = MetricsWrapper.tableFor(hwType, subsystem, PerformanceBuilder.getInterval(start, end, { hwTypes: [hwType] }));
 
           let dbArray = this.genIdsArray(hwType, subsystem);
 
@@ -983,8 +957,7 @@ export class MetricsWrapper {
             continue;
           }
 
-          const table = MetricsWrapper.getTable(hwType, subsystem, start, end);
-          const days = Math.ceil((end - start) / 60 / 60 / 24);
+          const table = MetricsWrapper.tableFor(hwType, subsystem, PerformanceBuilder.getInterval(start, end, { hwTypes: [hwType] }));
 
           let dbArray = this.genIdsArray(hwType, subsystem);
           let metrics = this.genMetricsQueryPart(hwType, subsystem, 'sum');
@@ -1229,11 +1202,13 @@ export class MetricsWrapper {
   /**
   * Gets timestamp of the last datapoint for given item_ids
   * @param {'5m'| '1h' | '6h' | '1d'} chosenAggregate chooses which table to use othewise searches raw data
+  * @param {number} sinceHours only looks at data newer than now() - sinceHours, so TimescaleDB can skip older chunks
   * @returns {"uuid": "2024-06-20T00:00:00.000Z"}
   */
-  async getLastTimestampFromTable(chosenAggregate?: '5m' | '1h' | '6h' | '1d') {
+  async getLastTimestampFromTable(chosenAggregate?: '5m' | '1h' | '6h' | '1d', sinceHours?: number) {
     let dateType: 'time' | 'bucket' = chosenAggregate ? 'bucket' : 'time';
     let tableType: string = chosenAggregate ? `_${chosenAggregate}` : '';
+    const timeFilter = sinceHours ? ` AND ${dateType} > now() - interval '${Number(sinceHours)} hours'` : '';
 
     if (!this.initialized) {
       await this.init();
@@ -1269,7 +1244,7 @@ export class MetricsWrapper {
               '_' +
               subsystem + tableType +
               " WHERE item_id IN " +
-              dbArray +
+              dbArray + timeFilter +
               " group by item_id) ";
           } else {
             unionQuery +=
@@ -1280,7 +1255,7 @@ export class MetricsWrapper {
               '_' +
               subsystem + tableType +
               " WHERE item_id IN " +
-              dbArray +
+              dbArray + timeFilter +
               " group by item_id) ";
           }
         }
@@ -1297,6 +1272,23 @@ export class MetricsWrapper {
     } else {
       return {};
     }
+  }
+
+  /**
+  * Gets timestamp of the last datapoint for the wrapper's item_ids: raw data of the last 6 hours,
+  * items without recent data fall back to the 1h and then the 1d aggregate (bucket start, so less precise)
+  * @returns {"uuid": "2024-06-20T00:00:00.000Z"}
+  */
+  async getLastTimestamps(): Promise<{ [item_id: string]: Date }> {
+    let lastTimestamps = await this.getLastTimestampFromTable(undefined, 6);
+    for (const aggregate of ['1h', '1d'] as const) {
+      const missingIds = this.uuids.filter(id => !lastTimestamps[id]);
+      if (missingIds.length === 0) {
+        break;
+      }
+      lastTimestamps = { ...lastTimestamps, ...await (new MetricsWrapper([], missingIds)).getLastTimestampFromTable(aggregate) };
+    }
+    return lastTimestamps;
   }
 
   /**
@@ -1324,33 +1316,9 @@ export class MetricsWrapper {
     return this.getMin5MinutesIntervalFromDefinitions();
   }
 
-  static getTable(hwType: string, subsystem: string, start: number, end: number): string {
-    let interval = Metric.getInterval(start, end);
-    return this.getTableByInterval(hwType, subsystem, interval);
-  }
-
-  static getTableByInterval(hwType: string, subsystem: string, interval: number): string {
-    let table: string;
-    const min5minutesInterval = MetricsWrapper.getMin5MinutesInterval();
-    if (interval === Metric.INTERVAL_1_M) {
-      if (min5minutesInterval.includes(hwType)) {
-        table = Metric.SCHEMA + 'metrics_' + hwType + '_' + subsystem + '_5m';
-        interval = Metric.INTERVAL_5_M;
-      } else {
-        table = Metric.SCHEMA + 'metrics_' + hwType + '_' + subsystem + '_1m';
-        interval = Metric.INTERVAL_1_M;
-      }
-    } else if (interval === Metric.INTERVAL_5_M) {
-      table = Metric.SCHEMA + 'metrics_' + hwType + '_' + subsystem + '_5m';
-    } else if (interval === Metric.INTERVAL_1_H) {
-      table = Metric.SCHEMA + 'metrics_' + hwType + '_' + subsystem + '_1h';
-    } else if (interval === Metric.INTERVAL_6_H) {
-      table = Metric.SCHEMA + 'metrics_' + hwType + '_' + subsystem + '_6h';
-    } else {
-      table = Metric.SCHEMA + 'metrics_' + hwType + '_' + subsystem + '_1d';
-    }
-
-    return table;
+  /** The aggregate table of a hw type/subsystem for `interval`, see PerformanceBuilder.getTableByInterval. */
+  private static tableFor(hwType: string, subsystem: string, interval: number, min5minutesInterval?: string[]): string {
+    return PerformanceBuilder.getTableByInterval(`${Metric.SCHEMA}metrics_${hwType}_${subsystem}`, hwType, interval, min5minutesInterval);
   }
 
   // methods handling class definition and technology
@@ -1404,84 +1372,92 @@ export class MetricsWrapper {
 
     } else {
       // metrics per one hw_type
+      return (await this.getMetricSources(hwType, subsystem, exclude)).map(source => source.definition);
+    }
+  }
 
-      let hwTypeDefinition: _Class.ITechnologyHwType<_Class.IDefaultSubsystem>;
-      const classes = await Architecture.getClasses();
-      let classLabel: ClassKey;
-      for (const _class of classes) {
-        hwTypeDefinition = this.getHwTypeDefinition(_class.class as ClassKey, hwType);
-        if (hwTypeDefinition) {
-          classLabel = _class.class as ClassKey;
-          break;
-        }
-      }
-      if (hwTypeDefinition !== undefined && classLabel !== undefined) {
-        const subsystemDefinition = hwTypeDefinition['subsystems'] ? hwTypeDefinition['subsystems'][subsystem] : undefined;
-        if (subsystemDefinition) {
-          let metricsArray: IMetric[] = [];
-
-          if (subsystemDefinition['metrics']) {
-            // default definition of metrics
-            const metrics = subsystemDefinition['metrics'];
-            let top = subsystemDefinition['top']
-              ? subsystemDefinition['top']
-              : {};
-
-            // skip excluded metric
-            for (const index in metrics) {
-              if (exclude && subsystemDefinition['excluded'] && ((subsystemDefinition['excluded'][exclude] && subsystemDefinition['excluded'][exclude].includes(metrics[index]['metric'])) || (subsystemDefinition['excluded']['all'] && subsystemDefinition['excluded']['all'].includes(metrics[index]['metric'])))) {
-                continue;
-              }
-              if (metrics[index]) {
-                metricsArray.push({
-                  ...metrics[index],
-                  wrappedLabel: 'wrappedLabel' in metrics[index]
-                    ? metrics[index]['wrappedLabel']
-                    : undefined,
-                  longLabel: 'longLabel' in metrics[index]
-                    ? metrics[index]['longLabel']
-                    : metrics[index]['label'],
-                  top: this.findTopMetric(top, metrics[index]['metric']),
-                  defaultPrefix: metrics[index]['defaultPrefix'] !== undefined
-                    ? metrics[index]['defaultPrefix']
-                    : null,
-                  defaultPrecision: metrics[index]['defaultPrecision'] !== undefined
-                    ? metrics[index]['defaultPrecision']
-                    : 0,
-                  metricType: metrics[index]['metricType'] ?? undefined,
-                  customGroupLabel: metrics[index]['customGroupLabel'] ?? undefined,
-                });
-              }
-            }
-          }
-
-          // storages & san have metrics embedded in the page definition
-          if ([ClassKey.STORAGE, ClassKey.SAN, ClassKey.LAN].includes(ClassKey[classLabel.toUpperCase()])) {
-            const metricsFromPages = this.getMetricsFromPages(classLabel, hwType, subsystem);
-
-            // merge
-            if (metricsFromPages && metricsFromPages.length >= 1) {
-              metricsFromPages.forEach(metric => {
-                if (exclude && subsystemDefinition['excluded'] && ((subsystemDefinition['excluded'][exclude] && subsystemDefinition['excluded'][exclude].includes(metric.metric)) || (subsystemDefinition['excluded']['all'] && subsystemDefinition['excluded']['all'].includes(metric.metric)))) {
-                  return;
-                }
-                else if (metricsArray.find(m => m.metric === metric.metric) === undefined) {
-                  metricsArray.push(metric);
-                }
-              });
-            }
-          }
-
-          return metricsArray;
-
-        } else {
-          console.warn("[getMetrics] error: " + hwType + " " + subsystem + " not found");
-          return [];
-        }
-      } else {
-        return [];
+  // like getMetrics, but keeps the pre-default definition too, so callers can tell a stated value from a default
+  static async getMetricSources(hwType: string, subsystem: string, exclude: MetricExclude = undefined): Promise<MetricSource[]> {
+    const classes = await Architecture.getClasses();
+    for (const _class of classes) {
+      if (this.getHwTypeDefinition(_class.class as ClassKey, hwType)) {
+        return this.metricSourcesOf(_class.class as ClassKey, hwType, subsystem, exclude);
       }
     }
+    return [];
+  }
+
+  static metricSourcesOf(classKey: ClassKey, hwType: string, subsystem: string, exclude: MetricExclude = undefined): MetricSource[] {
+    const hwTypeDefinition = this.getHwTypeDefinition(classKey, hwType);
+    if (hwTypeDefinition === undefined || classKey === undefined) {
+      return [];
+    }
+    const subsystemDefinition = hwTypeDefinition['subsystems'] ? hwTypeDefinition['subsystems'][subsystem] : undefined;
+    if (!subsystemDefinition) {
+      console.warn("[getMetrics] error: " + hwType + " " + subsystem + " not found");
+      return [];
+    }
+
+    const sources: MetricSource[] = [];
+
+    if (subsystemDefinition['metrics']) {
+      // default definition of metrics
+      const metrics = subsystemDefinition['metrics'];
+      let top = subsystemDefinition['top']
+        ? subsystemDefinition['top']
+        : {};
+
+      // skip excluded metric
+      for (const index in metrics) {
+        if (exclude && subsystemDefinition['excluded'] && ((subsystemDefinition['excluded'][exclude] && subsystemDefinition['excluded'][exclude].includes(metrics[index]['metric'])) || (subsystemDefinition['excluded']['all'] && subsystemDefinition['excluded']['all'].includes(metrics[index]['metric'])))) {
+          continue;
+        }
+        if (metrics[index]) {
+          sources.push({
+            definition: {
+              ...metrics[index],
+              wrappedLabel: 'wrappedLabel' in metrics[index]
+                ? metrics[index]['wrappedLabel']
+                : undefined,
+              longLabel: 'longLabel' in metrics[index]
+                ? metrics[index]['longLabel']
+                : metrics[index]['label'],
+              top: this.findTopMetric(top, metrics[index]['metric']),
+              defaultPrefix: metrics[index]['defaultPrefix'] !== undefined
+                ? metrics[index]['defaultPrefix']
+                : null,
+              defaultPrecision: metrics[index]['defaultPrecision'] !== undefined
+                ? metrics[index]['defaultPrecision']
+                : 0,
+              metricType: metrics[index]['metricType'] ?? undefined,
+              customGroupLabel: metrics[index]['customGroupLabel'] ?? undefined,
+            },
+            declared: metrics[index],
+            origin: 'metrics',
+          });
+        }
+      }
+    }
+
+    // storages & san have metrics embedded in the page definition
+    if ([ClassKey.STORAGE, ClassKey.SAN, ClassKey.LAN].includes(ClassKey[classKey.toUpperCase()])) {
+      const fromPages = this.pageMetricSourcesOf(classKey, hwType, subsystem);
+
+      // merge
+      if (fromPages && fromPages.length >= 1) {
+        fromPages.forEach(source => {
+          const metric = source.definition;
+          if (exclude && subsystemDefinition['excluded'] && ((subsystemDefinition['excluded'][exclude] && subsystemDefinition['excluded'][exclude].includes(metric.metric)) || (subsystemDefinition['excluded']['all'] && subsystemDefinition['excluded']['all'].includes(metric.metric)))) {
+            return;
+          }
+          else if (sources.find(m => m.definition.metric === metric.metric) === undefined) {
+            sources.push(source);
+          }
+        });
+      }
+    }
+
+    return sources;
   }
 
   static hasMetrics(classKey: ClassKey, hwType: string, subsystem: string): boolean {
@@ -1521,6 +1497,27 @@ export class MetricsWrapper {
   }
 
   /**
+   * Returns template
+   * @param {ClassLabel} _class hw_type
+   * @param {string} hwType hw_type
+   * @param {string} subsystem subsystem
+   * @returns {_Class.DashboardTemplate | null}
+   */
+  static getTemplate(_class: ClassKey, hwType: string, subsystem: string): _Class.DashboardTemplate | null {
+    const subsystemDefinition = this.getSubsystemDefinition(_class, hwType, subsystem);
+    if (subsystemDefinition) {
+      if (subsystemDefinition['template']) {
+        return subsystemDefinition['template'];
+      } else {
+        return null;
+      }
+    } else {
+      console.warn("[getTemplate] " + _class + " " + hwType + " " + subsystem + " not found");
+      return null;
+    }
+  }
+
+  /**
    * Returns metrics definitions, searches in individual page definitions
    * @see Storage for definitions detail
    * @param {ClassLabel} _class hw_type
@@ -1529,27 +1526,26 @@ export class MetricsWrapper {
    * @returns {IMetric[]}
    */
   static getMetricsFromPages(_class: ClassKey, hwType: string, subsystem: string): IMetric[] {
-    let metricsArray: IMetric[] = [];
+    return this.pageMetricSourcesOf(_class, hwType, subsystem).map(source => source.definition);
+  }
+
+  static pageMetricSourcesOf(_class: ClassKey, hwType: string, subsystem: string): MetricSource[] {
+    let sources: MetricSource[] = [];
 
     const subsystemDefinition = this.getSubsystemDefinition(_class, hwType, subsystem);
 
-    if (subsystemDefinition && subsystemDefinition['single']) {
-      // for each tab in single page
-      for (const tab in subsystemDefinition['single']) {
-        const tabDefinition = subsystemDefinition['single'][tab];
+    const handleTab = (tab: {
+      label: string;
+      metrics: _Class.IFullMetric[];
+    }) => {
+      // for each metric definition
+      for (const metricIndex in tab['metrics']) {
+        const definition = tab['metrics'][metricIndex];
 
-        if (!tabDefinition) {
-          console.warn("[getMetricsFromPages] error: " + _class + " " + hwType + " " + subsystem + " single tab " + tab + " not found");
-          continue;
-        }
-
-        // for each metric definition
-        for (const metricIndex in tabDefinition['metrics']) {
-          const definition = tabDefinition['metrics'][metricIndex];
-
-          if (definition['metric']) {
-            const metric = definition['metric'];
-            metricsArray.push({
+        if (definition['metric']) {
+          const metric = definition['metric'];
+          sources.push({
+            definition: {
               ...definition,
               metric: metric,
               label: definition['label'],
@@ -1563,7 +1559,7 @@ export class MetricsWrapper {
               shortcut: definition['shortcut'],
               defaultPrefix: definition['defaultPrefix']
                 ? definition['defaultPrefix']
-                : null,
+                : undefined,
               defaultPrecision: definition['defaultPrecision'] !== undefined
                 ? definition['defaultPrecision']
                 : 0,
@@ -1572,12 +1568,59 @@ export class MetricsWrapper {
                 ? definition['metricType']
                 : undefined,
               customGroupLabel: definition['customGroupLabel'] ?? undefined,
-            });
+            },
+            declared: definition,
+            origin: 'page',
+          });
+        }
+      }
+    };
+
+    if (subsystemDefinition && subsystemDefinition['single']) {
+      // for each tab in single page
+      for (const tab in subsystemDefinition['single']) {
+        const tabDefinition = subsystemDefinition['single'][tab];
+
+        if (!tabDefinition) {
+          console.warn("[getMetricsFromPages] error: " + _class + " " + hwType + " " + subsystem + " single tab " + tab + " not found");
+          continue;
+        }
+
+        // tab defined
+        if (tabDefinition['metrics']) {
+          handleTab(tabDefinition);
+        }
+
+        // subtab defined
+        if (tabDefinition['subTabs']) {
+          for (const subTab in tabDefinition['subTabs']) {
+            const subTabDefinition = tabDefinition['subTabs'][subTab];
+            if (subTabDefinition['metrics']) {
+              handleTab(subTabDefinition);
+            }
           }
         }
       }
     }
-    return metricsArray;
+    return sources;
+  }
+
+  /**
+   * Returns the class-level definition of a metric (e.g. `San.metrics`), independent of hw type and subsystem.
+   * Storage, SAN and LAN define the shared metrics there. Used as a fallback when the hw type/subsystem
+   * doesn't register the metric itself (e.g. totals pages aggregating several hw types).
+   * @returns {Partial<IMetric>} or undefined if the class has no such metric
+   */
+  static getClassMetric(_class: ClassKey, metric: string): Partial<IMetric> | undefined {
+    const definition = this.getFullClassDefinition(_class)?.['metrics']?.[metric];
+    if (!definition) {
+      return undefined;
+    }
+    return {
+      ...definition,
+      defaultPrefix: definition['defaultPrefix'] !== undefined ? definition['defaultPrefix'] : null,
+      defaultPrecision: definition['defaultPrecision'] !== undefined ? definition['defaultPrecision'] : 0
+    };
   }
 
   /**
@@ -1615,7 +1658,8 @@ export class MetricsWrapper {
         if (!subsystemDefinition['metrics']) {
           console.warn("[getMetric] not metrics found in " + _class + " " + hwType + " " + subsystem + " " + metric);
         }
-        return subsystemDefinition['metrics'][metric]
+        // optional chaining: a subsystem with no metrics at all should return {}, not throw
+        return subsystemDefinition['metrics']?.[metric]
           ? {
             ...subsystemDefinition['metrics'][metric],
             defaultPrefix: subsystemDefinition['metrics'][metric]['defaultPrefix'] !== undefined
@@ -1830,7 +1874,7 @@ export class MetricsWrapper {
           continue;
         }
 
-        const hasMetric = tab.metrics.find(tabMetric => tabMetric.metric == metric);
+        const hasMetric = tab.metrics?.find(tabMetric => tabMetric.metric == metric);
         if (hasMetric) {
           return tab.label;
         }
@@ -1918,11 +1962,18 @@ export class MetricsWrapper {
     if (subsystemDefinition && subsystemDefinition['configuration']) {
       let keys = Object.keys(subsystemDefinition['configuration'])
         .filter(key => !subsystemDefinition['excluded']?.[exclude]?.includes(key));
-      if (_class === ClassKey.STORAGE) {
-        keys = keys.filter(key => !subsystemDefinition['excluded']?.['global_table']?.includes(key));
-      }
+      //if (_class === ClassKey.STORAGE) {
+      //  keys = keys.filter(key => !subsystemDefinition['excluded']?.['global_table']?.includes(key));
+      //}
       return keys.reduce((obj, key) => {
         obj[key] = subsystemDefinition['configuration'][key];
+
+        // convert metric defaultPrecision to configuration decimal
+        if (obj[key]?.['defaultPrecision'] !== undefined) {
+          obj[key]['decimal'] = obj[key]['defaultPrecision'];
+          obj[key]['defaultPrecision'] = undefined;
+        }
+
         return obj;
       }, {});
     } else {
@@ -1987,6 +2038,10 @@ export class MetricsWrapper {
           // If it's an object with subsystems, check if it contains this subsystem
           if (typeof value === 'object' && value['subsystems']) {
             if (value['subsystems'].includes(subsystem)) {
+              // A topology can opt out of specific hw_types (e.g. SAN-switch topology is
+              // meaningless for Ethernet/iSCSI-only NAS like TrueNAS — ports have no FC WWN).
+              if (Array.isArray(value['excludeHwType']) && hwType && value['excludeHwType'].includes(hwType)) continue;
+              if (Array.isArray(value['includeHwType']) && hwType && !value['includeHwType'].includes(hwType)) continue;
               result[type] = value;
             }
           }
@@ -2061,11 +2116,8 @@ export class MetricsWrapper {
       }
     } else {
       const classDefinition = this.getClassDefinition(_class);
-      const customTableHwTypes = ["datadomain"];
-      for (const hwType of customTableHwTypes) {
-        if (classDefinition[hwType].subsystems[subsystem] && classDefinition[hwType].subsystems[subsystem]['customTables']) {
-          return classDefinition[hwType].subsystems[subsystem]['customTables'];
-        }
+      if (classDefinition[hwType]?.subsystems[subsystem]?.['customTables']) {
+        return classDefinition[hwType].subsystems[subsystem]['customTables'];
       }
     }
     return {};
@@ -2088,6 +2140,22 @@ export class MetricsWrapper {
     }
 
     return [jsonBody, tableDefinitions];
+  }
+
+  static async getCustomTablesData(_class: ClassKey, hwType: string, subsystem: string, item_ids: string[], dataDefinition: CustomTableDataElement): Promise<[CustomTable[], string[]]> {
+    const customTableDefinitions = this.getCustomTableDefinitions(_class, hwType, subsystem);
+    const tableDefinitions = customTableDefinitions[dataDefinition.tablename]?.properties.map(property => {
+      if (dataDefinition?.properties_key?.includes(Object.keys(property)[0])) {
+        return Object.keys(property)[0];
+      }
+    });
+
+    if (!tableDefinitions) {
+      return [[], null];
+    }
+    const jsonBodies = await getDataSource().getRepository(CustomTable).findBy({ item_id: In(item_ids), table_name: dataDefinition.tablename });
+
+    return [jsonBodies.filter(jsonBody => 'table_contents' in jsonBody), tableDefinitions];
   }
 
 

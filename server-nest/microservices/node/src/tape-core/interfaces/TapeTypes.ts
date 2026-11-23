@@ -13,7 +13,8 @@ export enum TapeLibraryType {
   TS3500 = 'ibmts3500',
   TS4300 = 'ibmts4300',
   TS4500 = 'ibmts4500',
-  QUANTUM_SCALAR = 'quantumscalar'
+  QUANTUM_SCALAR = 'quantumscalar',
+  CYBERNETICS_VTL = 'cyberneticsvtl'
 }
 
 /**

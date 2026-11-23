@@ -1,14 +1,15 @@
 import { NotFoundException } from '@nestjs/common';
-import { MenuItem, Newable } from '@xormon/common/menuResponse.dto';
-import { Page, Tab, StartEnd } from '@xormon/common/pageResponse.dto';
+import { MenuItem, Newable } from '@dto/menuResponse.dto';
+import { Page, Tab, StartEnd } from '@dto/pageResponse.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { ItemRelation } from '@xormon/entity/itemRelation.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { ServerGroupItems } from '@xormon/entity/serverGroupItems.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { ItemRelation } from '@entity/itemRelation.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { ServerGroupItems } from '@entity/serverGroupItems.entity';
 import { Request } from 'express';
 import { Not } from 'typeorm';
 import { User } from "../../users/User";
+import { groupedItemId } from "./AbstractMenu";
 import { ConfigurationTable } from "./ConfigurationTable";
 import { Table } from "./Table";
 
@@ -100,6 +101,10 @@ export abstract class DefaultFolder implements FolderDefinition {
 
     setRequest(request: Request) {
         this.request = request;
+    }
+
+    groupedItemId(itemId: string): string {
+        return groupedItemId(itemId, this.group_id);
     }
 }
 

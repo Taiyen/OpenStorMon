@@ -1,19 +1,21 @@
 import { Injectable, OnApplicationShutdown } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { AlertingGroup } from '@xormon/entity/alertingGroup.entity';
-import { PingStatus } from '@xormon/entity/pingStatus.entity';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
+import { AlertingGroup } from '@entity/alertingGroup.entity';
+import { PingStatus } from '@entity/pingStatus.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
 import { In, Repository } from 'typeorm';
 import * as winston from 'winston';
 import { LoggerFactory } from '@xormon/service/log/WinstonLogger';
-import { AlertType } from '@xormon/common/constants/alerting.constants';
-import { OneMinutePingClasses } from '@xormon/common/elements/alert.elements';
+import { AlertType, CustomIp } from '@const/alerting.constants';
+import { OneMinutePingClasses, OneMinutePingSubsystems } from '@xormon/common/elements/alert.elements';
 import { Status } from '@xormon/entity/healthStatus.entity';
 import { filterIpPerSubnet } from '@xormon/service/menu/menu/HealthStatus';
 import { CustomGroupWrapper } from '@xormon/service/custom_group/CustomGroupWrapper';
 import { ItemGroupWrapper } from '@xormon/service/custom_group/ItemGroupWrapper';
 import { Item } from '../configuration/Item';
-import { IMetric, Item as ItemInterface } from '@xormon/common/architecture.dto';
+import { createHash } from "../../util/crypto";
+import { ObjectItem } from "../../entity/objectItem.entity";
+import { IMetric, Item as ItemInterface } from '@dto/architecture.dto';
 
 interface AlertingGroupItems {
     source: string;
@@ -30,6 +32,7 @@ export class PingService implements OnApplicationShutdown {
         @InjectRepository(AlertingGroup) private alertingGroupRepository: Repository<AlertingGroup>,
         @InjectRepository(PingStatus) private pingStatusRepository: Repository<PingStatus>,
         @InjectRepository(ItemProperty) private itemPropertyRepository: Repository<ItemProperty>,
+        @InjectRepository(ObjectItem) private objectItemsRepository: Repository<ObjectItem>,
     ) {
         this.pingLogger = LoggerFactory('pingstatus');
     }
@@ -60,13 +63,35 @@ export class PingService implements OnApplicationShutdown {
         };
     }
 
-    private async getAlertingGroupsLight(alertType: AlertType = AlertType.PERFORMANCE, classes: string[] = undefined): Promise<AlertingGroup[]> {
-        return this.alertingGroupRepository.find({
-            where: {
-                class: classes ? In(classes) : undefined,
+    private async getAlertingGroupsLight(alertType: AlertType = AlertType.PERFORMANCE, classes: string[] = undefined, subsystems: string[] = undefined): Promise<AlertingGroup[]> {
+        const whereClauses = [];
+        if (classes) {
+            whereClauses.push({
+                class: In(classes),
                 alertType: alertType,
                 disabled: false
-            },
+            });
+        }
+        if (subsystems) {
+            whereClauses.push({
+                subsystem: In(subsystems),
+                alertType: alertType,
+                disabled: false
+            });
+        }
+        if (whereClauses.length === 0) {
+            return this.alertingGroupRepository.find({
+                where: {
+                    alertType: alertType,
+                    disabled: false
+                },
+                relations: {
+                    alerts: true
+                }
+            });
+        }
+        return this.alertingGroupRepository.find({
+            where: whereClauses,
             relations: {
                 alerts: true
             }
@@ -112,16 +137,94 @@ export class PingService implements OnApplicationShutdown {
         let alertingGroups: AlertingGroup[] = [];
         if (new Date().getMinutes() % 5 !== 0) {
             // Not interested in the whole alerting group table until necessary
-            alertingGroups = await this.getAlertingGroupsLight(AlertType.PING, OneMinutePingClasses);
+            alertingGroups = await this.getAlertingGroupsLight(AlertType.PING, OneMinutePingClasses, OneMinutePingSubsystems);
             alertingGroups = alertingGroups.filter(ag => ag.alerts.length > 0 && ag.alerts[0].repeat < 5);
         } else {
             alertingGroups = await this.getAlertingGroupsLight(AlertType.PING);
         }
+
         if (alertingGroups.length === 0) {
             return;
         }
-        let ipAddresses: ItemProperty[] = await this.getIPsForAlertGroup(alertingGroups);
 
+        let flteredAgs = {
+            ping: [],
+            customIps: []
+        };
+        for (const ag of alertingGroups) {
+            if (ag.hw_type === 'customip') {
+                flteredAgs.customIps.push(ag);
+            } else {
+                flteredAgs.ping.push(ag);
+            }
+        }
+        let ipAddresses: ItemProperty[] = [];
+        for (const ag of flteredAgs.customIps) {
+            ipAddresses.push(...PingService.ipsToItemProperties([ag]));
+            await this.saveCustomIpDevices(ag);
+        }
+
+        if (flteredAgs.ping.length > 0) {
+            ipAddresses.push(...await this.getIPsForAlertGroup(flteredAgs.ping));
+        }
+
+        await this.pingIps(ipAddresses);
+    }
+
+    static customIpItemId(customIp: CustomIp): string {
+        return createHash('md5').update(customIp.name + customIp.ip).digest('hex');
+    }
+
+    private async saveCustomIpDevices(alertingGroup: AlertingGroup): Promise<void> {
+        if (!alertingGroup.custom_ips || alertingGroup.custom_ips.length === 0) {
+            return;
+        }
+
+        const devices: ObjectItem[] = alertingGroup.custom_ips.map(customIp => {
+            return {
+                item_id: PingService.customIpItemId(customIp),
+                label: customIp.name,
+                object_id: alertingGroup.hw_type,
+                hw_type: alertingGroup.hw_type,
+                subsystem: alertingGroup.hw_type, // intentionally the same as hw_type
+            };
+        });
+
+        await this.objectItemsRepository.save(devices);
+
+        const itemGroupId = await ItemGroupWrapper.saveItemGroup(
+            { item_ids: devices.map(device => device.item_id) },
+            alertingGroup.item_group_id ?? undefined
+        );
+
+        if (itemGroupId !== alertingGroup.item_group_id) {
+            await this.alertingGroupRepository.update(
+                { alerting_group_id: alertingGroup.alerting_group_id },
+                { item_group_id: itemGroupId }
+            );
+            alertingGroup.item_group_id = itemGroupId;
+        }
+    }
+
+    static ipsToItemProperties(alertingGroups: AlertingGroup[]): ItemProperty[] {
+        let itemProperties: ItemProperty[] = [];
+        for (const ag of alertingGroups) {
+            ag.custom_ips.forEach(ip => {
+                let itemProperty = {
+                    item_id: PingService.customIpItemId(ip),
+                    property_value: ip.ip,
+                    label: ip.name,
+                    property_name: "ip_address",
+                    hw_type: ag.hw_type,
+                    subsystem: ag.subsystem,
+                };
+                itemProperties.push(itemProperty);
+            });
+        }
+        return itemProperties;
+    }
+
+    async pingIps(ipAddresses) {
         const bundleSize = 40;
         const startTime = new Date().toISOString();
         let statusesToSave = [];
@@ -155,7 +258,7 @@ export class PingService implements OnApplicationShutdown {
                             try {
                                 pings.push(new Promise((resolve, reject) => {
                                     execFile('ping', ['-c', '3', '-W', '1', ip]).on('close', function (exitCode: number) {
-                                        resolve({ item_id: itemToTest.item_id, ip: ip, return_code: exitCode });
+                                        resolve({ item_id: itemToTest.item_id, ip: ip, label: itemToTest.label, return_code: exitCode });
                                     });
                                 }));
                             } catch (e) {
@@ -176,7 +279,7 @@ export class PingService implements OnApplicationShutdown {
                             item_id: ping.item_id,
                             ip_address: ping.ip,
                             status: Status.OK,
-                            updatedAt: new Date()
+                            label: ping.label,
                         };
                         if (ping.return_code === 0) {
                             status.status = Status.OK;
@@ -189,14 +292,31 @@ export class PingService implements OnApplicationShutdown {
                 });
                 this.pingLogger.info(`${startTime} END of collection`);
                 try {
-                    await this.pingStatusRepository.save(bundledStatusesToSave);
-                    this.pingLogger.info(`${startTime} END of a bundle with OK:${bundledStatusesToSave.filter(status => status.status == Status.OK).length} ERROR: ${bundledStatusesToSave.filter(status => status.status == Status.ERROR).length} TOTAL:${bundledStatusesToSave.length}`);
+                    const changed = await this.saveChangedStatuses(bundledStatusesToSave);
+                    this.pingLogger.info(`${startTime} END of a bundle with OK:${bundledStatusesToSave.filter(status => status.status == Status.OK).length} ERROR: ${bundledStatusesToSave.filter(status => status.status == Status.ERROR).length} TOTAL:${bundledStatusesToSave.length} CHANGED:${changed}`);
                 } catch (e) {
                     this.pingLogger.error(`${startTime} ERROR: ${e}`);
                 }
             }
         }
         this.pingLogger.info(`${startTime} END Pings`);
+    }
+
+    private async saveChangedStatuses(statuses: PingStatus[]): Promise<number> {
+        const uniqueStatuses = [...new Map(statuses.map(status => [`${status.item_id}|${status.ip_address}`, status])).values()];
+        if (uniqueStatuses.length === 0) {
+            return 0;
+        }
+
+        const result = await this.pingStatusRepository
+            .createQueryBuilder()
+            .insert()
+            .values(uniqueStatuses)
+            .orUpdate(['status'], ['item_id', 'ip_address'], { skipUpdateIfNoValuesChanged: true })
+            .returning(['item_id'])
+            .execute();
+
+        return result.raw?.length ?? 0;
     }
 
     getBundle(items: any[], index: number, multiplier: number): any[] {

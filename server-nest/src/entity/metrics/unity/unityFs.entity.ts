@@ -14,6 +14,9 @@ export const unityFs = createSchema({
     write: {},
     capacity_used: {},
     capacity_total: {},
+    resp_t: {},
+    resp_t_r: {},
+    resp_t_w: {},
   },
-  tmpColumns: { avg: [0, 7] },
+  tmpColumns: { avg: [3, 7] },
 });

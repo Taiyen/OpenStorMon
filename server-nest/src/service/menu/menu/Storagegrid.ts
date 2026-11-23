@@ -1,18 +1,18 @@
-import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE, UNIT_PREFIX } from "@xormon/common/constants/pageResponse.constants";
-import { MenuFolder, MenuItem, MenuLink } from "@xormon/common/menuResponse.dto";
-import { ChartType, FourGraphBox, Metric, MetricAggregate, Page, Tab } from '@xormon/common/pageResponse.dto';
+import { CHART_TYPE, METRIC_AGGREGATE } from "@const/pageResponse.constants";
+import { MenuFolder, MenuItem, MenuLink } from "@dto/menuResponse.dto";
+import { Page, Tab } from '@dto/pageResponse.dto';
 import { getDataSource } from "@xormon/config/dataSource";
-import { ItemRelation } from "@xormon/entity/itemRelation.entity";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
+import { ItemRelation } from "@entity/itemRelation.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
 import { Color } from "@const/color.constants";
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { ClassKey } from '@xormon/common/constants/class.constants';
-import { MetricsWrapper } from "@xormon/service/metrics/MetricsWrapper";
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
 import { CapacityTable } from "./CapacityTable";
 import * as Menu from './Menu';
 import { StorDeviceFolder, StorRootFolder } from "./Stor";
 import { CapacityTableBuilder } from "./CapacityTableBuilder";
 import { AbstractPage } from "./AbstractMenu";
+import { TabFactory } from "./TabFactory";
 
 export class StoragegridFolder {
     hwType: string = HwTypeKey.STORAGEGRID;
@@ -356,298 +356,67 @@ export class StoragegridSiteFolder extends StoragegridFolder {
 
       let title = site.label;
 
-      let tabs: Tab[] = [];
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'site', [site.item_id]);
 
-      tabs.push({
-        title: 'Capacity',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new StoragegridMetrics.Metric('site', 'capacity_used')
-                .getGraph(CHART_TYPE.area, true, 0, Color.metric.data.capacity.used, METRIC_AGGREGATE.sum),
-              new StoragegridMetrics.Metric('site', 'capacity_free')
-                .getGraph(CHART_TYPE.area, true, 1, Color.metric.data.capacity.free, METRIC_AGGREGATE.sum),
-              new StoragegridMetrics.Metric('site', 'capacity_total')
-                .getGraph(CHART_TYPE.line, false, 2, Color.metric.data.capacity.total, METRIC_AGGREGATE.sum),
-            ],
-            uuids: [site.item_id],
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Capacity', [
+        { metric: 'capacity_used', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.data.capacity.used, aggregate: METRIC_AGGREGATE.sum },
+        { metric: 'capacity_free', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.data.capacity.free, aggregate: METRIC_AGGREGATE.sum },
+        { metric: 'capacity_total', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.data.capacity.total, aggregate: METRIC_AGGREGATE.sum },
+      ]);
 
-      tabs.push({
-        title: 'Metadata Capacity',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new StoragegridMetrics.Metric('site', 'metadata_capacity_used')
-                .getGraph(CHART_TYPE.area, true, 0, Color.metric.data.capacity.used, METRIC_AGGREGATE.sum),
-              new StoragegridMetrics.Metric('site', 'metadata_capacity_free')
-                .getGraph(CHART_TYPE.area, true, 1, Color.metric.data.capacity.free, METRIC_AGGREGATE.sum),
-              new StoragegridMetrics.Metric('site', 'metadata_capacity_total')
-                .getGraph(CHART_TYPE.line, false, 2, Color.metric.data.capacity.total, METRIC_AGGREGATE.sum),
-            ],
-            uuids: [site.item_id],
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Metadata Capacity', [
+        { metric: 'metadata_capacity_used', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.data.capacity.used, aggregate: METRIC_AGGREGATE.sum },
+        { metric: 'metadata_capacity_free', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.data.capacity.free, aggregate: METRIC_AGGREGATE.sum },
+        { metric: 'metadata_capacity_total', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.data.capacity.total, aggregate: METRIC_AGGREGATE.sum },
+      ]);
 
-      tabs.push({
-        title: 'CPU %',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'cpu_busy').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [site.item_id],
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('CPU %', { metric: 'cpu_busy', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'Memory %',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'memory_used_percent').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [site.item_id],
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Memory %', { metric: 'memory_used_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'LAN In',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'network_rx').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [site.item_id],
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('LAN In', { metric: 'network_rx', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'LAN Out',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'network_tx').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [site.item_id],
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('LAN Out', { metric: 'network_tx', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'S3 Ingest',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 's3_ingested').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [site.item_id],
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('S3 Ingest', { metric: 's3_ingested', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'S3 Retrieve',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 's3_retrieved').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [site.item_id],
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('S3 Retrieve', { metric: 's3_retrieved', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'S3 Successful',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 's3_ops_successful').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [site.item_id],
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('S3 Successful', { metric: 's3_ops_successful', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'S3 Failed',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 's3_ops_failed').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [site.item_id],
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('S3 Failed', { metric: 's3_ops_failed', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'S3 Unauthorized',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 's3_ops_unauthorized').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [site.item_id],
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('S3 Unauthorized', { metric: 's3_ops_unauthorized', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'Swift Ingest',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'swift_ingested').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [site.item_id],
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Swift Ingest', { metric: 'swift_ingested', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'Swift Retrieve',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'swift_retrieved').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [site.item_id],
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Swift Retrieve', { metric: 'swift_retrieved', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'Swift Successful',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'swift_ops_successful').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [site.item_id],
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Swift Successful', { metric: 'swift_ops_successful', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'Swift Failed',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'swift_ops_failed').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [site.item_id],
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Swift Failed', { metric: 'swift_ops_failed', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'Swift Unauthorized',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'swift_ops_unauthorized').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [site.item_id],
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Swift Unauthorized', { metric: 'swift_ops_unauthorized', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'ILM Queue All',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'ilm_queue_all').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [site.item_id],
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('ILM Queue All', { metric: 'ilm_queue_all', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'ILM Queue Client',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'ilm_queue_client').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [site.item_id],
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('ILM Queue Client', { metric: 'ilm_queue_client', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'ILM Queue Background',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'ilm_queue_background').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [site.item_id],
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('ILM Queue Background', { metric: 'ilm_queue_background', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'ILM Eval Rate',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'ilm_queue_eval_rate').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [site.item_id],
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('ILM Eval Rate', { metric: 'ilm_queue_eval_rate', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'ILM Scan Rate',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'ilm_scan_rate').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [site.item_id],
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('ILM Scan Rate', { metric: 'ilm_scan_rate', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'LB In',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'lb_rx').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [site.item_id],
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('LB In', { metric: 'lb_rx', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'LB Out',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'lb_tx').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [site.item_id],
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('LB Out', { metric: 'lb_tx', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'LB request rate',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'lb_request_rate').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [site.item_id],
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('LB request rate', { metric: 'lb_request_rate', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'LB error rate',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'lb_error_rate').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [site.item_id],
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('LB error rate', { metric: 'lb_error_rate', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      this.page = new Page(title, tabs);
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
   }
@@ -673,21 +442,11 @@ export class StoragegridSiteFolder extends StoragegridFolder {
 
       let title = 'Node Cpu';
 
-      let tabs: Tab[] = [];
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'node', nodeIds);
 
-      tabs.push({
-        title: 'CPU %',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'cpu_busy').getGraph(CHART_TYPE.line, false)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('CPU %', { metric: 'cpu_busy', type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
 
-      this.page = new Page(title, tabs);
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
   }
@@ -713,79 +472,25 @@ export class StoragegridSiteFolder extends StoragegridFolder {
 
       let title = 'Node Capacity';
 
-      let tabs: Tab[] = [];
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'node', nodeIds);
 
-      tabs.push({
-        title: 'Capacity',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new StoragegridMetrics.Metric('node', 'capacity_used')
-                .getGraph(CHART_TYPE.area, true, 0, Color.metric.data.capacity.used, METRIC_AGGREGATE.sum),
-              new StoragegridMetrics.Metric('node', 'capacity_free')
-                .getGraph(CHART_TYPE.area, true, 1, Color.metric.data.capacity.free, METRIC_AGGREGATE.sum),
-            ],
-            uuids: nodeIds,
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Capacity', [
+        { metric: 'capacity_used', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.data.capacity.used, aggregate: METRIC_AGGREGATE.sum },
+        { metric: 'capacity_free', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.data.capacity.free, aggregate: METRIC_AGGREGATE.sum },
+      ]);
 
-      tabs.push({
-        title: 'Used',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'capacity_used').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Used', { metric: 'capacity_used', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Metadata Capacity',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new StoragegridMetrics.Metric('node', 'metadata_capacity_used')
-                .getGraph(CHART_TYPE.area, true, 0, Color.metric.data.capacity.used, METRIC_AGGREGATE.sum),
-              new StoragegridMetrics.Metric('node', 'metadata_capacity_free')
-                .getGraph(CHART_TYPE.area, true, 1, Color.metric.data.capacity.free, METRIC_AGGREGATE.sum),
-            ],
-            uuids: nodeIds,
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Metadata Capacity', [
+        { metric: 'metadata_capacity_used', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.data.capacity.used, aggregate: METRIC_AGGREGATE.sum },
+        { metric: 'metadata_capacity_free', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.data.capacity.free, aggregate: METRIC_AGGREGATE.sum },
+      ]);
 
-      tabs.push({
-        title: 'Metadata Used',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'metadata_capacity_used').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Metadata Used', { metric: 'metadata_capacity_used', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Data Used',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'user_data_used').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Data Used', { metric: 'user_data_used', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      this.page = new Page(title, tabs);
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
   }
@@ -811,22 +516,11 @@ export class StoragegridSiteFolder extends StoragegridFolder {
 
       let title = 'Node Memory';
 
-      let tabs: Tab[] = [];
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'node', nodeIds);
 
-      tabs.push({
-        title: 'Memory %',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'memory_used_percent').getGraph(CHART_TYPE.line, false)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Memory %', { metric: 'memory_used_percent', type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
 
-
-      this.page = new Page(title, tabs);
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
   }
@@ -852,81 +546,21 @@ export class StoragegridSiteFolder extends StoragegridFolder {
 
       let title = 'Node Network';
 
-      let tabs: Tab[] = [];
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'node', nodeIds);
 
-      tabs.push({
-        title: 'Total',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'network_rate').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Total', { metric: 'network_rate', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'In',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'network_rx').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('In', { metric: 'network_rx', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Out',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'network_tx').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Out', { metric: 'network_tx', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Error',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'error_rate').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Error', { metric: 'error_rate', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Error Out',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'read_error').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Error Out', { metric: 'read_error', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Error In',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'write_error').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Error In', { metric: 'write_error', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      this.page = new Page(title, tabs);
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
   }
@@ -952,82 +586,21 @@ export class StoragegridSiteFolder extends StoragegridFolder {
 
       let title = 'Node S3';
 
-      let tabs: Tab[] = [];
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'node', nodeIds);
 
-      tabs.push({
-        title: 'Total',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 's3_total').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Total', { metric: 's3_total', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Ingest',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 's3_ingested').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Ingest', { metric: 's3_ingested', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Retrieve',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 's3_retrieved').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Retrieve', { metric: 's3_retrieved', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Successful',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 's3_ops_successful').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Successful', { metric: 's3_ops_successful', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Failed',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 's3_ops_failed').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Failed', { metric: 's3_ops_failed', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Unauthorized',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 's3_ops_unauthorized').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Unauthorized', { metric: 's3_ops_unauthorized', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-
-      this.page = new Page(title, tabs);
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
   }
@@ -1054,82 +627,21 @@ export class StoragegridSiteFolder extends StoragegridFolder {
 
       let title = 'Node Swift';
 
-      let tabs: Tab[] = [];
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'node', nodeIds);
 
-      tabs.push({
-        title: 'Total',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'swift_total').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Total', { metric: 'swift_total', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Ingest',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'swift_ingested').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Ingest', { metric: 'swift_ingested', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Retrieve',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'swift_retrieved').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Retrieve', { metric: 'swift_retrieved', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Successful',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'swift_ops_successful').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Successful', { metric: 'swift_ops_successful', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Failed',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'swift_ops_failed').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Failed', { metric: 'swift_ops_failed', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Unauthorized',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'swift_ops_unauthorized').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Unauthorized', { metric: 'swift_ops_unauthorized', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-
-      this.page = new Page(title, tabs);
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
   }
@@ -1156,70 +668,19 @@ export class StoragegridSiteFolder extends StoragegridFolder {
 
       let title = 'Node Ilm';
 
-      let tabs: Tab[] = [];
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'node', nodeIds);
 
-      tabs.push({
-        title: 'Queue All',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'ilm_queue_all').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Queue All', { metric: 'ilm_queue_all', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Queue Client',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'ilm_queue_client').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Queue Client', { metric: 'ilm_queue_client', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Queue Background',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'ilm_queue_background').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Queue Background', { metric: 'ilm_queue_background', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Eval Rate',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'ilm_queue_eval_rate').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Eval Rate', { metric: 'ilm_queue_eval_rate', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Scan Rate',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'ilm_scan_rate').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Scan Rate', { metric: 'ilm_scan_rate', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-
-      this.page = new Page(title, tabs);
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
   }
@@ -1246,70 +707,19 @@ export class StoragegridSiteFolder extends StoragegridFolder {
 
       let title = 'Node Load balancer';
 
-      let tabs: Tab[] = [];
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'node', nodeIds);
 
-      tabs.push({
-        title: 'Total',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'lb_total').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Total', { metric: 'lb_total', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'In',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'lb_rx').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('In', { metric: 'lb_rx', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Out',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'lb_tx').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Out', { metric: 'lb_tx', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Request Rate',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'lb_request_rate').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Request Rate', { metric: 'lb_request_rate', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Error Rate',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'lb_error_rate').getGraph(CHART_TYPE.area, true)],
-            uuids: nodeIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Error Rate', { metric: 'lb_error_rate', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-
-      this.page = new Page(title, tabs);
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
   }
@@ -1326,390 +736,85 @@ export class StoragegridSiteFolder extends StoragegridFolder {
 
       let title = node.label;
 
-      let tabs: Tab[] = [];
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'node', [node.item_id]);
 
-      tabs.push({
-        title: 'Capacity',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new StoragegridMetrics.Metric('node', 'capacity_used')
-                .getGraph(CHART_TYPE.area, true, 0, Color.metric.data.capacity.used),
-              new StoragegridMetrics.Metric('node', 'capacity_free')
-                .getGraph(CHART_TYPE.area, true, 1, Color.metric.data.capacity.free),
-              new StoragegridMetrics.Metric('node', 'capacity_total')
-                .getGraph(CHART_TYPE.line, false, 2, Color.metric.data.capacity.total),
-            ],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Capacity', [
+        { metric: 'capacity_used', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.data.capacity.used },
+        { metric: 'capacity_free', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.data.capacity.free },
+        { metric: 'capacity_total', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.data.capacity.total },
+      ]);
 
-      tabs.push({
-        title: 'Metadata Capacity',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new StoragegridMetrics.Metric('node', 'metadata_capacity_used')
-                .getGraph(CHART_TYPE.area, true, 0, Color.metric.data.capacity.used),
-              new StoragegridMetrics.Metric('node', 'metadata_capacity_free')
-                .getGraph(CHART_TYPE.area, true, 1, Color.metric.data.capacity.free),
-              new StoragegridMetrics.Metric('node', 'metadata_capacity_total')
-                .getGraph(CHART_TYPE.line, false, 2, Color.metric.data.capacity.total),
-            ],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Metadata Capacity', [
+        { metric: 'metadata_capacity_used', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.data.capacity.used },
+        { metric: 'metadata_capacity_free', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.data.capacity.free },
+        { metric: 'metadata_capacity_total', type: CHART_TYPE.line, stacked: false, order: 2, color: Color.metric.data.capacity.total },
+      ]);
 
-      tabs.push({
-        title: 'CPU %',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'cpu_busy').getGraph(CHART_TYPE.line, false)],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('CPU %', { metric: 'cpu_busy', type: CHART_TYPE.line, stacked: false });
 
-      tabs.push({
-        title: 'CPU Detail',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new StoragegridMetrics.Metric('node', 'cpu_system')
-                .getGraph(CHART_TYPE.area, true, 0, Color.linux.metric.cpu.sys),
-              new StoragegridMetrics.Metric('node', 'cpu_user')
-                .getGraph(CHART_TYPE.area, true, 1, Color.linux.metric.cpu.usr),
-              new StoragegridMetrics.Metric('node', 'cpu_wait')
-                .getGraph(CHART_TYPE.area, true, 2, Color.linux.metric.cpu.wait),
-              new StoragegridMetrics.Metric('node', 'cpu_steal')
-                .getGraph(CHART_TYPE.area, true, 3, Color.linux.metric.cpu.steal),
-              new StoragegridMetrics.Metric('node', 'cpu_softirq')
-                .getGraph(CHART_TYPE.area, true, 4, Color.linux.metric.cpu.softirq),
-              new StoragegridMetrics.Metric('node', 'cpu_nice')
-                .getGraph(CHART_TYPE.area, true, 5, Color.linux.metric.cpu.nice),
-            ],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('CPU Detail', [
+        { metric: 'cpu_system', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.linux.metric.cpu.sys },
+        { metric: 'cpu_user', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.linux.metric.cpu.usr },
+        { metric: 'cpu_wait', type: CHART_TYPE.area, stacked: true, order: 2, color: Color.linux.metric.cpu.wait },
+        { metric: 'cpu_steal', type: CHART_TYPE.area, stacked: true, order: 3, color: Color.linux.metric.cpu.steal },
+        { metric: 'cpu_softirq', type: CHART_TYPE.area, stacked: true, order: 4, color: Color.linux.metric.cpu.softirq },
+        { metric: 'cpu_nice', type: CHART_TYPE.area, stacked: true, order: 5, color: Color.linux.metric.cpu.nice },
+      ]);
 
-      tabs.push({
-        title: 'Memory %',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'memory_used_percent').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Memory %', { metric: 'memory_used_percent', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'Memory',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new StoragegridMetrics.Metric('node', 'memory_used')
-                .getGraph(CHART_TYPE.area, true, 0, Color.metric.memory.used),
-              new StoragegridMetrics.Metric('node', 'memory_free')
-                .getGraph(CHART_TYPE.area, true, 1, Color.metric.memory.free),
-            ],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Memory', [
+        { metric: 'memory_used', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.memory.used },
+        { metric: 'memory_free', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.memory.free },
+      ]);
 
-      tabs.push({
-        title: 'LAN In',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'network_rx').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('LAN In', { metric: 'network_rx', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'LAN Out',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'network_tx').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('LAN Out', { metric: 'network_tx', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'LAN In err',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'read_error').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('LAN In err', { metric: 'read_error', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'LAN Out err',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'write_error').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('LAN Out err', { metric: 'write_error', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'S3 Ingest',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 's3_ingested').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('S3 Ingest', { metric: 's3_ingested', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'S3 Retrieve',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 's3_retrieved').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('S3 Retrieve', { metric: 's3_retrieved', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'S3 Successful',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 's3_ops_successful').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('S3 Successful', { metric: 's3_ops_successful', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'S3 Failed',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 's3_ops_failed').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('S3 Failed', { metric: 's3_ops_failed', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'S3 Unauthorized',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 's3_ops_unauthorized').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('S3 Unauthorized', { metric: 's3_ops_unauthorized', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'Swift Ingest',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'swift_ingested').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Swift Ingest', { metric: 'swift_ingested', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'Swift Retrieve',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'swift_retrieved').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Swift Retrieve', { metric: 'swift_retrieved', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'Swift Successful',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'swift_ops_successful').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Swift Successful', { metric: 'swift_ops_successful', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'Swift Failed',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'swift_ops_failed').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Swift Failed', { metric: 'swift_ops_failed', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'Swift Unauthorized',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'swift_ops_unauthorized').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Swift Unauthorized', { metric: 'swift_ops_unauthorized', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'ILM queue all',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'ilm_queue_all').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('ILM queue all', { metric: 'ilm_queue_all', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'ILM queue client',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'ilm_queue_client').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('ILM queue client', { metric: 'ilm_queue_client', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'ILM queue background',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'ilm_queue_background').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('ILM queue background', { metric: 'ilm_queue_background', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'ILM eval rate',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'ilm_queue_eval_rate').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('ILM eval rate', { metric: 'ilm_queue_eval_rate', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'ILM scan rate',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'ilm_scan_rate').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('ILM scan rate', { metric: 'ilm_scan_rate', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'LB In',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'lb_rx').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('LB In', { metric: 'lb_rx', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'LB Out',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'lb_tx').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('LB Out', { metric: 'lb_tx', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'LB request rate',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'lb_request_rate').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('LB request rate', { metric: 'lb_request_rate', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'LB error rate',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('node', 'lb_error_rate').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [node.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('LB error rate', { metric: 'lb_error_rate', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-
-      this.page = new Page(title, tabs);
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
 
@@ -1739,45 +844,15 @@ export class StoragegridSiteFolder extends StoragegridFolder {
 
       let title = 'Drive Io';
 
-      let tabs: Tab[] = [];
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'drive', driveIds);
 
-      tabs.push({
-        title: 'Total',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('drive', 'io_rate').getGraph(CHART_TYPE.area, true)],
-            uuids: driveIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Total', { metric: 'io_rate', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Read',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('drive', 'read_io').getGraph(CHART_TYPE.area, true)],
-            uuids: driveIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Read', { metric: 'read_io', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Write',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('drive', 'write_io').getGraph(CHART_TYPE.area, true)],
-            uuids: driveIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Write', { metric: 'write_io', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      this.page = new Page(title, tabs);
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
   }
@@ -1803,45 +878,15 @@ export class StoragegridSiteFolder extends StoragegridFolder {
 
       let title = 'Drive Data';
 
-      let tabs: Tab[] = [];
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'drive', driveIds);
 
-      tabs.push({
-        title: 'Total',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('drive', 'data_rate').getGraph(CHART_TYPE.area, true)],
-            uuids: driveIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Total', { metric: 'data_rate', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Read',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('drive', 'read').getGraph(CHART_TYPE.area, true)],
-            uuids: driveIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Read', { metric: 'read', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Write',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('drive', 'write').getGraph(CHART_TYPE.area, true)],
-            uuids: driveIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Write', { metric: 'write', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      this.page = new Page(title, tabs);
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
   }
@@ -1867,33 +912,13 @@ export class StoragegridSiteFolder extends StoragegridFolder {
 
       let title = 'Drive Latency';
 
-      let tabs: Tab[] = [];
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'drive', driveIds);
 
-      tabs.push({
-        title: 'Read',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('drive', 'resp_t_r').getGraph(CHART_TYPE.line, false)],
-            uuids: driveIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Read', { metric: 'resp_t_r', type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Write',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('drive', 'resp_t_w').getGraph(CHART_TYPE.line, false)],
-            uuids: driveIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Write', { metric: 'resp_t_w', type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
 
-      this.page = new Page(title, tabs);
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
   }
@@ -1919,45 +944,15 @@ export class StoragegridSiteFolder extends StoragegridFolder {
 
       let title = 'Port Data';
 
-      let tabs: Tab[] = [];
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'port', portIds);
 
-      tabs.push({
-        title: 'Total',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('port', 'data_rate').getGraph(CHART_TYPE.area, true)],
-            uuids: portIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Total', { metric: 'data_rate', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Read',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('port', 'read').getGraph(CHART_TYPE.area, true)],
-            uuids: portIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Read', { metric: 'read', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Write',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('port', 'write').getGraph(CHART_TYPE.area, true)],
-            uuids: portIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Write', { metric: 'write', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      this.page = new Page(title, tabs);
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
   }
@@ -1983,45 +978,15 @@ export class StoragegridSiteFolder extends StoragegridFolder {
 
       let title = 'Port Error';
 
-      let tabs: Tab[] = [];
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'port', portIds);
 
-      tabs.push({
-        title: 'Total',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('port', 'error_rate').getGraph(CHART_TYPE.area, true)],
-            uuids: portIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Total', { metric: 'error_rate', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Read',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('port', 'read_error').getGraph(CHART_TYPE.area, true)],
-            uuids: portIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Read', { metric: 'read_error', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Write',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('port', 'write_error').getGraph(CHART_TYPE.area, true)],
-            uuids: portIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Write', { metric: 'write_error', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      this.page = new Page(title, tabs);
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
   }
@@ -2047,45 +1012,15 @@ export class StoragegridSiteFolder extends StoragegridFolder {
 
       let title = 'Port Drop';
 
-      let tabs: Tab[] = [];
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'port', portIds);
 
-      tabs.push({
-        title: 'Total',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('port', 'drop_rate').getGraph(CHART_TYPE.area, true)],
-            uuids: portIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Total', { metric: 'drop_rate', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Read',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('port', 'read_drop').getGraph(CHART_TYPE.area, true)],
-            uuids: portIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Read', { metric: 'read_drop', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Write',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('port', 'write_drop').getGraph(CHART_TYPE.area, true)],
-            uuids: portIds,
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Write', { metric: 'write_drop', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      this.page = new Page(title, tabs);
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
   }
@@ -2102,82 +1037,21 @@ export class StoragegridSiteFolder extends StoragegridFolder {
 
       let title = drive.label;
 
-      let tabs: Tab[] = [];
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'drive', [drive.item_id]);
 
-      tabs.push({
-        title: 'IO Read',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('drive', 'read_io').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [drive.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('IO Read', { metric: 'read_io', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'IO Write',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('drive', 'write_io').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [drive.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('IO Write', { metric: 'write_io', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'Read',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('drive', 'read').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [drive.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Read', { metric: 'read', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'Write',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('drive', 'write').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [drive.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Write', { metric: 'write', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'Latency Read',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('drive', 'resp_t_r').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [drive.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Latency Read', { metric: 'resp_t_r', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'Latency Write',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('drive', 'resp_t_w').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [drive.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Latency Write', { metric: 'resp_t_w', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-
-      this.page = new Page(title, tabs);
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
 
@@ -2199,81 +1073,21 @@ export class StoragegridSiteFolder extends StoragegridFolder {
 
       let title = port.label;
 
-      let tabs: Tab[] = [];
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'port', [port.item_id]);
 
-      tabs.push({
-        title: 'Read',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('port', 'read').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [port.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Read', { metric: 'read', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'Write',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('port', 'write').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [port.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Write', { metric: 'write', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'Read error',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('port', 'read_error').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [port.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Read error', { metric: 'read_error', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'Write error',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('port', 'write_error').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [port.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Write error', { metric: 'write_error', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'Read drop',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('port', 'read_drop').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [port.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Read drop', { metric: 'read_drop', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      tabs.push({
-        title: 'Write drop',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('port', 'write_drop').getGraph(CHART_TYPE.line, false, 0, Color.metric.primary)],
-            uuids: [port.item_id],
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Write drop', { metric: 'write_drop', type: CHART_TYPE.line, stacked: false, order: 0, color: Color.metric.primary });
 
-      this.page = new Page(title, tabs);
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
 
@@ -2293,8 +1107,6 @@ export class StoragegridSiteFolder extends StoragegridFolder {
     async getPage() {
       let title = this.title;
 
-      let tabs: Tab[] = [];
-
       const sites = await this.objectItemsRepository.find({
         relations: {
           parents: true
@@ -2307,19 +1119,11 @@ export class StoragegridSiteFolder extends StoragegridFolder {
         }
       })
 
-      tabs.push({
-        title: 'CPU %',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'cpu_busy').getGraph(CHART_TYPE.line, false)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'site', sites.map(item => item.item_id));
 
-      this.page = new Page(title, tabs);
+      tabFactory.addTab('CPU %', { metric: 'cpu_busy', type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
+
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
   }
@@ -2330,8 +1134,6 @@ export class StoragegridSiteFolder extends StoragegridFolder {
     async getPage() {
       let title = this.title;
 
-      let tabs: Tab[] = [];
-
       const sites = await this.objectItemsRepository.find({
         relations: {
           parents: true
@@ -2344,77 +1146,25 @@ export class StoragegridSiteFolder extends StoragegridFolder {
         }
       })
 
-      tabs.push({
-        title: 'Capacity',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new StoragegridMetrics.Metric('site', 'capacity_used')
-                .getGraph(CHART_TYPE.area, true, 0, Color.metric.data.capacity.used, METRIC_AGGREGATE.sum),
-              new StoragegridMetrics.Metric('site', 'capacity_free')
-                .getGraph(CHART_TYPE.area, true, 1, Color.metric.data.capacity.free, METRIC_AGGREGATE.sum),
-            ],
-            uuids: sites.map(item => item.item_id),
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'site', sites.map(item => item.item_id));
 
-      tabs.push({
-        title: 'Used',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'capacity_used').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Capacity', [
+        { metric: 'capacity_used', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.data.capacity.used, aggregate: METRIC_AGGREGATE.sum },
+        { metric: 'capacity_free', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.data.capacity.free, aggregate: METRIC_AGGREGATE.sum },
+      ]);
 
-      tabs.push({
-        title: 'Metadata Capacity',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new StoragegridMetrics.Metric('site', 'metadata_capacity_used')
-                .getGraph(CHART_TYPE.area, true, 0, Color.metric.data.capacity.used, METRIC_AGGREGATE.sum),
-              new StoragegridMetrics.Metric('site', 'metadata_capacity_free')
-                .getGraph(CHART_TYPE.area, true, 1, Color.metric.data.capacity.free, METRIC_AGGREGATE.sum),
-            ],
-            uuids: sites.map(item => item.item_id),
-            aggregated: false,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Used', { metric: 'capacity_used', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Metadata Used',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'metadata_capacity_used').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Metadata Capacity', [
+        { metric: 'metadata_capacity_used', type: CHART_TYPE.area, stacked: true, order: 0, color: Color.metric.data.capacity.used, aggregate: METRIC_AGGREGATE.sum },
+        { metric: 'metadata_capacity_free', type: CHART_TYPE.area, stacked: true, order: 1, color: Color.metric.data.capacity.free, aggregate: METRIC_AGGREGATE.sum },
+      ]);
 
-      tabs.push({
-        title: 'Data Used',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'user_data_used').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Metadata Used', { metric: 'metadata_capacity_used', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      this.page = new Page(title, tabs);
+      tabFactory.addTab('Data Used', { metric: 'user_data_used', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
+
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
   }
@@ -2425,8 +1175,6 @@ export class StoragegridSiteFolder extends StoragegridFolder {
     async getPage() {
       let title = this.title;
 
-      let tabs: Tab[] = [];
-
       const sites = await this.objectItemsRepository.find({
         relations: {
           parents: true
@@ -2439,19 +1187,11 @@ export class StoragegridSiteFolder extends StoragegridFolder {
         }
       })
 
-      tabs.push({
-        title: 'Memory %',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'memory_used_percent').getGraph(CHART_TYPE.line, false)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'site', sites.map(item => item.item_id));
 
-      this.page = new Page(title, tabs);
+      tabFactory.addTab('Memory %', { metric: 'memory_used_percent', type: CHART_TYPE.line, stacked: false }, { setAggregated: true });
+
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
 
@@ -2460,21 +1200,8 @@ export class StoragegridSiteFolder extends StoragegridFolder {
   export class StoragegridNetworkPage extends StoragegridSiteTotalPage {
     title: string = 'Network';
 
-
-    // constructor(itemId: string) {
-    //   super();
-    //   this.itemId = itemId;
-    // }
-
-    // constructor(itemId: string) {
-    //   super();
-    //   this.itemId = itemId;
-    // }
-
     async getPage() {
       let title = this.title;
-
-      let tabs: Tab[] = [];
 
       const sites = await this.objectItemsRepository.find({
         relations: {
@@ -2488,43 +1215,15 @@ export class StoragegridSiteFolder extends StoragegridFolder {
         }
       })
 
-      tabs.push({
-        title: 'Total',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'network_rate').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'site', sites.map(item => item.item_id));
 
-      tabs.push({
-        title: 'In',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'network_rx').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Total', { metric: 'network_rate', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Out',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'network_tx').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('In', { metric: 'network_rx', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      this.page = new Page(title, tabs);
+      tabFactory.addTab('Out', { metric: 'network_tx', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
+
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
 
@@ -2536,8 +1235,6 @@ export class StoragegridSiteFolder extends StoragegridFolder {
     async getPage() {
       let title = this.title;
 
-      let tabs: Tab[] = [];
-
       const sites = await this.objectItemsRepository.find({
         relations: {
           parents: true
@@ -2550,79 +1247,21 @@ export class StoragegridSiteFolder extends StoragegridFolder {
         }
       })
 
-      tabs.push({
-        title: 'Total',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 's3_total').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'site', sites.map(item => item.item_id));
 
-      tabs.push({
-        title: 'Ingest',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 's3_ingested').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Total', { metric: 's3_total', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Retrieve',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 's3_retrieved').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Ingest', { metric: 's3_ingested', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Successful',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 's3_ops_successful').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Retrieve', { metric: 's3_retrieved', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Failed',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 's3_ops_failed').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Successful', { metric: 's3_ops_successful', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Unauthorized',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 's3_ops_unauthorized').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Failed', { metric: 's3_ops_failed', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      this.page = new Page(title, tabs);
+      tabFactory.addTab('Unauthorized', { metric: 's3_ops_unauthorized', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
+
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
 
@@ -2634,8 +1273,6 @@ export class StoragegridSiteFolder extends StoragegridFolder {
     async getPage() {
       let title = this.title;
 
-      let tabs: Tab[] = [];
-
       const sites = await this.objectItemsRepository.find({
         relations: {
           parents: true
@@ -2648,79 +1285,21 @@ export class StoragegridSiteFolder extends StoragegridFolder {
         }
       })
 
-      tabs.push({
-        title: 'Total',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'swift_total').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'site', sites.map(item => item.item_id));
 
-      tabs.push({
-        title: 'Ingest',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'swift_ingested').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Total', { metric: 'swift_total', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Retrieve',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'swift_retrieved').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Ingest', { metric: 'swift_ingested', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Successful',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'swift_ops_successful').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Retrieve', { metric: 'swift_retrieved', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Failed',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'swift_ops_failed').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Successful', { metric: 'swift_ops_successful', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Unauthorized',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'swift_ops_unauthorized').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Failed', { metric: 'swift_ops_failed', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      this.page = new Page(title, tabs);
+      tabFactory.addTab('Unauthorized', { metric: 'swift_ops_unauthorized', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
+
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
 
@@ -2732,8 +1311,6 @@ export class StoragegridSiteFolder extends StoragegridFolder {
     async getPage() {
       let title = this.title;
 
-      let tabs: Tab[] = [];
-
       const sites = await this.objectItemsRepository.find({
         relations: {
           parents: true
@@ -2746,67 +1323,19 @@ export class StoragegridSiteFolder extends StoragegridFolder {
         }
       })
 
-      tabs.push({
-        title: 'Queue All',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'ilm_queue_all').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'site', sites.map(item => item.item_id));
 
-      tabs.push({
-        title: 'Queue Client',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'ilm_queue_client').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Queue All', { metric: 'ilm_queue_all', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Queue Background',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'ilm_queue_background').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Queue Client', { metric: 'ilm_queue_client', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Eval Rate',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'ilm_queue_eval_rate').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Queue Background', { metric: 'ilm_queue_background', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Scan Rate',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'ilm_scan_rate').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Eval Rate', { metric: 'ilm_queue_eval_rate', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      this.page = new Page(title, tabs);
+      tabFactory.addTab('Scan Rate', { metric: 'ilm_scan_rate', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
+
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
 
@@ -2818,8 +1347,6 @@ export class StoragegridSiteFolder extends StoragegridFolder {
     async getPage() {
       let title = this.title;
 
-      let tabs: Tab[] = [];
-
       const sites = await this.objectItemsRepository.find({
         relations: {
           parents: true
@@ -2832,67 +1359,19 @@ export class StoragegridSiteFolder extends StoragegridFolder {
         }
       })
 
-      tabs.push({
-        title: 'Total',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'lb_total').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      const tabFactory = new TabFactory(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, 'site', sites.map(item => item.item_id));
 
-      tabs.push({
-        title: 'In',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'lb_rx').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Total', { metric: 'lb_total', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Out',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'lb_tx').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('In', { metric: 'lb_rx', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Request Rate',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'lb_request_rate').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Out', { metric: 'lb_tx', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      tabs.push({
-        title: 'Error Rate',
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [new StoragegridMetrics.Metric('site', 'lb_error_rate').getGraph(CHART_TYPE.area, true)],
-            uuids: sites.map(item => item.item_id),
-            aggregated: true,
-          } as FourGraphBox,
-        ],
-      });
+      tabFactory.addTab('Request Rate', { metric: 'lb_request_rate', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
 
-      this.page = new Page(title, tabs);
+      tabFactory.addTab('Error Rate', { metric: 'lb_error_rate', type: CHART_TYPE.area, stacked: true }, { setAggregated: true });
+
+      this.page = new Page(title, tabFactory.getTabs());
       return this.page;
     }
 
@@ -2926,32 +1405,4 @@ export class StoragegridSiteFolder extends StoragegridFolder {
       this.page = new Page("Capacity", tabs);
       return this.page;
     }
-  }
-
-  export class StoragegridMetrics {
-    static Metric = class extends Metric {
-      constructor(subsystem: string, metric: string) {
-        super();
-        this.metric = metric;
-        const definition = MetricsWrapper.getMetric(ClassKey.STORAGE, HwTypeKey.STORAGEGRID, subsystem, metric);
-        if (definition) {
-          Object.assign(this, definition);
-        }
-      }
-      // getGraph(type: ChartType, stacked?: boolean, order?: number) {
-      //   this.type = type;
-      //   this.stacked = stacked ? stacked : false;
-      //   this.order = order ? order : 0;
-      //   return this;
-      // }
-
-      getGraph(type: ChartType, stacked?: boolean, order?: number, color?: string, aggregate?: MetricAggregate) {
-        this.type = type;
-        this.stacked = stacked ? stacked : false;
-        this.order = order ? order : 0;
-        this.color = color ? color : undefined;
-        this.aggregate = aggregate ? aggregate : undefined;
-        return this;
-      }
-    };
   }

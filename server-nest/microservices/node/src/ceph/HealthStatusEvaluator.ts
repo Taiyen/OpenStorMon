@@ -165,20 +165,17 @@ function mapLegacyHsMetric(baseName: string, value: number): Status {
   if (baseName.startsWith('ceph_osd_flag_')) {
     return value === 1 ? STATUS.WARNING : STATUS.OK;
   }
-  if (baseName === 'ceph_mgr_module_status') {
-    if (value === 2) {
-      return STATUS.OK;
-    }
-    if (value === 0) {
-      return STATUS.WARNING;
-    }
+  // MGR metrics are informational config/role state, not faults:
+  // - module_status: 0=disabled, 1=enabled, 2=auto-enabled
+  // - module_can_run: dependency flag (noise when module is disabled)
+  // - mgr_status: 0=standby, 1=active
+  // Real problems come via ceph_health_detail / baseline checks.
+  if (
+    baseName === 'ceph_mgr_module_status' ||
+    baseName === 'ceph_mgr_module_can_run' ||
+    baseName === 'ceph_mgr_status'
+  ) {
     return STATUS.OK;
-  }
-  if (baseName === 'ceph_mgr_module_can_run') {
-    return value === 0 ? STATUS.WARNING : STATUS.OK;
-  }
-  if (baseName === 'ceph_mgr_status') {
-    return value === 0 ? STATUS.WARNING : STATUS.OK;
   }
   return value === 2 ? STATUS.CRITICAL : STATUS.OK;
 }
@@ -205,6 +202,7 @@ export function evaluateHealthStatus(
   }
 
   const hsConfig = HS_CONFIG.healthStatus;
+  const renameMap = hsConfig.renameMap as Record<string, string> | undefined;
 
   for (const metric of metrics) {
     const baseName = baseMetricName(metric.name);
@@ -260,14 +258,13 @@ export function evaluateHealthStatus(
     }
 
     if (hsConfig.metricPattern.test(metric.name)) {
-      const displayName = hsConfig.renameMap?.[baseName];
+      const displayName = renameMap?.[baseName];
       if (!displayName) {
         continue;
       }
-      const entryStatus = mapLegacyHsMetric(baseName, metric.value);
       overview[displayName] = {
         name: displayName,
-        status: entryStatus,
+        status: mapLegacyHsMetric(baseName, metric.value),
         countsTowardAlert: false,
       };
     }

@@ -1,4 +1,4 @@
-import { Tab, Box } from '@xormon/common/pageResponse.dto';
+import { Tab, Box } from '@dto/pageResponse.dto';
 import { AbstractTapeLibraryPage } from '../../base/AbstractTapeLibraryPage';
 import { CartridgeType, CartridgeTypeConfig } from './AbstractCartridgesFolder';
 import { TapeLibraryCartridgesBasePage } from '../../base/TapeLibraryCartridgesBasePage';

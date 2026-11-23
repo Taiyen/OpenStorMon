@@ -10,7 +10,7 @@ import { Log } from 'src/service/log.service';
 import { postApi } from 'src/util/apiCalls';
 import { useAppGlobStore } from "../../appGlobalStore";
 import { BoxPart } from "../BoxPart";
-import { GridColumn, KTC, getAddColProps } from './utils';
+import { BoxColumn, KTC, getAddColProps } from './utils';
 
 const TableHeaderGroupPart: FC<BoxPart<TableHeaderGroupBoxDTO & { export?: Export; }>> = ({ box }) => {
   const [columns, data] = useGroupHeaderTable(box);
@@ -32,14 +32,14 @@ const TableHeaderGroupPart: FC<BoxPart<TableHeaderGroupBoxDTO & { export?: Expor
   />;
 };
 
-interface GridColumnGroup extends GridColumn {
+interface BoxColumnGroup extends BoxColumn {
   magnitude?: number;
   order: number;
 }
 
-const useGroupHeaderTable = ({ header, rows, contentRequest, ...rest }: TableHeaderGroupBoxDTO): [GridColumnGroup[], KTC[]] => {
+const useGroupHeaderTable = ({ header, rows, contentRequest, ...rest }: TableHeaderGroupBoxDTO): [BoxColumnGroup[], KTC[]] => {
   const [data, setData] = useState<KTC[]>([]);
-  const [gridColumns, setGridColumns] = useState<GridColumnGroup[]>([]);
+  const [tableColumns, setTableColumns] = useState<BoxColumnGroup[]>([]);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const syncBox = useAppGlobStore(state => state.syncBoxCtx);
   const interval = syncBox?.interval;
@@ -50,11 +50,11 @@ const useGroupHeaderTable = ({ header, rows, contentRequest, ...rest }: TableHea
 
   useEffect(() => {
     const data: KTC[] = [];
-    const gridColumns: GridColumnGroup[] = [];
+    const tableColumns: BoxColumnGroup[] = [];
 
     function buildData(rows: TableCell[][]) {
       rows.forEach((tca, index) => data.push({ key: index, data: tca, rendered: {} }));
-      gridColumns.length = 0;
+      tableColumns.length = 0;
       let filterAbleHeader = [...header];
       for (const grp of rest.groups) {
         const { shortcut, group, id, prefix, unit, multiplier } = grp;
@@ -64,13 +64,13 @@ const useGroupHeaderTable = ({ header, rows, contentRequest, ...rest }: TableHea
         if (!headerOfGroup?.length) continue;
         const itemBase = { value: group, shortcut, unit };
         const { magnitude, label } = getAddColProps(prefix ? { ...itemBase, prefix, multiplier } : { ...itemBase, rows, order: headerOfGroup[0].order });
-        const newGroup: GridColumnGroup = { groupId, groupTitle: label, items: [], magnitude: magnitude, order: Math.min(...headerOfGroup.map(h => h.order)) };
+        const newGroup: BoxColumnGroup = { groupId, groupTitle: label, items: [], magnitude: magnitude, order: Math.min(...headerOfGroup.map(h => h.order)) };
         headerOfGroup.forEach(header => processColumn({ ...header, ...grp }, { rows, inGroup: true, data, header, newGroup }));
-        gridColumns.push(newGroup);
+        tableColumns.push(newGroup);
       }
 
       filterAbleHeader.reverse().forEach(col => {
-        const newGroup: GridColumnGroup = { items: [], order: col.order };
+        const newGroup: BoxColumnGroup = { items: [], order: col.order };
         const { shortcut, unit, multiplier, defaultPrefix, wrappedValue } = col;
         const prefix = col.prefix ? col.prefix : defaultPrefix;
         const itemBase = { value: col.value.split(" [")[0], shortcut, unit, wrappedValue };
@@ -80,10 +80,10 @@ const useGroupHeaderTable = ({ header, rows, contentRequest, ...rest }: TableHea
           newGroup.magnitude = magnitude || undefined;
         }
         processColumn({ ...col, trim: col.trimLength ? col.trim : false }, { rows, inGroup: true, data, header: col, newGroup });
-        gridColumns.unshift(newGroup);
+        tableColumns.unshift(newGroup);
       });
-      gridColumns.sort((a, b) => a.order - b.order);
-      setGridColumns(gridColumns);
+      tableColumns.sort((a, b) => a.order - b.order);
+      setTableColumns(tableColumns);
       setData(data);
     }
 
@@ -192,7 +192,7 @@ const useGroupHeaderTable = ({ header, rows, contentRequest, ...rest }: TableHea
   }, [rows, contentRequest]);
 
 
-  return [gridColumns, data];
+  return [tableColumns, data];
 };
 
 // returns array where each index don`t contain given type and filtered array
@@ -214,7 +214,7 @@ const removeTypeFrom = (groupType: string, header: TableGroupHeader[]): [TableGr
 interface IProcessColumn {
   data: KTC[];
   header: TableGroupHeader;
-  newGroup: GridColumnGroup;
+  newGroup: BoxColumnGroup;
   rows: TableCell[][];
   inGroup: boolean;
 }

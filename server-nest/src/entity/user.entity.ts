@@ -5,6 +5,7 @@ import { Ldap } from './ldap.entity';
 import { CustomGroup } from './customGroup.entity';
 import { CustomGroupFolder } from './customGroupFolder.entity';
 import { Export } from './export.entity';
+import { OtelDestination } from './otelDestination.entity';
 import { Dashboard } from './dashboard.entity';
 import { DashboardFolder } from './dashboardFolder.entity';
 import { UserApiKey } from './userApiKey.entity';
@@ -21,6 +22,7 @@ import { LLMHistory } from './llmHistory.entity';
 import { GroupFolder } from './groupFolder.entity';
 import { UserPasswordHistory } from './userPasswordHistory.entity';
 import { DashboardCustomGraph } from "./dashboardCustomGraph.entity";
+import { UserLdapGroup } from './userLdapGroup.entity';
 
 export interface UserConfiguration {
   top?: number;
@@ -28,6 +30,7 @@ export interface UserConfiguration {
   decimalSeparator?: string;
   csvSeparator?: string;
   showReleaseNotes?: boolean;
+  hideGroupedItems?: boolean;
 }
 
 /*
@@ -158,6 +161,9 @@ export class User {
   @OneToMany(() => Export, (exporter) => exporter.created_by)
   created_exports: Export[];
 
+  @OneToMany(() => OtelDestination, (destination) => destination.created_by)
+  created_otel_destinations: OtelDestination[];
+
   @OneToMany(() => Report, (report) => report.created_by)
   created_reports: Report[];
 
@@ -205,4 +211,7 @@ export class User {
 
   @OneToMany(() => DashboardCustomGraph, (customGraph) => customGraph.created_by)
   custom_graphs?: DashboardCustomGraph[];
+
+  @OneToMany(() => UserLdapGroup, (userLdapGroup) => userLdapGroup._user)
+  ldap_groups?: UserLdapGroup[];
 }

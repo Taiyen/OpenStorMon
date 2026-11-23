@@ -1,27 +1,27 @@
 import { HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { getRepositoryToken, InjectRepository } from '@nestjs/typeorm';
-import { AlertActivity, AlertGroup, AlertGroupFullAlert, AlertGroupWithActiveItems, AlertingIntegration, AlertingIntegrationTest, AlertItem, AlertStatus, AlertWithAlertItems, AnomalyCheckBody, CreateAlertGroupDTO, CreateAnomalyAlertGroupDTO, CreatePingAlertGroupDTO, CreatePredictiveAlertGroupDTO, GetAlert, GetFullAlert, SaveAlertingIntegration } from '@xormon/common/alerting.dto';
-import { IMetric, Item } from '@xormon/common/architecture.dto';
-import { CreateMailGroupDTO, MailGroup } from '@xormon/common/mailGroup.dto';
-import { SaveZabbixAlertIntegrations, SaveZabbixIntegration, ZabbixIntegration as ZabbixIntegrationDTO } from '@xormon/common/zabbix.dto';
+import { AlertActivity, AlertGroup, AlertGroupFullAlert, AlertGroupWithActiveItems, AlertingIntegration, AlertingIntegrationTest, AlertItem, AlertStatus, AlertWithAlertItems, AnomalyCheckBody, CreateAlertGroupDTO, CreateAnomalyAlertGroupDTO, CreatePingAlertGroupDTO, CreatePredictiveAlertGroupDTO, GetAlert, GetFullAlert, SaveAlertingIntegration } from '@dto/alerting.dto';
+import { IMetric, Item } from '@dto/architecture.dto';
+import { CreateMailGroupDTO, MailGroup } from '@dto/mailGroup.dto';
+import { SaveZabbixAlertIntegrations, SaveZabbixIntegration, ZabbixIntegration as ZabbixIntegrationDTO } from '@dto/zabbix.dto';
 import { getDataSource } from '@xormon/config/dataSource';
-import { AlertingGroup } from '@xormon/entity/alertingGroup.entity';
-import { AlertingHwEmail } from '@xormon/entity/alertingHwEmail.entity';
-import { HwType } from '@xormon/entity/hwType.entity';
-import { MailGroup as MailGroupEntity } from '@xormon/entity/mailGroup.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { User } from '@xormon/entity/user.entity';
+import { AlertingGroup } from '@entity/alertingGroup.entity';
+import { AlertingHwEmail } from '@entity/alertingHwEmail.entity';
+import { HwType } from '@entity/hwType.entity';
+import { MailGroup as MailGroupEntity } from '@entity/mailGroup.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { User } from '@entity/user.entity';
 import { And, Any, Between, In, IsNull, LessThan, MoreThan, Not, Or, Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import { CustomGroupWrapper } from '../custom_group/CustomGroupWrapper';
 import { ItemGroupWrapper } from '../custom_group/ItemGroupWrapper';
 import { License } from '@xormon/config/License';
 import { XormonException } from '@xormon/exception/xormon.exception';
-import { CreateDeviceGroupHwAlertingBody, DeviceGroup, UpdateDeviceGroupHwAlertingBody } from '@xormon/common/deviceGroupHwAlerting.dto';
-import { HwEventDeviceGroup } from '@xormon/entity/deviceGroupHwAlerting.entity';
-import { ItemGroup } from '@xormon/entity/itemGroup.entity';
-import { ItemGroup as ItemGroupData, ItemGroupWithLabels } from "@xormon/common/customGroup.dto";
-import { HostCfg } from '@xormon/entity/hostcfg.entity';
+import { CreateDeviceGroupHwAlertingBody, DeviceGroup, UpdateDeviceGroupHwAlertingBody } from '@dto/deviceGroupHwAlerting.dto';
+import { HwEventDeviceGroup } from '@entity/deviceGroupHwAlerting.entity';
+import { ItemGroup } from '@entity/itemGroup.entity';
+import { ItemGroup as ItemGroupData, ItemGroupWithLabels } from "@dto/customGroup.dto";
+import { HostCfg } from '@entity/hostcfg.entity';
 import { addRootParent, findRootSubsystem, findStatusSubsystemsPerHwtype, ObjectItemToArchItem } from '../metrics/Definitions';
 import { RequestBuilder, RequestMethod, RequestResponse } from '@xormon/request/request.builder';
 import { Item as ItemClass } from "@xormon/service/configuration/Item";
@@ -31,31 +31,31 @@ interface UpdateDeviceGroup {
   device_group: DeviceGroup;
 }
 import { LoggerFactory } from '../log/WinstonLogger';
-import { AlertingHistory } from '@xormon/entity/alertingHistory.entity';
-import { AlertingIntegrationAlert } from '@xormon/entity/alertingIntegrationAlert.entity';
-import { ZabbixIntegrationAlert } from '@xormon/entity/zabbixIntegrationAlert.entity';
-import { HwEventDeviceGroupIntegration } from '@xormon/entity/deviceGroupHwAlertingIntegration.entity';
-import { CustomGroup } from '@xormon/entity/customGroup.entity';
-import { Alerting } from '@xormon/entity/alerting.entity';
-import { HealthStatusHistory } from '@xormon/entity/healthStatusHistory.entity';
-import { HwEventsHistory, HwEventTrigger } from '@xormon/common/healthStatus.dto';
+import { AlertingHistory } from '@entity/alertingHistory.entity';
+import { AlertingIntegrationAlert } from '@entity/alertingIntegrationAlert.entity';
+import { ZabbixIntegrationAlert } from '@entity/zabbixIntegrationAlert.entity';
+import { HwEventDeviceGroupIntegration } from '@entity/deviceGroupHwAlertingIntegration.entity';
+import { CustomGroup } from '@entity/customGroup.entity';
+import { Alerting } from '@entity/alerting.entity';
+import { HealthStatusHistory } from '@entity/healthStatusHistory.entity';
+import { HwEventsHistory, HwEventTrigger } from '@dto/healthStatus.dto';
 import { URL } from '../menu/menu/URL';
 import { AlertHandler } from './alert.handler';
 import { PingService } from './ping.service';
-import { OneMinutePingClasses, pingMetric } from '@xormon/common/elements/alert.elements';
+import { OneMinutePingClasses, OneMinutePingSubsystems, pingMetric } from '@xormon/common/elements/alert.elements';
 import { HealthStatus, Status, StatusType } from '@xormon/entity/healthStatus.entity';
 import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { ALERTING_FREE_LIMIT, AlertType } from '@xormon/common/constants/alerting.constants';
+import { ALERTING_DATA_DELAY_S, ALERTING_FREE_LIMIT, AlertType } from '@xormon/common/constants/alerting.constants';
 import { Settings } from '../configuration/Settings';
 import { IntegrationSender } from '@xormon/tasks-server/healthStatus.task';
 import { MailService } from '@xormon/mail/mail.service';
 import { ServiceNowHandler } from './serviceNow.handler';
 import { SnmpHandler } from './snmp.handler';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { AlertingHistoryItem } from '@xormon/entity/alertingHistoryItem.entity';
-import { AgentMapping } from '@xormon/entity/agentMapping.entity';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { AlertingHistoryItem } from '@entity/alertingHistoryItem.entity';
+import { AgentMapping } from '@entity/agentMapping.entity';
 import { PROTO } from "../../common/hostcfgs/hostcfgData.types";
-import { ZabbixIntegration } from '@xormon/entity/zabbixIntegration.entity';
+import { ZabbixIntegration } from '@entity/zabbixIntegration.entity';
 import { ZabbixHandler } from './zabbix.handler';
 import { HwEventDeviceGroupZabbixIntegration } from "../../entity/deviceGroupHwAlertingZabbixIntegration.entity";
 
@@ -125,7 +125,7 @@ export class AlertingService {
     return update.affected === 1 ? true : false;
   }
 
-  async getAlertingGroups(userId: number, groupIds: number[], alertType: AlertType = AlertType.PERFORMANCE): Promise<AlertingGroup[]> {
+  async getAlertingGroups(userId: number, groupIds: number[], alertType?: AlertType): Promise<AlertingGroup[]> {
     return this.alertingGroupRepository.find({
       relations: {
         alerts: {
@@ -156,10 +156,10 @@ export class AlertingService {
       }, where: [{
         alertType: alertType,
         user_id: userId,
-        group_id: IsNull()
+        group_id: IsNull(),
       }, {
         alertType: alertType,
-        group_id: In(groupIds)
+        group_id: In(groupIds),
       }]
     });
   }
@@ -245,6 +245,7 @@ export class AlertingService {
           group_id: alertGroup.group_id ? alertGroup.group_id : null,
           alertType: alertType,
           excludeSubnets: alertGroup?.excludeSubnets,
+          custom_ips: alertGroup?.custom_ips,
         }]);
 
         const savedAlerts = await transactionalEntityManager.getRepository(Alerting).save(alertGroup.alerts.map(alert => {
@@ -326,6 +327,24 @@ export class AlertingService {
     });
 
     return groups;
+  }
+
+  async getAuthorizedAlertingGroup(alerting_group_id: string, user_id: number, group_ids: number[]): Promise<AlertingGroup> {
+    const group = await this.alertingGroupRepository.findOne({
+      where: [{
+        alerting_group_id: alerting_group_id,
+        user_id: user_id,
+      }, {
+        alerting_group_id: alerting_group_id,
+        group_id: In(group_ids)
+      }]
+    });
+
+    if (!group) {
+      throw new NotFoundException(new XormonException('Alerting group not found', HttpStatus.NOT_FOUND));
+    }
+
+    return group;
   }
 
   async getAlertsByAlertGroupId(alerting_group_id: string, user_id: number, group_ids: number[]): Promise<Alerting[]> {
@@ -518,21 +537,22 @@ export class AlertingService {
       throw new NotFoundException(new XormonException('Alert not found', HttpStatus.NOT_FOUND));
     }
     const defaultRepeat = await this.getDefaultRepeat();
-
     const isTriggered = this.isAlertTriggered(alert, defaultRepeat);
     let i = 0;
     if (isTriggered) {
       const items = Array<AlertItem>(alert?.alerting_launches?.length);
-      const triggeredTsInMs = alert.triggered * 1000;
+      const activeSince = Date.now() - (ALERTING_DATA_DELAY_S + (alert.repeat || defaultRepeat) * 60) * 1000;
 
       for (const launch of alert?.alerting_launches) {
+        // launches are kept after they stop firing, so each object is judged by its own last firing
+        const launchedAt = launch.last_triggered_at?.getTime() + ALERTING_DATA_DELAY_S * 1000;
         items[i++] = ({
           item_id: launch.item_id,
           label: launch?._item?.label,
           metric: alert.metric,
           level: alert.level,
-          triggered: launch.last_triggered_at.getTime(),
-          isActive: triggeredTsInMs >= new Date().getTime() - alert.repeat * 60 * 1000,
+          triggered: launchedAt,
+          isActive: launchedAt >= activeSince,
           value: launch.value,
           alerting_id: alert.alerting_id,
           alerting_group_id: alert.alerting_group_id
@@ -555,7 +575,7 @@ export class AlertingService {
   }
 
   isAlertTriggered(alert: Alerting, defaultRepeat: number): boolean {
-    return alert.triggered && (alert.triggered + (alert.repeat ? alert.repeat * 60 : defaultRepeat * 60)) > (Date.now() / 1000);
+    return alert.triggered && (alert.triggered + (alert.repeat ? alert.repeat * 60 : defaultRepeat * 60)) > (Date.now() / 1000 - ALERTING_DATA_DELAY_S);
   }
 
   async getLabel(item_id: string) {
@@ -1138,12 +1158,13 @@ export class AlertingService {
         hw_type: customGroup ? customGroup.hw_type : alertGroup.hw_type,
         subsystem: customGroup ? customGroup.subsystem : alertGroup.subsystem,
         excludeSubnets: alertGroup.excludeSubnets,
+        custom_ips: alertGroup.custom_ips,
         alerts: alertGroup.alerts.map(alert => {
           return {
             alerting_group_id: alert.alerting_group_id,
             alerting_id: alert.alerting_id,
             triggered: alert.triggered,
-            metric: alert.metric == "ping_status" ? { ...pingMetric, minInterval: OneMinutePingClasses.includes(alertGroup.class) ? 1 : 5 }
+            metric: alert.metric == "ping_status" ? { ...pingMetric, minInterval: (OneMinutePingClasses.includes(alertGroup.class) || OneMinutePingSubsystems.includes(alertGroup.subsystem)) ? 1 : 5 }
               : metricsMapping[alertGroup.alerting_group_id].find(metric => metric.metric === alert.metric)
                 ? metricsMapping[alertGroup.alerting_group_id].find(metric => metric.metric === alert.metric)
                 : {
@@ -1868,6 +1889,20 @@ export class AlertingService {
     });
   }
 
+  async getAlertingHistoryItemsByIds(ids: string[]): Promise<AlertingHistoryItem[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+    return this.alertingHistoryItemRepository.find({
+      where: { alerting_history_id: In(ids) },
+      relations: {
+        _item: {
+          hw_type_entity: true,
+        },
+      },
+    });
+  }
+
   async mapAgentAlertingHistoryItemsUrls(items: Item[]): Promise<Item[]> {
     if (items.length) {
       const agents = await this.agentMappingRepository.find(
@@ -1894,11 +1929,11 @@ export class AlertingService {
 
   async getAlertingActivity(user_id: number, groups: number[] = []): Promise<AlertActivity[]> {
     const activity: AlertActivity[] = [];
-    const ags = await this.getAlertingGroups(user_id, groups, undefined);
+    const ags = (await this.getAlertingGroups(user_id, groups, undefined)).filter(ag => ag.disabled === false);
     for (const ag of ags) {
       let activeAg: AlertGroupWithActiveItems;
       try {
-        activeAg = await this.getAlertingGroupWithActiveItems(ag.alerting_group_id, user_id, []);
+        activeAg = await this.getAlertingGroupWithActiveItems(ag.alerting_group_id, user_id, groups);
       } catch (e) {
         continue;
       }
@@ -1917,7 +1952,7 @@ export class AlertingService {
           }
         })));
 
-      const metricDefinitions = await ItemClass.getMetrics(itemIds);
+      const metricDefinitions = [...await ItemClass.getMetrics(itemIds), pingMetric];
 
       for (const alert of activeAg.alerts) {
         if (alert.activeItemsCount > 0) {

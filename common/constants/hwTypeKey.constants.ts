@@ -17,7 +17,6 @@ export enum HwTypeKey {
   GPU = 'gpu',
 
   // NOT SUPPORTED VIRTUALIZATION
-  HUAWEI = 'fusioncompute',
   XEN = 'xenserver',
   CLOUDSTACK = 'cloudstack',
 
@@ -26,6 +25,9 @@ export enum HwTypeKey {
   DIDRAC = 'didrac',
   LXCLARITY = 'lxclarity',
   HPEONEVIEW = 'hpeoneview',
+  SUPERMICRO = 'supermicro',
+  CUCSMANAGER = 'cucsmanager',
+  DELLOME = 'dellome',
 
   // Database
   DB2 = 'db2',
@@ -33,7 +35,6 @@ export enum HwTypeKey {
   ORACLEDB = 'oracledb',
   POSTGRES = 'postgres',
   SQLSERVER = 'sqlserver',
-  TIMESCALEDB = 'timescaledb',
 
   // Storage
   _3PAR = '3par',
@@ -57,6 +58,7 @@ export enum HwTypeKey {
   MACROSAN = 'macrosan',
   METRONODE = 'metronode',
   CEPH = 'ceph',
+  CLOUDIAN = 'cloudian',
   DATACORE = 'datacore',
   DS5K = 'ds5k',
   DS8K = 'ds8k',
@@ -65,6 +67,7 @@ export enum HwTypeKey {
   EXAGRID = 'exagrid',
   FALCONSTOR = 'falconstor',
   TRUENAS = 'truenas',
+  TRUENAS_SCALE = 'truenascale',
   HCP = 'hcp',
   HNAS = 'hnas',
   HUS = 'hus',
@@ -107,6 +110,10 @@ export enum HwTypeKey {
   FIREWALLCISCO = 'firewallcisco',
   FORTIGATE = 'fortigate',
   FORTISWITCH = 'fortiswitch',
+  F5LOADBALANCER = 'f5loadbalancer',
+  PALOALTO = 'paloalto',
+  JUNIPER = 'juniper',
+  NETFLOW = 'netflow',
 
   // Container
   KUBERNETES = 'kubernetes',
@@ -133,6 +140,7 @@ export enum HwTypeKey {
   IBMTS4300 = 'ibmts4300',
   IBMTS4500 = 'ibmts4500',
   QUANTUMSCALAR = 'quantumscalar',
+  CYBERNETICSVTL = 'cyberneticsvtl',
 
   // GPU
   //NVIDIA = "nvidia",
@@ -143,4 +151,10 @@ export enum HwTypeKey {
   VTRAK = "vtrak",
   EQUALOGIC = "equalogic",
 
+
+  //outliers
+  TIMESCALEDB = 'timescaledb',
+  CUSTOMIP = "customip",
 }
+
+export const OS_AGENT_HW_TYPES = [HwTypeKey.LINUX, HwTypeKey.WINDOWS, HwTypeKey.AS400, HwTypeKey.SOLARIS];

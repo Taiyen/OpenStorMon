@@ -1,11 +1,12 @@
-import tseslint from "@typescript-eslint/eslint-plugin";
-import tsParser from "@typescript-eslint/parser";
+import { createTypeScriptImportResolver } from "eslint-import-resolver-typescript";
+import importX from "eslint-plugin-import-x";
 import pluginReact from "eslint-plugin-react";
 import reactHooks from "eslint-plugin-react-hooks";
 import { defineConfig } from "eslint/config";
 import globals from "globals";
 import path, { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import tseslint from "typescript-eslint";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -34,7 +35,7 @@ export default defineConfig([
     languageOptions: {
       ecmaVersion: "latest",
       sourceType: "module",
-      parser: tsParser,
+      parser: tseslint.parser,
       globals: {
         ...globals.browser,
         ...globals.node
@@ -46,7 +47,8 @@ export default defineConfig([
       },
     },
     plugins: {
-      "@typescript-eslint": tseslint,
+      "@typescript-eslint": tseslint.plugin,
+      "import-x": importX,
       react: pluginReact,
       "react-hooks": reactHooks,
     },
@@ -57,6 +59,11 @@ export default defineConfig([
       react: {
         version: "detect",
       },
+      // import-x inspects only these extensions for exports; without .ts/.tsx its rules see nothing.
+      "import-x/extensions": [".ts", ".tsx", ".js", ".jsx", ".mjs"],
+      "import-x/parsers": { "@typescript-eslint/parser": [".ts", ".tsx"] },
+      // Resolves the tsconfig path aliases (@dto, src/…).
+      "import-x/resolver-next": [createTypeScriptImportResolver({ project: path.join(__dirname, "tsconfig.json") })],
     },
     rules: {
       // TypeScript rules from both configs
@@ -72,7 +79,6 @@ export default defineConfig([
         }],
       }],
       "@typescript-eslint/prefer-for-of": "error",
-      "@typescript-eslint/prefer-function-type": "error",
       "@typescript-eslint/prefer-includes": "error",
       "@typescript-eslint/prefer-optional-chain": "error",
       "@typescript-eslint/prefer-promise-reject-errors": "error",
@@ -100,6 +106,10 @@ export default defineConfig([
       // React Hooks rules
       "react-hooks/rules-of-hooks": "error",
       "react-hooks/exhaustive-deps": "warn",
+
+      // Import cycles. Disabled until the existing ones are cleaned up: type-only imports count
+      // unless written as `import type`. Chunk-level cycles are handled by strictExecutionOrder in config.prod.ts.
+      // "import-x/no-cycle": ["warn", { ignoreExternal: true, allowUnsafeDynamicCyclicDependency: true }],
 
       // General rules
       "prefer-const": "warn",

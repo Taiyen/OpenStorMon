@@ -1,0 +1,1704 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:xormon:pyxbot:agent:schema:claim",
+  "title": "Claims - the only carriers of facts in an agent answer",
+  "description": "Two shapes. A ClaimDraft is what the model may propose at the end of a turn through compose_answer: a kind, the refs it is about, the results it rests on and which row or point of them, and nothing else - no numbers, no states, no dates, no labels typed by the model. A Claim is what the composer produced from a draft after its verification rule passed: numbers, states and windows copied from the stored results, labels from the refs, and the sentence composed by code. A draft whose rule fails becomes an unavailable claim with the failed check named, or a question. Every model call is made with tool_choice = required; a model that stops without calling compose_answer yields one unavailable(internal_error) claim 'the model ended without a verified answer' and never free text.",
+  "$defs": {
+    "ClaimKind": {
+      "enum": [
+        "value",
+        "count",
+        "ranking",
+        "comparison",
+        "state",
+        "absence",
+        "none_passed",
+        "forecast",
+        "recommendation",
+        "property",
+        "existence",
+        "relation",
+        "distribution",
+        "unavailable",
+        "question",
+        "doc_answer",
+        "about"
+      ]
+    },
+    "RowSelector": {
+      "type": "object",
+      "description": "Which row or point of a result a draft points at. The composer resolves it; the model never copies the value.",
+      "properties": {
+        "object_ref": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "series_index": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "position": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Row position in the stored order (0-based)."
+        },
+        "pick": {
+          "anyOf": [
+            {
+              "enum": [
+                "max",
+                "min",
+                "avg",
+                "first",
+                "last",
+                "newest",
+                "oldest"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Let the composer pick the row by a rule over the whole result."
+        },
+        "at": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "DraftSubject": {
+      "type": "object",
+      "properties": {
+        "object_refs": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "selection_ref": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/SelectionRefId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "A hint of what the claim is about. The composer reads the subject from the result and its row; refs given here must agree with the result (an object of the claim, the set the result made or was read for), and a hint that does not agree fails the claim's check. Both fields may be left out or null."
+    },
+    "ClaimDraft": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ClaimKind"
+        },
+        "subject": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DraftSubject"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "result_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ResultRefId"
+          }
+        },
+        "measure_ref": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/MeasureRefId"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "const": ""
+            }
+          ],
+          "description": "Hint of the measure; the composer takes the one the result was read for and fails the claim when the hint names another. Left out, null or empty: no hint."
+        },
+        "row": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RowSelector"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "row_b": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RowSelector"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Second side of a comparison or change."
+        },
+        "relation": {
+          "anyOf": [
+            {
+              "enum": [
+                "parent",
+                "child",
+                "ancestor",
+                "connected",
+                "member_of",
+                "contains",
+                "topology_path"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Hint of the relation; the composer reads it from how the result was read (a children read proves child, the nearest level of an ancestry parent and the levels above ancestor, a group or tag membership member_of)."
+        },
+        "property": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Property key for a property claim, from a p_ ref or a capabilities answer; needed only when the read asked several properties."
+        },
+        "column": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "For a value over one row of a read_table or read_capacity_table result: the column it is about (column_N, derived_N, or a capacity role such as free). Left out: the table's only computed column, else its only column."
+        },
+        "derived": {
+          "anyOf": [
+            {
+              "enum": [
+                "ratio",
+                "percent_of",
+                "difference",
+                "sum"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "For one value computed from two values of one object read apart (a value draft): result_refs [the first value's read, the second's] and the operation - ratio: first to second ('read to write ratio'); percent_of: first as % of second ('usage in percent' of a used and a limit value); difference: first minus second ('how much is left'); sum. The composer computes it and says both values; never draft the two values side by side when one of these is asked."
+        },
+        "entity_kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "report",
+                "alert_rule",
+                "custom_group",
+                "tag",
+                "device",
+                "mail_group",
+                "topology_type",
+                "platform",
+                "object",
+                "page"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Hint of what a listing lists; the composer reads it from the result. 'object' and 'device' agree with any listing of objects. 'page' over a topology or list_topology_types result asks for the page where NG itself draws those maps: the composer shows NG's own link from the result, or says that NG has no such page (never a link it made up)."
+        },
+        "question": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "maxLength": 300,
+                  "description": "Wording hint only; the composer writes the question from the template of why."
+                },
+                "options": {
+                  "type": "array",
+                  "maxItems": 8,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 120,
+                        "description": "Hint only; the shown label is composed by code from the ref or the value."
+                      },
+                      "object_ref": {
+                        "anyOf": [
+                          {
+                            "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "selection_ref": {
+                        "anyOf": [
+                          {
+                            "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/SelectionRefId"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "value": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "A non-ref option: a period word, a platform key, a measure ref id."
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false
+                  }
+                },
+                "why": {
+                  "enum": [
+                    "ambiguous_object",
+                    "missing_period",
+                    "missing_measure",
+                    "missing_scope",
+                    "confirm_new_selection",
+                    "choose_platform",
+                    "choose_side",
+                    "near_name",
+                    "other"
+                  ]
+                },
+                "allow_free_text": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "text",
+                "options",
+                "why",
+                "allow_free_text"
+              ],
+              "additionalProperties": false,
+              "description": "The model gives only why, the options as refs or values and whether free text is allowed. The question text comes from the template of why and each label is composed by code from the ref (name · kind · platform · parent) or the value; text is a wording hint the composer may drop."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "doc_hit": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Chunk id from a search_docs answer for a doc_answer draft."
+        },
+        "unavailable_reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "For an unavailable draft: the refusal code the tool returned; free text is not accepted."
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 300,
+          "description": "Wording hint for the composer (e.g. which side the user asked about). Carries no fact; the composer may drop it."
+        },
+        "top_n": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "ranking only: how many rows to list (default: the ordering limit of the result)."
+        }
+      },
+      "required": [
+        "kind",
+        "result_refs"
+      ],
+      "additionalProperties": false,
+      "description": "A draft names only what the stored result cannot know: which result (result_refs), which row or point of it (row), which kind of claim, and a wording hint (note); the composer reads everything else from the result. subject, measure_ref, relation, entity_kind and property are optional hints; one that does not agree with the result makes that one claim unavailable with the failed check named. Each draft is checked on its own: one that lacks what its kind needs becomes one unavailable claim naming it, and the other drafts are composed."
+    },
+    "Verification": {
+      "type": "object",
+      "properties": {
+        "rule": {
+          "type": "string",
+          "description": "The rule id from the specification (R-VALUE, R-ABSENCE, ...)."
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "passed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "rule",
+        "checks",
+        "failed",
+        "passed"
+      ],
+      "additionalProperties": false
+    },
+    "Source": {
+      "type": "object",
+      "properties": {
+        "result_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ResultRefId"
+          }
+        },
+        "tool": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ToolName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rows_used": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "reloaded": {
+          "type": "boolean",
+          "description": "True when the data behind the claim was read again after an expiry; the sentence says so."
+        },
+        "derived": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "operation": {
+                  "enum": [
+                    "max",
+                    "min",
+                    "first",
+                    "last",
+                    "at_time",
+                    "position",
+                    "delta",
+                    "intersect",
+                    "subtract",
+                    "union",
+                    "narrow",
+                    "bin_count",
+                    "mean"
+                  ]
+                },
+                "from_result": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ResultRefId"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "operation",
+                "from_result"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set when code computed the fact over stored data (the peak hour of a series, the intersection of two selections)."
+        }
+      },
+      "required": [
+        "result_refs",
+        "tool",
+        "rows_used",
+        "reloaded",
+        "derived"
+      ],
+      "additionalProperties": false
+    },
+    "ClaimBase": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ClaimId"
+        },
+        "kind": {
+          "$ref": "#/$defs/ClaimKind"
+        },
+        "subject": {
+          "type": "object",
+          "properties": {
+            "object_refs": {
+              "type": "array",
+              "items": {
+                "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+              }
+            },
+            "selection_ref": {
+              "anyOf": [
+                {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/SelectionRefId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "subject_count_found": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "How many objects the user's words matched when the subject was resolved; the sentence says 'one of N' when the claim covers fewer than were found."
+            }
+          },
+          "required": [
+            "object_refs",
+            "selection_ref",
+            "subject_count_found"
+          ],
+          "additionalProperties": false
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "measure_ref": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/MeasureRefId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "window": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:period#/$defs/Window"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "values_mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "avg",
+                "max",
+                "last",
+                "sum",
+                "min"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The sentence, composed by code from the template of the kind."
+        },
+        "verification": {
+          "$ref": "#/$defs/Verification"
+        },
+        "turn_seq": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "subject",
+        "source",
+        "measure_ref",
+        "window",
+        "values_mode",
+        "text",
+        "verification",
+        "turn_seq"
+      ]
+    },
+    "Claim": {
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/ClaimBase"
+        }
+      ],
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "value"
+            },
+            "value": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ValueText"
+            },
+            "at": {
+              "anyOf": [
+                {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Time of the sample when the value is a peak, a minimum or the newest sample."
+            },
+            "steps": {
+              "type": "array",
+              "description": "A read step by step answered with its steps: each step's name, bounds, whether the window cut it short, its value (the average, the highest or the lowest sample of the step, as values_mode says) and, for a peak or a low, the time of that sample. A step without a sample has number null and is never zero. The claim's value then says what each step holds.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "from": {
+                    "anyOf": [
+                      {
+                        "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "to": {
+                    "anyOf": [
+                      {
+                        "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "partial": {
+                    "type": "boolean"
+                  },
+                  "at": {
+                    "anyOf": [
+                      {
+                        "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "value": {
+                    "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ValueText"
+                  }
+                },
+                "required": [
+                  "label",
+                  "from",
+                  "to",
+                  "partial",
+                  "at",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "peak": {
+              "type": "object",
+              "description": "A course read without a statistic the person named is said as its average over the window (the value, the mean of the stored points, derived as mean) and its highest point with the time of it. For points that each hold the average of a whole step of an hour or longer (hourly averages over a long window, daily or weekly ones), the highest is that step's average: at is then the start of that step.",
+              "properties": {
+                "value": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ValueText"
+                },
+                "at": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+                },
+                "of_step": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "hour",
+                        "day",
+                        "week",
+                        "month"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^[1-9][0-9]* (hours|minutes)$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Set when each point is the average of a whole step of an hour or longer (an hour, several hours, a day, a week, a month): the highest is then the highest such average, said for its step, never a peak at a moment."
+                }
+              },
+              "required": [
+                "value",
+                "at",
+                "of_step"
+              ],
+              "additionalProperties": false
+            },
+            "beside": {
+              "type": "array",
+              "description": "What NG shows next to the value, read in the same call and never by the model: the window's other statistic from NG's samples (the peak beside an average, the average beside a maximum), the other lines of the chart NG's page draws the measure on, and the capacity row of a size.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "what": {
+                    "enum": [
+                      "peak",
+                      "average",
+                      "shown_with",
+                      "capacity"
+                    ]
+                  },
+                  "label": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "chart": {
+                    "type": "string"
+                  },
+                  "key": {
+                    "type": "string",
+                    "description": "NG's key of a shown_with or capacity line."
+                  },
+                  "value": {
+                    "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ValueText"
+                  },
+                  "at": {
+                    "anyOf": [
+                      {
+                        "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "of_step": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "hour",
+                          "day",
+                          "week",
+                          "month"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^[1-9][0-9]* (hours|minutes)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "what",
+                  "label",
+                  "value",
+                  "at",
+                  "of_step"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "value",
+            "at"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "count"
+            },
+            "count": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt",
+              "description": "A count of 0 passes the same checks as absence (complete result of a valid kind, no filter) and its sentence is the tool's empty.statement."
+            },
+            "counted": {
+              "enum": [
+                "objects",
+                "events",
+                "rows",
+                "members",
+                "groups",
+                "rules",
+                "reports",
+                "tags",
+                "hits",
+                "bins"
+              ]
+            },
+            "count_only": {
+              "type": "boolean"
+            },
+            "complete": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "count",
+            "counted",
+            "count_only",
+            "complete"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "ranking"
+            },
+            "order": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:selection#/$defs/Order"
+            },
+            "top": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "position": {
+                    "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+                  },
+                  "object_ref": {
+                    "anyOf": [
+                      {
+                        "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ValueText"
+                  }
+                },
+                "required": [
+                  "position",
+                  "object_ref",
+                  "label",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "of_total": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+            },
+            "narrowed": {
+              "anyOf": [
+                {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:tool-envelope#/$defs/Narrowed"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "ties": {
+              "type": "object",
+              "description": "Rows past the cut NG ranked with exactly the value of the last place shown: that place is shared. at_least when every row read past the cut ties.",
+              "properties": {
+                "count": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PositiveInt"
+                },
+                "at_least": {
+                  "type": "boolean"
+                },
+                "value": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ValueText"
+                },
+                "names": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "count",
+                "at_least",
+                "value",
+                "names"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "order",
+            "top",
+            "of_total",
+            "narrowed"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "comparison"
+            },
+            "sides": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "object_ref": {
+                    "anyOf": [
+                      {
+                        "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "window": {
+                    "anyOf": [
+                      {
+                        "$ref": "urn:xormon:pyxbot:agent:schema:period#/$defs/Window"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "value": {
+                    "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ValueText"
+                  }
+                },
+                "required": [
+                  "object_ref",
+                  "label",
+                  "window",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Two or more sides: two objects in one window, or one object in two windows (the former 'change'); the composer computes delta."
+            },
+            "delta": {
+              "anyOf": [
+                {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Delta"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "comparable": {
+              "const": true,
+              "description": "Same measure key, unit and values mode on all sides - checked by the composer, so it can only be true here."
+            }
+          },
+          "required": [
+            "sides",
+            "delta",
+            "comparable"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "state"
+            },
+            "state": {
+              "type": "string",
+              "description": "NG's own word (ok, warning, error, unknown, ...)."
+            },
+            "severity": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "detail": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What NG itself says about the row, word for word."
+            },
+            "as_of": {
+              "anyOf": [
+                {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "fresh": {
+              "type": "boolean",
+              "description": "True only when as_of is present and within the profile's freshness limit. as_of = null makes fresh = false and the sentence says 'time not given'."
+            },
+            "parts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "state": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "kind",
+                  "state",
+                  "note"
+                ],
+                "additionalProperties": false
+              },
+              "description": "The parts of the object whose own health row NG keeps as not ok, worst first, each with NG's note (the first few; the sentence counts the rest)."
+            }
+          },
+          "required": [
+            "state",
+            "severity",
+            "detail",
+            "as_of",
+            "fresh"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "absence"
+            },
+            "statement": {
+              "type": "string",
+              "description": "Copied from the tool's empty.statement; nothing stronger."
+            },
+            "does_not_mean": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "checked": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                },
+                "complete": {
+                  "const": true
+                },
+                "filters": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "urn:xormon:pyxbot:agent:schema:selection#/$defs/Filter"
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "complete",
+                "filters"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "statement",
+            "does_not_mean",
+            "reason",
+            "checked"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "none_passed"
+            },
+            "filter": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:selection#/$defs/Filter"
+            },
+            "set_size": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+            },
+            "narrowed": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:tool-envelope#/$defs/Narrowed"
+            }
+          },
+          "required": [
+            "filter",
+            "set_size",
+            "narrowed"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "forecast"
+            },
+            "horizon": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "predicted": {
+              "anyOf": [
+                {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ValueText"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "days_to_threshold": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "threshold": {
+              "anyOf": [
+                {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ValueText"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "computed_at": {
+              "anyOf": [
+                {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "is_prediction": {
+              "const": true
+            },
+            "capacity_now": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "When NG gives no forecast: the capacity its row holds now, each value said under NG's label of its metric."
+            }
+          },
+          "required": [
+            "horizon",
+            "predicted",
+            "days_to_threshold",
+            "threshold",
+            "computed_at",
+            "is_prediction"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "recommendation"
+            },
+            "advice": {
+              "type": "string"
+            },
+            "current": {
+              "anyOf": [
+                {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ValueText"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "recommended": {
+              "anyOf": [
+                {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ValueText"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "advisor_window": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "applied": {
+              "const": false,
+              "description": "The agent reads advice; it never performs a change, so this is always false."
+            }
+          },
+          "required": [
+            "advice",
+            "current",
+            "recommended",
+            "reason",
+            "advisor_window",
+            "applied"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "property"
+            },
+            "property": {
+              "type": "string"
+            },
+            "value": {
+              "type": [
+                "string",
+                "number",
+                "boolean",
+                "null"
+              ]
+            },
+            "unit": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "as_of": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs",
+              "description": "Configuration holds at the time it was read, not over a period."
+            }
+          },
+          "required": [
+            "property",
+            "value",
+            "unit",
+            "as_of"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "existence"
+            },
+            "entity_kind": {
+              "enum": [
+                "report",
+                "alert_rule",
+                "custom_group",
+                "tag",
+                "device",
+                "mail_group",
+                "topology_type",
+                "platform",
+                "object",
+                "page"
+              ]
+            },
+            "name": {
+              "type": "string"
+            },
+            "details": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "entity_kind",
+            "name",
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "relation"
+            },
+            "relation": {
+              "enum": [
+                "parent",
+                "child",
+                "ancestor",
+                "connected",
+                "member_of",
+                "contains",
+                "topology_path"
+              ]
+            },
+            "from_ref": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+            },
+            "to_ref": {
+              "anyOf": [
+                {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "to_label": {
+              "type": "string"
+            },
+            "hops": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "object_ref": {
+                        "anyOf": [
+                          {
+                            "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "kind",
+                      "object_ref"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "relation",
+            "from_ref",
+            "to_ref",
+            "to_label",
+            "hops"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "distribution"
+            },
+            "bins": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "lower": {
+                    "type": "number"
+                  },
+                  "upper": {
+                    "type": "number"
+                  },
+                  "upper_inclusive": {
+                    "type": "boolean"
+                  },
+                  "count": {
+                    "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+                  }
+                },
+                "required": [
+                  "lower",
+                  "upper",
+                  "upper_inclusive",
+                  "count"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "item_count": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+            },
+            "measured_count": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+            },
+            "missing_count": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+            },
+            "unit": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "bins",
+            "item_count",
+            "measured_count",
+            "missing_count",
+            "unit"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "unavailable"
+            },
+            "reason_code": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:tool-envelope#/$defs/RefusalCode"
+            },
+            "reason": {
+              "type": "string",
+              "description": "The tool's or the store's sentence; never model text."
+            },
+            "tool": {
+              "anyOf": [
+                {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ToolName"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "failed_claim_kind": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ClaimKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "When a draft failed its rule: the kind that was attempted."
+            }
+          },
+          "required": [
+            "reason_code",
+            "reason",
+            "tool",
+            "failed_claim_kind"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "question"
+            },
+            "question_id": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/QuestionId"
+            },
+            "question": {
+              "type": "string"
+            },
+            "options": {
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "object_ref": {
+                    "anyOf": [
+                      {
+                        "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "selection_ref": {
+                    "anyOf": [
+                      {
+                        "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/SelectionRefId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "value": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "label",
+                  "object_ref",
+                  "selection_ref",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "why": {
+              "enum": [
+                "ambiguous_object",
+                "missing_period",
+                "missing_measure",
+                "missing_scope",
+                "confirm_new_selection",
+                "choose_platform",
+                "choose_side",
+                "near_name",
+                "other"
+              ]
+            },
+            "allow_free_text": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "question_id",
+            "question",
+            "options",
+            "why",
+            "allow_free_text"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "doc_answer"
+            },
+            "page": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "file",
+                "title",
+                "url"
+              ],
+              "additionalProperties": false
+            },
+            "citation": {
+              "type": "string"
+            },
+            "passage": {
+              "type": "string"
+            },
+            "heading": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "band": {
+              "const": "accept"
+            },
+            "score": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "docs_index_version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "page",
+            "citation",
+            "passage",
+            "heading",
+            "band",
+            "score",
+            "docs_index_version"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "about"
+            },
+            "view": {
+              "enum": [
+                "installation",
+                "class",
+                "platform"
+              ],
+              "description": "What the answer is about: the whole installation, one class or one platform."
+            },
+            "seen_by": {
+              "type": "string",
+              "description": "Whose view the numbers are (the caller's account, or the key every user shares)."
+            }
+          },
+          "required": [
+            "view",
+            "seen_by"
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
+    }
+  }
+}

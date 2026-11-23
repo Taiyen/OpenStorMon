@@ -184,11 +184,11 @@ func parseVdevIOStat(zpool string) ([]vdevIOStatEntry, error) {
 
 type metricSet map[string]string
 type result struct {
-	Collector      string              `json:"collector"`
+	Collector      string               `json:"collector"`
 	Metrics        map[string]metricSet `json:"metrics,omitempty"`
 	Configurations map[string]metricSet `json:"configurations,omitempty"`
-	Architectures  []archEntry         `json:"architectures,omitempty"`
-	Error          string              `json:"error,omitempty"`
+	Architectures  []archEntry          `json:"architectures,omitempty"`
+	Error          string               `json:"error,omitempty"`
 }
 type archEntry struct {
 	ItemID    string   `json:"item_id"`

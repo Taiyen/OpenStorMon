@@ -1,17 +1,17 @@
-import { FourGraphBox, Tab, Box, SubTab, MetricAggregate, Help } from '@xormon/common/pageResponse.dto';
-import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE } from '@xormon/common/constants/pageResponse.constants';
+import { FourGraphBox, Tab, Box, SubTab, MetricAggregate, Help } from '@dto/pageResponse.dto';
+import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE } from '@const/pageResponse.constants';
 
 export const MORPHEUS_CLUSTER_CPU_HELP: Help = {
   url: 'https://xormon.com/HPE-Morpheus-monitoring-metrics.php',
   text: 'Cluster CPU metrics',
 };
-import { ClassKey } from '@xormon/common/constants/class.constants';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { ClassKey } from '@const/class.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { MorpheusPage } from '../../base/MorpheusPage';
 import { morpheusItemLabel } from '../../helpers/itemLabel';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
-import { ConfigurationTable } from '../../../ConfigurationTable';
+import { ObjectItem } from '@entity/objectItem.entity';
+import { ConfigurationTable } from '@menu/menu/ConfigurationTable';
 
 export interface GraphTabDef {
   title: string;

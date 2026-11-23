@@ -2,15 +2,15 @@ import { classDefinitionLabel, ClassKey } from '@const/class.constants';
 import { Item } from '@dto/architecture.dto';
 import { Empty, Tabs } from 'antd';
 import { useEffect, useMemo } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router';
 import { Label } from 'src/data/Label';
-import { normalizeSearchQueryForApi } from '../domain/queryCodec';
-import { useSearchStore } from '../store/useSearchStore';
 import { GLOB } from 'src/util/Glob';
+import { classDefinitionLabelSearch, ClassKeySearch } from '../constants';
+import { normalizeSearchQueryForApi } from '../domain/queryCodec';
+import useSearchResults from '../hooks/useSearchResults';
+import { useSearchStore } from '../store/useSearchStore';
 import '../styles/SearchResults.less';
 import SearchResultsTable from './SearchResultsTable';
-import useSearchResults from '../hooks/useSearchResults';
-import { classDefinitionLabelSearch, ClassKeySearch } from '../constants';
 
 interface Tab {
   label: string;

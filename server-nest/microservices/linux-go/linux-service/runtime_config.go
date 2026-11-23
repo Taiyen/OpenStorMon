@@ -11,47 +11,52 @@ import (
 // via a TCP control plane from the NestJS backend.
 type RuntimeConfig struct {
 	mu sync.RWMutex
+	RuntimeValues
+}
 
+type RuntimeValues struct {
 	// Metrics batcher
-	MetricsBatchSize         int `json:"metrics_batch_size"`
-	MetricsFlushIntervalSec  int `json:"metrics_flush_interval_sec"`
+	MetricsBatchSize        int `json:"metrics_batch_size"`
+	MetricsFlushIntervalSec int `json:"metrics_flush_interval_sec"`
 
 	// Architecture batcher
-	ArchBatchSize            int `json:"arch_batch_size"`
-	ArchFlushIntervalSec     int `json:"arch_flush_interval_sec"`
-	ArchHTTPChunkSize        int `json:"arch_http_chunk_size"`
+	ArchBatchSize        int `json:"arch_batch_size"`
+	ArchFlushIntervalSec int `json:"arch_flush_interval_sec"`
+	ArchHTTPChunkSize    int `json:"arch_http_chunk_size"`
 
 	// Configuration batcher
-	ConfigBatchSize          int `json:"config_batch_size"`
-	ConfigFlushIntervalSec   int `json:"config_flush_interval_sec"`
-	ConfigFlushOffsetSec     int `json:"config_flush_offset_sec"`
+	ConfigBatchSize        int `json:"config_batch_size"`
+	ConfigFlushIntervalSec int `json:"config_flush_interval_sec"`
+	ConfigFlushOffsetSec   int `json:"config_flush_offset_sec"`
 
 	// SysLog batcher
-	SysLogBatchSize          int `json:"syslog_batch_size"`
-	SysLogFlushIntervalSec   int `json:"syslog_flush_interval_sec"`
+	SysLogBatchSize        int `json:"syslog_batch_size"`
+	SysLogFlushIntervalSec int `json:"syslog_flush_interval_sec"`
 }
 
 func DefaultRuntimeConfig() *RuntimeConfig {
 	return &RuntimeConfig{
-		MetricsBatchSize:        50000,
-		MetricsFlushIntervalSec: 600,
+		RuntimeValues: RuntimeValues{
+			MetricsBatchSize:        50000,
+			MetricsFlushIntervalSec: 600,
 
-		ArchBatchSize:           10000,
-		ArchFlushIntervalSec:    600,
-		ArchHTTPChunkSize:       500,
+			ArchBatchSize:        10000,
+			ArchFlushIntervalSec: 600,
+			ArchHTTPChunkSize:    500,
 
-		ConfigBatchSize:         500,
-		ConfigFlushIntervalSec:  600,
-		ConfigFlushOffsetSec:    10,
+			ConfigBatchSize:        500,
+			ConfigFlushIntervalSec: 600,
+			ConfigFlushOffsetSec:   10,
 
-		SysLogBatchSize:         10000,
-		SysLogFlushIntervalSec:  600,
+			SysLogBatchSize:        10000,
+			SysLogFlushIntervalSec: 600,
+		},
 	}
 }
 
 // Update applies a partial JSON update — only non-zero fields from the incoming
 // config overwrite current values.
-func (rc *RuntimeConfig) Update(incoming *RuntimeConfig) {
+func (rc *RuntimeConfig) Update(incoming *RuntimeValues) {
 	rc.mu.Lock()
 	defer rc.mu.Unlock()
 
@@ -88,10 +93,10 @@ func (rc *RuntimeConfig) Update(incoming *RuntimeConfig) {
 }
 
 // Snapshot returns a copy of the current config safe to read without holding the lock.
-func (rc *RuntimeConfig) Snapshot() RuntimeConfig {
+func (rc *RuntimeConfig) Snapshot() RuntimeValues {
 	rc.mu.RLock()
 	defer rc.mu.RUnlock()
-	return *rc
+	return rc.RuntimeValues
 }
 
 // --- TCP control plane ---
@@ -132,7 +137,7 @@ func (ls *LinuxServiceServer) StartControlPlane(port int) {
 func (ls *LinuxServiceServer) handleConfigUpdate(conn net.Conn) {
 	defer conn.Close()
 
-	var incoming RuntimeConfig
+	var incoming RuntimeValues
 	if err := json.NewDecoder(conn).Decode(&incoming); err != nil {
 		fmt.Println("Invalid runtime config:", err)
 		return

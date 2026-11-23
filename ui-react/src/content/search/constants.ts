@@ -25,6 +25,7 @@ export const HEALTH_STATUS_OPTIONS = [
   { label: 'Warning', value: 'warning' },
   { label: 'Error', value: 'error' },
   { label: 'Unknown', value: 'unknown' },
+  { label: 'Ignored', value: 'ignored' },
 ];
 
 export const FILTER_TYPE_LABELS: Record<SelectionType, string> = Object.fromEntries(

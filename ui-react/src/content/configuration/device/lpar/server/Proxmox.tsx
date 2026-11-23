@@ -1,6 +1,6 @@
 import { HwTypeKey } from "@const/hwTypeKey.constants";
 import { ProxmoxProps } from '@hostcfgs/proxmox.data';
-import { Card, Form, Input, Select } from 'antd';
+import { Card, Form, Input } from 'antd';
 import { ReactNode } from 'react';
 import { XmSelect } from "src/component/select/XmSelect";
 import { XmInputPassword } from '../../../../../component/inputPassword/XmInputPassword';
@@ -8,8 +8,6 @@ import { Label } from '../../../../../data/Label';
 import { HostCfgCardProps } from '../../../../../data/props';
 import { HostCfgItem } from '../../ConfigurationTypes';
 import { AbstractPlatform } from '../AbstractPlatform';
-
-const { Option } = Select;
 
 
 export default class Proxmox extends AbstractPlatform<ProxmoxProps> {
@@ -41,10 +39,14 @@ export default class Proxmox extends AbstractPlatform<ProxmoxProps> {
         {this.getPort('Port', this.path(t => t.data.port))}
 
         <Form.Item label="Realm" name={this.path(t => t.data.domain)} rules={[{ required: true }]} >
-          <XmSelect placeholder="Select domain" ignoreReadonly>
-            <Option value="pve">Proxmox VE auth</Option>
-            <Option value="pam">Linux PAM standard auth</Option>
-          </XmSelect>
+          <XmSelect
+            placeholder="Select domain"
+            ignoreReadonly
+            options={[
+              { value: 'pve', label: 'Proxmox VE auth' },
+              { value: 'pam', label: 'Linux PAM standard auth' },
+            ]}
+          />
         </Form.Item>
 
         <Form.Item label='Username' name={this.path(t => t.data.username)} rules={[{ required: true, message: 'Please input username!' }]} >

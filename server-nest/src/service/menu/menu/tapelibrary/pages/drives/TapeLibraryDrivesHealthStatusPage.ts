@@ -1,8 +1,9 @@
-import { Tab, Box } from '@xormon/common/pageResponse.dto';
+import { Tab, Box } from '@dto/pageResponse.dto';
 import { TapeLibraryRepository } from '../../repositories/TapeLibraryRepository';
 import { TapeLibraryPage } from '../../base/TapeLibraryPage';
-import { Table } from '../../../Table';
+import { Table } from '@menu/menu/Table';
 import { Request } from 'express';
+import { Color } from '@const/color.constants';
 
 /**
  * Base page for displaying drives health status information
@@ -162,19 +163,19 @@ export abstract class TapeLibraryDrivesHealthStatusPage extends TapeLibraryPage 
           metric: 'Healthy',
           count: healthyDrives,
           percentage: `${Math.round((healthyDrives / totalDrives) * 100)}%`,
-          color: '#27ae60'
+          color: Color.tape.drive.health.healthy
         },
         {
           metric: 'Warning',
           count: warningDrives,
           percentage: `${Math.round((warningDrives / totalDrives) * 100)}%`,
-          color: '#f39c12'
+          color: Color.tape.drive.health.warning
         },
         {
           metric: 'Critical',
           count: criticalDrives,
           percentage: `${Math.round((criticalDrives / totalDrives) * 100)}%`,
-          color: '#e74c3c'
+          color: Color.tape.drive.health.critical
         }
       ];
 
@@ -216,10 +217,10 @@ export abstract class TapeLibraryDrivesHealthStatusPage extends TapeLibraryPage 
    */
   private getHealthColor(health: string): string {
     const colors = {
-      'Healthy': '#27ae60',
-      'Warning': '#f39c12',
-      'Critical': '#e74c3c'
+      'Healthy': Color.tape.drive.health.healthy,
+      'Warning': Color.tape.drive.health.warning,
+      'Critical': Color.tape.drive.health.critical
     };
-    return colors[health] || '#95a5a6';
+    return colors[health] || Color.tape.drive.health.unknown;
   }
 }

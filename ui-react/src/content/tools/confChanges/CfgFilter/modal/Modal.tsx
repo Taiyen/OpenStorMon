@@ -5,7 +5,7 @@ import {
   GetConfigurationChangeFilterRule,
 } from '@dto/configurationChanges.dto';
 import { GroupCustomGroupFoldersTreeDTO, GroupCustomGroupFolderTree } from '@dto/customGroup.dto';
-import { Button, Form, ModalProps } from 'antd';
+import { Button, Flex, Form, ModalProps, Space } from 'antd';
 import axios, { AxiosError, AxiosResponse } from 'axios';
 import { Fragment, useEffect, useState } from 'react';
 import { XmButton } from 'src/component/button/XmButton';
@@ -169,21 +169,19 @@ const FilterModal = ({
       mask={XmModal.MASK_NOT_CLOSABLE}
       confirmLoading={isLoading}
       footer={
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <div>
-            <Button key="preview" icon={<EyeOutlined />} loading={isLoadingMultiPreview} onClick={handleMultiPreview}>
-              View All Items
-            </Button>
-          </div>
-          <div>
-            <Button key="back" onClick={handleCancel}>
+        <Flex justify='space-between'>
+          <Button icon={<EyeOutlined />} loading={isLoadingMultiPreview} onClick={handleMultiPreview}>
+            View All Items
+          </Button>
+          <Space>
+            <Button onClick={handleCancel}>
               Cancel
             </Button>
-            <XmButton key="submit" type="primary" onClick={handleOnOk}>
+            <XmButton type="primary" onClick={handleOnOk}>
               OK
             </XmButton>
-          </div>
-        </div>
+          </Space>
+        </Flex>
       }
     >
       {isLoading && <XmSpinner />}

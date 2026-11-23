@@ -1,25 +1,57 @@
 import { QuestionCircleOutlined } from '@ant-design/icons';
 import { Export } from '@dto/exporter.dto';
-import { Button, Checkbox, Form, FormInstance, Popover, Typography } from 'antd';
+import { Button, Checkbox, Form, FormInstance, Tooltip, TooltipProps } from 'antd';
 import { CheckboxChangeEvent } from 'antd/es/checkbox';
-import { Dispatch, FC, SetStateAction, useEffect } from 'react';
+import { CSSProperties, Dispatch, FC, PropsWithChildren, ReactNode, SetStateAction, useEffect } from 'react';
 import { useAppGlobStore } from 'src/appGlobalStore';
 import { appendShareGroupToEmails } from 'src/component/emailGroups/XmEmailGroups';
 import { XmSelect } from 'src/component/select/XmSelect';
 import { RuleGroup } from 'src/component/selectItems/XmRuleList';
 
-const { Text } = Typography;
+const HELP_TRIGGER: TooltipProps['trigger'] = ['hover', 'focus'];
 
-const fileStorageContent = (
+const HELP_STYLES = { root: { maxWidth: 'none' } } as const;
+
+const ICON_BUTTON = { padding: 0, cursor: 'help' } as const;
+
+export const HELP_PARAGRAPH: CSSProperties = { margin: 0 };
+
+export const HELP_CODE: CSSProperties = {
+  padding: '0.1em 0.4em',
+  fontFamily: 'monospace',
+  background: 'rgba(255, 255, 255, 0.15)',
+  border: '1px solid rgba(255, 255, 255, 0.25)',
+  borderRadius: 3,
+};
+
+interface HelpProps {
+  readonly content: ReactNode;
+  readonly placement?: TooltipProps['placement'];
+}
+
+export const XmHelpTooltip: FC<PropsWithChildren<HelpProps>> = ({ content, placement, children }) => (
+  <Tooltip title={content} placement={placement} trigger={HELP_TRIGGER} styles={HELP_STYLES}>
+    {children ?? (
+      <Button
+        type='text'
+        size='small'
+        icon={<QuestionCircleOutlined />}
+        style={ICON_BUTTON}
+        aria-label='Field help'
+      />
+    )}
+  </Tooltip>
+);
+
+export const XmFileStorageHelp: FC<{ readonly tool: string; readonly path: string; }> = ({ tool, path }) => (
   <div>
-    <p>Exporter files are stored in:</p>
-    <p>
-      <Text code>
-        &lt;NG-HOME&gt;/server-nest/files/exporter/export-&lt;LABEL&gt;-&lt;TIMESTAMP&gt;.&lt;FORMAT&gt;
-      </Text>
+    <p style={HELP_PARAGRAPH}>{tool} files are stored in:</p>
+    <p style={HELP_PARAGRAPH}>
+      <code style={HELP_CODE}>{path}</code>
     </p>
-    <p>
-      (<Text code>NG-HOME</Text> is usually <Text code>/home/xormon/xormon-ng</Text>)
+    <p style={HELP_PARAGRAPH}>
+      (<code style={HELP_CODE}>NG-HOME</code> is usually{' '}
+      <code style={HELP_CODE}>/home/xormon/xormon-ng</code>)
     </p>
   </div>
 );
@@ -44,7 +76,6 @@ const ExporterSaveModuleForm: FC<Props> = ({
   isRecurrence,
 }) => {
   const emailGroups = useAppGlobStore(s => s.emailGroups);
-  // const sharedGroupOptions = GLOB.userInfo.groups;
 
   useEffect(() => {
     if (!sendToMail) {
@@ -63,19 +94,19 @@ const ExporterSaveModuleForm: FC<Props> = ({
         label={
           <>
             Save to File&nbsp;
-            <Popover content={fileStorageContent} trigger='hover'>
-              <Button
-                type='text'
-                size='small'
-                icon={<QuestionCircleOutlined />}
-                style={{ padding: 0, cursor: 'help' }}
-              />
-            </Popover>
+            <XmHelpTooltip
+              content={
+                <XmFileStorageHelp
+                  tool='Exporter'
+                  path='<NG-HOME>/server-nest/files/exporter/export-<LABEL>-<TIMESTAMP>.<FORMAT>'
+                />
+              }
+            />
           </>
         }
         name={['recurrence', 'file']}
         valuePropName='checked'
-        style={{ marginBottom: 0 }}
+        style={{ marginBottom: 8 }}
       >
         <Checkbox
           onChange={() => {
@@ -89,19 +120,10 @@ const ExporterSaveModuleForm: FC<Props> = ({
         label={
           <>
             Send to Mail&nbsp;
-            <Popover
-              content='You can create a new Email group in Reporter -> Email.'
-              trigger='hover'
-            >
-              <Button
-                type='text'
-                size='small'
-                icon={<QuestionCircleOutlined />}
-                style={{ padding: 0, cursor: 'help' }}
-              />
-            </Popover>
+            <XmHelpTooltip content='You can create a new Email group in Reporter -> Email.' />
           </>
         }
+        style={{ marginBottom: 0 }}
       >
         <div style={{ display: 'flex', alignItems: 'center' }}>
           <div style={{ marginRight: '8px', flexShrink: 0 }}>

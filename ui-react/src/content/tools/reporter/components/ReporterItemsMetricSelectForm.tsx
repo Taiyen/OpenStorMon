@@ -3,6 +3,7 @@ import { GroupedMetrics } from '@dto/architecture.dto';
 import { Form, FormInstance } from 'antd';
 import { FC, useCallback, useEffect, useMemo, useState } from 'react';
 import { XmSelect } from 'src/component/select/XmSelect';
+import { UnitHelper } from 'src/util/UnitHelper';
 import { NAMEPATH_ITEMS_FORM } from '../interface/constants';
 import { IMetricsConverted, IUpdateReportItem } from '../interface/iReporterItemsModal';
 
@@ -29,30 +30,18 @@ const ReporterItemsMetricSelectForm: FC<Props> = ({
   )
   const [activeGroup, setActiveGroup] = useState<string | null>(null)
 
-  const getParentsLabelExportMetric = useCallback(
-    (prefixLabel: string) => <span className='xm-item-option-detail'>{prefixLabel}</span>,
-    []
-  )
-
   const groupedOptions = useMemo(() => {
     const options = Object.entries(optionsGroupedMetrics).map(([groupLabel, metrics]) => ({
       label: groupLabel,
       options: metrics.map((metric) => ({
         disabled: activeGroup !== null && activeGroup !== groupLabel,
-        searchLabel: metric.longLabel,
-        label: (
-          <div>
-            {metric.longLabel || metric.label}
-            {getParentsLabelExportMetric(
-              metric?.defaultPrefix ? metric?.defaultPrefix + metric?.shortcut : metric?.shortcut
-            )}
-          </div>
-        ),
+        label: metric.longLabel || metric.label,
+        detail: UnitHelper.getMetricShortcut(metric),
         value: metric.metric,
       })),
     }))
     return options;
-  }, [optionsGroupedMetrics, activeGroup, getParentsLabelExportMetric]);
+  }, [optionsGroupedMetrics, activeGroup]);
 
   const determineActiveGroup = useCallback(
     (selectedValues: string[]): string | null => {
@@ -121,7 +110,6 @@ const ReporterItemsMetricSelectForm: FC<Props> = ({
           disabled={isMetricDisabled}
           options={groupedOptions}
           allowClear
-          showSearch={{ optionFilterProp: 'searchLabel' }}
           ignoreReadonly
         />
       )}

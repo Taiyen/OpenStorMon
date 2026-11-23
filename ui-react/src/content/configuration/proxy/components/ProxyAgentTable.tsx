@@ -8,8 +8,8 @@ import { BasicResponseDTO } from "@dto/basicResponse.dto";
 import { Button, Popconfirm } from "antd";
 import { AxiosError } from "axios";
 import { FC, useContext, useState } from "react";
-import { GridScope } from "src/component/grid/Grid";
 import { XmHelp } from "src/component/help/XmHelp";
+import { XmTableScope } from "src/component/table/XmTable";
 import { GLOB } from 'src/util/Glob';
 import { TextUtil } from "src/util/TextUtil";
 import { deleteDataDestinationsAPI } from "../api/ProxyAgentAPI";
@@ -27,7 +27,7 @@ const ProxyAgentTable: FC = () => {
     getDataProxy,
   } = useContext(ProxyAgentContext);
 
-  const [gs] = useState(() => new GridScope());
+  const [tscope] = useState(() => new XmTableScope());
 
   const [targetProxy, setTargetProxy] = useState<ProxyTargetDestination>();
   const [testTimestamp, setTestTimestamp] = useState<number>(0);
@@ -59,12 +59,13 @@ const ProxyAgentTable: FC = () => {
           position: "absolute",
         }}
       />
-      <gs.Grid
+      <tscope.XmTable
         dataSource={dataProxy}
         rowKey={(record: ProxyTargetDestination) => record.target_destination_id}
         loading={isLoadingData}
+        fillHeight
       >
-        <gs.Col
+        <tscope.Col
           title='Device'
           dataIndex='label'
           key='label'
@@ -73,8 +74,8 @@ const ProxyAgentTable: FC = () => {
           trim
           render={(text) => TextUtil.trimMiddle(text, 70)}
         />
-        <gs.Col title='Destination' dataIndex='destination' key='destination' minWidth={110} />
-        <gs.Col
+        <tscope.Col title='Destination' dataIndex='destination' key='destination' minWidth={110} />
+        <tscope.Col
           title='Connection Test'
           align='center'
           render={(_, record: ProxyTargetDestination) =>
@@ -91,7 +92,7 @@ const ProxyAgentTable: FC = () => {
           }
           minWidth={110}
         />
-        <gs.Col
+        <tscope.Col
           title='Edit'
           align='center'
           render={(_, record: ProxyTargetDestination) => (
@@ -117,7 +118,7 @@ const ProxyAgentTable: FC = () => {
           )}
           minWidth={50}
         />
-        <gs.Col
+        <tscope.Col
           title='Delete'
           align='center'
           render={(_, record: ProxyTargetDestination) =>
@@ -151,7 +152,7 @@ const ProxyAgentTable: FC = () => {
           }
           minWidth={50}
         />
-      </gs.Grid>
+      </tscope.XmTable>
       <ProxyAgentConnectionTest timestamp={testTimestamp} target={targetProxy} />
     </div>
   );

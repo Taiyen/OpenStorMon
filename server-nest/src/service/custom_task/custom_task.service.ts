@@ -1,8 +1,8 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { CustomTaskDTO } from "@xormon/common/customTask.dto";
-import { CustomTask } from "@xormon/entity/customTask.entity";
-import { CustomTaskMailGroupRelations } from "@xormon/entity/customTaskMailGroupRelations.entity";
+import { CustomTaskDTO } from "@dto/customTask.dto";
+import { CustomTask } from "@entity/customTask.entity";
+import { CustomTaskMailGroupRelations } from "@entity/customTaskMailGroupRelations.entity";
 import { XormonException } from "@xormon/exception/xormon.exception";
 import { createWriteStream, existsSync, writeFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";

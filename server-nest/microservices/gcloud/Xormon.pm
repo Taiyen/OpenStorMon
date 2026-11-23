@@ -892,7 +892,10 @@ sub log {
   my $act_time = localtime();
   chomp($text);
 
+  utf8::encode($text) if utf8::is_utf8($text);
+
   $| = 1;
+  binmode( STDOUT, ':utf8' );
   print STDOUT "$act_time: $text\n";
   return 1;
 }
@@ -902,7 +905,10 @@ sub error {
   my $act_time = localtime();
   chomp($text);
 
+  utf8::encode($text) if utf8::is_utf8($text);
+
   $| = 1;
+  binmode( STDERR, ':utf8' );
   print STDERR "$act_time: $text\n";
   return 1;
 }

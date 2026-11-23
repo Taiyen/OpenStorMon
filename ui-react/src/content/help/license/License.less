@@ -1,15 +1,32 @@
 .xm-devices {
   margin: 0 5px;
-  display: flex;
-  align-items: center;
-  flex-direction: column;
+
+  &,
+  &>.xm-file-drop-zone {
+    display: flex;
+    align-items: center;
+    flex-direction: column;
+  }
 
   thead tr th:not(:first-child) {
     text-align: left !important;
   }
 
-  &>*:not(h2, span) {
+  &>*:not(h2, span),
+  &>.xm-file-drop-zone>*:not(h2, span, .xm-file-drop-zone-overlay) {
     margin-bottom: 1em;
+  }
+
+  &>.xm-file-drop-zone {
+    align-self: stretch;
+    margin-bottom: 0;
+  }
+
+  .xm-license-upload {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
   }
 
   p {

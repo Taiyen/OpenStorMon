@@ -210,28 +210,31 @@ export class DeviceProcessor extends BaseProcessor {
       value: alarms,
     });
 
-    const sessionState = StatusMapper.mapSessionUtilization(sessionsUtil);
-    subStates.push({
-      category: 'sessions',
-      key: 'session_util',
-      label: 'Session Utilization',
-      status: sessionState.status,
-      reason: sessionState.reason,
-      value: sessionsUtil ?? undefined,
-    });
+    // No session limit from the API (custom_max/global_max are 0) — skip the
+    // check entirely. Don't show Unknown, and don't touch the device status.
+    if (sessionsUtil != null) {
+      const sessionState = StatusMapper.mapSessionUtilization(sessionsUtil);
+      subStates.push({
+        category: 'sessions',
+        key: 'session_util',
+        label: 'Session Utilization',
+        status: sessionState.status,
+        reason: sessionState.reason,
+        value: sessionsUtil,
+      });
 
-    const exhaustedState =
-      sessionsUtil != null && sessionsUtil >= 95
+      const exhaustedState = sessionsUtil >= 95
         ? { status: 'error' as const, reason: `Sessions exhausted risk: ${sessionsUtil.toFixed(1)}%` }
         : { status: 'ok' as const, reason: '' };
-    subStates.push({
-      category: 'sessions',
-      key: 'session_exhausted',
-      label: 'Session Exhaustion',
-      status: exhaustedState.status,
-      reason: exhaustedState.reason,
-      value: sessionsUtil ?? undefined,
-    });
+      subStates.push({
+        category: 'sessions',
+        key: 'session_exhausted',
+        label: 'Session Exhaustion',
+        status: exhaustedState.status,
+        reason: exhaustedState.reason,
+        value: sessionsUtil,
+      });
+    }
 
     let overall: ProcessorHealthOutput['statuses'][number]['status'] = 'ok';
     const reasons: string[] = [];
@@ -378,6 +381,7 @@ export class DeviceProcessor extends BaseProcessor {
 
   /**
    * Session capacity utilization estimate at device scope.
+   * Null when the API gives no limit — HS then omits the session checks.
    *
    * FortiOS mixes per-VDOM custom limits with shared/global pools, so this is
    * intentionally a heuristic:

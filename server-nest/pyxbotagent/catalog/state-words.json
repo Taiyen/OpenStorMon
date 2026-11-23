@@ -1,0 +1,5772 @@
+[
+ {
+  "phrase": "running",
+  "grain": {
+   "platform": "vmware",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "poweredOn",
+  "source": "State-word mapping: vmware vm power_state 'poweredOn', as NG records it"
+ },
+ {
+  "phrase": "powered on",
+  "grain": {
+   "platform": "vmware",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "poweredOn",
+  "source": "State-word mapping: vmware vm power_state 'poweredOn', as NG records it"
+ },
+ {
+  "phrase": "on",
+  "grain": {
+   "platform": "vmware",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "poweredOn",
+  "source": "State-word mapping: vmware vm power_state 'poweredOn', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "vmware",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "poweredOn",
+  "source": "State-word mapping: vmware vm power_state 'poweredOn', as NG records it"
+ },
+ {
+  "phrase": "started",
+  "grain": {
+   "platform": "vmware",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "poweredOn",
+  "source": "State-word mapping: vmware vm power_state 'poweredOn', as NG records it"
+ },
+ {
+  "phrase": "off",
+  "grain": {
+   "platform": "vmware",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "poweredOff",
+  "source": "State-word mapping: vmware vm power_state 'poweredOff', as NG records it"
+ },
+ {
+  "phrase": "powered off",
+  "grain": {
+   "platform": "vmware",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "poweredOff",
+  "source": "State-word mapping: vmware vm power_state 'poweredOff', as NG records it"
+ },
+ {
+  "phrase": "stopped",
+  "grain": {
+   "platform": "vmware",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "poweredOff",
+  "source": "State-word mapping: vmware vm power_state 'poweredOff', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "vmware",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "poweredOff",
+  "source": "State-word mapping: vmware vm power_state 'poweredOff', as NG records it"
+ },
+ {
+  "phrase": "shut down",
+  "grain": {
+   "platform": "vmware",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "poweredOff",
+  "source": "State-word mapping: vmware vm power_state 'poweredOff', as NG records it"
+ },
+ {
+  "phrase": "running",
+  "grain": {
+   "platform": "vmware",
+   "kind": "vm"
+  },
+  "property": "powerState",
+  "value": "poweredOn",
+  "source": "State-word mapping: vmware vm powerState 'poweredOn', as NG records it"
+ },
+ {
+  "phrase": "powered on",
+  "grain": {
+   "platform": "vmware",
+   "kind": "vm"
+  },
+  "property": "powerState",
+  "value": "poweredOn",
+  "source": "State-word mapping: vmware vm powerState 'poweredOn', as NG records it"
+ },
+ {
+  "phrase": "on",
+  "grain": {
+   "platform": "vmware",
+   "kind": "vm"
+  },
+  "property": "powerState",
+  "value": "poweredOn",
+  "source": "State-word mapping: vmware vm powerState 'poweredOn', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "vmware",
+   "kind": "vm"
+  },
+  "property": "powerState",
+  "value": "poweredOn",
+  "source": "State-word mapping: vmware vm powerState 'poweredOn', as NG records it"
+ },
+ {
+  "phrase": "started",
+  "grain": {
+   "platform": "vmware",
+   "kind": "vm"
+  },
+  "property": "powerState",
+  "value": "poweredOn",
+  "source": "State-word mapping: vmware vm powerState 'poweredOn', as NG records it"
+ },
+ {
+  "phrase": "off",
+  "grain": {
+   "platform": "vmware",
+   "kind": "vm"
+  },
+  "property": "powerState",
+  "value": "poweredOff",
+  "source": "State-word mapping: vmware vm powerState 'poweredOff', as NG records it"
+ },
+ {
+  "phrase": "powered off",
+  "grain": {
+   "platform": "vmware",
+   "kind": "vm"
+  },
+  "property": "powerState",
+  "value": "poweredOff",
+  "source": "State-word mapping: vmware vm powerState 'poweredOff', as NG records it"
+ },
+ {
+  "phrase": "stopped",
+  "grain": {
+   "platform": "vmware",
+   "kind": "vm"
+  },
+  "property": "powerState",
+  "value": "poweredOff",
+  "source": "State-word mapping: vmware vm powerState 'poweredOff', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "vmware",
+   "kind": "vm"
+  },
+  "property": "powerState",
+  "value": "poweredOff",
+  "source": "State-word mapping: vmware vm powerState 'poweredOff', as NG records it"
+ },
+ {
+  "phrase": "shut down",
+  "grain": {
+   "platform": "vmware",
+   "kind": "vm"
+  },
+  "property": "powerState",
+  "value": "poweredOff",
+  "source": "State-word mapping: vmware vm powerState 'poweredOff', as NG records it"
+ },
+ {
+  "phrase": "running",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "on",
+  "source": "State-word mapping: morpheus vm power_state 'on', as NG records it"
+ },
+ {
+  "phrase": "powered on",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "on",
+  "source": "State-word mapping: morpheus vm power_state 'on', as NG records it"
+ },
+ {
+  "phrase": "on",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "on",
+  "source": "State-word mapping: morpheus vm power_state 'on', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "on",
+  "source": "State-word mapping: morpheus vm power_state 'on', as NG records it"
+ },
+ {
+  "phrase": "started",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "on",
+  "source": "State-word mapping: morpheus vm power_state 'on', as NG records it"
+ },
+ {
+  "phrase": "off",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "off",
+  "source": "State-word mapping: morpheus vm power_state 'off', as NG records it"
+ },
+ {
+  "phrase": "powered off",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "off",
+  "source": "State-word mapping: morpheus vm power_state 'off', as NG records it"
+ },
+ {
+  "phrase": "stopped",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "off",
+  "source": "State-word mapping: morpheus vm power_state 'off', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "off",
+  "source": "State-word mapping: morpheus vm power_state 'off', as NG records it"
+ },
+ {
+  "phrase": "shut down",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "off",
+  "source": "State-word mapping: morpheus vm power_state 'off', as NG records it"
+ },
+ {
+  "phrase": "running",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "vm"
+  },
+  "property": "status",
+  "value": "running",
+  "source": "State-word mapping: morpheus vm status 'running', as NG records it; its status provisioned is kept on and off alike"
+ },
+ {
+  "phrase": "powered on",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "vm"
+  },
+  "property": "status",
+  "value": "running",
+  "source": "State-word mapping: morpheus vm status 'running', as NG records it; its status provisioned is kept on and off alike"
+ },
+ {
+  "phrase": "on",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "vm"
+  },
+  "property": "status",
+  "value": "running",
+  "source": "State-word mapping: morpheus vm status 'running', as NG records it; its status provisioned is kept on and off alike"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "vm"
+  },
+  "property": "status",
+  "value": "running",
+  "source": "State-word mapping: morpheus vm status 'running', as NG records it; its status provisioned is kept on and off alike"
+ },
+ {
+  "phrase": "started",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "vm"
+  },
+  "property": "status",
+  "value": "running",
+  "source": "State-word mapping: morpheus vm status 'running', as NG records it; its status provisioned is kept on and off alike"
+ },
+ {
+  "phrase": "running",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "host"
+  },
+  "property": "power_state",
+  "value": "on",
+  "source": "State-word mapping: morpheus host power_state 'on', as NG records it"
+ },
+ {
+  "phrase": "powered on",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "host"
+  },
+  "property": "power_state",
+  "value": "on",
+  "source": "State-word mapping: morpheus host power_state 'on', as NG records it"
+ },
+ {
+  "phrase": "on",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "host"
+  },
+  "property": "power_state",
+  "value": "on",
+  "source": "State-word mapping: morpheus host power_state 'on', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "host"
+  },
+  "property": "power_state",
+  "value": "on",
+  "source": "State-word mapping: morpheus host power_state 'on', as NG records it"
+ },
+ {
+  "phrase": "started",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "host"
+  },
+  "property": "power_state",
+  "value": "on",
+  "source": "State-word mapping: morpheus host power_state 'on', as NG records it"
+ },
+ {
+  "phrase": "off",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "host"
+  },
+  "property": "power_state",
+  "value": "off",
+  "source": "State-word mapping: morpheus host power_state 'off', as NG records it"
+ },
+ {
+  "phrase": "powered off",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "host"
+  },
+  "property": "power_state",
+  "value": "off",
+  "source": "State-word mapping: morpheus host power_state 'off', as NG records it"
+ },
+ {
+  "phrase": "stopped",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "host"
+  },
+  "property": "power_state",
+  "value": "off",
+  "source": "State-word mapping: morpheus host power_state 'off', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "host"
+  },
+  "property": "power_state",
+  "value": "off",
+  "source": "State-word mapping: morpheus host power_state 'off', as NG records it"
+ },
+ {
+  "phrase": "shut down",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "host"
+  },
+  "property": "power_state",
+  "value": "off",
+  "source": "State-word mapping: morpheus host power_state 'off', as NG records it"
+ },
+ {
+  "phrase": "running",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "instance"
+  },
+  "property": "status",
+  "value": "running",
+  "source": "State-word mapping: morpheus instance status 'running', as NG records it"
+ },
+ {
+  "phrase": "powered on",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "instance"
+  },
+  "property": "status",
+  "value": "running",
+  "source": "State-word mapping: morpheus instance status 'running', as NG records it"
+ },
+ {
+  "phrase": "on",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "instance"
+  },
+  "property": "status",
+  "value": "running",
+  "source": "State-word mapping: morpheus instance status 'running', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "instance"
+  },
+  "property": "status",
+  "value": "running",
+  "source": "State-word mapping: morpheus instance status 'running', as NG records it"
+ },
+ {
+  "phrase": "started",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "instance"
+  },
+  "property": "status",
+  "value": "running",
+  "source": "State-word mapping: morpheus instance status 'running', as NG records it"
+ },
+ {
+  "phrase": "off",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "instance"
+  },
+  "property": "status",
+  "value": "stopped",
+  "source": "State-word mapping: morpheus instance status 'stopped', as NG records it"
+ },
+ {
+  "phrase": "powered off",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "instance"
+  },
+  "property": "status",
+  "value": "stopped",
+  "source": "State-word mapping: morpheus instance status 'stopped', as NG records it"
+ },
+ {
+  "phrase": "stopped",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "instance"
+  },
+  "property": "status",
+  "value": "stopped",
+  "source": "State-word mapping: morpheus instance status 'stopped', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "instance"
+  },
+  "property": "status",
+  "value": "stopped",
+  "source": "State-word mapping: morpheus instance status 'stopped', as NG records it"
+ },
+ {
+  "phrase": "shut down",
+  "grain": {
+   "platform": "morpheus",
+   "kind": "instance"
+  },
+  "property": "status",
+  "value": "stopped",
+  "source": "State-word mapping: morpheus instance status 'stopped', as NG records it"
+ },
+ {
+  "phrase": "running",
+  "grain": {
+   "platform": "nutanix",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "on",
+  "source": "State-word mapping: nutanix vm power_state 'on', as NG records it in its database; its configuration door publishes no power state"
+ },
+ {
+  "phrase": "powered on",
+  "grain": {
+   "platform": "nutanix",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "on",
+  "source": "State-word mapping: nutanix vm power_state 'on', as NG records it in its database; its configuration door publishes no power state"
+ },
+ {
+  "phrase": "on",
+  "grain": {
+   "platform": "nutanix",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "on",
+  "source": "State-word mapping: nutanix vm power_state 'on', as NG records it in its database; its configuration door publishes no power state"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "nutanix",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "on",
+  "source": "State-word mapping: nutanix vm power_state 'on', as NG records it in its database; its configuration door publishes no power state"
+ },
+ {
+  "phrase": "started",
+  "grain": {
+   "platform": "nutanix",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "on",
+  "source": "State-word mapping: nutanix vm power_state 'on', as NG records it in its database; its configuration door publishes no power state"
+ },
+ {
+  "phrase": "off",
+  "grain": {
+   "platform": "nutanix",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "off",
+  "source": "State-word mapping: nutanix vm power_state 'off', as NG records it in its database; its configuration door publishes no power state"
+ },
+ {
+  "phrase": "powered off",
+  "grain": {
+   "platform": "nutanix",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "off",
+  "source": "State-word mapping: nutanix vm power_state 'off', as NG records it in its database; its configuration door publishes no power state"
+ },
+ {
+  "phrase": "stopped",
+  "grain": {
+   "platform": "nutanix",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "off",
+  "source": "State-word mapping: nutanix vm power_state 'off', as NG records it in its database; its configuration door publishes no power state"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "nutanix",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "off",
+  "source": "State-word mapping: nutanix vm power_state 'off', as NG records it in its database; its configuration door publishes no power state"
+ },
+ {
+  "phrase": "shut down",
+  "grain": {
+   "platform": "nutanix",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "off",
+  "source": "State-word mapping: nutanix vm power_state 'off', as NG records it in its database; its configuration door publishes no power state"
+ },
+ {
+  "phrase": "running",
+  "grain": {
+   "platform": "ovirt",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "up",
+  "source": "State-word mapping: ovirt vm power_state 'up', as NG records it"
+ },
+ {
+  "phrase": "powered on",
+  "grain": {
+   "platform": "ovirt",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "up",
+  "source": "State-word mapping: ovirt vm power_state 'up', as NG records it"
+ },
+ {
+  "phrase": "on",
+  "grain": {
+   "platform": "ovirt",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "up",
+  "source": "State-word mapping: ovirt vm power_state 'up', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "ovirt",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "up",
+  "source": "State-word mapping: ovirt vm power_state 'up', as NG records it"
+ },
+ {
+  "phrase": "started",
+  "grain": {
+   "platform": "ovirt",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "up",
+  "source": "State-word mapping: ovirt vm power_state 'up', as NG records it"
+ },
+ {
+  "phrase": "off",
+  "grain": {
+   "platform": "ovirt",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "down",
+  "source": "State-word mapping: ovirt vm power_state 'down', as NG records it"
+ },
+ {
+  "phrase": "powered off",
+  "grain": {
+   "platform": "ovirt",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "down",
+  "source": "State-word mapping: ovirt vm power_state 'down', as NG records it"
+ },
+ {
+  "phrase": "stopped",
+  "grain": {
+   "platform": "ovirt",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "down",
+  "source": "State-word mapping: ovirt vm power_state 'down', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "ovirt",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "down",
+  "source": "State-word mapping: ovirt vm power_state 'down', as NG records it"
+ },
+ {
+  "phrase": "shut down",
+  "grain": {
+   "platform": "ovirt",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "down",
+  "source": "State-word mapping: ovirt vm power_state 'down', as NG records it"
+ },
+ {
+  "phrase": "running",
+  "grain": {
+   "platform": "ovirt",
+   "kind": "vm"
+  },
+  "property": "status",
+  "value": "Up",
+  "source": "State-word mapping: ovirt vm status 'Up', as NG records it"
+ },
+ {
+  "phrase": "powered on",
+  "grain": {
+   "platform": "ovirt",
+   "kind": "vm"
+  },
+  "property": "status",
+  "value": "Up",
+  "source": "State-word mapping: ovirt vm status 'Up', as NG records it"
+ },
+ {
+  "phrase": "on",
+  "grain": {
+   "platform": "ovirt",
+   "kind": "vm"
+  },
+  "property": "status",
+  "value": "Up",
+  "source": "State-word mapping: ovirt vm status 'Up', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "ovirt",
+   "kind": "vm"
+  },
+  "property": "status",
+  "value": "Up",
+  "source": "State-word mapping: ovirt vm status 'Up', as NG records it"
+ },
+ {
+  "phrase": "started",
+  "grain": {
+   "platform": "ovirt",
+   "kind": "vm"
+  },
+  "property": "status",
+  "value": "Up",
+  "source": "State-word mapping: ovirt vm status 'Up', as NG records it"
+ },
+ {
+  "phrase": "off",
+  "grain": {
+   "platform": "ovirt",
+   "kind": "vm"
+  },
+  "property": "status",
+  "value": "Down",
+  "source": "State-word mapping: ovirt vm status 'Down', as NG records it"
+ },
+ {
+  "phrase": "powered off",
+  "grain": {
+   "platform": "ovirt",
+   "kind": "vm"
+  },
+  "property": "status",
+  "value": "Down",
+  "source": "State-word mapping: ovirt vm status 'Down', as NG records it"
+ },
+ {
+  "phrase": "stopped",
+  "grain": {
+   "platform": "ovirt",
+   "kind": "vm"
+  },
+  "property": "status",
+  "value": "Down",
+  "source": "State-word mapping: ovirt vm status 'Down', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "ovirt",
+   "kind": "vm"
+  },
+  "property": "status",
+  "value": "Down",
+  "source": "State-word mapping: ovirt vm status 'Down', as NG records it"
+ },
+ {
+  "phrase": "shut down",
+  "grain": {
+   "platform": "ovirt",
+   "kind": "vm"
+  },
+  "property": "status",
+  "value": "Down",
+  "source": "State-word mapping: ovirt vm status 'Down', as NG records it"
+ },
+ {
+  "phrase": "running",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "on",
+  "source": "State-word mapping: proxmox vm power_state 'on', as NG records it"
+ },
+ {
+  "phrase": "powered on",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "on",
+  "source": "State-word mapping: proxmox vm power_state 'on', as NG records it"
+ },
+ {
+  "phrase": "on",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "on",
+  "source": "State-word mapping: proxmox vm power_state 'on', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "on",
+  "source": "State-word mapping: proxmox vm power_state 'on', as NG records it"
+ },
+ {
+  "phrase": "started",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "on",
+  "source": "State-word mapping: proxmox vm power_state 'on', as NG records it"
+ },
+ {
+  "phrase": "off",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "off",
+  "source": "State-word mapping: proxmox vm power_state 'off', as NG records it"
+ },
+ {
+  "phrase": "powered off",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "off",
+  "source": "State-word mapping: proxmox vm power_state 'off', as NG records it"
+ },
+ {
+  "phrase": "stopped",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "off",
+  "source": "State-word mapping: proxmox vm power_state 'off', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "off",
+  "source": "State-word mapping: proxmox vm power_state 'off', as NG records it"
+ },
+ {
+  "phrase": "shut down",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "off",
+  "source": "State-word mapping: proxmox vm power_state 'off', as NG records it"
+ },
+ {
+  "phrase": "running",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "vm"
+  },
+  "property": "status",
+  "value": "running",
+  "source": "State-word mapping: proxmox vm status 'running', as NG records it"
+ },
+ {
+  "phrase": "powered on",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "vm"
+  },
+  "property": "status",
+  "value": "running",
+  "source": "State-word mapping: proxmox vm status 'running', as NG records it"
+ },
+ {
+  "phrase": "on",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "vm"
+  },
+  "property": "status",
+  "value": "running",
+  "source": "State-word mapping: proxmox vm status 'running', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "vm"
+  },
+  "property": "status",
+  "value": "running",
+  "source": "State-word mapping: proxmox vm status 'running', as NG records it"
+ },
+ {
+  "phrase": "started",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "vm"
+  },
+  "property": "status",
+  "value": "running",
+  "source": "State-word mapping: proxmox vm status 'running', as NG records it"
+ },
+ {
+  "phrase": "off",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "vm"
+  },
+  "property": "status",
+  "value": "stopped",
+  "source": "State-word mapping: proxmox vm status 'stopped', as NG records it"
+ },
+ {
+  "phrase": "powered off",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "vm"
+  },
+  "property": "status",
+  "value": "stopped",
+  "source": "State-word mapping: proxmox vm status 'stopped', as NG records it"
+ },
+ {
+  "phrase": "stopped",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "vm"
+  },
+  "property": "status",
+  "value": "stopped",
+  "source": "State-word mapping: proxmox vm status 'stopped', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "vm"
+  },
+  "property": "status",
+  "value": "stopped",
+  "source": "State-word mapping: proxmox vm status 'stopped', as NG records it"
+ },
+ {
+  "phrase": "shut down",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "vm"
+  },
+  "property": "status",
+  "value": "stopped",
+  "source": "State-word mapping: proxmox vm status 'stopped', as NG records it"
+ },
+ {
+  "phrase": "running",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "lxc"
+  },
+  "property": "power_state",
+  "value": "on",
+  "source": "State-word mapping: proxmox lxc power_state 'on', as NG records it"
+ },
+ {
+  "phrase": "powered on",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "lxc"
+  },
+  "property": "power_state",
+  "value": "on",
+  "source": "State-word mapping: proxmox lxc power_state 'on', as NG records it"
+ },
+ {
+  "phrase": "on",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "lxc"
+  },
+  "property": "power_state",
+  "value": "on",
+  "source": "State-word mapping: proxmox lxc power_state 'on', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "lxc"
+  },
+  "property": "power_state",
+  "value": "on",
+  "source": "State-word mapping: proxmox lxc power_state 'on', as NG records it"
+ },
+ {
+  "phrase": "started",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "lxc"
+  },
+  "property": "power_state",
+  "value": "on",
+  "source": "State-word mapping: proxmox lxc power_state 'on', as NG records it"
+ },
+ {
+  "phrase": "off",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "lxc"
+  },
+  "property": "power_state",
+  "value": "off",
+  "source": "State-word mapping: proxmox lxc power_state 'off', as NG records it"
+ },
+ {
+  "phrase": "powered off",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "lxc"
+  },
+  "property": "power_state",
+  "value": "off",
+  "source": "State-word mapping: proxmox lxc power_state 'off', as NG records it"
+ },
+ {
+  "phrase": "stopped",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "lxc"
+  },
+  "property": "power_state",
+  "value": "off",
+  "source": "State-word mapping: proxmox lxc power_state 'off', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "lxc"
+  },
+  "property": "power_state",
+  "value": "off",
+  "source": "State-word mapping: proxmox lxc power_state 'off', as NG records it"
+ },
+ {
+  "phrase": "shut down",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "lxc"
+  },
+  "property": "power_state",
+  "value": "off",
+  "source": "State-word mapping: proxmox lxc power_state 'off', as NG records it"
+ },
+ {
+  "phrase": "running",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "lxc"
+  },
+  "property": "status",
+  "value": "running",
+  "source": "State-word mapping: proxmox lxc status 'running', as NG records it"
+ },
+ {
+  "phrase": "powered on",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "lxc"
+  },
+  "property": "status",
+  "value": "running",
+  "source": "State-word mapping: proxmox lxc status 'running', as NG records it"
+ },
+ {
+  "phrase": "on",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "lxc"
+  },
+  "property": "status",
+  "value": "running",
+  "source": "State-word mapping: proxmox lxc status 'running', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "lxc"
+  },
+  "property": "status",
+  "value": "running",
+  "source": "State-word mapping: proxmox lxc status 'running', as NG records it"
+ },
+ {
+  "phrase": "started",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "lxc"
+  },
+  "property": "status",
+  "value": "running",
+  "source": "State-word mapping: proxmox lxc status 'running', as NG records it"
+ },
+ {
+  "phrase": "off",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "lxc"
+  },
+  "property": "status",
+  "value": "stopped",
+  "source": "State-word mapping: proxmox lxc status 'stopped', as NG records it"
+ },
+ {
+  "phrase": "powered off",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "lxc"
+  },
+  "property": "status",
+  "value": "stopped",
+  "source": "State-word mapping: proxmox lxc status 'stopped', as NG records it"
+ },
+ {
+  "phrase": "stopped",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "lxc"
+  },
+  "property": "status",
+  "value": "stopped",
+  "source": "State-word mapping: proxmox lxc status 'stopped', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "lxc"
+  },
+  "property": "status",
+  "value": "stopped",
+  "source": "State-word mapping: proxmox lxc status 'stopped', as NG records it"
+ },
+ {
+  "phrase": "shut down",
+  "grain": {
+   "platform": "proxmox",
+   "kind": "lxc"
+  },
+  "property": "status",
+  "value": "stopped",
+  "source": "State-word mapping: proxmox lxc status 'stopped', as NG records it"
+ },
+ {
+  "phrase": "running",
+  "grain": {
+   "platform": "xenserver",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "Running",
+  "source": "State-word mapping: xenserver vm power_state 'Running', as XenServer's power states; NG records Running"
+ },
+ {
+  "phrase": "powered on",
+  "grain": {
+   "platform": "xenserver",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "Running",
+  "source": "State-word mapping: xenserver vm power_state 'Running', as XenServer's power states; NG records Running"
+ },
+ {
+  "phrase": "on",
+  "grain": {
+   "platform": "xenserver",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "Running",
+  "source": "State-word mapping: xenserver vm power_state 'Running', as XenServer's power states; NG records Running"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "xenserver",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "Running",
+  "source": "State-word mapping: xenserver vm power_state 'Running', as XenServer's power states; NG records Running"
+ },
+ {
+  "phrase": "started",
+  "grain": {
+   "platform": "xenserver",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "Running",
+  "source": "State-word mapping: xenserver vm power_state 'Running', as XenServer's power states; NG records Running"
+ },
+ {
+  "phrase": "off",
+  "grain": {
+   "platform": "xenserver",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "Halted",
+  "source": "State-word mapping: xenserver vm power_state 'Halted', as XenServer's power states; NG records Running"
+ },
+ {
+  "phrase": "powered off",
+  "grain": {
+   "platform": "xenserver",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "Halted",
+  "source": "State-word mapping: xenserver vm power_state 'Halted', as XenServer's power states; NG records Running"
+ },
+ {
+  "phrase": "stopped",
+  "grain": {
+   "platform": "xenserver",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "Halted",
+  "source": "State-word mapping: xenserver vm power_state 'Halted', as XenServer's power states; NG records Running"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "xenserver",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "Halted",
+  "source": "State-word mapping: xenserver vm power_state 'Halted', as XenServer's power states; NG records Running"
+ },
+ {
+  "phrase": "shut down",
+  "grain": {
+   "platform": "xenserver",
+   "kind": "vm"
+  },
+  "property": "power_state",
+  "value": "Halted",
+  "source": "State-word mapping: xenserver vm power_state 'Halted', as XenServer's power states; NG records Running"
+ },
+ {
+  "phrase": "running",
+  "grain": {
+   "platform": "aws",
+   "kind": "ec2"
+  },
+  "property": "State",
+  "value": "running",
+  "source": "State-word mapping: aws ec2 State 'running', as NG records it"
+ },
+ {
+  "phrase": "powered on",
+  "grain": {
+   "platform": "aws",
+   "kind": "ec2"
+  },
+  "property": "State",
+  "value": "running",
+  "source": "State-word mapping: aws ec2 State 'running', as NG records it"
+ },
+ {
+  "phrase": "on",
+  "grain": {
+   "platform": "aws",
+   "kind": "ec2"
+  },
+  "property": "State",
+  "value": "running",
+  "source": "State-word mapping: aws ec2 State 'running', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "aws",
+   "kind": "ec2"
+  },
+  "property": "State",
+  "value": "running",
+  "source": "State-word mapping: aws ec2 State 'running', as NG records it"
+ },
+ {
+  "phrase": "started",
+  "grain": {
+   "platform": "aws",
+   "kind": "ec2"
+  },
+  "property": "State",
+  "value": "running",
+  "source": "State-word mapping: aws ec2 State 'running', as NG records it"
+ },
+ {
+  "phrase": "off",
+  "grain": {
+   "platform": "aws",
+   "kind": "ec2"
+  },
+  "property": "State",
+  "value": "stopped",
+  "source": "State-word mapping: aws ec2 State 'stopped', as NG records it"
+ },
+ {
+  "phrase": "powered off",
+  "grain": {
+   "platform": "aws",
+   "kind": "ec2"
+  },
+  "property": "State",
+  "value": "stopped",
+  "source": "State-word mapping: aws ec2 State 'stopped', as NG records it"
+ },
+ {
+  "phrase": "stopped",
+  "grain": {
+   "platform": "aws",
+   "kind": "ec2"
+  },
+  "property": "State",
+  "value": "stopped",
+  "source": "State-word mapping: aws ec2 State 'stopped', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "aws",
+   "kind": "ec2"
+  },
+  "property": "State",
+  "value": "stopped",
+  "source": "State-word mapping: aws ec2 State 'stopped', as NG records it"
+ },
+ {
+  "phrase": "shut down",
+  "grain": {
+   "platform": "aws",
+   "kind": "ec2"
+  },
+  "property": "State",
+  "value": "stopped",
+  "source": "State-word mapping: aws ec2 State 'stopped', as NG records it"
+ },
+ {
+  "phrase": "running",
+  "grain": {
+   "platform": "power",
+   "kind": "vm"
+  },
+  "property": "PartitionState",
+  "value": "running",
+  "source": "State-word mapping: power vm PartitionState 'running', as the HMC partition states; NG records running"
+ },
+ {
+  "phrase": "powered on",
+  "grain": {
+   "platform": "power",
+   "kind": "vm"
+  },
+  "property": "PartitionState",
+  "value": "running",
+  "source": "State-word mapping: power vm PartitionState 'running', as the HMC partition states; NG records running"
+ },
+ {
+  "phrase": "on",
+  "grain": {
+   "platform": "power",
+   "kind": "vm"
+  },
+  "property": "PartitionState",
+  "value": "running",
+  "source": "State-word mapping: power vm PartitionState 'running', as the HMC partition states; NG records running"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "power",
+   "kind": "vm"
+  },
+  "property": "PartitionState",
+  "value": "running",
+  "source": "State-word mapping: power vm PartitionState 'running', as the HMC partition states; NG records running"
+ },
+ {
+  "phrase": "started",
+  "grain": {
+   "platform": "power",
+   "kind": "vm"
+  },
+  "property": "PartitionState",
+  "value": "running",
+  "source": "State-word mapping: power vm PartitionState 'running', as the HMC partition states; NG records running"
+ },
+ {
+  "phrase": "off",
+  "grain": {
+   "platform": "power",
+   "kind": "vm"
+  },
+  "property": "PartitionState",
+  "value": "not activated",
+  "source": "State-word mapping: power vm PartitionState 'not activated', as the HMC partition states; NG records running"
+ },
+ {
+  "phrase": "powered off",
+  "grain": {
+   "platform": "power",
+   "kind": "vm"
+  },
+  "property": "PartitionState",
+  "value": "not activated",
+  "source": "State-word mapping: power vm PartitionState 'not activated', as the HMC partition states; NG records running"
+ },
+ {
+  "phrase": "stopped",
+  "grain": {
+   "platform": "power",
+   "kind": "vm"
+  },
+  "property": "PartitionState",
+  "value": "not activated",
+  "source": "State-word mapping: power vm PartitionState 'not activated', as the HMC partition states; NG records running"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "power",
+   "kind": "vm"
+  },
+  "property": "PartitionState",
+  "value": "not activated",
+  "source": "State-word mapping: power vm PartitionState 'not activated', as the HMC partition states; NG records running"
+ },
+ {
+  "phrase": "shut down",
+  "grain": {
+   "platform": "power",
+   "kind": "vm"
+  },
+  "property": "PartitionState",
+  "value": "not activated",
+  "source": "State-word mapping: power vm PartitionState 'not activated', as the HMC partition states; NG records running"
+ },
+ {
+  "phrase": "None",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "vmbackup"
+  },
+  "property": "last_result",
+  "value": "None",
+  "source": "values on .40: veeambr vmbackup last_result 'None', as NG records it"
+ },
+ {
+  "phrase": "Running",
+  "grain": {
+   "platform": "commvault",
+   "kind": "exchangebackup"
+  },
+  "property": "status",
+  "value": "Running",
+  "source": "values on .40: commvault exchangebackup status 'Running', as NG records it"
+ },
+ {
+  "phrase": "Pending",
+  "grain": {
+   "platform": "commvault",
+   "kind": "filesystembackup"
+  },
+  "property": "status",
+  "value": "Pending",
+  "source": "values on .40: commvault filesystembackup status 'Pending', as NG records it"
+ },
+ {
+  "phrase": "Pending",
+  "grain": {
+   "platform": "commvault",
+   "kind": "postgresqlbackup"
+  },
+  "property": "status",
+  "value": "Pending",
+  "source": "values on .40: commvault postgresqlbackup status 'Pending', as NG records it"
+ },
+ {
+  "phrase": "Killed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "vmbackup"
+  },
+  "property": "status",
+  "value": "Killed",
+  "source": "values on .40: commvault vmbackup status 'Killed', as NG records it"
+ },
+ {
+  "phrase": "Running",
+  "grain": {
+   "platform": "commvault",
+   "kind": "vmbackup"
+  },
+  "property": "status",
+  "value": "Running",
+  "source": "values on .40: commvault vmbackup status 'Running', as NG records it"
+ },
+ {
+  "phrase": "Running",
+  "grain": {
+   "platform": "commvault",
+   "kind": "exchangebackup"
+  },
+  "property": "localized_status",
+  "value": "Running",
+  "source": "values on .40: commvault exchangebackup localized_status 'Running', as NG records it"
+ },
+ {
+  "phrase": "Pending",
+  "grain": {
+   "platform": "commvault",
+   "kind": "filesystembackup"
+  },
+  "property": "localized_status",
+  "value": "Pending",
+  "source": "values on .40: commvault filesystembackup localized_status 'Pending', as NG records it"
+ },
+ {
+  "phrase": "Pending",
+  "grain": {
+   "platform": "commvault",
+   "kind": "postgresqlbackup"
+  },
+  "property": "localized_status",
+  "value": "Pending",
+  "source": "values on .40: commvault postgresqlbackup localized_status 'Pending', as NG records it"
+ },
+ {
+  "phrase": "Killed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "vmbackup"
+  },
+  "property": "localized_status",
+  "value": "Killed",
+  "source": "values on .40: commvault vmbackup localized_status 'Killed', as NG records it"
+ },
+ {
+  "phrase": "Running",
+  "grain": {
+   "platform": "commvault",
+   "kind": "vmbackup"
+  },
+  "property": "localized_status",
+  "value": "Running",
+  "source": "values on .40: commvault vmbackup localized_status 'Running', as NG records it"
+ },
+ {
+  "phrase": "disabled",
+  "grain": {
+   "platform": "fortiswitch",
+   "kind": "physical"
+  },
+  "property": "operational_status",
+  "value": "disabled",
+  "source": "values on .40: fortiswitch physical operational_status 'disabled', as NG records it"
+ },
+ {
+  "phrase": "Down",
+  "grain": {
+   "platform": "compellent",
+   "kind": "drive"
+  },
+  "property": "status",
+  "value": "Down",
+  "source": "pilot hw-zdravi/drives_failed: compellent drive status 'Down', as NG records it"
+ },
+ {
+  "phrase": "failed",
+  "grain": {
+   "platform": "compellent",
+   "kind": "drive"
+  },
+  "property": "status",
+  "value": "Down",
+  "source": "pilot hw-zdravi/drives_failed: compellent drive status 'Down', as NG records it"
+ },
+ {
+  "phrase": "faulty",
+  "grain": {
+   "platform": "compellent",
+   "kind": "drive"
+  },
+  "property": "status",
+  "value": "Down",
+  "source": "pilot hw-zdravi/drives_failed: compellent drive status 'Down', as NG records it"
+ },
+ {
+  "phrase": "Up",
+  "grain": {
+   "platform": "compellent",
+   "kind": "drive"
+  },
+  "property": "status",
+  "value": "Up",
+  "source": "pilot hw-zdravi/drives_failed: compellent drive status 'Up', as NG records it"
+ },
+ {
+  "phrase": "healthy",
+  "grain": {
+   "platform": "compellent",
+   "kind": "drive"
+  },
+  "property": "status",
+  "value": "Up",
+  "source": "pilot hw-zdravi/drives_failed: compellent drive status 'Up', as NG records it"
+ },
+ {
+  "phrase": "ok",
+  "grain": {
+   "platform": "compellent",
+   "kind": "drive"
+  },
+  "property": "status",
+  "value": "Up",
+  "source": "pilot hw-zdravi/drives_failed: compellent drive status 'Up', as NG records it"
+ },
+ {
+  "phrase": "failed",
+  "grain": {
+   "platform": "datadomain",
+   "kind": "drive"
+  },
+  "property": "state",
+  "value": "failed",
+  "source": "pilot hw-zdravi/drives_failed: datadomain drive state 'failed', as NG records it"
+ },
+ {
+  "phrase": "absent",
+  "grain": {
+   "platform": "datadomain",
+   "kind": "drive"
+  },
+  "property": "state",
+  "value": "absent",
+  "source": "pilot hw-zdravi/drives_failed: datadomain drive state 'absent', as NG records it"
+ },
+ {
+  "phrase": "unknown",
+  "grain": {
+   "platform": "datadomain",
+   "kind": "drive"
+  },
+  "property": "state",
+  "value": "unknown",
+  "source": "pilot hw-zdravi/drives_failed: datadomain drive state 'unknown', as NG records it"
+ },
+ {
+  "phrase": "foreign",
+  "grain": {
+   "platform": "datadomain",
+   "kind": "drive"
+  },
+  "property": "state",
+  "value": "foreign",
+  "source": "pilot hw-zdravi/drives_failed: datadomain drive state 'foreign', as NG records it"
+ },
+ {
+  "phrase": "in-use",
+  "grain": {
+   "platform": "datadomain",
+   "kind": "drive"
+  },
+  "property": "state",
+  "value": "in-use",
+  "source": "pilot hw-zdravi/drives_failed: datadomain drive state 'in-use', as NG records it"
+ },
+ {
+  "phrase": "healthy",
+  "grain": {
+   "platform": "datadomain",
+   "kind": "drive"
+  },
+  "property": "state",
+  "value": "in-use",
+  "source": "pilot hw-zdravi/drives_failed: datadomain drive state 'in-use', as NG records it"
+ },
+ {
+  "phrase": "ok",
+  "grain": {
+   "platform": "datadomain",
+   "kind": "drive"
+  },
+  "property": "state",
+  "value": "in-use",
+  "source": "pilot hw-zdravi/drives_failed: datadomain drive state 'in-use', as NG records it"
+ },
+ {
+  "phrase": "broken",
+  "grain": {
+   "platform": "netapp",
+   "kind": "drive"
+  },
+  "property": "state",
+  "value": "broken",
+  "source": "pilot hw-zdravi/drives_failed: netapp drive state 'broken', as NG records it"
+ },
+ {
+  "phrase": "unfail",
+  "grain": {
+   "platform": "netapp",
+   "kind": "drive"
+  },
+  "property": "state",
+  "value": "unfail",
+  "source": "pilot hw-zdravi/drives_failed: netapp drive state 'unfail', as NG records it"
+ },
+ {
+  "phrase": "removed",
+  "grain": {
+   "platform": "netapp",
+   "kind": "drive"
+  },
+  "property": "state",
+  "value": "removed",
+  "source": "pilot hw-zdravi/drives_failed: netapp drive state 'removed', as NG records it"
+ },
+ {
+  "phrase": "failing",
+  "grain": {
+   "platform": "netapp",
+   "kind": "drive"
+  },
+  "property": "state",
+  "value": "failing",
+  "source": "pilot hw-zdravi/drives_failed: netapp drive state 'failing', as NG records it"
+ },
+ {
+  "phrase": "present",
+  "grain": {
+   "platform": "netapp",
+   "kind": "drive"
+  },
+  "property": "state",
+  "value": "present",
+  "source": "pilot hw-zdravi/drives_failed: netapp drive state 'present', as NG records it"
+ },
+ {
+  "phrase": "healthy",
+  "grain": {
+   "platform": "netapp",
+   "kind": "drive"
+  },
+  "property": "state",
+  "value": "present",
+  "source": "pilot hw-zdravi/drives_failed: netapp drive state 'present', as NG records it"
+ },
+ {
+  "phrase": "ok",
+  "grain": {
+   "platform": "netapp",
+   "kind": "drive"
+  },
+  "property": "state",
+  "value": "present",
+  "source": "pilot hw-zdravi/drives_failed: netapp drive state 'present', as NG records it"
+ },
+ {
+  "phrase": "faulty",
+  "grain": {
+   "platform": "oceanstor",
+   "kind": "drive"
+  },
+  "property": "health_status",
+  "value": "faulty",
+  "source": "pilot hw-zdravi/drives_failed: oceanstor drive health_status 'faulty', as NG records it"
+ },
+ {
+  "phrase": "Pre-Fail",
+  "grain": {
+   "platform": "oceanstor",
+   "kind": "drive"
+  },
+  "property": "health_status",
+  "value": "Pre-Fail",
+  "source": "pilot hw-zdravi/drives_failed: oceanstor drive health_status 'Pre-Fail', as NG records it"
+ },
+ {
+  "phrase": "degraded",
+  "grain": {
+   "platform": "oceanstor",
+   "kind": "drive"
+  },
+  "property": "health_status",
+  "value": "degraded",
+  "source": "pilot hw-zdravi/drives_failed: oceanstor drive health_status 'degraded', as NG records it"
+ },
+ {
+  "phrase": "partially damaged",
+  "grain": {
+   "platform": "oceanstor",
+   "kind": "drive"
+  },
+  "property": "health_status",
+  "value": "partially damaged",
+  "source": "pilot hw-zdravi/drives_failed: oceanstor drive health_status 'partially damaged', as NG records it"
+ },
+ {
+  "phrase": "inconsistent",
+  "grain": {
+   "platform": "oceanstor",
+   "kind": "drive"
+  },
+  "property": "health_status",
+  "value": "inconsistent",
+  "source": "pilot hw-zdravi/drives_failed: oceanstor drive health_status 'inconsistent', as NG records it"
+ },
+ {
+  "phrase": "Normal",
+  "grain": {
+   "platform": "oceanstor",
+   "kind": "drive"
+  },
+  "property": "health_status",
+  "value": "Normal",
+  "source": "pilot hw-zdravi/drives_failed: oceanstor drive health_status 'Normal', as NG records it"
+ },
+ {
+  "phrase": "healthy",
+  "grain": {
+   "platform": "oceanstor",
+   "kind": "drive"
+  },
+  "property": "health_status",
+  "value": "Normal",
+  "source": "pilot hw-zdravi/drives_failed: oceanstor drive health_status 'Normal', as NG records it"
+ },
+ {
+  "phrase": "ok",
+  "grain": {
+   "platform": "oceanstor",
+   "kind": "drive"
+  },
+  "property": "health_status",
+  "value": "Normal",
+  "source": "pilot hw-zdravi/drives_failed: oceanstor drive health_status 'Normal', as NG records it"
+ },
+ {
+  "phrase": "dead",
+  "grain": {
+   "platform": "qumulo",
+   "kind": "drive"
+  },
+  "property": "status",
+  "value": "dead",
+  "source": "pilot hw-zdravi/drives_failed: qumulo drive status 'dead', as NG records it"
+ },
+ {
+  "phrase": "missing",
+  "grain": {
+   "platform": "qumulo",
+   "kind": "drive"
+  },
+  "property": "status",
+  "value": "missing",
+  "source": "pilot hw-zdravi/drives_failed: qumulo drive status 'missing', as NG records it"
+ },
+ {
+  "phrase": "failed",
+  "grain": {
+   "platform": "qumulo",
+   "kind": "drive"
+  },
+  "property": "status",
+  "value": "failed",
+  "source": "pilot hw-zdravi/drives_failed: qumulo drive status 'failed', as NG records it"
+ },
+ {
+  "phrase": "healthy",
+  "grain": {
+   "platform": "qumulo",
+   "kind": "drive"
+  },
+  "property": "status",
+  "value": "healthy",
+  "source": "pilot hw-zdravi/drives_failed: qumulo drive status 'healthy', as NG records it"
+ },
+ {
+  "phrase": "ok",
+  "grain": {
+   "platform": "qumulo",
+   "kind": "drive"
+  },
+  "property": "status",
+  "value": "healthy",
+  "source": "pilot hw-zdravi/drives_failed: qumulo drive status 'healthy', as NG records it"
+ },
+ {
+  "phrase": "missing",
+  "grain": {
+   "platform": "power",
+   "kind": "physicalvolume"
+  },
+  "property": "VolumeState",
+  "value": "missing",
+  "source": "pilot hw-zdravi/drives_failed: power physicalvolume VolumeState 'missing', as NG records it"
+ },
+ {
+  "phrase": "failed",
+  "grain": {
+   "platform": "power",
+   "kind": "physicalvolume"
+  },
+  "property": "VolumeState",
+  "value": "failed",
+  "source": "pilot hw-zdravi/drives_failed: power physicalvolume VolumeState 'failed', as NG records it"
+ },
+ {
+  "phrase": "removed",
+  "grain": {
+   "platform": "power",
+   "kind": "physicalvolume"
+  },
+  "property": "VolumeState",
+  "value": "removed",
+  "source": "pilot hw-zdravi/drives_failed: power physicalvolume VolumeState 'removed', as NG records it"
+ },
+ {
+  "phrase": "active",
+  "grain": {
+   "platform": "power",
+   "kind": "physicalvolume"
+  },
+  "property": "VolumeState",
+  "value": "active",
+  "source": "pilot hw-zdravi/drives_failed: power physicalvolume VolumeState 'active', as NG records it"
+ },
+ {
+  "phrase": "healthy",
+  "grain": {
+   "platform": "power",
+   "kind": "physicalvolume"
+  },
+  "property": "VolumeState",
+  "value": "active",
+  "source": "pilot hw-zdravi/drives_failed: power physicalvolume VolumeState 'active', as NG records it"
+ },
+ {
+  "phrase": "ok",
+  "grain": {
+   "platform": "power",
+   "kind": "physicalvolume"
+  },
+  "property": "VolumeState",
+  "value": "active",
+  "source": "pilot hw-zdravi/drives_failed: power physicalvolume VolumeState 'active', as NG records it"
+ },
+ {
+  "phrase": "error",
+  "grain": {
+   "platform": "netbackup",
+   "kind": "tapedrive"
+  },
+  "property": "status",
+  "value": "error",
+  "source": "pilot hw-zdravi/drives_failed: netbackup tapedrive status 'error', as NG records it"
+ },
+ {
+  "phrase": "failed",
+  "grain": {
+   "platform": "netbackup",
+   "kind": "tapedrive"
+  },
+  "property": "status",
+  "value": "error",
+  "source": "pilot hw-zdravi/drives_failed: netbackup tapedrive status 'error', as NG records it"
+ },
+ {
+  "phrase": "faulty",
+  "grain": {
+   "platform": "netbackup",
+   "kind": "tapedrive"
+  },
+  "property": "status",
+  "value": "error",
+  "source": "pilot hw-zdravi/drives_failed: netbackup tapedrive status 'error', as NG records it"
+ },
+ {
+  "phrase": "ok",
+  "grain": {
+   "platform": "netbackup",
+   "kind": "tapedrive"
+  },
+  "property": "status",
+  "value": "ok",
+  "source": "pilot hw-zdravi/drives_failed: netbackup tapedrive status 'ok', as NG records it"
+ },
+ {
+  "phrase": "healthy",
+  "grain": {
+   "platform": "netbackup",
+   "kind": "tapedrive"
+  },
+  "property": "status",
+  "value": "ok",
+  "source": "pilot hw-zdravi/drives_failed: netbackup tapedrive status 'ok', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "ibmts4500",
+   "kind": "drive"
+  },
+  "property": "status",
+  "value": "offline",
+  "source": "pilot hw-zdravi/drives_failed: ibmts4500 drive status 'offline', as NG records it"
+ },
+ {
+  "phrase": "error",
+  "grain": {
+   "platform": "ibmts4500",
+   "kind": "drive"
+  },
+  "property": "status",
+  "value": "error",
+  "source": "pilot hw-zdravi/drives_failed: ibmts4500 drive status 'error', as NG records it"
+ },
+ {
+  "phrase": "failed",
+  "grain": {
+   "platform": "ibmts4500",
+   "kind": "drive"
+  },
+  "property": "status",
+  "value": "failed",
+  "source": "pilot hw-zdravi/drives_failed: ibmts4500 drive status 'failed', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "ibmts4500",
+   "kind": "drive"
+  },
+  "property": "status",
+  "value": "online",
+  "source": "pilot hw-zdravi/drives_failed: ibmts4500 drive status 'online', as NG records it"
+ },
+ {
+  "phrase": "healthy",
+  "grain": {
+   "platform": "ibmts4500",
+   "kind": "drive"
+  },
+  "property": "status",
+  "value": "online",
+  "source": "pilot hw-zdravi/drives_failed: ibmts4500 drive status 'online', as NG records it"
+ },
+ {
+  "phrase": "ok",
+  "grain": {
+   "platform": "ibmts4500",
+   "kind": "drive"
+  },
+  "property": "status",
+  "value": "online",
+  "source": "pilot hw-zdravi/drives_failed: ibmts4500 drive status 'online', as NG records it"
+ },
+ {
+  "phrase": "0",
+  "grain": {
+   "platform": "quantumscalar",
+   "kind": "drive"
+  },
+  "property": "state",
+  "value": "0",
+  "source": "pilot hw-zdravi/drives_failed: quantumscalar drive state '0', as NG records it"
+ },
+ {
+  "phrase": "2",
+  "grain": {
+   "platform": "quantumscalar",
+   "kind": "drive"
+  },
+  "property": "state",
+  "value": "2",
+  "source": "pilot hw-zdravi/drives_failed: quantumscalar drive state '2', as NG records it"
+ },
+ {
+  "phrase": "1",
+  "grain": {
+   "platform": "quantumscalar",
+   "kind": "drive"
+  },
+  "property": "state",
+  "value": "1",
+  "source": "pilot hw-zdravi/drives_failed: quantumscalar drive state '1', as NG records it"
+ },
+ {
+  "phrase": "healthy",
+  "grain": {
+   "platform": "quantumscalar",
+   "kind": "drive"
+  },
+  "property": "state",
+  "value": "1",
+  "source": "pilot hw-zdravi/drives_failed: quantumscalar drive state '1', as NG records it"
+ },
+ {
+  "phrase": "ok",
+  "grain": {
+   "platform": "quantumscalar",
+   "kind": "drive"
+  },
+  "property": "state",
+  "value": "1",
+  "source": "pilot hw-zdravi/drives_failed: quantumscalar drive state '1', as NG records it"
+ },
+ {
+  "phrase": "0",
+  "grain": {
+   "platform": "quantumscalar",
+   "kind": "drive"
+  },
+  "property": "status",
+  "value": "0",
+  "source": "pilot hw-zdravi/drives_failed: quantumscalar drive status '0', as NG records it"
+ },
+ {
+  "phrase": "2",
+  "grain": {
+   "platform": "quantumscalar",
+   "kind": "drive"
+  },
+  "property": "status",
+  "value": "2",
+  "source": "pilot hw-zdravi/drives_failed: quantumscalar drive status '2', as NG records it"
+ },
+ {
+  "phrase": "3",
+  "grain": {
+   "platform": "quantumscalar",
+   "kind": "drive"
+  },
+  "property": "status",
+  "value": "3",
+  "source": "pilot hw-zdravi/drives_failed: quantumscalar drive status '3', as NG records it"
+ },
+ {
+  "phrase": "1",
+  "grain": {
+   "platform": "quantumscalar",
+   "kind": "drive"
+  },
+  "property": "status",
+  "value": "1",
+  "source": "pilot hw-zdravi/drives_failed: quantumscalar drive status '1', as NG records it"
+ },
+ {
+  "phrase": "healthy",
+  "grain": {
+   "platform": "quantumscalar",
+   "kind": "drive"
+  },
+  "property": "status",
+  "value": "1",
+  "source": "pilot hw-zdravi/drives_failed: quantumscalar drive status '1', as NG records it"
+ },
+ {
+  "phrase": "ok",
+  "grain": {
+   "platform": "quantumscalar",
+   "kind": "drive"
+  },
+  "property": "status",
+  "value": "1",
+  "source": "pilot hw-zdravi/drives_failed: quantumscalar drive status '1', as NG records it"
+ },
+ {
+  "phrase": "warning",
+  "grain": {
+   "platform": "fortigate",
+   "kind": "sensor"
+  },
+  "property": "status",
+  "value": "warning",
+  "source": "pilot hw-zdravi/fan_speed: fortigate sensor status 'warning', as NG records it"
+ },
+ {
+  "phrase": "error",
+  "grain": {
+   "platform": "fortigate",
+   "kind": "sensor"
+  },
+  "property": "status",
+  "value": "error",
+  "source": "pilot hw-zdravi/fan_speed: fortigate sensor status 'error', as NG records it"
+ },
+ {
+  "phrase": "ok",
+  "grain": {
+   "platform": "fortigate",
+   "kind": "sensor"
+  },
+  "property": "status",
+  "value": "ok",
+  "source": "pilot hw-zdravi/fan_speed: fortigate sensor status 'ok', as NG records it"
+ },
+ {
+  "phrase": "healthy",
+  "grain": {
+   "platform": "fortigate",
+   "kind": "sensor"
+  },
+  "property": "status",
+  "value": "ok",
+  "source": "pilot hw-zdravi/fan_speed: fortigate sensor status 'ok', as NG records it"
+ },
+ {
+  "phrase": "Success",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "agentbackup"
+  },
+  "property": "last_result",
+  "value": "Success",
+  "source": "pilot zalohy/job_last_result: veeambr agentbackup last_result 'Success', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "agentbackup"
+  },
+  "property": "last_result",
+  "value": "Success",
+  "source": "pilot zalohy/job_last_result: veeambr agentbackup last_result 'Success', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "agentbackup"
+  },
+  "property": "last_result",
+  "value": "Success",
+  "source": "pilot zalohy/job_last_result: veeambr agentbackup last_result 'Success', as NG records it"
+ },
+ {
+  "phrase": "Warning",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "agentbackup"
+  },
+  "property": "last_result",
+  "value": "Warning",
+  "source": "pilot zalohy/job_last_result: veeambr agentbackup last_result 'Warning', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "agentbackup"
+  },
+  "property": "last_result",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: veeambr agentbackup last_result 'Failed', as NG records it"
+ },
+ {
+  "phrase": "failure",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "agentbackup"
+  },
+  "property": "last_result",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: veeambr agentbackup last_result 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Success",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "backupcopy"
+  },
+  "property": "last_result",
+  "value": "Success",
+  "source": "pilot zalohy/job_last_result: veeambr backupcopy last_result 'Success', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "backupcopy"
+  },
+  "property": "last_result",
+  "value": "Success",
+  "source": "pilot zalohy/job_last_result: veeambr backupcopy last_result 'Success', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "backupcopy"
+  },
+  "property": "last_result",
+  "value": "Success",
+  "source": "pilot zalohy/job_last_result: veeambr backupcopy last_result 'Success', as NG records it"
+ },
+ {
+  "phrase": "Warning",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "backupcopy"
+  },
+  "property": "last_result",
+  "value": "Warning",
+  "source": "pilot zalohy/job_last_result: veeambr backupcopy last_result 'Warning', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "backupcopy"
+  },
+  "property": "last_result",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: veeambr backupcopy last_result 'Failed', as NG records it"
+ },
+ {
+  "phrase": "failure",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "backupcopy"
+  },
+  "property": "last_result",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: veeambr backupcopy last_result 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Success",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "cloudbackup"
+  },
+  "property": "last_result",
+  "value": "Success",
+  "source": "pilot zalohy/job_last_result: veeambr cloudbackup last_result 'Success', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "cloudbackup"
+  },
+  "property": "last_result",
+  "value": "Success",
+  "source": "pilot zalohy/job_last_result: veeambr cloudbackup last_result 'Success', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "cloudbackup"
+  },
+  "property": "last_result",
+  "value": "Success",
+  "source": "pilot zalohy/job_last_result: veeambr cloudbackup last_result 'Success', as NG records it"
+ },
+ {
+  "phrase": "Warning",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "cloudbackup"
+  },
+  "property": "last_result",
+  "value": "Warning",
+  "source": "pilot zalohy/job_last_result: veeambr cloudbackup last_result 'Warning', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "cloudbackup"
+  },
+  "property": "last_result",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: veeambr cloudbackup last_result 'Failed', as NG records it"
+ },
+ {
+  "phrase": "failure",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "cloudbackup"
+  },
+  "property": "last_result",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: veeambr cloudbackup last_result 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Success",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "entraidbackup"
+  },
+  "property": "last_result",
+  "value": "Success",
+  "source": "pilot zalohy/job_last_result: veeambr entraidbackup last_result 'Success', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "entraidbackup"
+  },
+  "property": "last_result",
+  "value": "Success",
+  "source": "pilot zalohy/job_last_result: veeambr entraidbackup last_result 'Success', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "entraidbackup"
+  },
+  "property": "last_result",
+  "value": "Success",
+  "source": "pilot zalohy/job_last_result: veeambr entraidbackup last_result 'Success', as NG records it"
+ },
+ {
+  "phrase": "Warning",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "entraidbackup"
+  },
+  "property": "last_result",
+  "value": "Warning",
+  "source": "pilot zalohy/job_last_result: veeambr entraidbackup last_result 'Warning', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "entraidbackup"
+  },
+  "property": "last_result",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: veeambr entraidbackup last_result 'Failed', as NG records it"
+ },
+ {
+  "phrase": "failure",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "entraidbackup"
+  },
+  "property": "last_result",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: veeambr entraidbackup last_result 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Success",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "filebackup"
+  },
+  "property": "last_result",
+  "value": "Success",
+  "source": "pilot zalohy/job_last_result: veeambr filebackup last_result 'Success', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "filebackup"
+  },
+  "property": "last_result",
+  "value": "Success",
+  "source": "pilot zalohy/job_last_result: veeambr filebackup last_result 'Success', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "filebackup"
+  },
+  "property": "last_result",
+  "value": "Success",
+  "source": "pilot zalohy/job_last_result: veeambr filebackup last_result 'Success', as NG records it"
+ },
+ {
+  "phrase": "Warning",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "filebackup"
+  },
+  "property": "last_result",
+  "value": "Warning",
+  "source": "pilot zalohy/job_last_result: veeambr filebackup last_result 'Warning', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "filebackup"
+  },
+  "property": "last_result",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: veeambr filebackup last_result 'Failed', as NG records it"
+ },
+ {
+  "phrase": "failure",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "filebackup"
+  },
+  "property": "last_result",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: veeambr filebackup last_result 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Success",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "surebackup"
+  },
+  "property": "last_result",
+  "value": "Success",
+  "source": "pilot zalohy/job_last_result: veeambr surebackup last_result 'Success', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "surebackup"
+  },
+  "property": "last_result",
+  "value": "Success",
+  "source": "pilot zalohy/job_last_result: veeambr surebackup last_result 'Success', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "surebackup"
+  },
+  "property": "last_result",
+  "value": "Success",
+  "source": "pilot zalohy/job_last_result: veeambr surebackup last_result 'Success', as NG records it"
+ },
+ {
+  "phrase": "Warning",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "surebackup"
+  },
+  "property": "last_result",
+  "value": "Warning",
+  "source": "pilot zalohy/job_last_result: veeambr surebackup last_result 'Warning', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "surebackup"
+  },
+  "property": "last_result",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: veeambr surebackup last_result 'Failed', as NG records it"
+ },
+ {
+  "phrase": "failure",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "surebackup"
+  },
+  "property": "last_result",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: veeambr surebackup last_result 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Success",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "vmbackup"
+  },
+  "property": "last_result",
+  "value": "Success",
+  "source": "pilot zalohy/job_last_result: veeambr vmbackup last_result 'Success', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "vmbackup"
+  },
+  "property": "last_result",
+  "value": "Success",
+  "source": "pilot zalohy/job_last_result: veeambr vmbackup last_result 'Success', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "vmbackup"
+  },
+  "property": "last_result",
+  "value": "Success",
+  "source": "pilot zalohy/job_last_result: veeambr vmbackup last_result 'Success', as NG records it"
+ },
+ {
+  "phrase": "Warning",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "vmbackup"
+  },
+  "property": "last_result",
+  "value": "Warning",
+  "source": "pilot zalohy/job_last_result: veeambr vmbackup last_result 'Warning', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "vmbackup"
+  },
+  "property": "last_result",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: veeambr vmbackup last_result 'Failed', as NG records it"
+ },
+ {
+  "phrase": "failure",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "vmbackup"
+  },
+  "property": "last_result",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: veeambr vmbackup last_result 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Success",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "vmreplica"
+  },
+  "property": "last_result",
+  "value": "Success",
+  "source": "pilot zalohy/job_last_result: veeambr vmreplica last_result 'Success', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "vmreplica"
+  },
+  "property": "last_result",
+  "value": "Success",
+  "source": "pilot zalohy/job_last_result: veeambr vmreplica last_result 'Success', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "vmreplica"
+  },
+  "property": "last_result",
+  "value": "Success",
+  "source": "pilot zalohy/job_last_result: veeambr vmreplica last_result 'Success', as NG records it"
+ },
+ {
+  "phrase": "Warning",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "vmreplica"
+  },
+  "property": "last_result",
+  "value": "Warning",
+  "source": "pilot zalohy/job_last_result: veeambr vmreplica last_result 'Warning', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "vmreplica"
+  },
+  "property": "last_result",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: veeambr vmreplica last_result 'Failed', as NG records it"
+ },
+ {
+  "phrase": "failure",
+  "grain": {
+   "platform": "veeambr",
+   "kind": "vmreplica"
+  },
+  "property": "last_result",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: veeambr vmreplica last_result 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "activedirectorybackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault activedirectorybackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "activedirectorybackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault activedirectorybackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "activedirectorybackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault activedirectorybackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "activedirectorybackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault activedirectorybackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "activedirectorybackup"
+  },
+  "property": "status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault activedirectorybackup status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "activedirectorybackup"
+  },
+  "property": "status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault activedirectorybackup status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "exchangebackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault exchangebackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "exchangebackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault exchangebackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "exchangebackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault exchangebackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "exchangebackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault exchangebackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "exchangebackup"
+  },
+  "property": "status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault exchangebackup status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "exchangebackup"
+  },
+  "property": "status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault exchangebackup status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "filesystembackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault filesystembackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "filesystembackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault filesystembackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "filesystembackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault filesystembackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "filesystembackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault filesystembackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "filesystembackup"
+  },
+  "property": "status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault filesystembackup status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "filesystembackup"
+  },
+  "property": "status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault filesystembackup status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "hypervbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault hypervbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "hypervbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault hypervbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "hypervbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault hypervbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "hypervbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault hypervbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "hypervbackup"
+  },
+  "property": "status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault hypervbackup status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "hypervbackup"
+  },
+  "property": "status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault hypervbackup status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "microsoft365backup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault microsoft365backup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "microsoft365backup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault microsoft365backup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "microsoft365backup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault microsoft365backup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "microsoft365backup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault microsoft365backup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "microsoft365backup"
+  },
+  "property": "status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault microsoft365backup status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "microsoft365backup"
+  },
+  "property": "status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault microsoft365backup status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "mysqlbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault mysqlbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "mysqlbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault mysqlbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "mysqlbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault mysqlbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "mysqlbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault mysqlbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "mysqlbackup"
+  },
+  "property": "status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault mysqlbackup status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "mysqlbackup"
+  },
+  "property": "status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault mysqlbackup status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "oraclebackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault oraclebackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "oraclebackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault oraclebackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "oraclebackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault oraclebackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "oraclebackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault oraclebackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "oraclebackup"
+  },
+  "property": "status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault oraclebackup status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "oraclebackup"
+  },
+  "property": "status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault oraclebackup status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "otherbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault otherbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "otherbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault otherbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "otherbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault otherbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "otherbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault otherbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "otherbackup"
+  },
+  "property": "status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault otherbackup status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "otherbackup"
+  },
+  "property": "status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault otherbackup status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "postgresqlbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault postgresqlbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "postgresqlbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault postgresqlbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "postgresqlbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault postgresqlbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "postgresqlbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault postgresqlbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "postgresqlbackup"
+  },
+  "property": "status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault postgresqlbackup status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "postgresqlbackup"
+  },
+  "property": "status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault postgresqlbackup status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sapbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault sapbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sapbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault sapbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sapbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault sapbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sapbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault sapbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sapbackup"
+  },
+  "property": "status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault sapbackup status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sapbackup"
+  },
+  "property": "status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault sapbackup status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sharepointbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault sharepointbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sharepointbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault sharepointbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sharepointbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault sharepointbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sharepointbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault sharepointbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sharepointbackup"
+  },
+  "property": "status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault sharepointbackup status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sharepointbackup"
+  },
+  "property": "status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault sharepointbackup status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sqlbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault sqlbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sqlbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault sqlbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sqlbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault sqlbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sqlbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault sqlbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sqlbackup"
+  },
+  "property": "status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault sqlbackup status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sqlbackup"
+  },
+  "property": "status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault sqlbackup status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "vmbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault vmbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "vmbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault vmbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "vmbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault vmbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "vmbackup"
+  },
+  "property": "status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault vmbackup status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "vmbackup"
+  },
+  "property": "status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault vmbackup status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "vmbackup"
+  },
+  "property": "status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault vmbackup status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "activedirectorybackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault activedirectorybackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "activedirectorybackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault activedirectorybackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "activedirectorybackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault activedirectorybackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "activedirectorybackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault activedirectorybackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "activedirectorybackup"
+  },
+  "property": "localized_status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault activedirectorybackup localized_status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "activedirectorybackup"
+  },
+  "property": "localized_status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault activedirectorybackup localized_status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "exchangebackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault exchangebackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "exchangebackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault exchangebackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "exchangebackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault exchangebackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "exchangebackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault exchangebackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "exchangebackup"
+  },
+  "property": "localized_status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault exchangebackup localized_status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "exchangebackup"
+  },
+  "property": "localized_status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault exchangebackup localized_status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "filesystembackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault filesystembackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "filesystembackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault filesystembackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "filesystembackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault filesystembackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "filesystembackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault filesystembackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "filesystembackup"
+  },
+  "property": "localized_status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault filesystembackup localized_status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "filesystembackup"
+  },
+  "property": "localized_status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault filesystembackup localized_status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "hypervbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault hypervbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "hypervbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault hypervbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "hypervbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault hypervbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "hypervbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault hypervbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "hypervbackup"
+  },
+  "property": "localized_status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault hypervbackup localized_status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "hypervbackup"
+  },
+  "property": "localized_status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault hypervbackup localized_status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "microsoft365backup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault microsoft365backup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "microsoft365backup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault microsoft365backup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "microsoft365backup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault microsoft365backup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "microsoft365backup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault microsoft365backup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "microsoft365backup"
+  },
+  "property": "localized_status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault microsoft365backup localized_status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "microsoft365backup"
+  },
+  "property": "localized_status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault microsoft365backup localized_status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "mysqlbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault mysqlbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "mysqlbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault mysqlbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "mysqlbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault mysqlbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "mysqlbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault mysqlbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "mysqlbackup"
+  },
+  "property": "localized_status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault mysqlbackup localized_status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "mysqlbackup"
+  },
+  "property": "localized_status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault mysqlbackup localized_status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "oraclebackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault oraclebackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "oraclebackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault oraclebackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "oraclebackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault oraclebackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "oraclebackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault oraclebackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "oraclebackup"
+  },
+  "property": "localized_status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault oraclebackup localized_status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "oraclebackup"
+  },
+  "property": "localized_status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault oraclebackup localized_status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "otherbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault otherbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "otherbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault otherbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "otherbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault otherbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "otherbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault otherbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "otherbackup"
+  },
+  "property": "localized_status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault otherbackup localized_status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "otherbackup"
+  },
+  "property": "localized_status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault otherbackup localized_status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "postgresqlbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault postgresqlbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "postgresqlbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault postgresqlbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "postgresqlbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault postgresqlbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "postgresqlbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault postgresqlbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "postgresqlbackup"
+  },
+  "property": "localized_status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault postgresqlbackup localized_status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "postgresqlbackup"
+  },
+  "property": "localized_status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault postgresqlbackup localized_status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sapbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault sapbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sapbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault sapbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sapbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault sapbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sapbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault sapbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sapbackup"
+  },
+  "property": "localized_status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault sapbackup localized_status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sapbackup"
+  },
+  "property": "localized_status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault sapbackup localized_status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sharepointbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault sharepointbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sharepointbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault sharepointbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sharepointbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault sharepointbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sharepointbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault sharepointbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sharepointbackup"
+  },
+  "property": "localized_status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault sharepointbackup localized_status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sharepointbackup"
+  },
+  "property": "localized_status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault sharepointbackup localized_status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sqlbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault sqlbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sqlbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault sqlbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sqlbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault sqlbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sqlbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault sqlbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sqlbackup"
+  },
+  "property": "localized_status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault sqlbackup localized_status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "sqlbackup"
+  },
+  "property": "localized_status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault sqlbackup localized_status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Completed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "vmbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault vmbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "success",
+  "grain": {
+   "platform": "commvault",
+   "kind": "vmbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault vmbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "succeeded",
+  "grain": {
+   "platform": "commvault",
+   "kind": "vmbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault vmbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "successful",
+  "grain": {
+   "platform": "commvault",
+   "kind": "vmbackup"
+  },
+  "property": "localized_status",
+  "value": "Completed",
+  "source": "pilot zalohy/job_last_result: commvault vmbackup localized_status 'Completed', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "commvault",
+   "kind": "vmbackup"
+  },
+  "property": "localized_status",
+  "value": "Failed",
+  "source": "pilot zalohy/job_last_result: commvault vmbackup localized_status 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Interrupted",
+  "grain": {
+   "platform": "commvault",
+   "kind": "vmbackup"
+  },
+  "property": "localized_status",
+  "value": "Interrupted",
+  "source": "pilot zalohy/job_last_result: commvault vmbackup localized_status 'Interrupted', as NG records it"
+ },
+ {
+  "phrase": "Down",
+  "grain": {
+   "platform": "compellent",
+   "kind": "fcoeport"
+  },
+  "property": "status",
+  "value": "Down",
+  "source": "pilot hw-zdravi/port_state: compellent fcoeport status 'Down', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "compellent",
+   "kind": "fcoeport"
+  },
+  "property": "status",
+  "value": "Down",
+  "source": "pilot hw-zdravi/port_state: compellent fcoeport status 'Down', as NG records it"
+ },
+ {
+  "phrase": "Up",
+  "grain": {
+   "platform": "compellent",
+   "kind": "fcoeport"
+  },
+  "property": "status",
+  "value": "Up",
+  "source": "pilot hw-zdravi/port_state: compellent fcoeport status 'Up', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "compellent",
+   "kind": "fcoeport"
+  },
+  "property": "status",
+  "value": "Up",
+  "source": "pilot hw-zdravi/port_state: compellent fcoeport status 'Up', as NG records it"
+ },
+ {
+  "phrase": "Down",
+  "grain": {
+   "platform": "compellent",
+   "kind": "fcport"
+  },
+  "property": "status",
+  "value": "Down",
+  "source": "pilot hw-zdravi/port_state: compellent fcport status 'Down', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "compellent",
+   "kind": "fcport"
+  },
+  "property": "status",
+  "value": "Down",
+  "source": "pilot hw-zdravi/port_state: compellent fcport status 'Down', as NG records it"
+ },
+ {
+  "phrase": "Up",
+  "grain": {
+   "platform": "compellent",
+   "kind": "fcport"
+  },
+  "property": "status",
+  "value": "Up",
+  "source": "pilot hw-zdravi/port_state: compellent fcport status 'Up', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "compellent",
+   "kind": "fcport"
+  },
+  "property": "status",
+  "value": "Up",
+  "source": "pilot hw-zdravi/port_state: compellent fcport status 'Up', as NG records it"
+ },
+ {
+  "phrase": "Down",
+  "grain": {
+   "platform": "compellent",
+   "kind": "iscsiport"
+  },
+  "property": "status",
+  "value": "Down",
+  "source": "pilot hw-zdravi/port_state: compellent iscsiport status 'Down', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "compellent",
+   "kind": "iscsiport"
+  },
+  "property": "status",
+  "value": "Down",
+  "source": "pilot hw-zdravi/port_state: compellent iscsiport status 'Down', as NG records it"
+ },
+ {
+  "phrase": "Up",
+  "grain": {
+   "platform": "compellent",
+   "kind": "iscsiport"
+  },
+  "property": "status",
+  "value": "Up",
+  "source": "pilot hw-zdravi/port_state: compellent iscsiport status 'Up', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "compellent",
+   "kind": "iscsiport"
+  },
+  "property": "status",
+  "value": "Up",
+  "source": "pilot hw-zdravi/port_state: compellent iscsiport status 'Up', as NG records it"
+ },
+ {
+  "phrase": "Down",
+  "grain": {
+   "platform": "compellent",
+   "kind": "sasport"
+  },
+  "property": "status",
+  "value": "Down",
+  "source": "pilot hw-zdravi/port_state: compellent sasport status 'Down', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "compellent",
+   "kind": "sasport"
+  },
+  "property": "status",
+  "value": "Down",
+  "source": "pilot hw-zdravi/port_state: compellent sasport status 'Down', as NG records it"
+ },
+ {
+  "phrase": "Up",
+  "grain": {
+   "platform": "compellent",
+   "kind": "sasport"
+  },
+  "property": "status",
+  "value": "Up",
+  "source": "pilot hw-zdravi/port_state: compellent sasport status 'Up', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "compellent",
+   "kind": "sasport"
+  },
+  "property": "status",
+  "value": "Up",
+  "source": "pilot hw-zdravi/port_state: compellent sasport status 'Up', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "datadomain",
+   "kind": "fcport"
+  },
+  "property": "state",
+  "value": "offline",
+  "source": "pilot hw-zdravi/port_state: datadomain fcport state 'offline', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "datadomain",
+   "kind": "fcport"
+  },
+  "property": "state",
+  "value": "offline",
+  "source": "pilot hw-zdravi/port_state: datadomain fcport state 'offline', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "datadomain",
+   "kind": "fcport"
+  },
+  "property": "state",
+  "value": "online",
+  "source": "pilot hw-zdravi/port_state: datadomain fcport state 'online', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "datadomain",
+   "kind": "fcport"
+  },
+  "property": "state",
+  "value": "online",
+  "source": "pilot hw-zdravi/port_state: datadomain fcport state 'online', as NG records it"
+ },
+ {
+  "phrase": "Offline",
+  "grain": {
+   "platform": "ds8k",
+   "kind": "port"
+  },
+  "property": "state",
+  "value": "Offline",
+  "source": "pilot hw-zdravi/port_state: ds8k port state 'Offline', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "ds8k",
+   "kind": "port"
+  },
+  "property": "state",
+  "value": "Offline",
+  "source": "pilot hw-zdravi/port_state: ds8k port state 'Offline', as NG records it"
+ },
+ {
+  "phrase": "Online",
+  "grain": {
+   "platform": "ds8k",
+   "kind": "port"
+  },
+  "property": "state",
+  "value": "Online",
+  "source": "pilot hw-zdravi/port_state: ds8k port state 'Online', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "ds8k",
+   "kind": "port"
+  },
+  "property": "state",
+  "value": "Online",
+  "source": "pilot hw-zdravi/port_state: ds8k port state 'Online', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "netapp",
+   "kind": "ethport"
+  },
+  "property": "state",
+  "value": "down",
+  "source": "pilot hw-zdravi/port_state: netapp ethport state 'down', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "netapp",
+   "kind": "ethport"
+  },
+  "property": "state",
+  "value": "offline",
+  "source": "pilot hw-zdravi/port_state: netapp ethport state 'offline', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "netapp",
+   "kind": "ethport"
+  },
+  "property": "state",
+  "value": "up",
+  "source": "pilot hw-zdravi/port_state: netapp ethport state 'up', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "netapp",
+   "kind": "ethport"
+  },
+  "property": "state",
+  "value": "online",
+  "source": "pilot hw-zdravi/port_state: netapp ethport state 'online', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "netapp",
+   "kind": "fcport"
+  },
+  "property": "state",
+  "value": "down",
+  "source": "pilot hw-zdravi/port_state: netapp fcport state 'down', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "netapp",
+   "kind": "fcport"
+  },
+  "property": "state",
+  "value": "offline",
+  "source": "pilot hw-zdravi/port_state: netapp fcport state 'offline', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "netapp",
+   "kind": "fcport"
+  },
+  "property": "state",
+  "value": "up",
+  "source": "pilot hw-zdravi/port_state: netapp fcport state 'up', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "netapp",
+   "kind": "fcport"
+  },
+  "property": "state",
+  "value": "online",
+  "source": "pilot hw-zdravi/port_state: netapp fcport state 'online', as NG records it"
+ },
+ {
+  "phrase": "Not Ready",
+  "grain": {
+   "platform": "powerstore",
+   "kind": "ethport"
+  },
+  "property": "state",
+  "value": "Not Ready",
+  "source": "pilot hw-zdravi/port_state: powerstore ethport state 'Not Ready', as NG records it"
+ },
+ {
+  "phrase": "Disabled",
+  "grain": {
+   "platform": "powerstore",
+   "kind": "ethport"
+  },
+  "property": "state",
+  "value": "Disabled",
+  "source": "pilot hw-zdravi/port_state: powerstore ethport state 'Disabled', as NG records it"
+ },
+ {
+  "phrase": "Unconfigured",
+  "grain": {
+   "platform": "powerstore",
+   "kind": "ethport"
+  },
+  "property": "state",
+  "value": "Unconfigured",
+  "source": "pilot hw-zdravi/port_state: powerstore ethport state 'Unconfigured', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "powerstore",
+   "kind": "ethport"
+  },
+  "property": "state",
+  "value": "Failed",
+  "source": "pilot hw-zdravi/port_state: powerstore ethport state 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Ready",
+  "grain": {
+   "platform": "powerstore",
+   "kind": "ethport"
+  },
+  "property": "state",
+  "value": "Ready",
+  "source": "pilot hw-zdravi/port_state: powerstore ethport state 'Ready', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "powerstore",
+   "kind": "ethport"
+  },
+  "property": "state",
+  "value": "Ready",
+  "source": "pilot hw-zdravi/port_state: powerstore ethport state 'Ready', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "powerstore",
+   "kind": "ethport"
+  },
+  "property": "state",
+  "value": "Ready",
+  "source": "pilot hw-zdravi/port_state: powerstore ethport state 'Ready', as NG records it"
+ },
+ {
+  "phrase": "Not Ready",
+  "grain": {
+   "platform": "powerstore",
+   "kind": "fcport"
+  },
+  "property": "state",
+  "value": "Not Ready",
+  "source": "pilot hw-zdravi/port_state: powerstore fcport state 'Not Ready', as NG records it"
+ },
+ {
+  "phrase": "Disabled",
+  "grain": {
+   "platform": "powerstore",
+   "kind": "fcport"
+  },
+  "property": "state",
+  "value": "Disabled",
+  "source": "pilot hw-zdravi/port_state: powerstore fcport state 'Disabled', as NG records it"
+ },
+ {
+  "phrase": "Unconfigured",
+  "grain": {
+   "platform": "powerstore",
+   "kind": "fcport"
+  },
+  "property": "state",
+  "value": "Unconfigured",
+  "source": "pilot hw-zdravi/port_state: powerstore fcport state 'Unconfigured', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "powerstore",
+   "kind": "fcport"
+  },
+  "property": "state",
+  "value": "Failed",
+  "source": "pilot hw-zdravi/port_state: powerstore fcport state 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Ready",
+  "grain": {
+   "platform": "powerstore",
+   "kind": "fcport"
+  },
+  "property": "state",
+  "value": "Ready",
+  "source": "pilot hw-zdravi/port_state: powerstore fcport state 'Ready', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "powerstore",
+   "kind": "fcport"
+  },
+  "property": "state",
+  "value": "Ready",
+  "source": "pilot hw-zdravi/port_state: powerstore fcport state 'Ready', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "powerstore",
+   "kind": "fcport"
+  },
+  "property": "state",
+  "value": "Ready",
+  "source": "pilot hw-zdravi/port_state: powerstore fcport state 'Ready', as NG records it"
+ },
+ {
+  "phrase": "DOWN",
+  "grain": {
+   "platform": "qumulo",
+   "kind": "port"
+  },
+  "property": "status",
+  "value": "DOWN",
+  "source": "pilot hw-zdravi/port_state: qumulo port status 'DOWN', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "qumulo",
+   "kind": "port"
+  },
+  "property": "status",
+  "value": "DOWN",
+  "source": "pilot hw-zdravi/port_state: qumulo port status 'DOWN', as NG records it"
+ },
+ {
+  "phrase": "UP",
+  "grain": {
+   "platform": "qumulo",
+   "kind": "port"
+  },
+  "property": "status",
+  "value": "UP",
+  "source": "pilot hw-zdravi/port_state: qumulo port status 'UP', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "qumulo",
+   "kind": "port"
+  },
+  "property": "status",
+  "value": "UP",
+  "source": "pilot hw-zdravi/port_state: qumulo port status 'UP', as NG records it"
+ },
+ {
+  "phrase": "Inactive",
+  "grain": {
+   "platform": "power",
+   "kind": "sea_physical"
+  },
+  "property": "State",
+  "value": "Inactive",
+  "source": "pilot hw-zdravi/port_state: power sea_physical State 'Inactive', as NG records it"
+ },
+ {
+  "phrase": "Disconnected",
+  "grain": {
+   "platform": "power",
+   "kind": "sea_physical"
+  },
+  "property": "State",
+  "value": "Disconnected",
+  "source": "pilot hw-zdravi/port_state: power sea_physical State 'Disconnected', as NG records it"
+ },
+ {
+  "phrase": "Active",
+  "grain": {
+   "platform": "power",
+   "kind": "sea_physical"
+  },
+  "property": "State",
+  "value": "Active",
+  "source": "pilot hw-zdravi/port_state: power sea_physical State 'Active', as NG records it"
+ },
+ {
+  "phrase": "Running",
+  "grain": {
+   "platform": "power",
+   "kind": "sea_physical"
+  },
+  "property": "State",
+  "value": "Running",
+  "source": "pilot hw-zdravi/port_state: power sea_physical State 'Running', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "vmware",
+   "kind": "fibrechannel"
+  },
+  "property": "status",
+  "value": "offline",
+  "source": "pilot hw-zdravi/port_state: vmware fibrechannel status 'offline', as NG records it"
+ },
+ {
+  "phrase": "unknown",
+  "grain": {
+   "platform": "vmware",
+   "kind": "fibrechannel"
+  },
+  "property": "status",
+  "value": "unknown",
+  "source": "pilot hw-zdravi/port_state: vmware fibrechannel status 'unknown', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "vmware",
+   "kind": "fibrechannel"
+  },
+  "property": "status",
+  "value": "online",
+  "source": "pilot hw-zdravi/port_state: vmware fibrechannel status 'online', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "vmware",
+   "kind": "fibrechannel"
+  },
+  "property": "status",
+  "value": "online",
+  "source": "pilot hw-zdravi/port_state: vmware fibrechannel status 'online', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "vmware",
+   "kind": "ethernet"
+  },
+  "property": "state",
+  "value": "down",
+  "source": "pilot hw-zdravi/port_state: vmware ethernet state 'down', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "vmware",
+   "kind": "ethernet"
+  },
+  "property": "state",
+  "value": "down",
+  "source": "pilot hw-zdravi/port_state: vmware ethernet state 'down', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "vmware",
+   "kind": "ethernet"
+  },
+  "property": "state",
+  "value": "up",
+  "source": "pilot hw-zdravi/port_state: vmware ethernet state 'up', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "vmware",
+   "kind": "ethernet"
+  },
+  "property": "state",
+  "value": "up",
+  "source": "pilot hw-zdravi/port_state: vmware ethernet state 'up', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "linux",
+   "kind": "lan"
+  },
+  "property": "state",
+  "value": "down",
+  "source": "pilot hw-zdravi/port_state: linux lan state 'down', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "linux",
+   "kind": "lan"
+  },
+  "property": "state",
+  "value": "down",
+  "source": "pilot hw-zdravi/port_state: linux lan state 'down', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "linux",
+   "kind": "lan"
+  },
+  "property": "state",
+  "value": "up",
+  "source": "pilot hw-zdravi/port_state: linux lan state 'up', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "linux",
+   "kind": "lan"
+  },
+  "property": "state",
+  "value": "up",
+  "source": "pilot hw-zdravi/port_state: linux lan state 'up', as NG records it"
+ },
+ {
+  "phrase": "INACTIVE",
+  "grain": {
+   "platform": "as400",
+   "kind": "lan"
+  },
+  "property": "status",
+  "value": "INACTIVE",
+  "source": "pilot hw-zdravi/port_state: as400 lan status 'INACTIVE', as NG records it"
+ },
+ {
+  "phrase": "FAILED",
+  "grain": {
+   "platform": "as400",
+   "kind": "lan"
+  },
+  "property": "status",
+  "value": "FAILED",
+  "source": "pilot hw-zdravi/port_state: as400 lan status 'FAILED', as NG records it"
+ },
+ {
+  "phrase": "ACTIVE",
+  "grain": {
+   "platform": "as400",
+   "kind": "lan"
+  },
+  "property": "status",
+  "value": "ACTIVE",
+  "source": "pilot hw-zdravi/port_state: as400 lan status 'ACTIVE', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "as400",
+   "kind": "lan"
+  },
+  "property": "status",
+  "value": "ACTIVE",
+  "source": "pilot hw-zdravi/port_state: as400 lan status 'ACTIVE', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "as400",
+   "kind": "lan"
+  },
+  "property": "status",
+  "value": "ACTIVE",
+  "source": "pilot hw-zdravi/port_state: as400 lan status 'ACTIVE', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "sanbrcd",
+   "kind": "sanport"
+  },
+  "property": "operational_status",
+  "value": "offline",
+  "source": "pilot hw-zdravi/port_state: sanbrcd sanport operational_status 'offline', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "sanbrcd",
+   "kind": "sanport"
+  },
+  "property": "operational_status",
+  "value": "offline",
+  "source": "pilot hw-zdravi/port_state: sanbrcd sanport operational_status 'offline', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "sanbrcd",
+   "kind": "sanport"
+  },
+  "property": "operational_status",
+  "value": "online",
+  "source": "pilot hw-zdravi/port_state: sanbrcd sanport operational_status 'online', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "sanbrcd",
+   "kind": "sanport"
+  },
+  "property": "operational_status",
+  "value": "online",
+  "source": "pilot hw-zdravi/port_state: sanbrcd sanport operational_status 'online', as NG records it"
+ },
+ {
+  "phrase": "Offline",
+  "grain": {
+   "platform": "sanbrcdrestapi",
+   "kind": "sanport"
+  },
+  "property": "operational_status",
+  "value": "Offline",
+  "source": "pilot hw-zdravi/port_state: sanbrcdrestapi sanport operational_status 'Offline', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "sanbrcdrestapi",
+   "kind": "sanport"
+  },
+  "property": "operational_status",
+  "value": "Offline",
+  "source": "pilot hw-zdravi/port_state: sanbrcdrestapi sanport operational_status 'Offline', as NG records it"
+ },
+ {
+  "phrase": "Online",
+  "grain": {
+   "platform": "sanbrcdrestapi",
+   "kind": "sanport"
+  },
+  "property": "operational_status",
+  "value": "Online",
+  "source": "pilot hw-zdravi/port_state: sanbrcdrestapi sanport operational_status 'Online', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "sanbrcdrestapi",
+   "kind": "sanport"
+  },
+  "property": "operational_status",
+  "value": "Online",
+  "source": "pilot hw-zdravi/port_state: sanbrcdrestapi sanport operational_status 'Online', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "firewallcisco",
+   "kind": "physical"
+  },
+  "property": "operational_status",
+  "value": "down",
+  "source": "pilot hw-zdravi/port_state: firewallcisco physical operational_status 'down', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "firewallcisco",
+   "kind": "physical"
+  },
+  "property": "operational_status",
+  "value": "offline",
+  "source": "pilot hw-zdravi/port_state: firewallcisco physical operational_status 'offline', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "firewallcisco",
+   "kind": "physical"
+  },
+  "property": "operational_status",
+  "value": "up",
+  "source": "pilot hw-zdravi/port_state: firewallcisco physical operational_status 'up', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "firewallcisco",
+   "kind": "physical"
+  },
+  "property": "operational_status",
+  "value": "online",
+  "source": "pilot hw-zdravi/port_state: firewallcisco physical operational_status 'online', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "firewallcisco",
+   "kind": "ha_port"
+  },
+  "property": "operational_status",
+  "value": "down",
+  "source": "pilot hw-zdravi/port_state: firewallcisco ha_port operational_status 'down', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "firewallcisco",
+   "kind": "ha_port"
+  },
+  "property": "operational_status",
+  "value": "offline",
+  "source": "pilot hw-zdravi/port_state: firewallcisco ha_port operational_status 'offline', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "firewallcisco",
+   "kind": "ha_port"
+  },
+  "property": "operational_status",
+  "value": "up",
+  "source": "pilot hw-zdravi/port_state: firewallcisco ha_port operational_status 'up', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "firewallcisco",
+   "kind": "ha_port"
+  },
+  "property": "operational_status",
+  "value": "online",
+  "source": "pilot hw-zdravi/port_state: firewallcisco ha_port operational_status 'online', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "firewallcisco",
+   "kind": "portchannel"
+  },
+  "property": "operational_status",
+  "value": "down",
+  "source": "pilot hw-zdravi/port_state: firewallcisco portchannel operational_status 'down', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "firewallcisco",
+   "kind": "portchannel"
+  },
+  "property": "operational_status",
+  "value": "offline",
+  "source": "pilot hw-zdravi/port_state: firewallcisco portchannel operational_status 'offline', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "firewallcisco",
+   "kind": "portchannel"
+  },
+  "property": "operational_status",
+  "value": "up",
+  "source": "pilot hw-zdravi/port_state: firewallcisco portchannel operational_status 'up', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "firewallcisco",
+   "kind": "portchannel"
+  },
+  "property": "operational_status",
+  "value": "online",
+  "source": "pilot hw-zdravi/port_state: firewallcisco portchannel operational_status 'online', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "firewallcisco",
+   "kind": "vlan"
+  },
+  "property": "operational_status",
+  "value": "down",
+  "source": "pilot hw-zdravi/port_state: firewallcisco vlan operational_status 'down', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "firewallcisco",
+   "kind": "vlan"
+  },
+  "property": "operational_status",
+  "value": "offline",
+  "source": "pilot hw-zdravi/port_state: firewallcisco vlan operational_status 'offline', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "firewallcisco",
+   "kind": "vlan"
+  },
+  "property": "operational_status",
+  "value": "up",
+  "source": "pilot hw-zdravi/port_state: firewallcisco vlan operational_status 'up', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "firewallcisco",
+   "kind": "vlan"
+  },
+  "property": "operational_status",
+  "value": "online",
+  "source": "pilot hw-zdravi/port_state: firewallcisco vlan operational_status 'online', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "fortigate",
+   "kind": "physical"
+  },
+  "property": "operational_status",
+  "value": "down",
+  "source": "pilot hw-zdravi/port_state: fortigate physical operational_status 'down', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "fortigate",
+   "kind": "physical"
+  },
+  "property": "operational_status",
+  "value": "offline",
+  "source": "pilot hw-zdravi/port_state: fortigate physical operational_status 'offline', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "fortigate",
+   "kind": "physical"
+  },
+  "property": "operational_status",
+  "value": "up",
+  "source": "pilot hw-zdravi/port_state: fortigate physical operational_status 'up', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "fortigate",
+   "kind": "physical"
+  },
+  "property": "operational_status",
+  "value": "online",
+  "source": "pilot hw-zdravi/port_state: fortigate physical operational_status 'online', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "fortigate",
+   "kind": "portchannel"
+  },
+  "property": "operational_status",
+  "value": "down",
+  "source": "pilot hw-zdravi/port_state: fortigate portchannel operational_status 'down', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "fortigate",
+   "kind": "portchannel"
+  },
+  "property": "operational_status",
+  "value": "offline",
+  "source": "pilot hw-zdravi/port_state: fortigate portchannel operational_status 'offline', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "fortigate",
+   "kind": "portchannel"
+  },
+  "property": "operational_status",
+  "value": "up",
+  "source": "pilot hw-zdravi/port_state: fortigate portchannel operational_status 'up', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "fortigate",
+   "kind": "portchannel"
+  },
+  "property": "operational_status",
+  "value": "online",
+  "source": "pilot hw-zdravi/port_state: fortigate portchannel operational_status 'online', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "fortigate",
+   "kind": "vlan"
+  },
+  "property": "operational_status",
+  "value": "down",
+  "source": "pilot hw-zdravi/port_state: fortigate vlan operational_status 'down', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "fortigate",
+   "kind": "vlan"
+  },
+  "property": "operational_status",
+  "value": "offline",
+  "source": "pilot hw-zdravi/port_state: fortigate vlan operational_status 'offline', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "fortigate",
+   "kind": "vlan"
+  },
+  "property": "operational_status",
+  "value": "up",
+  "source": "pilot hw-zdravi/port_state: fortigate vlan operational_status 'up', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "fortigate",
+   "kind": "vlan"
+  },
+  "property": "operational_status",
+  "value": "online",
+  "source": "pilot hw-zdravi/port_state: fortigate vlan operational_status 'online', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "fortigate",
+   "kind": "tunnel"
+  },
+  "property": "operational_status",
+  "value": "down",
+  "source": "pilot hw-zdravi/port_state: fortigate tunnel operational_status 'down', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "fortigate",
+   "kind": "tunnel"
+  },
+  "property": "operational_status",
+  "value": "offline",
+  "source": "pilot hw-zdravi/port_state: fortigate tunnel operational_status 'offline', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "fortigate",
+   "kind": "tunnel"
+  },
+  "property": "operational_status",
+  "value": "up",
+  "source": "pilot hw-zdravi/port_state: fortigate tunnel operational_status 'up', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "fortigate",
+   "kind": "tunnel"
+  },
+  "property": "operational_status",
+  "value": "online",
+  "source": "pilot hw-zdravi/port_state: fortigate tunnel operational_status 'online', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "lancisco",
+   "kind": "physical"
+  },
+  "property": "operational_status",
+  "value": "down",
+  "source": "pilot hw-zdravi/port_state: lancisco physical operational_status 'down', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "lancisco",
+   "kind": "physical"
+  },
+  "property": "operational_status",
+  "value": "offline",
+  "source": "pilot hw-zdravi/port_state: lancisco physical operational_status 'offline', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "lancisco",
+   "kind": "physical"
+  },
+  "property": "operational_status",
+  "value": "up",
+  "source": "pilot hw-zdravi/port_state: lancisco physical operational_status 'up', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "lancisco",
+   "kind": "physical"
+  },
+  "property": "operational_status",
+  "value": "online",
+  "source": "pilot hw-zdravi/port_state: lancisco physical operational_status 'online', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "lancisco",
+   "kind": "portchannel"
+  },
+  "property": "operational_status",
+  "value": "down",
+  "source": "pilot hw-zdravi/port_state: lancisco portchannel operational_status 'down', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "lancisco",
+   "kind": "portchannel"
+  },
+  "property": "operational_status",
+  "value": "offline",
+  "source": "pilot hw-zdravi/port_state: lancisco portchannel operational_status 'offline', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "lancisco",
+   "kind": "portchannel"
+  },
+  "property": "operational_status",
+  "value": "up",
+  "source": "pilot hw-zdravi/port_state: lancisco portchannel operational_status 'up', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "lancisco",
+   "kind": "portchannel"
+  },
+  "property": "operational_status",
+  "value": "online",
+  "source": "pilot hw-zdravi/port_state: lancisco portchannel operational_status 'online', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "lancisco",
+   "kind": "vlan"
+  },
+  "property": "operational_status",
+  "value": "down",
+  "source": "pilot hw-zdravi/port_state: lancisco vlan operational_status 'down', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "lancisco",
+   "kind": "vlan"
+  },
+  "property": "operational_status",
+  "value": "offline",
+  "source": "pilot hw-zdravi/port_state: lancisco vlan operational_status 'offline', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "lancisco",
+   "kind": "vlan"
+  },
+  "property": "operational_status",
+  "value": "up",
+  "source": "pilot hw-zdravi/port_state: lancisco vlan operational_status 'up', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "lancisco",
+   "kind": "vlan"
+  },
+  "property": "operational_status",
+  "value": "online",
+  "source": "pilot hw-zdravi/port_state: lancisco vlan operational_status 'online', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "fortiswitch",
+   "kind": "physical"
+  },
+  "property": "operational_status",
+  "value": "down",
+  "source": "pilot hw-zdravi/port_state: fortiswitch physical operational_status 'down', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "fortiswitch",
+   "kind": "physical"
+  },
+  "property": "operational_status",
+  "value": "down",
+  "source": "pilot hw-zdravi/port_state: fortiswitch physical operational_status 'down', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "fortiswitch",
+   "kind": "physical"
+  },
+  "property": "operational_status",
+  "value": "up",
+  "source": "pilot hw-zdravi/port_state: fortiswitch physical operational_status 'up', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "fortiswitch",
+   "kind": "physical"
+  },
+  "property": "operational_status",
+  "value": "up",
+  "source": "pilot hw-zdravi/port_state: fortiswitch physical operational_status 'up', as NG records it"
+ },
+ {
+  "phrase": "Offline",
+  "grain": {
+   "platform": "ibmts4500",
+   "kind": "ethernetport"
+  },
+  "property": "state",
+  "value": "Offline",
+  "source": "pilot hw-zdravi/port_state: ibmts4500 ethernetport state 'Offline', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "ibmts4500",
+   "kind": "ethernetport"
+  },
+  "property": "state",
+  "value": "Failed",
+  "source": "pilot hw-zdravi/port_state: ibmts4500 ethernetport state 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Online",
+  "grain": {
+   "platform": "ibmts4500",
+   "kind": "ethernetport"
+  },
+  "property": "state",
+  "value": "Online",
+  "source": "pilot hw-zdravi/port_state: ibmts4500 ethernetport state 'Online', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "ibmts4500",
+   "kind": "ethernetport"
+  },
+  "property": "state",
+  "value": "Online",
+  "source": "pilot hw-zdravi/port_state: ibmts4500 ethernetport state 'Online', as NG records it"
+ },
+ {
+  "phrase": "Offline",
+  "grain": {
+   "platform": "ibmts4500",
+   "kind": "fcport"
+  },
+  "property": "state",
+  "value": "Offline",
+  "source": "pilot hw-zdravi/port_state: ibmts4500 fcport state 'Offline', as NG records it"
+ },
+ {
+  "phrase": "Failed",
+  "grain": {
+   "platform": "ibmts4500",
+   "kind": "fcport"
+  },
+  "property": "state",
+  "value": "Failed",
+  "source": "pilot hw-zdravi/port_state: ibmts4500 fcport state 'Failed', as NG records it"
+ },
+ {
+  "phrase": "Online",
+  "grain": {
+   "platform": "ibmts4500",
+   "kind": "fcport"
+  },
+  "property": "state",
+  "value": "Online",
+  "source": "pilot hw-zdravi/port_state: ibmts4500 fcport state 'Online', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "ibmts4500",
+   "kind": "fcport"
+  },
+  "property": "state",
+  "value": "Online",
+  "source": "pilot hw-zdravi/port_state: ibmts4500 fcport state 'Online', as NG records it"
+ },
+ {
+  "phrase": "false",
+  "grain": {
+   "platform": "quantumscalar",
+   "kind": "fcport"
+  },
+  "property": "operational",
+  "value": "false",
+  "source": "pilot hw-zdravi/port_state: quantumscalar fcport operational 'false', as NG records it"
+ },
+ {
+  "phrase": "down",
+  "grain": {
+   "platform": "quantumscalar",
+   "kind": "fcport"
+  },
+  "property": "operational",
+  "value": "false",
+  "source": "pilot hw-zdravi/port_state: quantumscalar fcport operational 'false', as NG records it"
+ },
+ {
+  "phrase": "offline",
+  "grain": {
+   "platform": "quantumscalar",
+   "kind": "fcport"
+  },
+  "property": "operational",
+  "value": "false",
+  "source": "pilot hw-zdravi/port_state: quantumscalar fcport operational 'false', as NG records it"
+ },
+ {
+  "phrase": "true",
+  "grain": {
+   "platform": "quantumscalar",
+   "kind": "fcport"
+  },
+  "property": "operational",
+  "value": "true",
+  "source": "pilot hw-zdravi/port_state: quantumscalar fcport operational 'true', as NG records it"
+ },
+ {
+  "phrase": "up",
+  "grain": {
+   "platform": "quantumscalar",
+   "kind": "fcport"
+  },
+  "property": "operational",
+  "value": "true",
+  "source": "pilot hw-zdravi/port_state: quantumscalar fcport operational 'true', as NG records it"
+ },
+ {
+  "phrase": "online",
+  "grain": {
+   "platform": "quantumscalar",
+   "kind": "fcport"
+  },
+  "property": "operational",
+  "value": "true",
+  "source": "pilot hw-zdravi/port_state: quantumscalar fcport operational 'true', as NG records it"
+ }
+]

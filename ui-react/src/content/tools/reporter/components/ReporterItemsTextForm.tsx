@@ -1,6 +1,7 @@
 import { BoldOutlined, ItalicOutlined, UnderlineOutlined } from "@ant-design/icons";
-import { Button, Form, FormInstance, Input, InputNumber, Radio, RadioChangeEvent } from "antd";
+import { Button, Form, FormInstance, Input, Radio, RadioChangeEvent } from "antd";
 import { Dispatch, FC, SetStateAction } from "react";
+import { XmInputNumberUnit } from "src/component/compactAddon/XmInputNumberUnit";
 import { optionsArray } from "../helpers/functions";
 import { FONT_STYLES_ITEMS_LABEL, NAMEPATH_ITEMS_FORM } from "../interface/constants";
 import { IStyleValue, IUpdateReportItem, StyleValue } from "../interface/iReporterItemsModal";
@@ -78,49 +79,49 @@ const ReporterItemsTextForm: FC<Props> = ({ dataItem, formItems, styleValue: { f
               name={NAMEPATH_ITEMS_FORM.fontSize}
               wrapperCol={{ span: 7 }}
             >
-              <InputNumber placeholder='16' min={1} max={100} addonAfter='px' />
+              <XmInputNumberUnit placeholder='16' min={1} max={100} unit='px' />
             </Form.Item>
             <Form.Item
               label='Line Height'
               name={NAMEPATH_ITEMS_FORM.lineHeight}
               wrapperCol={{ span: 7 }}
             >
-              <InputNumber placeholder='1.5' step='0.1' min={1} max={100} addonAfter='em' />
+              <XmInputNumberUnit placeholder='1.5' step='0.1' min={1} max={100} unit='em' />
             </Form.Item>
             <Form.Item
               label='Letter Spacing'
               name={NAMEPATH_ITEMS_FORM.characterSpacing}
               wrapperCol={{ span: 7 }}
             >
-              <InputNumber placeholder='0' min={-10} max={100} addonAfter='pt' />
+              <XmInputNumberUnit placeholder='0' min={-10} max={100} unit='pt' />
             </Form.Item>
             <Form.Item
               label='Margin Top'
               name={NAMEPATH_ITEMS_FORM.marginTop}
               wrapperCol={{ span: 7 }}
             >
-              <InputNumber placeholder='0' min={0} max={100} addonAfter='px' />
+              <XmInputNumberUnit placeholder='0' min={0} max={100} unit='px' />
             </Form.Item>
             <Form.Item
               label='Margin Right'
               name={NAMEPATH_ITEMS_FORM.marginRight}
               wrapperCol={{ span: 7 }}
             >
-              <InputNumber placeholder='0' min={0} max={100} addonAfter='px' />
+              <XmInputNumberUnit placeholder='0' min={0} max={100} unit='px' />
             </Form.Item>
             <Form.Item
               label='Margin Bottom'
               name={NAMEPATH_ITEMS_FORM.marginBottom}
               wrapperCol={{ span: 7 }}
             >
-              <InputNumber placeholder='0' min={0} max={100} addonAfter='px' />
+              <XmInputNumberUnit placeholder='0' min={0} max={100} unit='px' />
             </Form.Item>
             <Form.Item
               label='Margin Left'
               name={NAMEPATH_ITEMS_FORM.marginLeft}
               wrapperCol={{ span: 7 }}
             >
-              <InputNumber placeholder='0' min={0} max={100} addonAfter='px' />
+              <XmInputNumberUnit placeholder='0' min={0} max={100} unit='px' />
             </Form.Item>
           </>
         )

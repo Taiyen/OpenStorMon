@@ -3,6 +3,7 @@ import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import { MicroserviceTaskDataDTO } from "@dto/microserviceTaskData.dto";
 import { DestinationService } from './DestinationService';
 import { ServiceLogger } from '../../ServiceLogger';
+
 export class ConfigurationService {
   private apiService: ApiService;
   private destinationService: DestinationService;
@@ -61,25 +62,17 @@ export class ConfigurationService {
   /**
    * Saves configuration JSON data to the server.
    * @param data - An object containing configuration properties to be saved.
+   * @param hwType - HW type of the items in `data`; sent with `subsystem` as a query so the server can run configuration change detection.
+   * @param subsystem - Subsystem of the items in `data`.
    * @returns A promise that resolves to a BasicResponseDTO:
    *   - status 200 if the data was saved successfully,
    *   - status 500 if there was an error.
    */
-  public async saveConfJSON(data: Record<string, any>): Promise<BasicResponseDTO> {
-    try {
-      const response = await this.apiService.post('/api/configuration/v1/properties', data);
-      if (this.props.destinations) {
-        await this.destinationService.sendToDestinations(this.props.destinations, '/api/configuration/v1/properties', data);
-      }
-
-      return new BasicResponseDTO(response.statusCode);
-    } catch (error: any) {
-      const statusCode = error?.statusCode ?? 500;
-      const message = error?.message ?? 'Unknown error';
-
-      console.error('Error saving configuration JSON:', message);
-      return new BasicResponseDTO(statusCode, message);
-    }
+  public async saveConfJSON(data: Record<string, any>, hwType?: string, subsystem?: string): Promise<BasicResponseDTO> {
+    const query = hwType && subsystem
+      ? `?hw_type=${encodeURIComponent(hwType)}&subsystem=${encodeURIComponent(subsystem.toLowerCase())}`
+      : '';
+    return this.postAndForward(`/api/configuration/v1/properties${query}`, data, 'saving configuration JSON');
   }
 
   /**
@@ -90,10 +83,42 @@ export class ConfigurationService {
    *   - status 500 if there was an error.
    */
   public async saveEvents(data: any[]): Promise<BasicResponseDTO> {
+    return this.postAndForward('/api/event/', data, 'saving events');
+  }
+
+  /**
+   * Saves logs to the metrics-server (`POST /api/log/`).
+   * @param logs - Log records to be saved.
+   * @returns A promise that resolves to a BasicResponseDTO:
+   *   - status 200 if the data was saved successfully,
+   *   - status 500 if there was an error.
+   */
+  public async saveLog(logs: any[]): Promise<BasicResponseDTO> {
+    return this.postAndForward('/api/log/', logs, 'saving logs');
+  }
+
+  /**
+   * POSTs a payload to the metrics-server and mirrors it to configured destinations.
+   * @param endpoint - API path, e.g. `/api/log/`.
+   * @param data - Request body.
+   * @param errorContext - Label used in the error log, e.g. `saving logs`.
+   * @returns A promise that resolves to a BasicResponseDTO:
+   *   - status 200 if the data was saved successfully,
+   *   - status 500 if there was an error.
+   */
+  private async postAndForward(
+    endpoint: string,
+    data: unknown,
+    errorContext: string
+  ): Promise<BasicResponseDTO> {
     try {
-      const response = await this.apiService.post('/api/event/', data);
+      const response = await this.apiService.post(endpoint, data);
       if (this.props.destinations) {
-        await this.destinationService.sendToDestinations(this.props.destinations, '/api/event/', data);
+        await this.destinationService.sendToDestinations(
+          this.props.destinations,
+          endpoint,
+          data as Record<string, any>
+        );
       }
 
       return new BasicResponseDTO(response.statusCode);
@@ -101,7 +126,7 @@ export class ConfigurationService {
       const statusCode = error?.statusCode ?? 500;
       const message = error?.message ?? 'Unknown error';
 
-      console.error('Error saving events:', message);
+      this.logger.error(`Error ${errorContext}: ${message}`);
       return new BasicResponseDTO(statusCode, message);
     }
   }

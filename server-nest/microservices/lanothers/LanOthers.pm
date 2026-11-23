@@ -34,6 +34,7 @@ my $switch_name;
 my $switch_uuid;
 
 my $mib_compatibility;
+my $device_type   = '';
 my $conf_interval = 6 * 60 * 60; # default 6 hours
 
 # NOTE:
@@ -103,6 +104,11 @@ sub collect {
     $xormon->hasData(-1);
     $logger->error("Unable to set session! Most probably firewall issue. Exiting...") && return "error";
   }
+
+  #
+  # detect device type
+  #
+  detect_device_type();
 
   #
   # check MIB compatibility (only once per an hour)
@@ -265,6 +271,33 @@ sub health_status {
   my $rc = $xormon->saveStatus(\@hs);
   $logger->info("save health status: $rc");
   #print Dumper @hs;
+
+  return 1;
+}
+
+sub detect_device_type {
+
+  # Detects the LAN switch type via sysObjectID and stores result in $device_data.
+  # Detection runs on first call (!exists device_type) or during config collection ($cfg_time).
+  # The result is cached in $device_data to avoid extra SNMP requests on every poll cycle.
+  # Add new device types here as needed.
+
+  if ( !exists $device_data->{device_type} || $cfg_time ) {
+    SNMP_lib::collect_lan( \%data, $sess, 'configuration', 'sysObjectID' );
+    my $oid  = $data{configuration}{sysObjectID} // '';
+    my $type = '';
+
+    # sysObjectID is returned either numeric (.1.3.6.1.4.1...) or symbolic (enterprises... / SNMPv2-SMI::enterprises...)
+    if ( $oid =~ /(?:^\.?1\.3\.6\.1\.4\.1|(?:^|::)enterprises)\.4329\.6\./ ) {
+      $type = 'scalance';
+    }
+    # Future device types: add elsif blocks here
+
+    $device_data->{device_type} = $type;
+    $logger->info("detect_device_type: sysObjectID=$oid, device_type=" . ( $type || 'generic' ));
+  }
+
+  $device_type = $device_data->{device_type} // '';
 
   return 1;
 }
@@ -456,7 +489,7 @@ sub prepare_perf {
 
         if ( exists $stats_out{lanothers}{$port_type}{$id}{$act_time}{data_in} && $stats_out{lanothers}{$port_type}{$id}{$act_time}{data_in} ne '' ) {
 
-          if ( $stats_out{lanothers}{$port_type}{$id}{$act_time}{data_in} > $port_speed ) {
+          if ( $port_speed > 0 && $stats_out{lanothers}{$port_type}{$id}{$act_time}{data_in} > $port_speed ) {
             $logger->error("The port $port_id:$id max speed has been exceeded! data_in max=$port_speed, current=$stats_out{lanothers}{$port_type}{$id}{$act_time}{data_in}");
             delete($stats_out{lanothers}{$port_type}{$id}{$act_time}{data_in});
           }
@@ -471,7 +504,7 @@ sub prepare_perf {
         }
         if ( exists $stats_out{lanothers}{$port_type}{$id}{$act_time}{data_out} && $stats_out{lanothers}{$port_type}{$id}{$act_time}{data_out} ne '' ) {
 
-          if ( $stats_out{lanothers}{$port_type}{$id}{$act_time}{data_out} > $port_speed ) {
+          if ( $port_speed > 0 && $stats_out{lanothers}{$port_type}{$id}{$act_time}{data_out} > $port_speed ) {
             $logger->error("The port $port_id:$id max speed has been exceeded! data_out max=$port_speed, current=$stats_out{lanothers}{$port_type}{$id}{$act_time}{data_out}");
             delete($stats_out{lanothers}{$port_type}{$id}{$act_time}{data_out});
           }
@@ -1208,6 +1241,11 @@ sub port_type {
   my $port_name = shift;
   my $port_type = shift;
 
+  # Siemens SCALANCE X-300: only apN ports are external physical ports.
+  # agN ports are duplicate MIB views of the same physical ports, swN are internal backplane
+  # interfaces. All non-apN ports are filtered out to avoid double-counting.
+  if ( $device_type eq 'scalance' && $port_name !~ /^ap\d+$/ ) { return ''; }
+
   if    ( $port_type =~ /^(ethernetCsmacd|fastEther|fastEtherFX|gigabitEthernet|ethernet-csmacd)$/ ) { return 'physical'; }
   elsif ( $port_type eq 'tunnel' )                                                                   { return 'tunnel'; }
   elsif ( $port_type eq 'propVirtual' || $port_type eq 'ieee8023adLag' || $port_type eq '161' || $port_type eq '135' || $port_type eq '53' ) {
@@ -1314,6 +1352,17 @@ sub parse_portlist {
 sub vlans {
   # add to each physical port list of it's configured VLANs
 
+  # VLAN portlist bitmaps use ifIndex values which may not align with the filtered ap* port
+  # indexes on SCALANCE devices. Skip to avoid assigning VLANs to wrong (filtered-out) ports.
+  if ( $device_type eq 'scalance' ) {
+    $logger->info("vlans: skipped for device_type=$device_type");
+    return 1;
+  }
+
+  if ( $debug ) {
+    $logger->info("debug vlans: data=" . scalar(keys %{ $data{vlans} }) . " vlan entries");
+  }
+
   ## non-indexed vlans (qBridgeMIB)
   while ( my ( $key, $vlan ) = each %{ $data{vlans} } ) {
     my %vlan            = %{ $data{vlans}{$key} };
@@ -1332,6 +1381,10 @@ sub vlans {
     for my $index ( @{ parse_portlist($portlist_egress) } ) {
       my $port_name = $conf{ports}{$index}{port_name};
       my $vlan_id   = $vlan{dot1qVlanFdbId};
+
+      if ( $debug ) {
+        $logger->info("debug vlans: VLAN $vlan_id portlist index=$index port_name=" . ( $port_name // 'N/A' ));
+      }
 
       # port name is not needed, but assures that port with index exists
       if ( defined $port_name && defined $vlan_id ) {
@@ -1363,6 +1416,18 @@ sub macs {
 
 sub port_channels {
   # maps ports to port channel depending on used technology (PAGP or LACP)
+
+  # LAG member port indexes may reference ag* ports (filtered out) on SCALANCE devices,
+  # which would result in no valid port channel data. Skip to avoid incorrect mapping.
+  if ( $device_type eq 'scalance' ) {
+    $logger->info("port_channels: skipped for device_type=$device_type");
+    return 1;
+  }
+
+  if ( $debug ) {
+    $logger->info("debug port_channels: data=" . scalar(keys %{ $data{port_channels} }) . " port_channel entries");
+  }
+
   foreach my $index ( keys %{ $data{port_channels} } ) {
     my $port_channel;
     my $agg_index  = $data{port_channels}{$index}{dot3adAggPortSelectedAggID};    # LACP index
@@ -1381,6 +1446,9 @@ sub port_channels {
     # add member to port channel
     my %member_port = %{ $data{ports}{$index} };
     if ( defined $member_port{ifName} ) {
+      if ( $debug ) {
+        $logger->info("debug port_channels: member index=$index name=$member_port{ifName} -> channel index=$port_channel name=" . ( $data{ports}{$port_channel}{ifName} // 'N/A' ));
+      }
       push @{ $conf{ports}{$port_channel}{port_channel_members} }, $member_port{ifName};
       push @{ $conf{ports}{$port_channel}{port_channel_indexes} }, $index;
     }

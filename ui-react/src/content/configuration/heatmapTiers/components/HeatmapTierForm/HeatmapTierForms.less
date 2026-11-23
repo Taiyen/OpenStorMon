@@ -103,18 +103,11 @@
     min-width: 0;
   }
 
-  // antd 6 renders addonBefore as .ant-space-addon.ant-input-number-addon
-  .ant-space-addon.ant-input-number-addon {
-    padding-inline: 0;
-    background: none;
-    border: none;
-    box-shadow: none;
-  }
-
-  // legacy class kept for safety
-  .ant-input-number-group-addon {
-    padding: 0;
-    background: transparent;
-    border: none;
+  // swatch anchor left of the limit input; relative keeps the picker popover anchored
+  .xm-heatmap-color-addon {
+    display: inline-flex;
+    align-items: center;
+    position: relative;
+    padding-inline-end: 4px;
   }
 }

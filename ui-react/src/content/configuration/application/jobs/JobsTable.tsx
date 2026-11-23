@@ -1,28 +1,29 @@
 import { JOB_STATUS } from '@const/microserviceJob.constants';
 import { JobStatus, MicroserviceJobDTO, MicroserviceJobsResponseDTO } from "@dto/microserviceJob.dto";
 import { DateUtil } from "@dto/util/DateUtil";
-import { useState } from 'react';
-import { GridScope } from 'src/component/grid/Grid';
-import { ColProps, IGridEntry } from "src/component/grid/gridTypes";
+import { useEffect, useState } from 'react';
+import { XmTableScope } from 'src/component/table/XmTable';
+import { ColProps, XmTableEntry } from "src/component/table/tableTypes";
 import { API_URL } from 'src/data/Api';
 import useGetApiData from 'src/hook/useGetApiData';
 
-interface TableData extends Omit<MicroserviceJobDTO, 'pid'> {
+interface TableData extends Omit<MicroserviceJobDTO, 'pid'>, XmTableEntry {
   duration?: string;
   diff: number;
 }
 
 interface Props {
-  active: boolean;
   microservice: string;
-  refresh: boolean;
 }
 
-const JobsTable = ({ microservice, refresh, active }: Props) => {
+const REFRESH_INTERVAL_MS = 300000;
+
+const JobsTable = ({ microservice }: Props) => {
+  const [refresh, setRefresh] = useState(false);
   const [tableData, setTableData] = useState<TableData[]>([]);
   const [lastUpdated, setLastUpdated] = useState("");
-  const [gs] = useState(() => new GridScope<TableData>());
-  const [jobs, , loading, controller] = useGetApiData<MicroserviceJobDTO[], MicroserviceJobsResponseDTO>(
+  const [tscope] = useState(() => new XmTableScope<TableData>());
+  const [jobs, , loading] = useGetApiData<MicroserviceJobDTO[], MicroserviceJobsResponseDTO>(
     `${API_URL.MICROSERVICES}/${microservice}/jobs/history`,
     `Get jobs for microservice ${microservice} failed`,
     [refresh],
@@ -31,13 +32,15 @@ const JobsTable = ({ microservice, refresh, active }: Props) => {
 
   const [divNode, setDivNode] = useState<HTMLDivElement>();
 
-  if (!active && controller && !controller.signal.aborted)
-    controller.abort('Tab change');
+  useEffect(() => {
+    const timer = window.setInterval(() => setRefresh(r => !r), REFRESH_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, []);
 
   if (jobs && jobs !== lastJobs) {
     setLastJobs(jobs);
     const tData: TableData[] = [];
-    jobs.forEach(({ pid, ...job }) => {
+    jobs.forEach(({ pid, ...job }, index) => {
       let diff: number;
       const date = new Date(0);
 
@@ -52,7 +55,8 @@ const JobsTable = ({ microservice, refresh, active }: Props) => {
 
       tData.push({
         ...job,
-        duration: date.toISOString().substr(11, 8),
+        key: `${pid}-${job.start ?? index}`,
+        duration: date.toISOString().substring(11, 19),
         diff
       });
     });
@@ -61,7 +65,7 @@ const JobsTable = ({ microservice, refresh, active }: Props) => {
     setLastUpdated(DateUtil.getDateISO());
   }
 
-  const columns: ColProps<TableData & IGridEntry>[] = [
+  const columns: ColProps<TableData & XmTableEntry>[] = [
     { /// Start
       title: "Start",
       dataIndex: "start",
@@ -89,8 +93,7 @@ const JobsTable = ({ microservice, refresh, active }: Props) => {
       title: "Identification",
       dataIndex: "identification",
       key: "identification",
-      minWidth: '9em',
-      onCell: (_ => ({ style: { minWidth: '11em' } })),
+      minWidth: '2em',
       filter: { field: ['identification'] }
     },
     { /// Job
@@ -112,16 +115,17 @@ const JobsTable = ({ microservice, refresh, active }: Props) => {
   ];
 
   return (
-    <div ref={r => r ? setDivNode(r) : null} className='xm-cfg-tracker-table'>
-      <gs.Grid
+    <div ref={r => {
+      r && setDivNode(r);
+    }} className='xm-cfg-tracker-table'>
+      <tscope.XmTable
         dataSource={tableData}
         key={microservice}
         footer={() => <i>Last update: {lastUpdated}</i>}
         loading={loading}
         columns={columns}
         className="jobs-table"
-        // scroll={{ x: true, y: DomUtil.closestScrollable(divNode).clientHeight - 170 }}
-        topOffset={170}
+        fillHeight
       />
     </div>
   );

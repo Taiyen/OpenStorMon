@@ -11,6 +11,7 @@ import { useSearchStore } from '../store/useSearchStore';
 
 import { SearchItemResponseDTO } from '@dto/searchResponse.dto';
 import { Spin } from "antd";
+import { sortCustomLinks } from 'src/content/tools/cmdb/customLinks/sortCustomLinks';
 import { getApi } from 'src/util/apiCalls';
 
 /** Fetch search results for the given API URL. */
@@ -47,6 +48,7 @@ const useSearchResults = (path: string, parm: string, api: string): [Item[], boo
   const hwTypes = useSearchStore(s => s.hwTypes);
   const subsystems = useSearchStore(s => s.subsystems);
   const availableArchitecture = useSearchStore(s => s.availableArchitecture);
+  const isLabelDataLoading = useSearchStore(s => s.isLabelDataLoading);
 
   const changeTree = useCallback((nodes: MenuNode[] = []): void => {
     useAppGlobStore.setState((state) => ({
@@ -54,6 +56,11 @@ const useSearchResults = (path: string, parm: string, api: string): [Item[], boo
     }));
     GLOB.refresh();
   }, []);
+
+  useEffect(() => {
+    useSearchStore.setState({ isSearchResultsLoading: loading });
+    return () => useSearchStore.setState({ isSearchResultsLoading: false });
+  }, [loading]);
 
   const labelFns = useMemo(() => {
     if (hwTypes.length === 0 || subsystems.length === 0) return null;
@@ -70,12 +77,13 @@ const useSearchResults = (path: string, parm: string, api: string): [Item[], boo
     }
 
     if (!labelFns) {
+      setLoading(isLabelDataLoading);
       return;
     }
 
     const controller = new AbortController();
     setLoading(true);
-    changeTree([{ key: 'loading', selectable: false, isLeaf: true, title: createElement(Spin, { size: 'default' }) }]);
+    changeTree([{ key: 'loading', selectable: false, isLeaf: true, title: createElement(Spin, { size: 'medium' }) }]);
 
     fetchSearchResults(api, controller.signal)
       .then((responseData) => {
@@ -99,6 +107,7 @@ const useSearchResults = (path: string, parm: string, api: string): [Item[], boo
               ...item,
               hw_type: hwTypeLabel(item.hw_type),
               subsystem: subsystemLabel(item.subsystem, filterSubs),
+              custom_links: sortCustomLinks(item.custom_links ?? []),
             };
           })
         );
@@ -113,7 +122,7 @@ const useSearchResults = (path: string, parm: string, api: string): [Item[], boo
       controller.abort();
       changeTree([]);
     };
-  }, [path, parm, api, labelFns, availableArchitecture, changeTree]);
+  }, [path, parm, api, labelFns, isLabelDataLoading, availableArchitecture, changeTree]);
 
   return [data, loading];
 };

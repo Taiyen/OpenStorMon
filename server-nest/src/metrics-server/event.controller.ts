@@ -1,6 +1,6 @@
 import { BasicResponseDTO } from "@dto/basicResponse.dto";
 import { Body, Controller, HttpStatus, Post } from "@nestjs/common";
-import { SaveEvent } from '@xormon/common/event.dto';
+import { SaveEvent } from '@dto/event.dto';
 import { EventService } from "./event.service";
 import { XormonException } from "@xormon/exception/xormon.exception";
 

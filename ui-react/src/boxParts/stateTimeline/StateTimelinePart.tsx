@@ -3,7 +3,7 @@ import { StartEnd, StateTimelineBox, StateTimelineData, StateTimelineMetadata } 
 import StateTimeline from "@parts/stateTimeline/StateTimeline";
 import { AxiosError, AxiosResponse } from "axios";
 import { Range } from "dnd-timeline";
-import { FC, useEffect, useState } from "react";
+import { FC, useEffect, useRef, useState } from "react";
 import { Log } from "src/service/log.service";
 import { GLOB } from "src/util/Glob";
 import { postApi } from "../../util/apiCalls";
@@ -11,6 +11,9 @@ import "./components/StateTimeline.less";
 
 interface Props {
   box: StateTimelineBox;
+  onRowAction?: (rowId: string, range: Range, label: string) => void; // Optional row action icon (e.g. open a graph modal)
+  rowActionTitle?: string;
+  helpUrl?: string;
 }
 
 function extractFromResponse(response: AxiosResponse<BasicResponseDTO>) {
@@ -61,7 +64,7 @@ function extractFromResponse(response: AxiosResponse<BasicResponseDTO>) {
   };
 }
 
-const StateTimelinePart: FC<Props> = ({ box }) => {
+const StateTimelinePart: FC<Props> = ({ box, onRowAction, rowActionTitle, helpUrl }) => {
   const [isLoadingRangeDate, setIsLoadingRangeDate] = useState(false);
   const { data: boxData, options, label, range: boxRange, contentRequest } = box;
 
@@ -89,12 +92,29 @@ const StateTimelinePart: FC<Props> = ({ box }) => {
   // stateConfig is provided by backend in metadata - no magic constants needed
   const { stateConfig } = metadata;
 
+  // Monotonic request id. A periodic auto-refresh can overlap a user's range change,
+  // and responses may arrive out of order — only the newest request may write state,
+  // otherwise a stale response would overwrite the fresher range/data (the datepicker
+  // reverting to the old time is exactly this race).
+  const latestRequestIdRef = useRef(0);
+  const inFlightAbortRef = useRef<AbortController | null>(null);
+
   const fetchData = async (start: number, end: number) => {
     if (!contentRequest?.url) {
       console.warn('[StateTimelinePart] No contentRequest URL provided for StateTimeline refresh');
       return;
     }
 
+    // Supersede any request still in flight, then claim the newest id.
+    inFlightAbortRef.current?.abort();
+    const abortController = new AbortController();
+    inFlightAbortRef.current = abortController;
+    const requestId = ++latestRequestIdRef.current;
+
+    // Optimistically reflect the requested window straight away so the datepicker never
+    // lags behind the user's selection — even if the response is slow or omits `range`.
+    // The backend-echoed range (if any) still overrides this below.
+    setRange({ start: start * 1000, end: end * 1000 });
     setIsLoadingRangeDate(true);
 
     try {
@@ -110,18 +130,27 @@ const StateTimelinePart: FC<Props> = ({ box }) => {
         timezone // Send user's timezone to backend for proper data filtering
       };
 
-      const resp = await postApi<StateTimelineBox, StartEnd>(contentRequest.url, requestBody);
+      const resp = await postApi<StateTimelineBox, StartEnd>(contentRequest.url, requestBody, { signal: abortController.signal });
+
+      // A newer request was fired while this one was in flight — drop this response so
+      // it can't clobber the fresher state.
+      if (requestId !== latestRequestIdRef.current) return;
+
       const { data: extractedData, range: extractedRange, metadata: extractedMetadata } = extractFromResponse(resp);
       if (extractedData) setData(extractedData);
       if (extractedRange) setRange(extractedRange);
       if (extractedMetadata) setMetadata(extractedMetadata);
 
     } catch (error) {
+      // We aborted this one on purpose — a newer request took over. Not a real failure.
+      if (abortController.signal.aborted) return;
       const axiosError = error as AxiosError<BasicResponseDTO>;
       console.error('[StateTimelinePart] Error:', error);
       Log.error(axiosError.response?.data?.message || 'Failed to get state timeline data!', axiosError);
     } finally {
-      setIsLoadingRangeDate(false);
+      // Only the newest request owns the shared loading flag. Superseded requests are
+      // aborted above, so the newest one always reaches this branch and clears it.
+      if (requestId === latestRequestIdRef.current) setIsLoadingRangeDate(false);
     }
   };
 
@@ -136,6 +165,9 @@ const StateTimelinePart: FC<Props> = ({ box }) => {
         range={range}
         isLoading={isLoadingRangeDate}
         options={options}
+        onRowAction={onRowAction}
+        rowActionTitle={rowActionTitle}
+        helpUrl={helpUrl}
       />
     </div>
   );

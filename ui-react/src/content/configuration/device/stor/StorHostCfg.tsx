@@ -1,7 +1,8 @@
 import { CopyOutlined, DeleteOutlined, EditOutlined, ExportOutlined, PlayCircleOutlined, SettingOutlined, WarningOutlined } from '@ant-design/icons';
 import { ClassKey } from "@const/class.constants";
-import { HostCfgDTO } from '@dto/hostCfgResponse.dto';
 import { ItemCustomLink } from '@dto/customLinks.dto';
+import { hasSoftLimitOnly, isOverLimit } from '@dto/util/LicenseUtil';
+import { HostCfgDTO } from '@dto/hostCfgResponse.dto';
 import { Export } from '@dto/pageResponse.dto';
 import { uniqueArrayFilterFce } from "@dto/util/util";
 import { VendorWithModelsDTO } from "@dto/vendor.dto";
@@ -12,8 +13,8 @@ import { useForm } from 'antd/es/form/Form';
 import { useEffect, useMemo, useState } from 'react';
 import { useAppGlobStore } from 'src/appGlobalStore';
 import { XmButton } from 'src/component/button/XmButton';
-import { ColProps } from "src/component/grid/gridTypes";
 import { XmModal } from 'src/component/modal/XmModal';
+import { ColProps } from "src/component/table/tableTypes";
 import XmTableUtil from 'src/component/tableUtil/XmTableUtil';
 import { useDeviceStore } from 'src/content/configuration/device/stor/deviceStore';
 import { ImportConnectionTest } from 'src/content/configuration/exportImport/importRRD/components/importConnectionTest';
@@ -21,10 +22,11 @@ import { Label } from 'src/data/Label';
 import { useAbortController } from "src/hook/useAbortController";
 import { DataService } from 'src/service/data.service';
 import { TextUtil } from 'src/util/TextUtil';
-import { TableTooltip } from '../../../../component/grid/Grid';
+import { TableTooltip } from '../../../../component/table/XmTable';
 import { Log } from '../../../../service/log.service';
 import { Deferred } from '../../../../util/Deferred';
 import { GLOB } from '../../../../util/Glob';
+import CustomLink from '../../../tools/cmdb/customLinks/CustomLink';
 import AdvancedSettingsCFG from '../AdvancedSettingsCFG';
 import { deleteHostCfg, fetchData, getHostCfgList, getVendors } from '../ConfigurationService';
 import { DeviceType, HostCfgCommon, HostCfgItem } from '../ConfigurationTypes';
@@ -33,7 +35,6 @@ import '../HostCfg.less';
 import TableConfiguration from '../TableConfiguration';
 import { AbstractDevice } from './AbstractDevice';
 import { BaseForm, getVendorDeviceLabel } from './BaseForm';
-import CustomLink from '../../../tools/cmdb/customLinks/CustomLink';
 
 export default function StorHostCfg({ deviceType }: Readonly<DeviceType>) {
   const { modal } = App.useApp();
@@ -50,13 +51,26 @@ export default function StorHostCfg({ deviceType }: Readonly<DeviceType>) {
   const [vendors, setVendors] = useState<VendorWithModelsDTO[]>([]);
   const { readonly } = GLOB.userInfo;
   const info = useAppGlobStore(state => state.info);
+  const classLimit = info.backend.limits[deviceType];
+  // LAN soft limits disable the exceeded models in the form; other classes report their soft limit by a dialog on the add button
+  const softLimitDisables = deviceType === ClassKey.LAN;
+
+  const isExceeded = (hwType?: string, includeSoft = softLimitDisables) => {
+    if (!includeSoft && hasSoftLimitOnly(info.backend.limits, deviceType, hwType)) return false;
+    return isOverLimit(info.backend.limits, devices, deviceType, hwType);
+  };
+
   const canAddDevice = useMemo(() => {
-    const classLimit = info.backend.limits[deviceType];
-    if (!classLimit) return true;
-    const limit = classLimit.limit;
-    if (limit == null || limit < 0) return true;
-    return limit > devices.filter(hci => !hci.limited && !hci.disabled).length;
-  }, [devices]);
+    if (!isExceeded()) return true;
+    // the hwType is unknown before the form, so any hwType with room keeps the button enabled
+    return Object.keys(classLimit?.hwTypes ?? {}).some(hwType => !isExceeded(hwType));
+  }, [devices, classLimit]);
+
+  // models of these hwTypes are disabled in the new-device form
+  const disabledHwTypes = useMemo(() =>
+    [...new Set(vendors.flatMap(v => v.models.map(m => m.hw_type)))].filter(hwType => isExceeded(hwType)),
+    [devices, vendors, classLimit]);
+
   const { signal } = useAbortController();
 
   const headerLabels = useMemo(() => getHeaderLabels(vendors), [vendors]);
@@ -146,10 +160,10 @@ export default function StorHostCfg({ deviceType }: Readonly<DeviceType>) {
         return cfgProps.deferred.promise;
       },
       okText: 'Save',
-      width: '46em',
+      width: '48em',
     });
     cfgProps.modal = mod;
-    mod.update({ content: <BaseForm itemToEdit={cfg} common={cfgProps} devices={devices} vendors={vendors} /> });
+    mod.update({ content: <BaseForm itemToEdit={cfg} common={cfgProps} devices={devices} vendors={vendors} disabledHwTypes={disabledHwTypes} /> });
   };
 
   const columns: ColProps<HostCfgItem>[] = ([
@@ -174,7 +188,6 @@ export default function StorHostCfg({ deviceType }: Readonly<DeviceType>) {
     {
       title: headerLabels[2],
       key: 'host',
-      width: '20%',
       render: (value, record) => {
         const hosts = [];
         for (const key in record.data) {
@@ -190,13 +203,11 @@ export default function StorHostCfg({ deviceType }: Readonly<DeviceType>) {
     {
       title: 'Proxy',
       key: 'host',
-      width: '4em',
       render: (value, record) => record.target ? record.data.sourceAddress : ""
     },
     {
       title: 'Test',
       key: 'test',
-      width: '4em',
       render: (value, record) =>
         <Button
           disabled={readonly || record.target || info?.backend?.demo}
@@ -210,7 +221,6 @@ export default function StorHostCfg({ deviceType }: Readonly<DeviceType>) {
     !GLOB.isProdEnv() && {
       title: 'Fetch',
       key: 'fetch',
-      width: '4em',
       render: (value, record) => <XmButton disabled={(!!(record.target !== undefined && record.target === true))}
         type='text' className='hover-info text-center w-100' icon={<PlayCircleOutlined />} title="Fetch data"
         onClick={() => fetchData(record)} />
@@ -218,22 +228,20 @@ export default function StorHostCfg({ deviceType }: Readonly<DeviceType>) {
     {
       title: 'Mgmt',
       key: 'management',
-      width: '4em',
-      render: (value, record) => record.data.managementUrl
+      render: (value, record) => record.data.managementUrl && GLOB.isSafeUrl(record.data.managementUrl)
         ? <Button
           disabled={readonly}
           type='text'
           className='hover-info text-center w-100'
           icon={<ExportOutlined />}
           title="Management"
-          onClick={() => window.open(record.data.managementUrl, '_blank')}
+          onClick={() => window.open(record.data.managementUrl, '_blank', 'noopener,noreferrer')}
         />
         : null
     },
     {
       title: 'Edit',
       key: 'edit',
-      width: '3em',
       render: (value, record) =>
         <Button
           disabled={readonly || record.target}
@@ -247,21 +255,21 @@ export default function StorHostCfg({ deviceType }: Readonly<DeviceType>) {
     {
       title: 'Clone',
       key: 'clone',
-      width: '4em',
-      render: (value, record) =>
-        <Button
-          disabled={readonly || record.target}
+      render: (value, record) => {
+        const limited = isExceeded(record.hw_type, true);
+        return <Button
+          disabled={readonly || record.target || limited}
           type='text'
           className='hover-info text-center w-100'
           icon={<CopyOutlined />}
-          title="Clone configuration"
+          title={limited ? Label.LICENSE_LIMIT : "Clone configuration"}
           onClick={() => showModal({ ...record, hostcfg_id: null, source: record.hostcfg_id })}
-        />
+        />;
+      }
     },
     {
       title: 'Delete',
       key: 'delete',
-      width: '4em',
       render: (value, record) =>
         <Popconfirm
           disabled={readonly}
@@ -284,7 +292,6 @@ export default function StorHostCfg({ deviceType }: Readonly<DeviceType>) {
     {
       key: 'advanced',
       title: 'Advanced',
-      width: '5em',
       render: (_, record) => (
         <Button
           type='text'
@@ -303,8 +310,9 @@ export default function StorHostCfg({ deviceType }: Readonly<DeviceType>) {
     {
       key: 'links',
       title: 'Links',
+      minWidth: '7em',
       render: (_, record) => (
-        <span style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5em', alignItems: 'flex-start' }}>
+        <span className='xm-custom-links-cell'>
           {(record.custom_links as Omit<ItemCustomLink, 'item'>[] | undefined)?.map(link => <CustomLink key={link.id} {...link} />)}
         </span>
       ),
@@ -320,48 +328,50 @@ export default function StorHostCfg({ deviceType }: Readonly<DeviceType>) {
 
   return (
     <div className='xm-host-cfg'>
-      <div className='xm-host-cfg-buttons'>
-        <XmButton disabled={!GLOB.isFreeOrExpiredTrial() && !canAddDevice}
-          title={canAddDevice ? null : Label.LICENSE_LIMIT}
-          onClick={e => {
-            e.stopPropagation();
-            if (GLOB.isFreeOrExpiredTrial() && !canAddDevice) {
-              AbstractDevice.freeLicenseLimitDialog();
-              return;
-            }
-            const softLimit = info.backend.limits[deviceType]?.softLimit;
-            if (softLimit?.exceeded) {
-              AbstractDevice.softLimitDialog(softLimit);
-              return;
-            }
-            showModal(null);
-          }}>
-          Add new device
-        </XmButton>
-        <XmButton
-          style={{ marginLeft: '0.5em' }}
-          disabled={devices.length === 0}
-          onClick={() => setIsConnTestOpen(true)}
-        >
-          Connection test all
-        </XmButton>
-        <XmTableUtil
-          useReset={true}
-          useExport={true}
-          exportableTypes={{ PDF: false }}
-          export={exportProp}
-          setTableKey={resetFilters}
-          size={"medium"}
-          activeReset={useReset}
+      <div className='xm-table-with-toolbar'>
+        <div className='xm-host-cfg-buttons'>
+          <XmButton disabled={!GLOB.isFreeOrExpiredTrial() && !canAddDevice}
+            title={canAddDevice ? null : Label.LICENSE_LIMIT}
+            onClick={e => {
+              e.stopPropagation();
+              if (GLOB.isFreeOrExpiredTrial() && !canAddDevice) {
+                AbstractDevice.freeLicenseLimitDialog();
+                return;
+              }
+              const softLimit = classLimit?.softLimit;
+              if (!softLimitDisables && softLimit?.exceeded) {
+                AbstractDevice.softLimitDialog(softLimit);
+                return;
+              }
+              showModal(null);
+            }}>
+            Add new device
+          </XmButton>
+          <XmButton
+            style={{ marginLeft: '0.5em' }}
+            disabled={devices.length === 0}
+            onClick={() => setIsConnTestOpen(true)}
+          >
+            Connection test all
+          </XmButton>
+          <XmTableUtil
+            useReset={true}
+            useExport={true}
+            exportableTypes={{ PDF: false }}
+            export={exportProp}
+            setTableKey={resetFilters}
+            size={"medium"}
+            activeReset={useReset}
+          />
+        </div>
+        <TableConfiguration
+          dataSource={devices}
+          columns={columns}
+          key={key}
+          _key={key}
+          onChange={onChange}
         />
       </div>
-      <TableConfiguration
-        dataSource={devices}
-        columns={columns}
-        key={key}
-        _key={key}
-        onChange={onChange}
-      />
       <AdvancedSettingsCFG isModalOpen={isModalOpen} record={cfgInAdvanced} setIsModalOpen={setIsModalOpen} />
       <ConnectionTestModal cfg={cfgInTest} timestamp={testTimestamp} />
       <XmModal

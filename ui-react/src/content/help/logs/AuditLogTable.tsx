@@ -1,8 +1,8 @@
 import { AuditEventCategory, AuditItem } from "@dto/auditResponse.dto";
 import { useState } from "react";
 import { useAppGlobStore } from "src/appGlobalStore";
-import { GridScope } from 'src/component/grid/Grid';
-import { ColProps, IGridEntry } from "src/component/grid/gridTypes";
+import { XmTableScope } from 'src/component/table/XmTable';
+import { ColProps, XmTableEntry } from "src/component/table/tableTypes";
 import { TextUtil } from "src/util/TextUtil";
 
 export interface TableData extends AuditItem {
@@ -18,9 +18,9 @@ interface AuditTableProps {
 }
 
 const AuditLogTable = ({ data, allData, loading }: AuditTableProps) => {
-  const [gs] = useState(() => new GridScope<TableData>());
+  const [tscope] = useState(() => new XmTableScope<TableData>());
 
-  const columns: ColProps<IGridEntry & TableData>[] = [
+  const columns: ColProps<XmTableEntry & TableData>[] = [
     { /// User
       title: "User",
       dataIndex: "user",
@@ -66,7 +66,7 @@ const AuditLogTable = ({ data, allData, loading }: AuditTableProps) => {
   const setRowKey = (record: TableData) => record.rowKey;
 
   return (
-    <gs.Grid
+    <tscope.XmTable
       key="audit-table"
       rowKey={setRowKey}
       className="audit-table"

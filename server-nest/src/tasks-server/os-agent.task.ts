@@ -1,7 +1,7 @@
 import { Injectable, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { getDataSource } from '@xormon/config/dataSource';
-import { MicroserviceVariables } from '@xormon/entity/microserviceVariables.entity';
+import { MicroserviceVariables } from '@entity/microserviceVariables.entity';
 import { App } from '@xormon/service/configuration/App';
 import { LoggerFactory } from '@xormon/service/log/WinstonLogger';
 import * as winston from 'winston';

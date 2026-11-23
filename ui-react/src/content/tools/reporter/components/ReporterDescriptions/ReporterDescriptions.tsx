@@ -11,7 +11,7 @@ import {
 import { BasicResponseDTO } from '@dto/basicResponse.dto';
 import { Device } from '@dto/storageGroups.dto';
 import { DateUtil } from '@dto/util/DateUtil';
-import { Descriptions, Spin, Tooltip } from 'antd';
+import { Descriptions, DescriptionsProps, Spin, Tooltip } from 'antd';
 import { AxiosError, AxiosResponse } from 'axios';
 import { FC, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Log } from 'src/service/log.service';
@@ -54,13 +54,17 @@ const returnClassLabelFromArray = (array: Class[], str: string) =>
 const returnDeviceLabelFromArray = (array: Device[], str: string) =>
   str && array.find((element) => element.item_id === str)?.label;
 
-const DescriptionContainer: FC<{ label: string; children: ReactNode; }> = ({ label, children }) => (
-  <Descriptions.Item label={label}>
+type DescriptionItem = NonNullable<DescriptionsProps['items']>[number];
+
+const descriptionItem = (label: string, children: ReactNode): DescriptionItem => ({
+  key: label,
+  label,
+  children: (
     <div className='xm-reporter-table-items-container'>
       <span className='xm-reporter-table-items-dscr'>{children}</span>
     </div>
-  </Descriptions.Item>
-);
+  ),
+});
 
 // Not an antd <Table>: under antd6 scroll.y collapses the width-less column, rendering empty.
 const ScrollValueList: FC<{ values: string[]; }> = ({ values }) => (
@@ -262,107 +266,79 @@ const ReporterDescriptions: FC<Props> = ({
     void getPropertiesOptions();
   }, [properties_key, type, tablename, classProp, hw_type, subsystem, item_ids, regex, tags, parents, beginLoad, finishLoad]);
 
+  const descriptions: (DescriptionItem | boolean | number | string)[] = [
+    descriptionItem('Format', FORMAT_ITEMS_LABEL[format]),
+    !text && descriptionItem('Type', TYPE_ITEMS_LABEL[type]),
+    classProp && descriptionItem('Device class', returnClassLabelFromArray(optionsClass, classProp)),
+    parent && descriptionItem('Device', returnDeviceLabelFromArray(optionsDevice, parent)),
+    customGroupLabel && descriptionItem('Custom group', customGroupLabel),
+    hw_type && descriptionItem('HW type', returnHwTypeLabelFromArray(optionsHWType, hw_type)),
+    subsystem && descriptionItem('Subsystem', returnSubsystemLabelFromArray(optionsSubsystem, subsystem)),
+    metrics?.length && type !== REPORT_ITEM_TYPE.health_status && {
+      key: 'metric',
+      label: `Metric (${metrics.length})`,
+      children: metricsLabels.length > 0 && <ScrollValueList values={metricsLabels} />,
+    },
+    order_by && descriptionItem(
+      type === REPORT_ITEM_TYPE.metric ? 'Value' : 'Order by',
+      returnLabelFromArray(orderByOptionsForTop, order_by)
+    ),
+    parents?.regex?.length > 0 && {
+      key: 'regex-parents',
+      label: `Regex Parents (${parents.regex.length})`,
+      children: <ScrollValueList values={parents.regex.map((str) => `${str.subsystem}:  " ${str.regex} "`)} />,
+    },
+    parents?.items?.length > 0 && {
+      key: 'parents',
+      label: `Parents (${parents.items.length})`,
+      children: <ScrollValueList values={parents.items.map((str) => str.label)} />,
+    },
+    !items?.length && regex?.length && descriptionItem('Regex Items', regex.join(' / ')),
+    items?.length > 0 && {
+      key: 'items',
+      label: `Items (${items.length})`,
+      children: <ScrollValueList values={items.map((el) => el?.label ?? el?.item_id ?? '')} />,
+    },
+    type === REPORT_ITEM_TYPE.custom_table && tablenameLabel && {
+      key: 'table-name',
+      label: 'Table name',
+      children: tablenameLabel,
+    },
+    properties_key && type !== REPORT_ITEM_TYPE.health_status && {
+      key: 'properties',
+      label: `Properties (${properties_key.length})`,
+      children: <ScrollValueList values={propertiesLabel} />,
+    },
+    interval && type !== REPORT_ITEM_TYPE.health_status && descriptionItem('Interval', RANGE_ITEMS_LABEL[interval]),
+    text && type !== REPORT_ITEM_TYPE.health_status && {
+      key: 'text',
+      label: 'Text',
+      children: (
+        <div className='xm-reporter-table-items-container'>
+          <Tooltip title={text}>
+            <span className='xm-reporter-table-items-dscr'>{text}</span>
+          </Tooltip>
+        </div>
+      ),
+    },
+    time_range && descriptionItem(
+      'Range',
+      `${DateUtil.getDateISO(time_range.date_from)} - ${DateUtil.getDateISO(time_range.date_to)}`
+    ),
+    maxItems !== undefined && descriptionItem('Max Items', maxItems === 0 ? 'unlimited' : maxItems),
+    type === REPORT_ITEM_TYPE.health_status && statuses && descriptionItem(
+      'Statuses',
+      Array.isArray(statuses)
+        ? statuses.map((s) => s.charAt(0).toUpperCase() + s.slice(1)).join(', ')
+        : statuses
+    ),
+    type === REPORT_ITEM_TYPE.health_status && ignore_reason && descriptionItem('Ignore Reason', ignore_reason),
+  ];
+
   return (
     <Spin spinning={isLoading}>
-      <Descriptions className='xm-reporter-items-descr' column={1} size='small' bordered>
-        <DescriptionContainer label='Format'>{FORMAT_ITEMS_LABEL[format]}</DescriptionContainer>
-        {!text && (
-          <DescriptionContainer label='Type'>{TYPE_ITEMS_LABEL[type]}</DescriptionContainer>
-        )}
-        {classProp && (
-          <DescriptionContainer label='Device class'>
-            {returnClassLabelFromArray(optionsClass, classProp)}
-          </DescriptionContainer>
-        )}
-        {parent && (
-          <DescriptionContainer label='Device'>
-            {returnDeviceLabelFromArray(optionsDevice, parent)}
-          </DescriptionContainer>
-        )}
-        {customGroupLabel && (
-          <DescriptionContainer label='Custom group'>{customGroupLabel}</DescriptionContainer>
-        )}
-        {hw_type && (
-          <DescriptionContainer label='HW type'>
-            {returnHwTypeLabelFromArray(optionsHWType, hw_type)}
-          </DescriptionContainer>
-        )}
-        {subsystem && (
-          <DescriptionContainer label='Subsystem'>
-            {returnSubsystemLabelFromArray(optionsSubsystem, subsystem)}
-          </DescriptionContainer>
-        )}
-        {metrics?.length && type !== REPORT_ITEM_TYPE.health_status && (
-          <Descriptions.Item label={`Metric (${metrics.length})`}>
-            {metricsLabels.length > 0 && <ScrollValueList values={metricsLabels} />}
-          </Descriptions.Item>
-        )}
-        {order_by && (
-          <DescriptionContainer label={type === REPORT_ITEM_TYPE.metric ? 'Value' : 'Order by'}>
-            {returnLabelFromArray(orderByOptionsForTop, order_by)}
-          </DescriptionContainer>
-        )}
-        {parents?.regex?.length > 0 && (
-          <Descriptions.Item label={`Regex Parents (${parents.regex.length})`}>
-            <ScrollValueList
-              values={parents.regex.map((str) => `${str.subsystem}:  " ${str.regex} "`)}
-            />
-          </Descriptions.Item>
-        )}
-        {parents?.items?.length > 0 && (
-          <Descriptions.Item label={`Parents (${parents.items.length})`}>
-            <ScrollValueList values={parents.items.map((str) => str.label)} />
-          </Descriptions.Item>
-        )}
-        {!items?.length && regex?.length && (
-          <DescriptionContainer label='Regex Items'>{regex.join(' / ')}</DescriptionContainer>
-        )}
-        {items?.length > 0 && (
-          <Descriptions.Item label={`Items (${items.length})`}>
-            <ScrollValueList values={items.map((el) => el?.label ?? el?.item_id ?? '')} />
-          </Descriptions.Item>
-        )}
-        {type === REPORT_ITEM_TYPE.custom_table && tablenameLabel && (
-          <Descriptions.Item label='Table name'>{tablenameLabel}</Descriptions.Item>
-        )}
-        {properties_key && type !== REPORT_ITEM_TYPE.health_status && (
-          <Descriptions.Item label={`Properties (${properties_key.length})`}>
-            <ScrollValueList values={propertiesLabel} />
-          </Descriptions.Item>
-        )}
-        {interval && type !== REPORT_ITEM_TYPE.health_status && (
-          <DescriptionContainer label='Interval'>{RANGE_ITEMS_LABEL[interval]}</DescriptionContainer>
-        )}
-        {text && type !== REPORT_ITEM_TYPE.health_status && (
-          <Descriptions.Item label='Text'>
-            <div className='xm-reporter-table-items-container'>
-              <Tooltip title={text}>
-                <span className='xm-reporter-table-items-dscr'>{text}</span>
-              </Tooltip>
-            </div>
-          </Descriptions.Item>
-        )}
-        {time_range && (
-          <DescriptionContainer label='Range'>{`${DateUtil.getDateISO(
-            time_range.date_from
-          )} - ${DateUtil.getDateISO(time_range.date_to)}`}</DescriptionContainer>
-        )}
-        {maxItems !== undefined && (
-          <DescriptionContainer label='Max Items'>
-            {maxItems === 0 ? 'unlimited' : maxItems}
-          </DescriptionContainer>
-        )}
-        {type === REPORT_ITEM_TYPE.health_status && statuses && (
-          <DescriptionContainer label='Statuses'>
-            {Array.isArray(statuses)
-              ? statuses.map((s) => s.charAt(0).toUpperCase() + s.slice(1)).join(', ')
-              : statuses}
-          </DescriptionContainer>
-        )}
-        {type === REPORT_ITEM_TYPE.health_status && ignore_reason && (
-          <DescriptionContainer label='Ignore Reason'>{ignore_reason}</DescriptionContainer>
-        )}
-      </Descriptions>
+      <Descriptions className='xm-reporter-items-descr' column={1} size='small' bordered
+        items={descriptions.filter((item): item is DescriptionItem => Boolean(item))} />
     </Spin>
   );
 };

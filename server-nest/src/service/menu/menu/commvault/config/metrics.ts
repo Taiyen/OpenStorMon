@@ -1,4 +1,4 @@
-import { UNIT, SHORTCUT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { UNIT, SHORTCUT } from '@const/subsystemMetricsResponse.constants';
 import { Color } from '@const/color.constants';
 import { metricTypes } from '@xormon/service/metrics/Definitions';
 import { IMetrics } from '@xormon/service/metrics/class/Storage';
@@ -468,7 +468,7 @@ export const METRIC_SETS = {
           { metric: 'jobs_pending', color: Color.palette.orange, chartType: MPDefault.LINE },
           { metric: 'jobs_running', color: Color.palette.blue, chartType: MPDefault.LINE }
         ],
-        aggregated: false
+        aggregated: true // Sum status flags across all jobs
       },
       {
         title: 'Active Jobs',

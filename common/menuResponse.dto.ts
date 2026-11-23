@@ -72,9 +72,12 @@ export abstract class MenuItem implements IMenuItem {
 }
 
 export class MenuClassFolder extends MenuItem {
-  constructor(title: string, pClass: string, isActive?: boolean) {
-    super(title);
+  constructor(title: string, pClass: string, isActive?: boolean, itemId?: string) {
+    super(title, itemId ?? undefined);
     this.class = pClass;
+    if (itemId !== null) {
+      this.itemId = itemId ?? pClass;
+    }
 
     if (isActive !== undefined) {
       this.isActive = isActive;

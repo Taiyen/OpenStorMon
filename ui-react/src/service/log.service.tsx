@@ -3,16 +3,19 @@ import { UILog } from "@dto/log.dto";
 import { DateUtil } from "@dto/util/DateUtil";
 import { parseJSON } from "@dto/util/util";
 import axios, { AxiosError, HttpStatusCode } from "axios";
-import clc from 'cli-color';
 import { ReactNode } from "react";
 import { useAppGlobStore } from "src/appGlobalStore";
 import { API_URL } from "src/data/Api";
+import { ColorUtil } from "src/util/ColorUtil";
+import { GLOB } from "src/util/Glob";
+import { RingBuffer } from "src/util/ring-buffer";
 import { TextUtil } from "src/util/TextUtil";
 import { postApi } from "src/util/apiCalls";
-import { GLOB } from "../util/Glob";
-import { RingBuffer } from "../util/ring-buffer";
 
-type ErrorDetail = Error | AxiosError | TypeError | string | object;
+type ErrorDetail = Error | string | object;
+
+// ANSI escape codes are the only coloring the LazyLog viewer understands
+const red = (s: unknown) => `\x1b[31m${String(s)}\x1b[0m`;
 
 /**
  * Static methods for logging
@@ -20,25 +23,22 @@ type ErrorDetail = Error | AxiosError | TypeError | string | object;
 export abstract class Log {
 
   private static readonly STORAGE_KEY = 'uiErrors';
+  private static readonly ERROR_BUFFER_SIZE = 19;
+  /** The same warning repeated within this window is shown once. */
+  private static readonly WARN_DEDUP_MS = 1000;
 
-  private static readonly lastWarn: {
-    timestamp: number,
-    msg;
-  } = { msg: '', timestamp: 0 };
+  private static readonly lastWarn: { timestamp: number, msg: ReactNode } = { msg: '', timestamp: 0 };
 
   private static counter = 0;
 
-  /**
-   * Errors already shown to the user, to prevent duplicate notifications
-   * when both a caller and the axios interceptor fallback report the same error
-   */
+  /** Errors already shown, so a caller and the axios interceptor fallback don't both notify the same one. */
   private static readonly notifiedErrors = new WeakSet<object>();
 
   static readonly ERRORS = Log.initErrorBuffer();
   static readonly STATIC_NOTIFICATION_KEY = 'staticNotificationKey';
 
   private static initErrorBuffer() {
-    const rb = new RingBuffer(19);
+    const rb = new RingBuffer(Log.ERROR_BUFFER_SIZE);
     const storedJson = sessionStorage.getItem(Log.STORAGE_KEY);
     if (storedJson) {
       rb.fromArray(parseJSON(storedJson, []));
@@ -57,7 +57,7 @@ export abstract class Log {
       description: message,
       className: "success-notification",
       style: {
-        color: "darkgreen",
+        color: ColorUtil.STATUS_COLOR.pass,
       },
     });
   }
@@ -83,77 +83,66 @@ export abstract class Log {
     };
   }
 
+  private static stringifyDetail(detail: ErrorDetail): string {
+    if (!detail) return '';
+    if (typeof detail === 'string') return detail;
+    if (axios.isAxiosError(detail) && detail.response) return TextUtil.formatJSON(Log.addInfo(detail.response));
+    // Error properties are non-enumerable; the own-names list makes them stringify
+    if (detail instanceof TypeError) return TextUtil.formatJSON(Log.addInfo(detail), Object.getOwnPropertyNames(detail));
+    return TextUtil.formatJSON(Log.addInfo(detail));
+  }
+
   /**
    * Notifies the user with an error message
    * @param message ReactNode to display
    * @param detail object to show in modal on click
-   * @returns
    */
   static error(message: ReactNode, detail?: ErrorDetail) {
-
-    if (!GLOB.authService.isLoggedIn() || axios.isCancel(detail)) return;
+    // while the backend is down every start-up request fails; the unavailable page already says so
+    if (!GLOB.authService.isLoggedIn() || GLOB.authService.startupError || axios.isCancel(detail)) return;
 
     if (axios.isAxiosError(detail)) {
       if (Log.notifiedErrors.has(detail)) return;
       Log.notifiedErrors.add(detail);
     }
 
-    let detailString = '';
+    const detailString = Log.stringifyDetail(detail);
 
-    if (detail) {
-      if (axios.isAxiosError(detail) && detail.response) {
-        detailString = JSON.stringify(Log.addInfo(detail.response), TextUtil.hideKeysReplacer, 2);
-      } else if (detail instanceof TypeError) {
-        detailString = TextUtil.formatJSON(Log.addInfo(detail), Object.getOwnPropertyNames(detail));
-      } else if (typeof detail === 'object') {
-        detailString = JSON.stringify(Log.addInfo(detail), TextUtil.hideKeysReplacer, 2);
-      } else {
-        detailString = detail;
-      }
-    }
-
-    Log.ERRORS.add(clc.red('[Error] ') + DateUtil.getDateISO() + ' ' + clc.red(message) + detailString);
+    Log.ERRORS.add(`${red('[Error] ')}${DateUtil.getDateISO()} ${red(message)}${detailString}`);
     sessionStorage.setItem(Log.STORAGE_KEY, TextUtil.formatJSON(Log.ERRORS.toArray()));
 
-    const key = Log.counter++ + '';
+    const key = String(Log.counter++);
 
     GLOB.app.notification.error({
-      key: key,
-      title: (this.isForbidden(detail) ? 'Forbidden' : 'Error') + (detail ? ' (click for detail)' : ''),
+      key,
+      title: (Log.isForbidden(detail) ? 'Forbidden' : 'Error') + (detail ? ' (click for detail)' : ''),
       duration: 5,
       description: message,
       className: "error-notification",
       style: {
-        //color: "red",
         cursor: detail ? 'pointer' : 'auto'
       },
-      //duration: 99999999,
-      onClick: () => {
-        if (detail) {
-          GLOB.app.notification.destroy(key);
-          GLOB.app.modal.info({
-            title: 'Error detail',
-            icon: null,
-            centered: true,
-            width: '80%',
-            closable: true,
-            mask: { closable: true },
-            className: "xm-notification-detail-modal",
-            okButtonProps: { style: { display: 'none' } },
-            content: <div className="xm-notification-detail">{message}<pre>{detailString}</pre></div>
-          });
-        }
-      },
+      onClick: detail ? () => {
+        GLOB.app.notification.destroy(key);
+        GLOB.app.modal.info({
+          title: 'Error detail',
+          icon: null,
+          centered: true,
+          width: '80%',
+          closable: true,
+          mask: { closable: true },
+          className: 'xm-notification-detail-modal',
+          okButtonProps: { style: { display: 'none' } },
+          content: <div className="xm-notification-detail">{message}<pre>{detailString}</pre></div>
+        });
+      } : undefined,
     });
-
-    //Log.sendToBE({ level: "error", log: detail });
   }
 
   /**
    * Notifies the user with an info message
    * @param message ReactNode to display
    * @param duration default 3s
-   * @returns
    */
   static info(message: ReactNode, duration = 3) {
     GLOB.app.notification.info({
@@ -168,10 +157,9 @@ export abstract class Log {
    * Notifies the user with a warning message, but only if the same message was not shown in the last second
    * @param message ReactNode to display
    * @param duration default 4s, 0 = infinite
-   * @returns
    */
   static warn(message: ReactNode, duration = 4) {
-    if (Log.lastWarn.timestamp + 1000 > Date.now() && Log.lastWarn.msg == message) return;
+    if (Log.lastWarn.timestamp + Log.WARN_DEDUP_MS > Date.now() && Log.lastWarn.msg == message) return;
     Log.lastWarn.timestamp = Date.now();
     Log.lastWarn.msg = message;
     GLOB.app.notification.warning({
@@ -186,7 +174,6 @@ export abstract class Log {
   /**
    * Relays to {@link console.log} if not production, {@link console.debug} otherwise
    * @param params
-   * @returns
    */
   static debug(...params: unknown[]) {
     if (GLOB.isProdBuild() && GLOB.isProdEnv()) {
@@ -197,21 +184,6 @@ export abstract class Log {
   }
 }
 
-// undefined = off, [] = all, [type1, type2] = only selected
-// For autocomplete add category to ConsoleTagType
-const allowed_types: (ConsoleTagType | (string & {}))[] | undefined = undefined;
-
-console.tag = (type, ...msg) => {
-  let printAllowed = true;
-  if (typeof msg[msg.length - 1] === 'boolean')
-    printAllowed = msg.pop() as boolean;
-
-  if (!allowed_types || !printAllowed || (allowed_types.length && !allowed_types.includes(type)))
-    return;
-
-  console.debug(`%c[${type}]%c`, `color: ${toColor(type)};`, "", ...msg);
-};
-
 const toColor = (str: string) => {
   let hash = 0;
   for (let i = 0; i < str.length; i++)
@@ -219,3 +191,15 @@ const toColor = (str: string) => {
   return `hsl(${Math.abs(hash) % 360}, 100%, 65%)`;
 };
 
+// undefined = off, [] = all, [type1, type2] = only selected; add categories to ConsoleTagType for autocomplete
+const ALLOWED_TAG_TYPES: (ConsoleTagType | (string & {}))[] | undefined = undefined;
+
+console.tag = (type, ...msg) => {
+  // a trailing boolean argument toggles the single message
+  const printAllowed = typeof msg[msg.length - 1] === 'boolean' ? msg.pop() as boolean : true;
+
+  if (!ALLOWED_TAG_TYPES || !printAllowed || (ALLOWED_TAG_TYPES.length && !ALLOWED_TAG_TYPES.includes(type)))
+    return;
+
+  console.debug(`%c[${type}]%c`, `color: ${toColor(type)};`, "", ...msg);
+};

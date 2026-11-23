@@ -1,0 +1,10 @@
+// Mixins shared by component less files; import with `@import (reference)`.
+
+// Legend color square cell: the square sizes itself, the cell adds nothing.
+.square-td-cell() {
+  padding: 0;
+
+  & * {
+    box-sizing: content-box;
+  }
+}

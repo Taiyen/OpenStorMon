@@ -1,25 +1,25 @@
-import { MenuFolder, MenuLink, Newable } from "@xormon/common/menuResponse.dto";
-import { UNIT } from '@xormon/common/constants/subsystemMetricsResponse.constants';
+import { MenuFolder, MenuLink, Newable } from "@dto/menuResponse.dto";
+import { UNIT } from '@const/subsystemMetricsResponse.constants';
 import { AbstractFolder, AbstractPage } from "./AbstractMenu";
 import { getDataSource } from '@xormon/config/dataSource';
-import { ChartType, FourGraphBox, MultiGraphBox, Metric, Page, Tab, MetricAggregate, TextBox, MenuFormPageItem, SingleGraphBox, TopologyRequestBox, HtmlTextBox, LogRequestBox, GraphBaseInterval } from '@xormon/common/pageResponse.dto';
+import { GraphTableProperty, Page, Tab } from '@dto/pageResponse.dto';
 import { MPDefault, TabFactory } from "./TabFactory";
-import { ClassKey } from "@xormon/common/constants/class.constants";
-import { HwTypeKey } from "@xormon/common/constants/hwTypeKey.constants";
+import { ClassKey } from "@const/class.constants";
+import { HwTypeKey } from "@const/hwTypeKey.constants";
 import { Color } from '@const/color.constants';
 import { ACLCheck } from '@xormon/service/acl/ACLCheck';
 import { URL } from './URL';
-import { BOX_TYPE, CHART_TYPE, METRIC_AGGREGATE, GRAPH_INTERVAL } from '@xormon/common/constants/pageResponse.constants';
+import { CHART_TYPE, METRIC_AGGREGATE } from '@const/pageResponse.constants';
 import { Table } from './Table';
 import { Heatmap } from './Heatmap';
 import { In } from "typeorm";
 import { Top } from "./Top";
 import { CustomTop } from "./CustomTop";
 import { GraphBuilder } from "./GraphBuilder";
-import { MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
 import { ItemPropertiesWrapper } from '@xormon/service/configuration/ItemPropertiesWrapper';
-import { AgentMapping } from '@xormon/entity/agentMapping.entity';
+import { AgentMapping } from '@entity/agentMapping.entity';
 import { Summary } from './Summary';
+import { LogWrapper } from './LogWrapper';
 
 export namespace Solaris {
 
@@ -42,8 +42,12 @@ export namespace Solaris {
       menuItems.push(new MenuLink('Totals', this.hwType + '/ldom-totals', 'ldom-totals'));
       menuItems.push(new MenuLink('CDOM TOP', this.hwType + '/cdom-top', 'cdom-tops'));
       menuItems.push(new MenuLink('LDOM TOP', this.hwType + '/ldom-top', 'ldom-top'));
+      // menuItems.push(new MenuLink('Performance View', this.hwType + '/ldom-performance', 'ldom-performance'));
       menuItems.push(new MenuLink('Filesystem', this.hwType + '/filesystem', 'filesystem'));
 
+      if (await LogWrapper.checkOsAgentLogPage(this.hwType)) {
+        menuItems.push(new MenuLink('Error Log', this.hwType + '/logs', 'logs'));
+      }
 
       let cdoms = await this.objectItemsRepository.find({
         where: {
@@ -63,7 +67,7 @@ export namespace Solaris {
         }
       });
 
-      const os_agent_map: { [key: string]: boolean } = {};
+      const os_agent_map: { [key: string]: boolean; } = {};
 
       cdoms.forEach(cdom => {
         os_agent_map[cdom.item_id] = true;
@@ -102,79 +106,101 @@ export namespace Solaris {
       return menuItems;
     }
   }
-export class LdomFolder extends Folder {
 
-  subsystem: string = 'ldom';
-
-  async getChildren() {
-    let menuItems = [];
-
-    let ldoms = await this.objectItemsRepository.find({
-      where: {
-        hw_type: this.hwType,
-        subsystem: 'ldom',
-        parents: {
-          parent: this.itemId
-        }
-      }, relations: {
-        parents: true
-      }
-    });
-
-    menuItems.push(new MenuLink('Totals', this.hwType + '/' + this.subsystem + '?item_id=' + this.itemId, this.subsystem, this.itemId));
-
-    for (let ldom of ldoms) {
-      let path = this.hwType + '/ldom?ids=' + ldom.item_id;
-      menuItems.push(new MenuFolder(ldom.label, path, this.hwType, 'ldom', ldom.item_id, LdomSubFolder));
+  export class LogsPage extends SPage {
+    async getPage() {
+      return LogWrapper.generateOsAgentLogPage(this.hwType);
     }
-
-    let zones = await this.objectItemsRepository.find({
-      where: {
-        hw_type: this.hwType,
-        subsystem: 'zone_cdom',
-        parents: {
-          parent: this.itemId
-        }
-      }
-    });
-
-    if (zones.length > 0) {
-      menuItems.push(new MenuFolder('ZONE', this.hwType + '/zone-cdom?ids=' + this.itemId, this.hwType, 'zone_cdom', this.itemId, ZonecdomFolder));
-    }
-
-    return menuItems;
   }
-}
 
-export class LdomSubFolder extends Folder {
-  subsystem: string = 'ldom';
+  export class LdomFolder extends Folder {
 
-  async getChildren() {
-    let menuItems = [];
+    subsystem: string = 'ldom';
 
-    menuItems.push(new MenuLink('Totals', this.hwType + '/' + this.subsystem + '?item_id=' + this.itemId, this.subsystem, this.itemId));
+    async getChildren() {
+      let menuItems = [];
 
-    let osagentId = this.itemId.endsWith('_osagent') ? this.itemId : this.itemId + '_osagent';
-    let zones = await this.objectItemsRepository.find({
-      where: {
-        hw_type: this.hwType,
-        subsystem: 'zone',
-        parents: {
-          parent: osagentId
+      let ldoms = await this.objectItemsRepository.find({
+        where: {
+          hw_type: this.hwType,
+          subsystem: 'ldom',
+          parents: {
+            parent: this.itemId
+          }
+        }, relations: {
+          parents: true
         }
-      },
-      relations: {
-        parents: true
+      });
+
+      menuItems.push(new MenuLink('Totals', this.hwType + '/' + this.subsystem + '?item_id=' + this.itemId, this.subsystem, this.itemId));
+
+      for (let ldom of ldoms) {
+        let path = this.hwType + '/ldom?ids=' + ldom.item_id;
+        menuItems.push(new MenuFolder(ldom.label, path, this.hwType, 'ldom', ldom.item_id, LdomSubFolder));
       }
-    });
 
-    if (zones.length > 0) {
-      menuItems.push(new MenuFolder('ZONE', this.hwType + '/zone?ids=' + this.itemId, this.hwType, 'zone', this.itemId, ZoneldomFolder));
+      let zones = await this.objectItemsRepository.find({
+        where: {
+          hw_type: this.hwType,
+          subsystem: 'zone_cdom',
+          parents: {
+            parent: this.itemId
+          }
+        }
+      });
+
+      if (zones.length > 0) {
+        menuItems.push(new MenuFolder('ZONE', this.hwType + '/zone-cdom?ids=' + this.itemId, this.hwType, 'zone_cdom', this.itemId, ZonecdomFolder));
+      }
+
+      const osagentId = this.itemId.endsWith('_osagent') ? this.itemId : this.itemId + '_osagent';
+      let osagentZones = await this.objectItemsRepository.find({
+        where: {
+          hw_type: this.hwType,
+          subsystem: 'zone',
+          parents: {
+            parent: osagentId
+          }
+        }
+      });
+
+      if (osagentZones.length > 0) {
+        menuItems.push(new MenuFolder('ZONE', this.hwType + '/zone-ldom?ids=' + this.itemId, this.hwType, 'zone', this.itemId, ZoneldomFolder));
+      }
+
+      return menuItems;
     }
-
-    return menuItems;
   }
-}
+
+  export class LdomSubFolder extends Folder {
+    subsystem: string = 'ldom';
+
+    async getChildren() {
+      let menuItems = [];
+
+      menuItems.push(new MenuLink('Totals', this.hwType + '/' + this.subsystem + '?item_id=' + this.itemId, this.subsystem, this.itemId));
+
+      let osagentId = this.itemId.endsWith('_osagent') ? this.itemId : this.itemId + '_osagent';
+      let zones = await this.objectItemsRepository.find({
+        where: {
+          hw_type: this.hwType,
+          subsystem: 'zone',
+          parents: {
+            parent: osagentId
+          }
+        },
+        relations: {
+          parents: true
+        }
+      });
+
+      if (zones.length > 0) {
+        menuItems.push(new MenuFolder('ZONE', this.hwType + '/zone?ids=' + this.itemId, this.hwType, 'zone', this.itemId, ZoneldomFolder));
+      }
+
+      return menuItems;
+    }
+  }
 
   export class StandaloneFolder extends Folder {
 
@@ -262,32 +288,32 @@ export class LdomSubFolder extends Folder {
     }
   }
 
-export class ZoneldomFolder extends Folder {
-  async getChildren() {
-    let menuItems = [];
-   const osagentId = this.itemId.endsWith('_osagent') ? this.itemId : this.itemId + '_osagent';
+  export class ZoneldomFolder extends Folder {
+    async getChildren() {
+      let menuItems = [];
+      const osagentId = this.itemId.endsWith('_osagent') ? this.itemId : this.itemId + '_osagent';
 
-    let zones = await this.objectItemsRepository.find({
-      where: {
-        hw_type: this.hwType,
-        subsystem: 'zone',
-        parents: {
-          parent: osagentId
+      let zones = await this.objectItemsRepository.find({
+        where: {
+          hw_type: this.hwType,
+          subsystem: 'zone',
+          parents: {
+            parent: osagentId
+          }
+        },
+        relations: {
+          parents: true
         }
-      },
-      relations: {
-        parents: true
+      });
+
+      for (let zone of zones) {
+        let path = this.hwType + '/zone?item_id=' + zone.item_id;
+        menuItems.push(new MenuLink(zone.label, path, 'zone', zone.item_id));
       }
-    });
 
-    for (let zone of zones) {
-      let path = this.hwType + '/zone?item_id=' + zone.item_id;
-      menuItems.push(new MenuLink(zone.label, path, 'zone', zone.item_id));
+      return menuItems;
     }
-
-    return menuItems;
   }
-}
   export class CdomFolder extends LdomFolder {
     subsystem: string = 'cdom';
   }
@@ -309,138 +335,41 @@ export class ZoneldomFolder extends Folder {
         tabs.push(summary);
       }
 
-      tabs.push({
-        title: 'CPU',
-        content: [],
-        subTabs: [{
-          title: 'CPU',
-          tabId: 'cpu',
-          content: [
-            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'ldom')
-              .addItems([this.itemId])
-              .addMetric('cpu_utilization', CHART_TYPE.line, false)
-              .generateGraph()
-          ]
-        }, {
-          title: 'CPU OS',
-          tabId: 'cpu-os',
-          content: [
-            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent')
-              .addItems([this.itemId + "_osagent"])
-              .addMetric('cpu_idle', CHART_TYPE.area, true, 3, Color.linux.metric.cpu.idle)
-              .addMetric('cpu_system', CHART_TYPE.area, true, 1, Color.linux.metric.cpu.sys)
-              .addMetric('cpu_user', CHART_TYPE.area, true, 2, Color.linux.metric.cpu.usr)
-              .addMetric('cpu_wait', CHART_TYPE.area, true, 0, Color.linux.metric.cpu.wait)
-              .generateGraph()
-          ]
-          }, {
-            title: 'CPU Queue',
-            tabId: 'cpu-queue',
-            content: [
-              new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent')
-                .addItems([this.itemId + "_osagent"])
-                .addMetric('virtual_p', CHART_TYPE.line, false, 0, Color.linux.metric.cpu.virtual)
-                .addMetric('load', CHART_TYPE.line, false, 1, Color.linux.metric.cpu.load)
-                .addMetric('blocked_p', CHART_TYPE.line, false, 2, Color.linux.metric.cpu.blocked)
-                .generateGraph()
-          ]
-          }, {
-            title: 'CPU Queue %',
-            tabId: 'cpu-queue-perc',
-            content: [
-              new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent')
-                .addItems([this.itemId + "_osagent"])
-                .addMetric('load_avrg_perc', CHART_TYPE.line, false, 1, Color.linux.metric.cpu.load)
-                .generateGraph()
-          ]
-          }]
-      })
+      const tabFactoryLdom = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, "ldom", [this.itemId]);
+      tabFactoryLdom.addSubtab("CPU", "cpu", "CPU", { metric: "cpu_utilization", default: MPDefault.LINE });
+      tabFactoryLdom.addSubtab("Memory", "memory", "Memory", { metric: "memory_allocated", default: MPDefault.LINE });
 
-      tabs.push({
-        title: 'Memory',
-        content: [],
-        subTabs: [{
-          title: 'Memory',
-          tabId: 'memory',
-          content: [
-            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'ldom')
-              .addItems([this.itemId])
-              .addMetric('memory_allocated', CHART_TYPE.line, false)
-              .generateGraph()
-          ]
-        }, {
-          title: 'Memory OS',
-          tabId: 'memory-os',
-          content: [
-            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent')
-              .addItems([this.itemId + "_osagent"])
-              .addMetric('mem_free', CHART_TYPE.area, true, 2, Color.linux.metric.memory.free)
-              .addMetric('mem_in_use_client', CHART_TYPE.area, true, 1, Color.linux.metric.memory.client)
-              .addMetric('mem_used', CHART_TYPE.area, true, 0, Color.linux.metric.memory.used)
-              .generateGraph()
-          ]
-          }, {
-          title: 'Memory %',
-          tabId: 'memory-percent',
-          content: [
-            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent')
-              .addItems([this.itemId + "_osagent"])
-              .addMetric('mem_percent', CHART_TYPE.line)
-              .generateGraph()
-          ]
-          }, {
-          title: 'Paging In/Out',
-          tabId: 'paging-1',
-          content: [
-            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent')
-              .addItems([this.itemId + "_osagent"])
-              .addMetric('pgs1', CHART_TYPE.line)
-              .addMetric('pgs2', CHART_TYPE.line)
-              .generateGraph()
-          ]
-          }, {
-          title: 'Paging %',
-          tabId: 'paging-2',
-          content: [
-            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent')
-              .addItems([this.itemId + "_osagent"])
-              .addMetric('pgs4', CHART_TYPE.line)
-              .generateGraph()
-          ]
-        }]
-      })
+      const tabFactoryOsAgent = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, "osagent", [this.itemId + "_osagent"]);
+      tabFactoryOsAgent.addSubtab("CPU", "cpu-os", "CPU OS", [
+        { metric: "cpu_idle", default: MPDefault.AREA_STACKED, order: 3, color: Color.linux.metric.cpu.idle },
+        { metric: "cpu_system", default: MPDefault.AREA_STACKED, order: 1, color: Color.linux.metric.cpu.sys },
+        { metric: "cpu_user", default: MPDefault.AREA_STACKED, order: 2, color: Color.linux.metric.cpu.usr },
+        { metric: "cpu_wait", default: MPDefault.AREA_STACKED, order: 0, color: Color.linux.metric.cpu.wait },
+      ]);
+      tabFactoryOsAgent.addSubtab("CPU", "cpu-queue", "CPU Queue", [
+        { metric: "virtual_p", default: MPDefault.LINE, order: 0, color: Color.linux.metric.cpu.virtual },
+        { metric: "load", default: MPDefault.LINE, order: 1, color: Color.linux.metric.cpu.load },
+        { metric: "blocked_p", default: MPDefault.LINE, order: 2, color: Color.linux.metric.cpu.blocked },
+      ]);
+      tabFactoryOsAgent.addSubtab("CPU", "cpu-queue-perc", "CPU Queue %", { metric: "load_avrg_perc", default: MPDefault.LINE, order: 1, color: Color.linux.metric.cpu.load });
+      tabFactoryOsAgent.addSubtab("Memory", "memory-os", "Memory OS", [
+        { metric: "mem_free", default: MPDefault.AREA_STACKED, order: 2, color: Color.linux.metric.memory.free },
+        { metric: "mem_in_use_client", default: MPDefault.AREA_STACKED, order: 1, color: Color.linux.metric.memory.client },
+        { metric: "mem_used", default: MPDefault.AREA_STACKED, order: 0, color: Color.linux.metric.memory.used },
+      ]);
+      tabFactoryOsAgent.addSubtab("Memory", "memory-percent", "Memory %", { metric: "mem_percent", default: MPDefault.LINE });
+      tabFactoryOsAgent.addSubtab("Memory", "paging-1", "Paging In/Out", [
+        { metric: "pgs1", default: MPDefault.LINE },
+        { metric: "pgs2", default: MPDefault.LINE },
+      ]);
+      tabFactoryOsAgent.addSubtab("Memory", "paging-2", "Paging %", { metric: "pgs4", default: MPDefault.LINE });
 
-      //const tabFactoryLdom = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, "ldom", [this.itemId]);
-      //tabFactoryLdom.addTab("CPU", { metric: "cpu_utilization", default: MPDefault.LINE });
-      //tabFactoryLdom.addTab("Memory", { metric: "memory_allocated", default: MPDefault.LINE });
+      const ldomTabs = tabFactoryLdom.getTabs();
+      const osAgentTabs = tabFactoryOsAgent.getTabs();
+      ldomTabs.find(t => t.title === "CPU")?.subTabs?.push(...(osAgentTabs.find(t => t.title === "CPU")?.subTabs ?? []));
+      ldomTabs.find(t => t.title === "Memory")?.subTabs?.push(...(osAgentTabs.find(t => t.title === "Memory")?.subTabs ?? []));
 
-
-      // const tabFactoryOsAgent = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, "osagent", [this.itemId + "_osagent"]);
-      // tabFactoryOsAgent.addTab("CPU OS", [
-      //   { metric: "cpu_idle", color: Color.palette.green, default: MPDefault.AREA_STACKED },
-      //   { metric: "cpu_system", color: Color.palette.blue, default: MPDefault.AREA_STACKED },
-      //   { metric: "cpu_user", color: Color.palette.yellow, default: MPDefault.AREA_STACKED },
-      //   { metric: "cpu_wait", color: Color.palette.red, default: MPDefault.AREA_STACKED }
-      // ]);
-
-      // tabFactoryOsAgent.addTab("CPU queue", [
-      //   { metric: "virtual_p", color: Color.palette.black, default: MPDefault.LINE },
-      //   { metric: "load", color: Color.palette.redDark, default: MPDefault.LINE },
-      //   { metric: "blocked_p", color: Color.palette.blue, default: MPDefault.LINE }
-
-      // ]);
-      // tabFactoryOsAgent.addTab("Memory OS", [
-      //   { metric: "mem_free", default: MPDefault.AREA_STACKED },
-      //   { metric: "mem_in_use_client", default: MPDefault.AREA_STACKED },
-      //   { metric: "mem_used", default: MPDefault.AREA_STACKED },
-      // ]);
-      // tabFactoryOsAgent.addTab("Paging 1", [
-      //   { metric: "pgs1", default: MPDefault.LINE },
-      //   { metric: "pgs2", default: MPDefault.LINE }
-      // ]);
-      // tabFactoryOsAgent.addTab("Paging 2", [
-      //   { metric: "pgs4", default: MPDefault.LINE },
-      // ]);
+      tabs.push(...ldomTabs);
 
       let sans = await this.objectItemsRepository.find({
         where: {
@@ -467,14 +396,14 @@ export class ZoneldomFolder extends Folder {
         tabFactorySan.addSubtab("SAN", "san", "SAN", [
           { metric: "bytes_read", default: MPDefault.READ_LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
           { metric: "bytes_write", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items }
-        ], undefined, undefined, true);
+        ], { setAggregated: true });
         tabFactorySan.addSubtab("SAN", 'san-io', 'IO', [
           { metric: "io_read", default: MPDefault.READ_LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
           { metric: "io_write", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items }
-        ], undefined, undefined, true);
+        ], { setAggregated: true });
         tabFactorySan.addSubtab("SAN", 'san-latency', 'Latency', [
           { metric: "resp_time", default: MPDefault.LINE, aggregate: METRIC_AGGREGATE.items },
-        ], undefined, undefined, true);
+        ], { setAggregated: true });
       }
 
       let nets = await this.objectItemsRepository.find({
@@ -496,7 +425,7 @@ export class ZoneldomFolder extends Folder {
         tabFactoryNet.addTab("LAN", [
           { metric: "read_bytes", default: MPDefault.READ_LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
           { metric: "write_bytes", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items }
-        ], undefined, undefined, true);
+        ], { setAggregated: true });
       }
 
       let vnets = await this.objectItemsRepository.find({
@@ -518,7 +447,7 @@ export class ZoneldomFolder extends Folder {
         tabFactoryVnet.addTab("VLAN", [
           { metric: "read_bytes", default: MPDefault.READ_LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
           { metric: "write_bytes", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items }
-        ], undefined, undefined, true);
+        ], { setAggregated: true });
       }
 
       let pools = await this.objectItemsRepository.find({
@@ -540,7 +469,7 @@ export class ZoneldomFolder extends Folder {
         { metric: "used", color: Color.metric.used, default: MPDefault.LINE },
       ]);
 
-      const allTabs = [...tabs, ...tabFactorySan.getSubtabs(), ...tabFactoryNet.getTabs(), ...tabFactoryVnet.getTabs(), ...tabFactoryPool.getTabs()];
+      const allTabs = [...tabs, ...tabFactorySan.getTabs(), ...tabFactoryNet.getTabs(), ...tabFactoryVnet.getTabs(), ...tabFactoryPool.getTabs()];
 
       // FS TABLE
       const itemPropertiesFS = await this.itemPropertiesRepository.findOne({
@@ -592,124 +521,30 @@ export class ZoneldomFolder extends Folder {
 
         const itemIds = fs_usage.map(fs_usage_p => fs_usage_p.item_id);
         const filesystem_label = await ItemPropertiesWrapper.getProperty(itemIds, 'filesystem');
-        const fsSubtabs: Tab[] = [];
+
+        const tabFactoryFs = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, "fs", itemIds);
+        const fsOptions = {
+          setAggregated: true,
+          label: 'Mounted on',
+          minInterval: 60,
+          properties: [
+            {
+              label: "Filesystem",
+              values: filesystem_label
+            }
+          ]
+        };
 
         if (fsTable) {
-          fsSubtabs.push({
-            title: "Table",
-            tabId: "fs-table",
-            content: [fsTable.generateBox()]
-          });
+          tabFactoryFs.addContentSubtab("FS", "fs-table", "Table", [fsTable.generateBox()]);
         }
 
-        fsSubtabs.push({
-          title: "Total",
-          tabId: "fs-total",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new SolarisMetrics.Metric("fs", "fs_total")
-                  .getAggrGraph(CHART_TYPE.area, true, 0)
-              ],
-              uuids: itemIds,
-              interval: GRAPH_INTERVAL.day,
-              aggregated: true,
-              label: 'Mounted on',
-              minInterval: 60,
-              properties: [
-                {
-                  label: "Filesystem",
-                  values: filesystem_label
-                }
-              ]
-            } as unknown as FourGraphBox,
-          ]
-        });
+        tabFactoryFs.addSubtab("FS", "fs-total", "Total", { metric: "fs_total", type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, fsOptions);
+        tabFactoryFs.addSubtab("FS", "fs-used", "Used", { metric: "fs_used", type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, fsOptions);
+        tabFactoryFs.addSubtab("FS", "fs-available", "Available", { metric: "fs_available", type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, fsOptions);
+        tabFactoryFs.addSubtab("FS", "fs-usage", "FS Usage %", { metric: "fs_usage", type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, fsOptions);
 
-        // USED
-        fsSubtabs.push({
-          title: "Used",
-          tabId: "fs-used",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new SolarisMetrics.Metric("fs", "fs_used")
-                  .getAggrGraph(CHART_TYPE.area, true, 0)
-              ],
-              uuids: fs_usage.map(fs_usage_p => fs_usage_p.item_id),
-              interval: GRAPH_INTERVAL.day,
-              aggregated: true,
-              label: 'Mounted on',
-              minInterval: 60,
-              properties: [
-                {
-                  label: "Filesystem",
-                  values: filesystem_label
-                }
-              ]
-            } as unknown as FourGraphBox,
-          ]
-        });
-
-        // AVAILABLE
-        fsSubtabs.push({
-          title: "Available",
-          tabId: "fs-available",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new SolarisMetrics.Metric("fs", "fs_available")
-                  .getAggrGraph(CHART_TYPE.area, true, 0)
-              ],
-              uuids: fs_usage.map(fs_usage_p => fs_usage_p.item_id),
-              interval: GRAPH_INTERVAL.day,
-              aggregated: true,
-              label: 'Mounted on',
-              minInterval: 60,
-              properties: [
-                {
-                  label: "Filesystem",
-                  values: filesystem_label
-                }
-              ]
-            } as unknown as FourGraphBox,
-          ]
-        });
-
-        // USAGE %
-        fsSubtabs.push({
-          title: "FS Usage %",
-          tabId: "fs-usage",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new SolarisMetrics.Metric("fs", "fs_usage")
-                  .getAggrGraph(CHART_TYPE.line, false, 0)
-              ],
-              uuids: fs_usage.map(fs_usage_p => fs_usage_p.item_id),
-              interval: GRAPH_INTERVAL.day,
-              aggregated: true,
-              label: 'Mounted on',
-              minInterval: 60,
-              properties: [
-                {
-                  label: "Filesystem",
-                  values: filesystem_label
-                }
-              ]
-            } as unknown as FourGraphBox,
-          ]
-        });
-
-        allTabs.push({
-          title: "FS",
-          content: [],
-          subTabs: fsSubtabs
-        });
+        allTabs.push(...tabFactoryFs.getTabs());
       }
 
       // Multipath header
@@ -719,13 +554,13 @@ export class ZoneldomFolder extends Folder {
           .addHeader({ value: 'Disk name', trim: false })
           .addHeader({ value: 'Disk Alias', trim: false })
           .addHeader({ value: 'Path properties', trim: false })
-          .addHeader({ value: 'Path info', trim: false, newLines: true })
-        let MultipathLines: { [item_id: string]: { disk_name: string; disk_alias: string; path_properties: string; path_info: string; path_status: string } } = JSON.parse(itemPropertiesMultiSol.property_value);
+          .addHeader({ value: 'Path info', trim: false, newLines: true });
+        let MultipathLines: { [item_id: string]: { disk_name: string; disk_alias: string; path_properties: string; path_info: string; path_status: string; }; } = JSON.parse(itemPropertiesMultiSol.property_value);
         for (const itemId in MultipathLines) {
           const line = MultipathLines[itemId];
           const split = line.path_info.trim().split(" ");
           if (split.length > 1) {
-            const splitParts = split.map(sp => sp.split(","))
+            const splitParts = split.map(sp => sp.split(","));
             let curren_path = "";
             for (let i = 0; i < splitParts[0].length; i++) {
               for (let j = 0; j < splitParts.length; j++) {
@@ -751,8 +586,49 @@ export class ZoneldomFolder extends Folder {
         });
       }
 
+      const cdomLogsTab = LogWrapper.generateAgentLogTab(this.itemId + '_osagent', 'solaris');
+      if (cdomLogsTab) {
+        allTabs.push(cdomLogsTab);
+      }
+
       return new Page(title, allTabs);
 
+    }
+  }
+
+  export class LdomperformancePage extends SPage {
+    title: string = 'Performance View';
+    withItemId: boolean = false;
+
+    protected async buildBoxIngredients(): Promise<{ itemIds: string[]; properties: GraphTableProperty[]; filterProperties: string[]; builder: GraphBuilder }> {
+      const ldoms = await this.objectItemsRepository.findBy({
+        hw_type: HwTypeKey.SOLARIS,
+        subsystem: 'ldom',
+      });
+      const ldomIds = await ACLCheck.filterItemsWithRequest(this.request, ldoms.map(ldom => ldom.item_id));
+
+      const cdomProperty = await GraphBuilder.addParentAsProperty('CDOM', ldomIds, 'cdom');
+      const filterProperties = ['CDOM'];
+      const properties = [cdomProperty];
+
+      const builder = new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'ldom')
+        .addMetric('cpu_utilization', CHART_TYPE.line, false, 0, Color.metric.cpu.used)
+        .addMetric('memory_allocated', CHART_TYPE.line, false, 0, Color.metric.memory.used)
+        .addItems(ldomIds)
+        .setAggregated()
+        .addProperty(cdomProperty)
+        .setFilterProperties(filterProperties)
+        .addUrl();
+
+      return { itemIds: ldomIds, properties, filterProperties, builder };
+    }
+
+    async getPage() {
+      const { builder } = await this.buildBoxIngredients();
+      const box = await builder.generatePerformanceBox();
+      const tabs: Tab[] = [{ title: this.title, content: [box] }];
+      this.page = new Page(this.title, tabs);
+      return this.page;
     }
   }
 
@@ -765,8 +641,8 @@ export class ZoneldomFolder extends Folder {
       let title = 'Totals';
 
       const tabFactoryLdom = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, "ldom", items.map(i => i.item_id));
-      tabFactoryLdom.addTab("CPU", { metric: "cpu_utilization", default: MPDefault.LINE_AGGR, aggregate: METRIC_AGGREGATE.items }, undefined, undefined, true);
-      tabFactoryLdom.addTab("Memory", { metric: "memory_allocated", default: MPDefault.LINE_STACKED, aggregate: METRIC_AGGREGATE.items }, undefined, undefined, true);
+      tabFactoryLdom.addTab("CPU", { metric: "cpu_utilization", default: MPDefault.LINE_AGGR, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true });
+      tabFactoryLdom.addTab("Memory", { metric: "memory_allocated", default: MPDefault.LINE_STACKED, aggregate: METRIC_AGGREGATE.items }, { setAggregated: true });
 
       return new Page(title, tabFactoryLdom.getTabs());
 
@@ -788,7 +664,7 @@ export class ZoneldomFolder extends Folder {
       let summary = null;
       try {
         summary = await (new Summary(this.itemId + "_osagent", this.request)).gen();
-      } catch (_) {}
+      } catch (_) { }
       //const summary = await (new Summary(this.itemId, this.request)).gen();
       if (summary) {
         tabs.push(summary);
@@ -800,107 +676,45 @@ export class ZoneldomFolder extends Folder {
         item_id: this.itemId + '_osagent',
       });
 
-      const cpuSubTabs: Tab[] = [{
-        title: 'CPU',
-        tabId: 'cpu',
-        content: [
-          new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'ldom')
-            .addItems([this.itemId])
-            .addMetric('cpu_utilization', CHART_TYPE.line, false)
-            .generateGraph()
-        ]
-      }];
+      const tabFactoryLdom = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, "ldom", [this.itemId]);
+      tabFactoryLdom.addSubtab("CPU", "cpu", "CPU", { metric: "cpu_utilization", default: MPDefault.LINE });
+      tabFactoryLdom.addSubtab("Memory", "memory", "Memory", { metric: "memory_allocated", default: MPDefault.LINE });
 
-      const memorySubTabs: Tab[] = [{
-        title: 'Memory',
-        tabId: 'memory',
-        content: [
-          new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'ldom')
-            .addItems([this.itemId])
-            .addMetric('memory_allocated', CHART_TYPE.line, false)
-            .generateGraph()
-        ]
-      }];
+      const tabFactoryOsAgent = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, "osagent", [this.itemId + "_osagent"]);
 
       if (osAgentItem) {
-        cpuSubTabs.push({
-          title: 'CPU OS',
-          tabId: 'cpu-os',
-          content: [
-            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent')
-              .addItems([this.itemId + "_osagent"])
-              .addMetric('cpu_idle', CHART_TYPE.area, true, 0, Color.linux.metric.cpu.idle)
-              .addMetric('cpu_system', CHART_TYPE.area, true, 1, Color.linux.metric.cpu.sys)
-              .addMetric('cpu_user', CHART_TYPE.area, true, 2, Color.linux.metric.cpu.usr)
-              .addMetric('cpu_wait', CHART_TYPE.area, true, 3, Color.linux.metric.cpu.wait)
-              .generateGraph()
-          ]
-        }, {
-          title: 'CPU Queue',
-          tabId: 'cpu-queue',
-          content: [
-            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent')
-              .addItems([this.itemId + "_osagent"])
-              .addMetric('virtual_p', CHART_TYPE.line, false, 0, Color.linux.metric.cpu.virtual)
-              .addMetric('load', CHART_TYPE.line, false, 1, Color.linux.metric.cpu.load)
-              .addMetric('blocked_p', CHART_TYPE.line, false, 2, Color.linux.metric.cpu.blocked)
-              .generateGraph()
-          ]
-        }, {
-          title: 'CPU Queue %',
-          tabId: 'cpu-queue-perc',
-          content: [
-            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent')
-              .addItems([this.itemId + "_osagent"])
-              .addMetric('load_avrg_perc', CHART_TYPE.line, false, 1, Color.linux.metric.cpu.load)
-              .generateGraph()
-          ]
-        });
+        tabFactoryOsAgent.addSubtab("CPU", "cpu-os", "CPU OS", [
+          { metric: "cpu_idle", default: MPDefault.AREA_STACKED, order: 0, color: Color.linux.metric.cpu.idle },
+          { metric: "cpu_system", default: MPDefault.AREA_STACKED, order: 1, color: Color.linux.metric.cpu.sys },
+          { metric: "cpu_user", default: MPDefault.AREA_STACKED, order: 2, color: Color.linux.metric.cpu.usr },
+          { metric: "cpu_wait", default: MPDefault.AREA_STACKED, order: 3, color: Color.linux.metric.cpu.wait },
+        ], { skipNull: true });
+        tabFactoryOsAgent.addSubtab("CPU", "cpu-queue", "CPU Queue", [
+          { metric: "virtual_p", default: MPDefault.LINE, order: 0, color: Color.linux.metric.cpu.virtual },
+          { metric: "load", default: MPDefault.LINE, order: 1, color: Color.linux.metric.cpu.load },
+          { metric: "blocked_p", default: MPDefault.LINE, order: 2, color: Color.linux.metric.cpu.blocked },
+        ]);
+        tabFactoryOsAgent.addSubtab("CPU", "cpu-queue-perc", "CPU Queue %", { metric: "load_avrg_perc", default: MPDefault.LINE, order: 1, color: Color.linux.metric.cpu.load });
 
-        memorySubTabs.push({
-          title: 'Memory OS',
-          tabId: 'memory-os',
-          content: [
-            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent')
-              .addItems([this.itemId + "_osagent"])
-              .addMetric('mem_free', CHART_TYPE.area, true, 0, Color.linux.metric.memory.free)
-              .addMetric('mem_in_use_client', CHART_TYPE.area, true, 1, Color.linux.metric.memory.client)
-              .addMetric('mem_used', CHART_TYPE.area, true, 2, Color.linux.metric.memory.used)
-              .generateGraph()
-          ]
-        }, {
-          title: 'Memory %',
-          tabId: 'memory-percent',
-          content: [
-            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent')
-              .addItems([this.itemId + "_osagent"])
-              .addMetric('mem_percent', CHART_TYPE.line)
-              .generateGraph()
-          ]
-        }, {
-          title: 'Paging In/Out',
-          tabId: 'paging-1',
-          content: [
-            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent')
-              .addItems([this.itemId + "_osagent"])
-              .addMetric('pgs1', CHART_TYPE.line)
-              .addMetric('pgs2', CHART_TYPE.line)
-              .generateGraph()
-          ]
-        }, {
-          title: 'Paging %',
-          tabId: 'paging-2',
-          content: [
-            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent')
-              .addItems([this.itemId + "_osagent"])
-              .addMetric('pgs4', CHART_TYPE.line)
-              .generateGraph()
-          ]
-        });
+        tabFactoryOsAgent.addSubtab("Memory", "memory-os", "Memory OS", [
+          { metric: "mem_free", default: MPDefault.AREA_STACKED, order: 2, color: Color.linux.metric.memory.free },
+          { metric: "mem_in_use_client", default: MPDefault.AREA_STACKED, order: 1, color: Color.linux.metric.memory.client },
+          { metric: "mem_used", default: MPDefault.AREA_STACKED, order: 0, color: Color.linux.metric.memory.used },
+        ]);
+        tabFactoryOsAgent.addSubtab("Memory", "memory-percent", "Memory %", { metric: "mem_percent", default: MPDefault.LINE });
+        tabFactoryOsAgent.addSubtab("Memory", "paging-1", "Paging In/Out", [
+          { metric: "pgs1", default: MPDefault.LINE },
+          { metric: "pgs2", default: MPDefault.LINE },
+        ]);
+        tabFactoryOsAgent.addSubtab("Memory", "paging-2", "Paging %", { metric: "pgs4", default: MPDefault.LINE });
       }
 
-      tabs.push({ title: 'CPU', content: [], subTabs: cpuSubTabs });
-      tabs.push({ title: 'Memory', content: [], subTabs: memorySubTabs });
+      const ldomTabs = tabFactoryLdom.getTabs();
+      const osAgentTabs = tabFactoryOsAgent.getTabs();
+      ldomTabs.find(t => t.title === "CPU")?.subTabs?.push(...(osAgentTabs.find(t => t.title === "CPU")?.subTabs ?? []));
+      ldomTabs.find(t => t.title === "Memory")?.subTabs?.push(...(osAgentTabs.find(t => t.title === "Memory")?.subTabs ?? []));
+
+      tabs.push(...ldomTabs);
 
       let sans = await this.objectItemsRepository.find({
         where: {
@@ -927,14 +741,14 @@ export class ZoneldomFolder extends Folder {
         tabFactorySan.addTab("SAN", [
           { metric: "bytes_read", default: MPDefault.READ_LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
           { metric: "bytes_write", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items }
-        ], undefined, undefined, true);
+        ], { setAggregated: true });
         tabFactorySan.addTab("SAN IO", [
           { metric: "io_read", default: MPDefault.READ_LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
           { metric: "io_write", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items }
-        ], undefined, undefined, true);
+        ], { setAggregated: true });
         tabFactorySan.addTab("SAN Latency", [
           { metric: "resp_time", default: MPDefault.LINE, aggregate: METRIC_AGGREGATE.items },
-        ], undefined, undefined, true);
+        ], { setAggregated: true });
       }
 
       let nets = await this.objectItemsRepository.find({
@@ -956,7 +770,7 @@ export class ZoneldomFolder extends Folder {
         tabFactoryNet.addTab("LAN", [
           { metric: "read_bytes", default: MPDefault.READ_LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
           { metric: "write_bytes", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items }
-        ], undefined, undefined, true);
+        ], { setAggregated: true });
       }
 
       let vnets = await this.objectItemsRepository.find({
@@ -978,13 +792,13 @@ export class ZoneldomFolder extends Folder {
         tabFactoryNet.addTab("VLAN", [
           { metric: "read_bytes", default: MPDefault.READ_LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
           { metric: "write_bytes", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items }
-        ], undefined, undefined, true);
+        ], { setAggregated: true });
       }
 
       const allTabs = [...tabs, ...tabFactorySan.getTabs(), ...tabFactoryNet.getTabs(), ...tabFactoryVnet.getTabs()];
 
       const itemPropertiesFS = await this.itemPropertiesRepository.findOne({
-        where: { item_id: this.itemId + '_osagent' , property_name: "FS_SOL" }
+        where: { item_id: this.itemId + '_osagent', property_name: "FS_SOL" }
       });
 
       let fsTable: Table | null = null;
@@ -1033,121 +847,30 @@ export class ZoneldomFolder extends Folder {
 
         const itemIds = fs_usage.map(fs_usage_p => fs_usage_p.item_id);
         const filesystem_label = await ItemPropertiesWrapper.getProperty(itemIds, 'filesystem');
-        const fsSubtabs: Tab[] = [];
+
+        const tabFactoryFs = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, "fs", itemIds);
+        const fsOptions = {
+          setAggregated: true,
+          label: 'Mounted on',
+          minInterval: 60,
+          properties: [
+            {
+              label: "Filesystem",
+              values: filesystem_label
+            }
+          ]
+        };
 
         if (fsTable) {
-          fsSubtabs.push({
-            title: "Table",
-            tabId: "fs-table",
-            content: [fsTable.generateBox()]
-          });
+          tabFactoryFs.addContentSubtab("FS", "fs-table", "Table", [fsTable.generateBox()]);
         }
 
-        fsSubtabs.push({
-          title: "Total",
-          tabId: "fs-total",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new SolarisMetrics.Metric("fs", "fs_total")
-                  .getAggrGraph(CHART_TYPE.area, true, 0)
-              ],
-              uuids: itemIds,
-              interval: GRAPH_INTERVAL.day,
-              aggregated: true,
-              label: 'Mounted on',
-              minInterval: 60,
-              properties: [
-                {
-                  label: "Filesystem",
-                  values: filesystem_label
-                }
-              ]
-            } as unknown as FourGraphBox,
-          ]
-        });
+        tabFactoryFs.addSubtab("FS", "fs-total", "Total", { metric: "fs_total", type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, fsOptions);
+        tabFactoryFs.addSubtab("FS", "fs-used", "Used", { metric: "fs_used", type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, fsOptions);
+        tabFactoryFs.addSubtab("FS", "fs-available", "Available", { metric: "fs_available", type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, fsOptions);
+        tabFactoryFs.addSubtab("FS", "fs-usage", "FS Usage %", { metric: "fs_usage", type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, fsOptions);
 
-        fsSubtabs.push({
-          title: "Used",
-          tabId: "fs-used",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new SolarisMetrics.Metric("fs", "fs_used")
-                  .getAggrGraph(CHART_TYPE.area, true, 0)
-              ],
-              uuids: itemIds,
-              interval: GRAPH_INTERVAL.day,
-              aggregated: true,
-              label: 'Mounted on',
-              minInterval: 60,
-              properties: [
-                {
-                  label: "Filesystem",
-                  values: filesystem_label
-                }
-              ]
-            } as unknown as FourGraphBox
-          ]
-        });
-
-        fsSubtabs.push({
-          title: "Available",
-          tabId: "fs-available",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new SolarisMetrics.Metric("fs", "fs_available")
-                  .getAggrGraph(CHART_TYPE.area, true, 0)
-              ],
-              uuids: itemIds,
-              interval: GRAPH_INTERVAL.day,
-              aggregated: true,
-              label: 'Mounted on',
-              minInterval: 60,
-              properties: [
-                {
-                  label: "Filesystem",
-                  values: filesystem_label
-                }
-              ]
-            } as unknown as FourGraphBox
-          ]
-        });
-
-        fsSubtabs.push({
-          title: "FS Usage %",
-          tabId: "fs-usage",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new SolarisMetrics.Metric("fs", "fs_usage")
-                  .getAggrGraph(CHART_TYPE.line, false, 0)
-              ],
-              uuids: itemIds,
-              interval: GRAPH_INTERVAL.day,
-              aggregated: true,
-              label: 'Mounted on',
-              minInterval: 60,
-              properties: [
-                {
-                  label: "Filesystem",
-                  values: filesystem_label
-                }
-              ]
-            } as unknown as FourGraphBox
-          ]
-        });
-
-        allTabs.push({
-          title: "FS",
-          content: [],
-          subTabs: fsSubtabs
-        });
+        allTabs.push(...tabFactoryFs.getTabs());
       }
 
       // Multipath header
@@ -1157,8 +880,8 @@ export class ZoneldomFolder extends Folder {
           .addHeader({ value: 'Disk name', trim: false })
           .addHeader({ value: 'Disk Alias', trim: false })
           .addHeader({ value: 'Path properties', trim: false })
-          .addHeader({ value: 'Path info', trim: false })
-        let MultipathLines: { [item_id: string]: { disk_name: string; disk_alias: string; path_properties: string; path_info: string } } = JSON.parse(itemPropertiesMultiSol.property_value);
+          .addHeader({ value: 'Path info', trim: false });
+        let MultipathLines: { [item_id: string]: { disk_name: string; disk_alias: string; path_properties: string; path_info: string; }; } = JSON.parse(itemPropertiesMultiSol.property_value);
         for (const itemId in MultipathLines) {
           const line = MultipathLines[itemId];
           SolarisMultiTable.addRow([
@@ -1174,6 +897,11 @@ export class ZoneldomFolder extends Folder {
             SolarisMultiTable.generateBox()
           ]
         });
+      }
+
+      const ldomLogsTab = osAgentItem ? LogWrapper.generateAgentLogTab(this.itemId + '_osagent', 'solaris') : null;
+      if (ldomLogsTab) {
+        allTabs.push(ldomLogsTab);
       }
 
       return new Page(title, allTabs);
@@ -1198,88 +926,33 @@ export class ZoneldomFolder extends Folder {
         standaloneTabs.push(standaloneSum);
       }
 
-      standaloneTabs.push({
-        title: 'CPU',
-        content: [],
-        subTabs: [{
-          title: 'CPU OS',
-          tabId: 'cpu-os',
-          content: [
-            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent')
-              .addItems([this.itemId])
-              .addMetric('cpu_idle', CHART_TYPE.area, true, 0, Color.linux.metric.cpu.idle)
-              .addMetric('cpu_system', CHART_TYPE.area, true, 1, Color.linux.metric.cpu.sys)
-              .addMetric('cpu_user', CHART_TYPE.area, true, 2, Color.linux.metric.cpu.usr)
-              .addMetric('cpu_wait', CHART_TYPE.area, true, 3, Color.linux.metric.cpu.wait)
-              .generateGraph()
-          ]
-        }, {
-          title: 'CPU Queue',
-          tabId: 'cpu-queue',
-          content: [
-            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent')
-              .addItems([this.itemId])
-              .addMetric('virtual_p', CHART_TYPE.line, false, 0, Color.linux.metric.cpu.virtual)
-              .addMetric('load', CHART_TYPE.line, false, 1, Color.linux.metric.cpu.load)
-              .addMetric('blocked_p', CHART_TYPE.line, false, 2, Color.linux.metric.cpu.blocked)
-              .generateGraph()
-          ]
-        }, {
-          title: 'CPU Queue %',
-          tabId: 'cpu-queue-perc',
-          content: [
-            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent')
-              .addItems([this.itemId])
-              .addMetric('load_avrg_perc', CHART_TYPE.line, false, 1, Color.linux.metric.cpu.load)
-              .generateGraph()
-          ]
-        }]
-      });
+      const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, "osagent", [this.itemId]);
+      tabFactory.addSubtab("CPU", "cpu-os", "CPU OS", [
+        { metric: "cpu_idle", default: MPDefault.AREA_STACKED, order: 0, color: Color.linux.metric.cpu.idle },
+        { metric: "cpu_system", default: MPDefault.AREA_STACKED, order: 1, color: Color.linux.metric.cpu.sys },
+        { metric: "cpu_user", default: MPDefault.AREA_STACKED, order: 2, color: Color.linux.metric.cpu.usr },
+        { metric: "cpu_wait", default: MPDefault.AREA_STACKED, order: 3, color: Color.linux.metric.cpu.wait },
+      ], { skipNull: true });
+      tabFactory.addSubtab("CPU", "cpu-queue", "CPU Queue", [
+        { metric: "virtual_p", default: MPDefault.LINE, order: 0, color: Color.linux.metric.cpu.virtual },
+        { metric: "load", default: MPDefault.LINE, order: 1, color: Color.linux.metric.cpu.load },
+        { metric: "blocked_p", default: MPDefault.LINE, order: 2, color: Color.linux.metric.cpu.blocked },
+      ]);
+      tabFactory.addSubtab("CPU", "cpu-queue-perc", "CPU Queue %", { metric: "load_avrg_perc", default: MPDefault.LINE, order: 1, color: Color.linux.metric.cpu.load });
 
-      standaloneTabs.push({
-        title: 'Memory',
-        content: [],
-        subTabs: [{
-          title: 'Memory OS',
-          tabId: 'memory-os',
-          content: [
-            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent')
-              .addItems([this.itemId])
-              .addMetric('mem_free', CHART_TYPE.area, true, 0, Color.linux.metric.memory.free)
-              .addMetric('mem_in_use_client', CHART_TYPE.area, true, 1, Color.linux.metric.memory.client)
-              .addMetric('mem_used', CHART_TYPE.area, true, 2, Color.linux.metric.memory.used)
-              .generateGraph()
-          ]
-        }, {
-          title: 'Memory %',
-          tabId: 'memory-percent',
-          content: [
-            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent')
-              .addItems([this.itemId])
-              .addMetric('mem_percent', CHART_TYPE.line)
-              .generateGraph()
-          ]
-        }, {
-          title: 'Paging In/Out',
-          tabId: 'paging-1',
-          content: [
-            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent')
-              .addItems([this.itemId])
-              .addMetric('pgs1', CHART_TYPE.line)
-              .addMetric('pgs2', CHART_TYPE.line)
-              .generateGraph()
-          ]
-        }, {
-          title: 'Paging %',
-          tabId: 'paging-2',
-          content: [
-            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent')
-              .addItems([this.itemId])
-              .addMetric('pgs4', CHART_TYPE.line)
-              .generateGraph()
-          ]
-        }]
-      });
+      tabFactory.addSubtab("Memory", "memory-os", "Memory OS", [
+        { metric: "mem_free", default: MPDefault.AREA_STACKED, order: 2, color: Color.linux.metric.memory.free },
+        { metric: "mem_in_use_client", default: MPDefault.AREA_STACKED, order: 1, color: Color.linux.metric.memory.client },
+        { metric: "mem_used", default: MPDefault.AREA_STACKED, order: 0, color: Color.linux.metric.memory.used },
+      ]);
+      tabFactory.addSubtab("Memory", "memory-percent", "Memory %", { metric: "mem_percent", default: MPDefault.LINE });
+      tabFactory.addSubtab("Memory", "paging-1", "Paging In/Out", [
+        { metric: "pgs1", default: MPDefault.LINE },
+        { metric: "pgs2", default: MPDefault.LINE },
+      ]);
+      tabFactory.addSubtab("Memory", "paging-2", "Paging %", { metric: "pgs4", default: MPDefault.LINE });
+
+      standaloneTabs.push(...tabFactory.getTabs());
 
       let sans = await this.objectItemsRepository.find({
         where: {
@@ -1306,14 +979,14 @@ export class ZoneldomFolder extends Folder {
         tabFactorySan.addTab("SAN", [
           { metric: "bytes_read", default: MPDefault.READ_LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
           { metric: "bytes_write", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items }
-        ], undefined, undefined, true);
+        ], { setAggregated: true });
         tabFactorySan.addTab("SAN IO", [
           { metric: "io_read", default: MPDefault.READ_LINE_AGGR, aggregate: METRIC_AGGREGATE.items },
           { metric: "io_write", default: MPDefault.WRITE_LINE_AGGR, aggregate: METRIC_AGGREGATE.items }
-        ], undefined, undefined, true);
+        ], { setAggregated: true });
         tabFactorySan.addTab("SAN Latency", [
           { metric: "resp_time", default: MPDefault.LINE, aggregate: METRIC_AGGREGATE.items },
-        ], undefined, undefined, true);
+        ], { setAggregated: true });
       }
 
       let pools = await this.objectItemsRepository.find({
@@ -1389,121 +1062,30 @@ export class ZoneldomFolder extends Folder {
 
         const itemIds = fs_usage.map(fs_usage_p => fs_usage_p.item_id);
         const filesystem_label = await ItemPropertiesWrapper.getProperty(itemIds, 'filesystem');
-        const fsSubtabs: Tab[] = [];
+
+        const tabFactoryFs = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, "fs", itemIds);
+        const fsOptions = {
+          setAggregated: true,
+          label: 'Mounted on',
+          minInterval: 60,
+          properties: [
+            {
+              label: "Filesystem",
+              values: filesystem_label
+            }
+          ]
+        };
 
         if (fsTable) {
-          fsSubtabs.push({
-            title: "Table",
-            tabId: "fs-table",
-            content: [fsTable.generateBox()]
-          });
+          tabFactoryFs.addContentSubtab("FS", "fs-table", "Table", [fsTable.generateBox()]);
         }
 
-        fsSubtabs.push({
-          title: "Total",
-          tabId: "fs-total",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new SolarisMetrics.Metric("fs", "fs_total")
-                  .getAggrGraph(CHART_TYPE.area, true, 0)
-              ],
-              uuids: itemIds,
-              interval: GRAPH_INTERVAL.day,
-              aggregated: true,
-              label: 'Mounted on',
-              minInterval: 60,
-              properties: [
-                {
-                  label: "Filesystem",
-                  values: filesystem_label
-                }
-              ]
-            } as unknown as FourGraphBox,
-          ]
-        });
+        tabFactoryFs.addSubtab("FS", "fs-total", "Total", { metric: "fs_total", type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, fsOptions);
+        tabFactoryFs.addSubtab("FS", "fs-used", "Used", { metric: "fs_used", type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, fsOptions);
+        tabFactoryFs.addSubtab("FS", "fs-available", "Available", { metric: "fs_available", type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, fsOptions);
+        tabFactoryFs.addSubtab("FS", "fs-usage", "FS Usage %", { metric: "fs_usage", type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, fsOptions);
 
-        fsSubtabs.push({
-          title: "Used",
-          tabId: "fs-used",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new SolarisMetrics.Metric("fs", "fs_used")
-                  .getAggrGraph(CHART_TYPE.area, true, 0)
-              ],
-              uuids: itemIds,
-              interval: GRAPH_INTERVAL.day,
-              aggregated: true,
-              label: 'Mounted on',
-              minInterval: 60,
-              properties: [
-                {
-                  label: "Filesystem",
-                  values: filesystem_label
-                }
-              ]
-            } as unknown as FourGraphBox
-          ]
-        });
-
-        fsSubtabs.push({
-          title: "Available",
-          tabId: "fs-available",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new SolarisMetrics.Metric("fs", "fs_available")
-                  .getAggrGraph(CHART_TYPE.area, true, 0)
-              ],
-              uuids: itemIds,
-              interval: GRAPH_INTERVAL.day,
-              aggregated: true,
-              label: 'Mounted on',
-              minInterval: 60,
-              properties: [
-                {
-                  label: "Filesystem",
-                  values: filesystem_label
-                }
-              ]
-            } as unknown as FourGraphBox
-          ]
-        });
-
-        fsSubtabs.push({
-          title: "FS Usage %",
-          tabId: "fs-usage",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new SolarisMetrics.Metric("fs", "fs_usage")
-                  .getAggrGraph(CHART_TYPE.line, false, 0)
-              ],
-              uuids: itemIds,
-              interval: GRAPH_INTERVAL.day,
-              aggregated: true,
-              label: 'Mounted on',
-              minInterval: 60,
-              properties: [
-                {
-                  label: "Filesystem",
-                  values: filesystem_label
-                }
-              ]
-            } as unknown as FourGraphBox
-          ]
-        });
-
-        allTabs.push({
-          title: "FS",
-          content: [],
-          subTabs: fsSubtabs
-        });
+        allTabs.push(...tabFactoryFs.getTabs());
       }
 
       // Multipath header
@@ -1513,8 +1095,8 @@ export class ZoneldomFolder extends Folder {
           .addHeader({ value: 'Disk name', trim: false })
           .addHeader({ value: 'Disk Alias', trim: false })
           .addHeader({ value: 'Path properties', trim: false })
-          .addHeader({ value: 'Path info', trim: false })
-        let MultipathLines: { [item_id: string]: { disk_name: string; disk_alias: string; path_properties: string; path_info: string } } = JSON.parse(itemPropertiesMultiSol.property_value);
+          .addHeader({ value: 'Path info', trim: false });
+        let MultipathLines: { [item_id: string]: { disk_name: string; disk_alias: string; path_properties: string; path_info: string; }; } = JSON.parse(itemPropertiesMultiSol.property_value);
         for (const itemId in MultipathLines) {
           const line = MultipathLines[itemId];
           SolarisMultiTable.addRow([
@@ -1532,13 +1114,47 @@ export class ZoneldomFolder extends Folder {
         });
       }
 
+      const standaloneLogsTab = LogWrapper.generateAgentLogTab(this.itemId, 'solaris');
+      if (standaloneLogsTab) {
+        allTabs.push(standaloneLogsTab);
+      }
+
       return new Page(title, allTabs);
     }
   }
 
+  export class OsagentPage extends StandalonePage { }
 
   export class ZonePage extends SPage {
     subsystem: string = 'zone';
+
+    // Zone under LDOM has parent "Solaris_<ldom>_osagent", but menu reaches it via CDOM -> LDOM "Solaris_<ldom>" -> ZONE,
+    // so collect all ancestors (also without the _osagent suffix) for the path lookup
+    async getPath() {
+      const item = await this.objectItemsRepository.findOneBy({ item_id: this.itemId });
+      const parentIds: string[] = [this.itemId];
+      let queue: string[] = [this.itemId];
+      while (queue.length > 0) {
+        const relations = await this.itemRelationsRepository.find({ where: { child: In(queue) } });
+        queue = [];
+        for (const relation of relations) {
+          for (const id of [relation.parent, relation.parent.replace(/_osagent$/, '')]) {
+            if (!parentIds.includes(id)) {
+              parentIds.push(id);
+              queue.push(id);
+            }
+          }
+        }
+      }
+      if (this.group_id) {
+        parentIds.push(this.group_id);
+      }
+
+      const folder = new this.rootFolder(this.hwType, null, this.itemId);
+      folder.setItemId(this.itemId);
+      folder.setRequest(this.request);
+      return await folder.getPath(parentIds, this.group_id, item?.subsystem);
+    }
 
     async getPage() {
       let item = await this.objectItemsRepository.findOneBy({
@@ -1548,23 +1164,109 @@ export class ZoneldomFolder extends Folder {
       });
       let title = 'ZONE ' + (item !== null ? item.label : this.itemId);
 
-      const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, "zone", [this.itemId]);
-      tabFactory.addTab("CPU", { metric: "cpu_used_in_cores", default: MPDefault.LINE });
-      tabFactory.addTab("CPU percent", { metric: "cpu_used_in_perc", default: MPDefault.LINE });
-      tabFactory.addTab("Memory", [
-        { metric: "used_memory", default: MPDefault.AREA_AGGR },
-      ]);
-      tabFactory.addTab("Net", { metric: "net_used_in_perc", default: MPDefault.LINE });
-
-      const allTabs = tabFactory.getTabs();
-
-      // Zone under CDOM/LDOM (mapping)
+      // Zone under CDOM/LDOM (mapping) -- also tells us whether this zone has its own direct agent
       const agentMappingRepo = getDataSource().getRepository(AgentMapping);
       const mapping = await agentMappingRepo.findOne({
         where: { item_id: this.itemId }
       });
 
       const agentId = mapping?.agent_id;
+
+      let zoneOsAgentItem = null;
+      if (agentId) {
+        zoneOsAgentItem = await this.objectItemsRepository.findOneBy({
+          hw_type: this.hwType,
+          subsystem: 'osagent_zone',
+          item_id: agentId,
+        });
+      }
+
+      const solarisType = await this.itemPropertiesRepository.findOne({
+        where: { item_id: this.itemId, property_name: 'SOLARIS_TYPE' }
+      });
+      const isSolaris10 = solarisType?.property_value === 'Solaris10';
+
+      const tabFactory = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, "zone", [this.itemId]);
+      if (!isSolaris10) {
+        tabFactory.addSubtab("CPU", "cpu", "CPU", { metric: "cpu_used_in_cores", default: MPDefault.LINE });
+      }
+      tabFactory.addSubtab("CPU", "cpu-percent", "CPU percent", { metric: "cpu_used_in_perc", default: MPDefault.LINE });
+      if (isSolaris10) {
+        tabFactory.addSubtab("Memory", "memory", "Memory %", { metric: "memory_used_in_perc", default: MPDefault.LINE });
+      } else {
+        tabFactory.addSubtab("Memory", "memory", "Memory", { metric: "used_memory", default: MPDefault.AREA_AGGR });
+      }
+      if (!isSolaris10) {
+        tabFactory.addTab("Net", { metric: "net_used_in_perc", default: MPDefault.LINE });
+      }
+
+      const groupedTabs = tabFactory.getTabs();
+      const cpuTab = groupedTabs.find(t => t.title === "CPU");
+      const memoryTab = groupedTabs.find(t => t.title === "Memory");
+
+      if (zoneOsAgentItem) {
+        cpuTab?.subTabs?.push({
+          title: 'CPU OS',
+          tabId: 'cpu-os',
+          content: [
+            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent_zone')
+              .addItems([agentId])
+              .addMetric('cpu_idle', CHART_TYPE.area, true, 0, Color.linux.metric.cpu.idle)
+              .addMetric('cpu_system', CHART_TYPE.area, true, 1, Color.linux.metric.cpu.sys)
+              .addMetric('cpu_user', CHART_TYPE.area, true, 2, Color.linux.metric.cpu.usr)
+              .addMetric('cpu_wait', CHART_TYPE.area, true, 3, Color.linux.metric.cpu.wait)
+              .setSkipNull(true)
+              .generateGraph()
+          ]
+        }, {
+          title: 'CPU Queue',
+          tabId: 'cpu-queue',
+          content: [
+            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent_zone')
+              .addItems([agentId])
+              .addMetric('virtual_p', CHART_TYPE.line, false, 0, Color.linux.metric.cpu.virtual)
+              .addMetric('load', CHART_TYPE.line, false, 1, Color.linux.metric.cpu.load)
+              .addMetric('blocked_p', CHART_TYPE.line, false, 2, Color.linux.metric.cpu.blocked)
+              .setSkipNull(true)
+              .generateGraph()
+          ]
+        }, {
+          title: 'CPU Queue %',
+          tabId: 'cpu-queue-perc',
+          content: [
+            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent_zone')
+              .addItems([agentId])
+              .addMetric('load_avrg_perc', CHART_TYPE.line, false, 1, Color.linux.metric.cpu.load)
+              .setSkipNull(true)
+              .generateGraph()
+          ]
+        });
+
+        memoryTab?.subTabs?.push({
+          title: 'Paging In/Out',
+          tabId: 'paging-1',
+          content: [
+            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent_zone')
+              .addItems([agentId])
+              .addMetric('pgs1', CHART_TYPE.line)
+              .addMetric('pgs2', CHART_TYPE.line)
+              .setSkipNull(true)
+              .generateGraph()
+          ]
+        }, {
+          title: 'Paging %',
+          tabId: 'paging-2',
+          content: [
+            new GraphBuilder(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, 'osagent_zone')
+              .addItems([agentId])
+              .addMetric('pgs4', CHART_TYPE.line)
+              .setSkipNull(true)
+              .generateGraph()
+          ]
+        });
+      }
+
+      const allTabs = tabFactory.getTabs();
 
       const fsProperty = await this.itemPropertiesRepository.findOne({
         where: { item_id: agentId, property_name: "FS_SOL" }
@@ -1616,121 +1318,35 @@ export class ZoneldomFolder extends Folder {
 
         const itemIds = fs_usage.map(fs_usage_p => fs_usage_p.item_id);
         const filesystem_label = await ItemPropertiesWrapper.getProperty(itemIds, 'filesystem');
-        const fsSubtabs: Tab[] = [];
+
+        const tabFactoryFs = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, "fs", itemIds);
+        const fsOptions = {
+          setAggregated: true,
+          label: 'Mounted on',
+          minInterval: 60,
+          properties: [
+            {
+              label: "Filesystem",
+              values: filesystem_label
+            }
+          ]
+        };
 
         if (fsTable) {
-          fsSubtabs.push({
-            title: "Table",
-            tabId: "fs-table",
-            content: [fsTable.generateBox()]
-          });
+          tabFactoryFs.addContentSubtab("FS", "fs-table", "Table", [fsTable.generateBox()]);
         }
 
-        fsSubtabs.push({
-          title: "Total",
-          tabId: "fs-total",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new SolarisMetrics.Metric("fs", "fs_total")
-                  .getAggrGraph(CHART_TYPE.area, true, 0)
-              ],
-              uuids: itemIds,
-              interval: GRAPH_INTERVAL.day,
-              aggregated: true,
-              label: 'Mounted on',
-              minInterval: 60,
-              properties: [
-                {
-                  label: "Filesystem",
-                  values: filesystem_label
-                }
-              ]
-            } as unknown as FourGraphBox,
-          ]
-        });
+        tabFactoryFs.addSubtab("FS", "fs-total", "Total", { metric: "fs_total", type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, fsOptions);
+        tabFactoryFs.addSubtab("FS", "fs-used", "Used", { metric: "fs_used", type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, fsOptions);
+        tabFactoryFs.addSubtab("FS", "fs-available", "Available", { metric: "fs_available", type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, fsOptions);
+        tabFactoryFs.addSubtab("FS", "fs-usage", "FS Usage %", { metric: "fs_usage", type: CHART_TYPE.line, stacked: false, order: 0, aggregate: METRIC_AGGREGATE.items }, fsOptions);
 
-        fsSubtabs.push({
-          title: "Used",
-          tabId: "fs-used",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new SolarisMetrics.Metric("fs", "fs_used")
-                  .getAggrGraph(CHART_TYPE.area, true, 0)
-              ],
-              uuids: itemIds,
-              interval: GRAPH_INTERVAL.day,
-              aggregated: true,
-              label: 'Mounted on',
-              minInterval: 60,
-              properties: [
-                {
-                  label: "Filesystem",
-                  values: filesystem_label
-                }
-              ]
-            } as unknown as FourGraphBox
-          ]
-        });
+        allTabs.push(...tabFactoryFs.getTabs());
+      }
 
-        fsSubtabs.push({
-          title: "Available",
-          tabId: "fs-available",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new SolarisMetrics.Metric("fs", "fs_available")
-                  .getAggrGraph(CHART_TYPE.area, true, 0)
-              ],
-              uuids: itemIds,
-              interval: GRAPH_INTERVAL.day,
-              aggregated: true,
-              label: 'Mounted on',
-              minInterval: 60,
-              properties: [
-                {
-                  label: "Filesystem",
-                  values: filesystem_label
-                }
-              ]
-            } as unknown as FourGraphBox
-          ]
-        });
-
-        fsSubtabs.push({
-          title: "FS Usage %",
-          tabId: "fs-usage",
-          content: [
-            {
-              type: BOX_TYPE.FourGraphBox,
-              metrics: [
-                new SolarisMetrics.Metric("fs", "fs_usage")
-                  .getAggrGraph(CHART_TYPE.line, false, 0)
-              ],
-              uuids: itemIds,
-              interval: GRAPH_INTERVAL.day,
-              aggregated: true,
-              label: 'Mounted on',
-              minInterval: 60,
-              properties: [
-                {
-                  label: "Filesystem",
-                  values: filesystem_label
-                }
-              ]
-            } as unknown as FourGraphBox
-          ]
-        });
-
-        allTabs.push({
-          title: "FS",
-          content: [],
-          subTabs: fsSubtabs
-        });
+      const zoneLogsTab = LogWrapper.generateAgentLogTab(agentId, 'solaris');
+      if (zoneLogsTab) {
+        allTabs.push(zoneLogsTab);
       }
 
       return new Page(title, allTabs);
@@ -1820,7 +1436,7 @@ export class ZoneldomFolder extends Folder {
       // vm table
       let vmTable = new Table()
         .addHeader({ value: 'LDOM' })
-        .addHeader({ value: 'CPU', unit: UNIT.percent, number: true, styleClass: 'heatmap' })
+        .addHeader({ value: 'CPU', unit: UNIT.percent, number: true, styleClass: 'heatmap' });
 
       let vms = await this.objectItemsRepository.find({
         where: {
@@ -2026,114 +1642,24 @@ export class ZoneldomFolder extends Folder {
         }
       ];
 
-      tabs.push({
-        title: "Total",
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new SolarisMetrics.Metric("fs", "fs_total")
-                .getAggrGraph(CHART_TYPE.area, true, 0)
-            ],
-            uuids: fsItemIds,
-            aggregated: true,
-            interval: GRAPH_INTERVAL.day,
-            minInterval: 60,
-            label: "Mounted on",
-            properties: commonProperties
-          } as unknown as FourGraphBox
-        ]
-      });
+      const tabFactoryFs = new TabFactory(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, "fs", fsItemIds);
+      const fsOptions = {
+        setAggregated: true,
+        label: "Mounted on",
+        minInterval: 60,
+        properties: commonProperties
+      };
 
-      tabs.push({
-        title: "Used",
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new SolarisMetrics.Metric("fs", "fs_used")
-                .getAggrGraph(CHART_TYPE.area, true, 0)
-            ],
-            uuids: fsItemIds,
-            aggregated: true,
-            interval: GRAPH_INTERVAL.day,
-            minInterval: 60,
-            label: "Mounted on",
-            properties: commonProperties
-          } as unknown as FourGraphBox
-        ]
-      });
+      tabFactoryFs.addTab("Total", { metric: "fs_total", type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, fsOptions);
+      tabFactoryFs.addTab("Used", { metric: "fs_used", type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, fsOptions);
+      tabFactoryFs.addTab("Available", { metric: "fs_available", type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, fsOptions);
+      tabFactoryFs.addTab("Usage %", { metric: "fs_usage", type: CHART_TYPE.area, stacked: true, order: 0, aggregate: METRIC_AGGREGATE.items }, fsOptions);
 
-      tabs.push({
-        title: "Available",
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new SolarisMetrics.Metric("fs", "fs_available")
-                .getAggrGraph(CHART_TYPE.area, true, 0)
-            ],
-            uuids: fsItemIds,
-            aggregated: true,
-            interval: GRAPH_INTERVAL.day,
-            minInterval: 60,
-            label: "Mounted on",
-            properties: commonProperties
-          } as unknown as FourGraphBox
-        ]
-      });
-
-      tabs.push({
-        title: "Usage %",
-        content: [
-          {
-            type: BOX_TYPE.FourGraphBox,
-            metrics: [
-              new SolarisMetrics.Metric("fs", "fs_usage")
-                .getAggrGraph(CHART_TYPE.area, true, 0)
-            ],
-            uuids: fsItemIds,
-            aggregated: true,
-            interval: GRAPH_INTERVAL.day,
-            minInterval: 60,
-            label: "Mounted on",
-            properties: commonProperties
-          } as unknown as FourGraphBox
-        ]
-      });
+      tabs.push(...tabFactoryFs.getTabs());
 
       this.page = new Page(title, tabs);
       return this.page;
     }
   }
-
-
- export class SolarisMetrics {
-  static Metric = class extends Metric {
-    constructor(subsystem: string, metric: string) {
-      super();
-      this.metric = metric;
-
-      const definition = MetricsWrapper.getMetric(ClassKey.VIRTUALIZATION, HwTypeKey.SOLARIS, subsystem, metric);
-      if (definition) {
-        Object.assign(this, definition);
-      }
-    }
-    getGraph(type: ChartType, stacked?: boolean, order?: number, color?: string) {
-      this.type = type;
-      this.stacked = stacked ? stacked : false;
-      this.order = order ? order : 0;
-      this.color = color ? color : undefined;
-      return this;
-    }
-    getAggrGraph(type: ChartType, stacked?: boolean, order?: number, aggregate?: MetricAggregate) {
-      this.type = type;
-      this.stacked = stacked ? stacked : false;
-      this.order = order ? order : 0;
-      this.aggregate = aggregate ? aggregate : METRIC_AGGREGATE.items;
-      return this;
-    }
-  };
-}
 
 }

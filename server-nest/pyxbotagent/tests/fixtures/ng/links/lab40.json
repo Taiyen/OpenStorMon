@@ -1,0 +1,112 @@
+{
+  "meta": {
+    "recorded_by": "pyxbotagent/tools/record_ng.py",
+    "mode": "requests",
+    "now_ms": 1790342506061,
+    "api_root": "https://10.22.111.40/api/public/v1",
+    "answered": 2,
+    "refused": 0,
+    "note": "Two small reads of NG on lab 40 (25 Sep 2026, before NG sends ui_path): whether object rows carry NG's own ui_path and labels.",
+    "reshaped": "5 Oct 2026: search rows name their parent in parents[], NG's shape since then"
+  },
+  "recordings": [
+    {
+      "method": "GET",
+      "path": "architecture/search",
+      "params": {
+        "search": "esxi",
+        "limit": "3"
+      },
+      "recorded_at": 1790342506061,
+      "response": {
+        "metadata": {
+          "start": 0,
+          "end": 2,
+          "max": 32,
+          "page": 0
+        },
+        "items": [
+          {
+            "label": "ESXi",
+            "item_id": "518e53e1-146a-54e3-b4c6-a4d3071a7499",
+            "hw_type": "timescaledb",
+            "class": "database",
+            "subsystem": "subsystem",
+            "parents": [
+              {
+                "item_id": "0a53dd52-5399-5465-86b1-93040a40c815",
+                "label": "VMware",
+                "subsystem": "hw_type"
+              }
+            ]
+          },
+          {
+            "label": "esxi-01.lab.local",
+            "item_id": "cc2611d8d2",
+            "hw_type": "compellent",
+            "class": "storage",
+            "subsystem": "host",
+            "parents": [
+              {
+                "item_id": "f49f2fd2-eeb4-4ae1-a19e-052149e86ba0",
+                "label": "SIM - compellent",
+                "subsystem": "device"
+              }
+            ]
+          },
+          {
+            "label": "esxi-01.lab.local",
+            "item_id": "944811585a",
+            "hw_type": "compellent",
+            "class": "storage",
+            "subsystem": "host",
+            "parents": [
+              {
+                "item_id": "831ef982-d53f-4144-8ab2-833c62afff7f",
+                "label": "SIM - compellent - 2",
+                "subsystem": "device"
+              }
+            ]
+          }
+        ]
+      },
+      "note": "object rows of a search, with their parents: do they carry NG's own ui_path and labels yet"
+    },
+    {
+      "method": "POST",
+      "path": "architecture/items",
+      "body": {
+        "subject": {
+          "class": "virtualization",
+          "hw_type": "vmware",
+          "subsystem": "esxi"
+        },
+        "limit": 2,
+        "page": 1
+      },
+      "recorded_at": 1790342506061,
+      "response": {
+        "count": 12,
+        "page": 1,
+        "limit": 2,
+        "items": [
+          {
+            "item_id": "vmware_8d67b8ff-0000-0000-0000-000000000001_esxi_host-1",
+            "label": "esxi-01.production.lab.local",
+            "hw_type": "vmware",
+            "subsystem": "esxi",
+            "parent": "SIM - vmware"
+          },
+          {
+            "item_id": "vmware_4334743d-0000-0000-0000-000000000001_esxi_host-1",
+            "label": "esxi-01.production.lab.local",
+            "hw_type": "vmware",
+            "subsystem": "esxi",
+            "parent": "SIM - vmware - 3"
+          }
+        ]
+      },
+      "note": "object rows of a listing of one kind: do they carry NG's own ui_path and labels yet"
+    }
+  ]
+}

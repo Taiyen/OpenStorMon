@@ -1,19 +1,23 @@
-import { MenuFolder, MenuItem, MenuLink, Newable } from "@xormon/common/menuResponse.dto";
-import { Page, Metric, MetricAggregate, ChartType, StartEnd } from "@xormon/common/pageResponse.dto";
+import { MenuFolder, MenuItem, MenuLink, Newable } from "@dto/menuResponse.dto";
+import { Page, Metric, MetricAggregate, ChartType, StartEnd } from "@dto/pageResponse.dto";
 import { getDataSource } from "@xormon/config/dataSource";
-import { HostCfg } from "@xormon/entity/hostcfg.entity";
-import { ItemProperty } from "@xormon/entity/itemProperty.entity";
-import { ItemRelation } from "@xormon/entity/itemRelation.entity";
-import { ObjectItem } from "@xormon/entity/objectItem.entity";
-import { ServerGroup } from "@xormon/entity/serverGroup.entity";
-import { ServerGroupItems } from "@xormon/entity/serverGroupItems.entity";
+import { HostCfg } from "@entity/hostcfg.entity";
+import { ItemProperty } from "@entity/itemProperty.entity";
+import { ItemRelation } from "@entity/itemRelation.entity";
+import { ObjectItem } from "@entity/objectItem.entity";
+import { ServerGroup } from "@entity/serverGroup.entity";
+import { ServerGroupItems } from "@entity/serverGroupItems.entity";
 import { User } from "@xormon/service/users/User";
 import { Request } from 'express';
 import { Any, In, Not } from "typeorm";
-import { GroupFolder } from "@xormon/entity/groupFolder.entity";
-import { Group } from "../../../entity/group.entity";
+import { GroupFolder } from "@entity/groupFolder.entity";
+import { Group } from "@entity/group.entity";
 import { ConfigurationTable } from "./ConfigurationTable";
 import { Table } from "./Table";
+
+export function groupedItemId(itemId: string, group_id?: string): string {
+    return group_id ? itemId + '&group_id=' + group_id : itemId;
+}
 
 export class AbstractFolder {
     hwType: string;
@@ -46,6 +50,10 @@ export class AbstractFolder {
 
     setRequest(request: Request) {
         this.request = request;
+    }
+
+    groupedItemId(itemId: string): string {
+        return groupedItemId(itemId, this.group_id);
     }
 
     async fetchItemChildren(subsystem: string) {
@@ -316,12 +324,14 @@ export class UniversalGroupAbstractPage extends AbstractPage {
             }
         }) : [];
 
-        if (!this.group_id) {
-            const user = this.request ? await User.getUserByRequest(this.request) : null;
-            const firstGroup = (await this.groupItemsRepository.findOneBy({
-                item_id: this.itemId,
-                _server_group: user ? { user_id: user.user_id } : undefined
-            }));
+        const user = !this.group_id && this.request ? await User.getUserByRequest(this.request, true) : null;
+        const hideGroupedItems = user?.configuration?.hideGroupedItems ?? true;
+        if (!this.group_id && hideGroupedItems) {
+            const userGroupIds = user?.groups?.map(g => g.group_id) ?? [];
+            const firstGroup = (await this.groupItemsRepository.findOneBy(user ? [
+                { item_id: this.itemId, _server_group: { user_id: user.user_id } },
+                ...(userGroupIds.length ? [{ item_id: this.itemId, _server_group: { group_id: In(userGroupIds) } }] : []),
+            ] : { item_id: this.itemId }));
             if (firstGroup) {
                 this.group_id = firstGroup.server_group_id;
             }
@@ -494,7 +504,7 @@ export class UniversalGroupAbstractFolder extends AbstractFolder {
     }
 }
 
-export async function getMenuGroups(className: string, hw_type: string, user_id: number, group_ids: number[], path: string, pageType: string, _new: Newable<any>): Promise<Record<string, MenuFolder[]>> {
+export async function getMenuGroups(className: string, hw_type: string, user_id: number, group_ids: number[], path: string, pageType: string, _new: Newable<any>, hideGroupedItems: boolean): Promise<{ groupFolderMap: Record<string, MenuFolder[]>, filterIds: Set<string>; }> {
     const serverGroupRepository = getDataSource().getRepository(ServerGroup);
     const groups = await serverGroupRepository.find({
         where: [{
@@ -505,8 +515,10 @@ export async function getMenuGroups(className: string, hw_type: string, user_id:
             hw_type: hw_type,
             class: !hw_type ? className : undefined,
             group_id: Any(group_ids)
-        }],
+            }],
+        relations: hideGroupedItems ? { server_group_items: true } : undefined
     });
+    const filterIds = hideGroupedItems ? new Set(groups.map(g => g.server_group_items ? g.server_group_items.map(item => item.item_id) : []).flat()) : new Set<string>();
     const groupFolderMap: Record<string, MenuFolder[]> = {};
     for (const group of groups) {
         const menuFolder = new MenuFolder(group.label, `${path}?ids=${group.server_group_id}`, hw_type, pageType, group.server_group_id, _new);
@@ -523,8 +535,10 @@ export async function getMenuGroups(className: string, hw_type: string, user_id:
             groupFolderMap['root'].push(menuFolder);
         }
     }
-    return groupFolderMap;
+    return { groupFolderMap, filterIds };
 }
+
+export const byTitle = (a: MenuItem, b: MenuItem) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' });
 
 export function folderGroupToMenuFolder(groupFolder: GroupFolder, groupFolderMap: Record<string, MenuFolder[]>, className?: string, isGroupedGroupFolder: boolean = false): MenuFolder {
     const path = `${groupFolder.hw_type ? groupFolder.hw_type : className}/group?ids=${groupFolder.group_folder_id}`;
@@ -536,7 +550,7 @@ export function folderGroupToMenuFolder(groupFolder: GroupFolder, groupFolderMap
     if (groupFolder.group_folder_id in groupFolderMap) {
         folder.children = [...(groupFolderMap[groupFolder.group_folder_id] || []), ...(folder.children || [])];
     }
-    folder.children?.sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' }));
+    folder.children?.sort(byTitle);
     return folder;
 
 }
@@ -568,14 +582,15 @@ export function pruneEmptyGroupFolders(item: MenuItem): boolean {
     return !!item.children?.length;
 }
 
-export async function getGroupFoldersMenu(request: Request, groupPath: string, groupPageType: string, _new: Newable<any>, className?: string, hwType?: string): Promise<MenuItem[]> {
+export async function getGroupFoldersMenu(request: Request, groupPath: string, groupPageType: string, _new: Newable<any>, className?: string, hwType?: string): Promise<{ groupItems: MenuItem[], filterIds: Set<string>; }> {
     if (!request) {
-        return [];
+        return { groupItems: [], filterIds: new Set() };
     }
     const groupTreeRepository = getDataSource().getTreeRepository(GroupFolder);
     const user = await User.getUserByRequest(request, true);
+    const hideGroupedItems = user.configuration?.hideGroupedItems || user.configuration?.hideGroupedItems === undefined;
     const groupIds = user.groups.map(g => g.group_id);
-    const groupFolderMap: Record<string, MenuFolder[]> = await getMenuGroups(className, hwType, user.user_id, groupIds, groupPath, groupPageType, _new);
+    const { groupFolderMap, filterIds } = await getMenuGroups(className, hwType, user.user_id, groupIds, groupPath, groupPageType, _new, hideGroupedItems);
     const groupFolders = await groupTreeRepository.findTrees();
     const filteredGroupFolders = filterGroupFoldersTree(groupFolders, groupFolderMap, user.user_id, groupIds, className, hwType);
     const userGroupFolders = filteredGroupFolders.filter(folder => !folder.group_id);
@@ -599,24 +614,28 @@ export async function getGroupFoldersMenu(request: Request, groupPath: string, g
         } else {
             groupFolder.children = groupFolder.children?.map(folder => ({ ...folder })) || [];
         }
+        groupFolder.children?.sort(byTitle);
     }
-    const menuItems: MenuItem[] = [];
+    const groupItems: MenuItem[] = [];
 
     if (userGroupFolders.length || groupFolderMap?.root?.length) {
-        menuItems.push(...groupFolderMap['root']?.map(f => ({ ...f, isPersonalGroupOrFolder: true })) || []);
-        menuItems.push(...userGroupFolders
-            ?.map(folder => ({ ...folderGroupToMenuFolder(folder, groupFolderMap, className), isPersonalGroupOrFolder: true }))
-            .filter(pruneEmptyGroupFolders));
+        groupItems.push(...[
+            ...(groupFolderMap['root']?.map(f => ({ ...f, isPersonalGroupOrFolder: true })) || []),
+            ...userGroupFolders
+                ?.map(folder => ({ ...folderGroupToMenuFolder(folder, groupFolderMap, className), isPersonalGroupOrFolder: true }))
+                .filter(pruneEmptyGroupFolders),
+        ].sort(byTitle));
     }
     if (otherGroupFolders.length) {
-        menuItems.push(...otherGroupFolders
+        groupItems.push(...otherGroupFolders
             ?.map(folder => ({ ...folder, isGroupedGroupFolder: true }))
-            .filter(pruneEmptyGroupFolders));
+            .filter(pruneEmptyGroupFolders)
+            .sort(byTitle));
     }
-    if (menuItems.length) {
-        menuItems.unshift(new MenuLink('divider', 'divider-' + (hwType ? hwType + "-groups" : className + "-groups"), "divider", 'divider-' + (hwType ? hwType + "-groups" : className + "-groups")));
-        menuItems.push(new MenuLink('divider', 'divider-' + (hwType ? hwType + "-grouped-groups" : className + "-grouped-groups"), "divider", 'divider-' + (hwType ? hwType + "-grouped-groups" : className + "-grouped-groups")));
+    if (groupItems.length) {
+        groupItems.unshift(new MenuLink('divider', 'divider-' + (hwType ? hwType + "-groups" : className + "-groups"), "divider", 'divider-' + (hwType ? hwType + "-groups" : className + "-groups")));
+        groupItems.push(new MenuLink('divider', 'divider-' + (hwType ? hwType + "-grouped-groups" : className + "-grouped-groups"), "divider", 'divider-' + (hwType ? hwType + "-grouped-groups" : className + "-grouped-groups")));
     }
-    return menuItems;
+    return { groupItems, filterIds };
 
 }

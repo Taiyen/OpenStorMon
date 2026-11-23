@@ -1,8 +1,8 @@
-import { Tab, Box } from '@xormon/common/pageResponse.dto';
+import { Tab, Box } from '@dto/pageResponse.dto';
 import { TapeLibraryRepository } from '../../repositories/TapeLibraryRepository';
 import { TapeLibraryConfigurationBasePage } from '../../base/TapeLibraryConfigurationBasePage';
 import { TapeLibraryMenuType } from '../../constants/types';
-import { Table } from '../../../Table';
+import { Table } from '@menu/menu/Table';
 import { Request } from 'express';
 
 /**

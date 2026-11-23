@@ -53,6 +53,12 @@ my $DEBUG   = $ENV{DEBUG};
 $DEBUG = 1 if not defined $DEBUG;
 $DEBUG = 2 if ( -f "$tmpdir/hyperv-debug" );    # for extensive debug prints
 
+# later in this script
+#  sub print_if {
+#    my ($text) = @_;
+#    print $text if -f "${tmpdir}/print_hyperv_cluster_storage";
+#  }
+
 my $STEP                    = $ENV{SAMPLE_RATE};
 my $managed_systems_exclude = $ENV{MANAGED_SYSTEMS_EXCLUDE};
 my $upgrade                 = $ENV{UPGRADE};
@@ -236,6 +242,7 @@ my $fail_entity_name;    # for error printing
 my $numCpu;
 my $win_domain_uuid = "";
 my $c_cores = "";
+my $log_proc = "";
 
 # keeps all VMs: $wrkdir/$all_hyperv_VMs
 #  NO, prepare it per domain
@@ -360,8 +367,10 @@ my @vm_arch_arr  = ();
 my @all_vms_arch  = ();
 my %server_has_vm = ();
 my %vm_perf      = ();
+my %vm_topo_and_capacity = ();
 my @all_server_arch = ();
 my %perf_of_nodes = ();
+my $first_sorted_file;
 
 my %s2d_save_perf; # full perf hash for s2d
 my %s2d_conf;
@@ -662,6 +671,7 @@ sub load_hmc {
       @all_server_arch = ();
 	  %perf_of_nodes = ();
 
+      $first_sorted_file = "$pth/$sorted_files[$indx]";
       load_hmc_all_comps( "$pth/$sorted_files[$indx]", "$pth/$sorted_files[$indx-1]" );
     }
 	else {
@@ -838,7 +848,7 @@ sub load_hmc_all_comps {
 			}
 		  }
 		}
-		$cluster_memory_percent = 100 - $avail_m_bytes / $cluster_memory_total * 100;
+		$cluster_memory_percent = (100 - $avail_m_bytes / $cluster_memory_total * 100) if $cluster_memory_total != 0 ;
       }
 
       # if does not exist cluster dir, prepare it
@@ -1098,6 +1108,25 @@ sub load_hmc_all_comps {
     else {
       print "skipped comps  :\n";
       print Dumper( \%skipped_computers );
+    }
+  }
+  else {
+    #save non cluster servers architecture with possibly added disk wwns
+    if (@all_server_arch) {
+      # print Dumper ("1106",@all_server_arch);
+      my $rc = $xormon->saveArchitectureAgent(\@all_server_arch);
+      # status code
+      if ($rc eq "401") {
+        Xormon::error("1110 Unauthorized");
+        # return ();
+      } elsif ($rc ne "201" ) {
+        Xormon::error("Error 1113 \$rc $rc");
+        print Dumper ("1113",@all_server_arch);
+        # return ();
+      }
+      else {
+        # print "1118 seems to be ok \$rc $rc\n";
+      }
     }
   }
 }
@@ -1385,6 +1414,35 @@ sub hostsystem_perf {
     push @win_arch_arr, \%win_server_arch;
 	push @all_server_arch, \%win_server_arch;
 
+    if ( exists $$hyp_data_comp_act->{'MSFC_FibrePortNPIVAttributes'} ) {
+		# CLASS: MSFC_FibrePortNPIVAttributes
+        # "InstanceName","WWNN","WWPN"
+        # "PCI\VEN_10DF&DEV_FE00&SUBSYS_FE0010DF&REV_02\4&ef75c45&0&00E6_0","32 0 0 0 201 122 127 90","16 0 0 0 201 122 127 90"
+        # "PCI\VEN_10DF&DEV_FE00&SUBSYS_FE0010DF&REV_02\4&ef75c45&0&01E6_0","32 0 0 0 201 122 127 91","16 0 0 0 201 122 127 91"
+
+       my @all_fc_arch = ();
+       my @fc_adapter_wwnn = split /,/,(get_hyp_val( 'MSFC_FibrePortNPIVAttributes', 'WWNN', $hyp_data_comp_act ));
+       my @fc_adapter_wwpn = split /,/,(get_hyp_val( 'MSFC_FibrePortNPIVAttributes', 'WWPN', $hyp_data_comp_act ));
+       my @fc_adapter_name = split /,/,(get_hyp_val( 'MSFC_FibrePortNPIVAttributes', 'InstanceName', $hyp_data_comp_act ));
+
+       for my $i (0 .. $#fc_adapter_name) {
+		 my $InstanceName_hashed = Xormon::create_hash_key($fc_adapter_name[$i]);
+		 my $hex_wwnn = join ':', map { sprintf("%02x", $_) } split /\s+/, $fc_adapter_wwnn[$i];
+		 my $hex_wwpn = join ':', map { sprintf("%02x", $_) } split /\s+/, $fc_adapter_wwpn[$i];
+		 my %win_fc_arch = (
+		     "item_id" => "$win_domain_uuid"."_$managedname"."_$InstanceName_hashed",
+             "label"   => $fc_adapter_name[$i],
+             "hw_type" => "windows",
+             "subsystem" => "fc",
+			 "wwns"    => [$hex_wwnn,$hex_wwpn],
+             "parents" => ["$win_domain_uuid"."_$managedname"]
+         );
+         push @all_fc_arch, \%win_fc_arch;
+		 # print Dumper ("1410",\%win_fc_arch);
+	   }
+       push @win_arch_arr, @all_fc_arch if @all_fc_arch;
+	}
+
     my $file_to_save = "$tmpdir/winarch_$win_domain_uuid"."_$managedname.json";
     if ( !Xormon::save_as_json( $file_to_save, \%win_server_arch ) ) {
       error( "Cannot save $file_to_save: " . __FILE__ . ":" . __LINE__ );
@@ -1449,8 +1507,9 @@ sub hostsystem_perf {
 
         # print "1947 \$vm_names $vm_names\n";
       }
-
       print_hyperv_debug("---------- \$vm_names $vm_names\n") if $DEBUG == 2;
+
+      prepare_vm_topo_and_capacity ();
     }
 
     @vm_view = split( ",", $vm_names );
@@ -1490,6 +1549,7 @@ sub hostsystem_perf {
     my %vm_conf = (); # for VMs configuration
     my %vm_vhd_conf = (); # for vhd files
     my %conf = ();
+    my @all_controller_arch = ();
 
     foreach my $each_vm (@vm_view) {
 
@@ -1670,8 +1730,21 @@ sub hostsystem_perf {
       $vm_uuid_mac{$each_vm_uuid} = $UnDeF;
 
       if ( exists $$hyp_data_comp_act->{'Msvm_SyntheticEthernetPort'} ) {
-        $vm_uuid_mac{$each_vm_uuid} = get_hyp_val( 'Msvm_SyntheticEthernetPort', 'PermanentAddress', $hyp_data_comp_act, $each_vm_uuid );
-        $vm_uuid_mac{$each_vm_uuid} =~ s/,/ /g;    # if there are more addresses
+        my $mac_add = get_hyp_val( 'Msvm_SyntheticEthernetPort', 'PermanentAddress', $hyp_data_comp_act, $each_vm_uuid );
+		my $mac_add_norm = "";
+        # $vm_uuid_mac{$each_vm_uuid} =~ s/,/ /g;    # if there are more addresses
+        foreach my $atom (split /,/, $mac_add) {
+          # print "Atom: $atom\n";
+		  my $atom_norm = $atom;
+		  $atom_norm =~ s/(..)(?=.)/$1:/g;
+		  if ($mac_add_norm eq "") {
+            $mac_add_norm = $atom_norm;
+		  }
+		  else {
+            $mac_add_norm .= ",$atom_norm";
+		  }
+        }
+		$vm_uuid_mac{$each_vm_uuid} = $mac_add_norm;
       }
 
       my $dynamic_mem = get_hyp_val( 'Msvm_MemorySettingData', 'DynamicMemoryEnabled', $hyp_data_comp_act, $each_vm_uuid );
@@ -1695,36 +1768,6 @@ sub hostsystem_perf {
       my $guestFullName      = "";
       my $toolsRunningStatus = "";
       # print "1690 \$each_vm_uuid $each_vm_uuid\n";
-
-      $vm_conf{$each_vm_uuid} = {
-            'VM'  => $each_vm_name,
-            'vCPU'          => $numCpu,
-            'Reservation'  => $cpuAllocation_reservation,
-            'Max_Limit'    => "$max_limit",
-            'Weight'     => $cpu_weight,
-            'Enabled_state_or_Uptime' => $powerstate,
-            'HeartBeat' => $heartbeat,
-			'MacAddr' => $vm_uuid_mac{$each_vm_uuid},
-			'DynamicMem' => $dynamic_mem,
-			'TimeSync' => $timesync,
-			'Vss_Status' => $vss_status
-      };
-      $conf{"vm_$each_vm_uuid"} = { 
-            'VM'  => $each_vm_name,
-            'vCPU'          => $numCpu,
-            'Reservation'  => $cpuAllocation_reservation,
-            'Max_Limit'    => "$max_limit",
-            'Weight'     => $cpu_weight,
-            'Enabled_state_or_Uptime' => $powerstate,
-            'HeartBeat' => $heartbeat,
-			'MacAddr' => $vm_uuid_mac{$each_vm_uuid},
-			'DynamicMem' => $dynamic_mem,
-			'TimeSync' => $timesync,
-			'Vss_Status' => $vss_status
-      };
-
-      my $line = $each_vm_name . "," . $numCpu . "," . $cpuAllocation_reservation . "," . $max_limit . "," . $cpu_weight . "," . $powerstate . "," . $heartbeat . "," . $vm_uuid_mac{$each_vm_uuid} . "," . $dynamic_mem . "," . $timesync . "," . $vss_status . "," . "comment_$each_vm_uuid" . "\n";
-      push @cpu_cfg, $line;
 
       # CLASS: Msvm_Memory
       # "SystemName","BlockSize","NumberOfBlocks","Name"
@@ -1764,8 +1807,45 @@ sub hostsystem_perf {
 
       # prepare hash for easy VM pick up (resourcepool)
       $vm_id_path{"$vm_mo_ref_id"} = "$wrkdir/$h_name/$vm_uuid.rrm";
-
       # print "filling vm_id_path{\"$vm_mo_ref_id\"} = \"$wrkdir/$h_name/$host/$vm_uuid.rrm\n";
+
+      $vm_conf{$each_vm_uuid} = {
+            'VM'  => $each_vm_name,
+            'vCPU'          => $numCpu,
+            'Reservation'  => $cpuAllocation_reservation,
+            'Max_Limit'    => "$max_limit",
+            'Weight'     => $cpu_weight,
+            'Enabled_state_or_Uptime' => $powerstate,
+            'HeartBeat' => $heartbeat,
+			'MacAddr' => $vm_uuid_mac{$each_vm_uuid},
+			'DynamicMem' => $dynamic_mem,
+			'Memory' => $storage_com,
+			'TimeSync' => $timesync,
+			'Vss_Status' => $vss_status
+      };
+      $conf{"vm_$each_vm_uuid"} = { 
+            'VM'  => $each_vm_name,
+            'vCPU'          => $numCpu,
+            'Reservation'  => $cpuAllocation_reservation,
+            'Max_Limit'    => "$max_limit",
+            'Weight'     => $cpu_weight,
+            'Enabled_state_or_Uptime' => $powerstate,
+            'HeartBeat' => $heartbeat,
+			'MacAddr' => $vm_uuid_mac{$each_vm_uuid},
+			'DynamicMem' => $dynamic_mem,
+			'Memory' => $storage_com * 1024 * 1024,
+			'wwns' => $vm_topo_and_capacity{$each_vm_uuid}{disk_unique_id},
+			'Volume_total' => $vm_topo_and_capacity{$each_vm_uuid}{volume_total},
+			'Volume_free' => $vm_topo_and_capacity{$each_vm_uuid}{volume_free},
+			'Volume_used' => $vm_topo_and_capacity{$each_vm_uuid}{volume_used},
+			'Volume_percent' => $vm_topo_and_capacity{$each_vm_uuid}{volume_percent},
+			'TimeSync' => $timesync,
+			'Vss_Status' => $vss_status
+      };
+
+      my $line = $each_vm_name . "," . $numCpu . "," . $cpuAllocation_reservation . "," . $max_limit . "," . $cpu_weight . "," . $powerstate . "," . $heartbeat . "," . $vm_uuid_mac{$each_vm_uuid} . "," . $dynamic_mem . "," . $storage_com . "," . $timesync . "," . $vss_status . "," . "comment_$each_vm_uuid" . "\n";
+      push @cpu_cfg, $line;
+
 
       my $vhd_path = get_hyp_val( 'Msvm_StorageAllocationSettingData', 'HostResource', $hyp_data_comp_act, $each_vm_uuid );
       print_hyperv_debug("1780 hyp2rrd.pl for \$each_vm_uuid $each_vm_uuid \$vhd_path $vhd_path\n") if $DEBUG == 2;
@@ -1783,9 +1863,10 @@ sub hostsystem_perf {
       # (C:\Users\netadmin\Desktop\XP\Virtual Hard Disks\WinXP.vhdx)   (C:\Windows\system32\vmguest.iso)
 
       my $vhd_inx = 0;
-
+	     
       foreach (@vhd_path_array) {
         my $vhd_path_line = $_;
+        my $item_ide = "";
 
         # $vhd_path_line .= ")";
         $vhd_path_line =~ s/^\s+//;
@@ -1796,6 +1877,7 @@ sub hostsystem_perf {
         my $i          = 0;
         my $controller = "";
         my $location   = " ";
+		my %controller_arch_double = ();
         print_hyperv_debug("1804 go for IDEController\n") if $DEBUG == 2;
 
         # Microsoft:83F8638B-8DCA-4152-9EDA-2CA8B33039B4\0,IDE Controller 0,5,37,3138F59F-11AD-46FB-951C-9C147C98896C,1525161659
@@ -1806,13 +1888,32 @@ sub hostsystem_perf {
           next                                              if $hyp_line !~ "$each_vm_uuid";
           print_hyperv_debug("1809 hyp2rrd.pl $hyp_line\n") if $DEBUG == 2;
           my @item_arr = split( /,/, $hyp_line );
-          my $item_ide = $item_arr[0];
+          $item_ide = $item_arr[0];
           $item_ide = ( split( /:/, $item_ide ) )[1];
+#		  $item_ide =~ s/\\/_/g;
           print_hyperv_debug("1817 ,,,,,,,,,,,,,,,,, \$instance_vhd_array[$vhd_inx] $instance_vhd_array[$vhd_inx] \$item_ide $item_ide\n") if $DEBUG == 2;
 
           if ( $instance_vhd_array[$vhd_inx] =~ /\Q$item_ide\E/ ) {
+			$item_ide =~ s/\\/_/g;
             $controller = $item_arr[1];
             $location   = ( split /\\/, $instance_vhd_array[$vhd_inx] )[-2];
+			if (! exists $controller_arch_double{"vm_$each_vm_uuid"."_$item_ide"}) {
+		      my %controller_arch = (
+		        "item_id" => "vm_$each_vm_uuid"."_$item_ide",
+                "label"   => $item_arr[1],
+                "hw_type" => "windows",
+                "subsystem" => "controller",
+                "parents" => ["$win_domain_uuid"."_$managedname","vm_$each_vm_uuid"]
+              );
+              push @all_controller_arch, \%controller_arch;
+              $conf{"vm_$each_vm_uuid"."_$item_ide"} = { 
+                'Controller' => $controller,
+                'Location'   => $location,
+		        'Path' => $vhd_path_line
+              };
+			}
+			$controller_arch_double{"vm_$each_vm_uuid"."_$item_ide"} = $item_arr[1];
+		    # print Dumper ("1889",\%controller_arch);
           }
         }
 
@@ -1830,13 +1931,29 @@ sub hostsystem_perf {
             next                                              if $hyp_line !~ "$each_vm_uuid";
             print_hyperv_debug("1835 hyp2rrd.pl $hyp_line\n") if $DEBUG == 2;
             my @item_arr = split( /,/, $hyp_line );
-            my $item_ide = $item_arr[0];
+            $item_ide = $item_arr[0];
             $item_ide = ( split( /:/, $item_ide ) )[1];
+#			$item_ide =~ s/\\/_/g;
             print_hyperv_debug("1839 ,,,,,,,,,,,,,,,,, \$instance_vhd_array[$vhd_inx] $instance_vhd_array[$vhd_inx] \$item_ide $item_ide\n") if $DEBUG == 2;
 
             if ( $instance_vhd_array[$vhd_inx] =~ /\Q$item_ide\E/ ) {
+			  $item_ide =~ s/\\/_/g;
               $controller = $item_arr[1];
               $location   = ( split /\\/, $instance_vhd_array[$vhd_inx] )[-2];
+		      my %controller_arch = (
+		        "item_id" => "vm_$each_vm_uuid"."_$item_ide",
+                "label"   => $item_arr[1],
+                "hw_type" => "windows",
+                "subsystem" => "controller",
+                "parents" => ["$win_domain_uuid"."_$managedname","vm_$each_vm_uuid"]
+              );
+              push @all_controller_arch, \%controller_arch;
+              $conf{"vm_$each_vm_uuid"."_$item_ide"} = { 
+                'Controller' => $controller,
+                'Location'   => $location,
+		        'Path' => $vhd_path_line
+              };
+		      # print Dumper ("1889",\%controller_arch);
             }
           }
         }
@@ -1854,13 +1971,35 @@ sub hostsystem_perf {
         $vhd_inx++;
       }
     }
-
+    # architecture controller adapters save
+	if (@all_controller_arch) {
+      my $file_to_save = "$tmpdir/winarch_controller_"."$win_domain_uuid"."_$managedname".".json";
+      if ( !Xormon::save_as_json( $file_to_save, \@all_controller_arch ) ) {
+        error( "Cannot save $file_to_save: " . __FILE__ . ":" . __LINE__ );
+      }
+	  # print Dumper ("1948",@all_controller_arch);
+	  my $rc = $xormon->saveArchitectureAgent(\@all_controller_arch);
+	  # status code
+	  if ($rc eq "401") {
+	    Xormon::error("1952 Unauthorized");
+	    # return ();
+	  } elsif ($rc ne "201" ) {
+	    Xormon::error("Error 1955 \$rc $rc $win_domain_uuid $managedname");
+	    # print Dumper ("1955",@all_controller_arch);
+	    print Dumper ("1956",$all_controller_arch[0]);
+	    # return ();
+	  }
+	  else {
+	    # print "1960 seems to be ok \$rc $rc\n";
+	  }
+	}
+    # configuration
     if (%vm_conf) {
-      $conf{"$win_domain_uuid"."_$managedname"}{VM_CONF} = encode_json(\%vm_conf);
+      #$conf{"$win_domain_uuid"."_$managedname"}{VM_CONF} = encode_json(\%vm_conf);
       # print Dumper ("1658",\%conf);
 	}
     if (%vm_vhd_conf) {
-	  $conf{"$win_domain_uuid"."_$managedname"}{VM_VHD_CONF} = encode_json(\%vm_vhd_conf);
+	  #$conf{"$win_domain_uuid"."_$managedname"}{VM_VHD_CONF} = encode_json(\%vm_vhd_conf);
       # print Dumper ("1662",\%conf);	
 	} 
     #save configuration
@@ -1923,27 +2062,50 @@ sub hostsystem_perf {
     }
 
     my $cpu_cores = $UnDeF;
-    if ( exists $$hyp_data_comp_act->{'Win32_PerfRawData_HvStats_HyperVHypervisorLogicalProcessor'} ) {
-      $cpu_cores = get_hyp_val( 'Win32_PerfRawData_HvStats_HyperVHypervisorLogicalProcessor', 'Name', $hyp_data_comp_act );    # example Hv LP 3,Hv LP 2,Hv LP 1,Hv LP 0,_Total
-    }
-    $c_cores = $cpu_cores =~ tr/,//; # is global # count number of commas
+#    if ( exists $$hyp_data_comp_act->{'Win32_PerfRawData_HvStats_HyperVHypervisorLogicalProcessor'} ) {
+#      $cpu_cores = get_hyp_val( 'Win32_PerfRawData_HvStats_HyperVHypervisorLogicalProcessor', 'Name', $hyp_data_comp_act );    # example Hv LP 3,Hv LP 2,Hv LP 1,Hv LP 0,_Total
+#    }
+#    $c_cores = $cpu_cores =~ tr/,//; # is global # count number of commas
                                                                                                                                # print  "1959 \$cpu_cores $cpu_cores\n";
 
     # in case of standalone windows
-    if ( $cpu_cores eq $UnDeF ) {
-      if ( exists $$hyp_data_comp_act->{'Win32_ComputerSystem'} ) {
-        $c_cores = get_hyp_val( 'Win32_ComputerSystem', 'NumberOfLogicalProcessors', $hyp_data_comp_act );    #Logical
-      }
-      else {
-        # $c_cores = get_hyp_val( 'Win32_Processor', 'NumberOfCores', $hyp_data_comp_act );
-        $c_cores = get_hyp_val( 'Win32_Processor', 'NumberOfLogicalProcessors', $hyp_data_comp_act );
+#    if ( $cpu_cores eq $UnDeF ) {
+#      if ( exists $$hyp_data_comp_act->{'Win32_ComputerSystem'} ) {
+#        $c_cores = get_hyp_val( 'Win32_ComputerSystem', 'NumberOfLogicalProcessors', $hyp_data_comp_act );    #Logical
+#      }
+#      else {
+#        # $c_cores = get_hyp_val( 'Win32_Processor', 'NumberOfCores', $hyp_data_comp_act );
+#        $c_cores = get_hyp_val( 'Win32_Processor', 'NumberOfLogicalProcessors', $hyp_data_comp_act );
+#
+#        #  print "2766 \$vm_vCPU[0] $vm_vCPU[0] standalone windows\n";
+#      }    # for W2008 can be like 8,8
+#      if ( index( $c_cores, "," ) > -1 ) {
+#        ( $c_cores, undef ) = split( ",", $c_cores );
+#      }
+#    }
 
-        #  print "2766 \$vm_vCPU[0] $vm_vCPU[0] standalone windows\n";
-      }    # for W2008 can be like 8,8
-      if ( index( $c_cores, "," ) > -1 ) {
-        ( $c_cores, undef ) = split( ",", $c_cores );
-      }
-    }
+     $c_cores  = get_hyp_val( 'Win32_Processor', 'NumberOfCores', $hyp_data_comp_act );
+     $log_proc = get_hyp_val( 'Win32_Processor', 'NumberOfLogicalProcessors', $hyp_data_comp_act );
+
+     $cpu_cores = 0;
+	 my $tot = 0;
+     foreach my $number (split /,/, $c_cores) {
+       $tot += $number;
+	   $cpu_cores += 1;
+     }
+	 $c_cores  = $tot;
+	 $tot = 0;
+     foreach my $number (split /,/, $log_proc) {
+       $tot += $number;
+     }
+	 $log_proc = $tot;
+
+      #  print "2074 \$c_cores $c_cores \$log_proc $log_proc \$cpu_cores $cpu_cores\n";
+      # for W2008 can be like 8,8
+#     if ( index( $c_cores, "," ) > -1 ) {
+#        ( $c_cores, undef ) = split( ",", $c_cores );
+#     }
+    
 
     my $res_ret = FormatResults(@cpu_cfg);
 
@@ -1998,17 +2160,23 @@ sub hostsystem_perf {
       my $i = 0;
       @cpu_cfg = ();
       my %adapters = ();
+      my $mac_address = "";
+      my %conf = ();
+	  my %architecture = ();
+	  my @all_net_arch = ();
 
       while ( defined $$hyp_data_comp_act->{"Win32_NetworkAdapterConfiguration where IPEnabled='True'"}[$i] ) {
         my $hyp_line = $$hyp_data_comp_act->{"Win32_NetworkAdapterConfiguration where IPEnabled='True'"}[$i];
+		$hyp_line =~ s/\"//g;
 
         # print "2284 \$hyp_line $hyp_line\n";
         ( my $at1, my $at2, my $at3, my $at4, my $at5, my $at6, my $at7, my $at8, undef ) = split( ",", $hyp_line );
-        if ( $at1 eq "\"Description\"" ) {
+        if ( $at1 eq "Description" ) {
           $i++;
           next;
         }
-        $at6 = "\"not defined\"" if $at6 eq "";
+
+        $at6 = "not defined" if $at6 eq "";
 
         # print "2390 $at1,$at2,$at3,$at4,$at5,$at6,$at7,$at8\n";
         push @cpu_cfg, "$at1,$at3,$at4,$at5,$at6,$at7,$at8\n";
@@ -2024,6 +2192,28 @@ sub hostsystem_perf {
 			'ServiceName'  => $at7,
 			'SettingID'    => $at8
 		};
+		$at8 =~ s/\{//;
+		$at8 =~ s/\}//;
+		$conf{"$win_domain_uuid"."_$managedname"."_$at8"} = {
+			'Description'  => $at1,
+			'DHCPServer'   => $at3,
+			'DNSHostName'  => $at4,
+			'IPAddress'    => $at5,
+			'MACAddress'   => $at6,
+			'ServiceName'  => $at7,
+			'SettingID'    => $at8
+		};
+		my %architecture = (
+		     "item_id" => "$win_domain_uuid"."_$managedname"."_$at8",
+             "label"   => $at1,
+             "hw_type" => "windows",
+             "subsystem" => "net_adapter",
+             "parents" => ["$win_domain_uuid"."_$managedname"]
+        );
+        push @all_net_arch, \%architecture;
+		 # print Dumper ("2120",\%architecture);
+
+		$mac_address .= "$at6,";
         #        if ($at6 eq "") {
         #          $at6 = "\"MacAddress$i\"";
         #          $$hyp_data_comp_act->{"Win32_NetworkAdapterConfiguration where IPEnabled='True'"}[$i] = "$at1,$at2,$at3,$at4,$at5,\"MacAddress$i\",$at7";
@@ -2037,12 +2227,36 @@ sub hostsystem_perf {
         #        $used_macaddr{$at6} = 1;
         $i++;
       }
-	  my %conf = ();
+	  #my %conf = ();
 	  $conf{"$win_domain_uuid"."_$managedname"}{version} = $agent_version;
 	  $conf{"$win_domain_uuid"."_$managedname"}{ip_address} = $client_address if defined $client_address && $client_address ne "";
       if (%adapters) {
-        $conf{"$win_domain_uuid"."_$managedname"}{ADAPTERS} = encode_json(\%adapters);
+        #$conf{"$win_domain_uuid"."_$managedname"}{ADAPTERS} = encode_json(\%adapters);
         # print Dumper ("1789",\%conf);
+	  }
+	  if ($mac_address) {
+        $mac_address =~ s/\"//g;
+		$mac_address = substr $mac_address, 0, -1;
+        $conf{"$win_domain_uuid"."_$managedname"}{mac_address} = $mac_address;
+		# print "2082,$mac_address\n";
+	  }
+
+      # architecture NET adapters save
+	  if (@all_net_arch) {
+	    # print Dumper ("2152",@all_net_arch);
+	    my $rc = $xormon->saveArchitectureAgent(\@all_net_arch);
+	    # status code
+	    if ($rc eq "401") {
+	      Xormon::error("2156 Unauthorized");
+	      # return ();
+	    } elsif ($rc ne "201" ) {
+	      Xormon::error("Error 2159 \$rc $rc");
+	      print Dumper ("2159",@all_net_arch);
+	      # return ();
+	    }
+	    else {
+	      # print "2164 seems to be ok \$rc $rc\n";
+	    }
 	  }
       #save configuration
       if (%conf) {
@@ -2169,7 +2383,9 @@ sub hostsystem_perf {
       my $InstanceID          = get_hyp_val( 'Msvm_VirtualSystemManagementServiceSettingData', 'InstanceID',          $hyp_data_comp_act );
       my $CurrentWWNN         = get_hyp_val( 'Msvm_VirtualSystemManagementServiceSettingData', 'CurrentWWNNAddress',  $hyp_data_comp_act );
       my $MinMacAddress       = get_hyp_val( 'Msvm_VirtualSystemManagementServiceSettingData', 'MinimumMacAddress',   $hyp_data_comp_act );
+	  $MinMacAddress =~ s/(..)(?=.)/$1:/g;
       my $MaxMacAddress       = get_hyp_val( 'Msvm_VirtualSystemManagementServiceSettingData', 'MaximumMacAddress',   $hyp_data_comp_act );
+	  $MaxMacAddress =~ s/(..)(?=.)/$1:/g;
       my $MinWWPNAddress      = get_hyp_val( 'Msvm_VirtualSystemManagementServiceSettingData', 'MinimumWWPNAddress',  $hyp_data_comp_act );
       my $MaxWWPNAddress      = get_hyp_val( 'Msvm_VirtualSystemManagementServiceSettingData', 'MaximumWWPNAddress',  $hyp_data_comp_act );
       my $NumaSpanningEnabled = get_hyp_val( 'Msvm_VirtualSystemManagementServiceSettingData', 'NumaSpanningEnabled', $hyp_data_comp_act );
@@ -2199,12 +2415,15 @@ sub hostsystem_perf {
       };
 	  my %conf = ();
       if (%licence) {
-        $conf{"$win_domain_uuid"."_$managedname"}{LICENCE_MAX} = encode_json(\%licence);
+#        $conf{"$win_domain_uuid"."_$managedname"}{LICENCE_MAX} = encode_json(\%licence);
+		$conf{"$win_domain_uuid"."_$managedname"}{Licence} = $licensestatus;
 		$conf{"$win_domain_uuid"."_$managedname"}{InstanceID} = $InstanceID;
 		$conf{"$win_domain_uuid"."_$managedname"}{OS}         = $cs_caption;
 		$conf{"$win_domain_uuid"."_$managedname"}{OS_version} = $cs_version;
-		$conf{"$win_domain_uuid"."_$managedname"}{LastBoot  } = "$LastBootUpTime\n$uptime";
+		$conf{"$win_domain_uuid"."_$managedname"}{Last_Boot  } = "$LastBootUpTime\n$uptime";
 		$conf{"$win_domain_uuid"."_$managedname"}{Cores}      = $c_cores;
+        $conf{"$win_domain_uuid"."_$managedname"}{Log_processors} = $log_proc;
+        $conf{"$win_domain_uuid"."_$managedname"}{Processor_status} = "";    #$status;
 		$conf{"$win_domain_uuid"."_$managedname"}{IdentifyingNumber} = $IdentifyingNumber;
 		$conf{"$win_domain_uuid"."_$managedname"}{TotalVisibleMemory} = $host_memorySize;
         # print Dumper ("1931",\%conf);
@@ -2258,8 +2477,8 @@ sub hostsystem_perf {
     else {    ### for standalone workstation
 
       my $InstanceID = "";
-      my $log_proc   = "";
-      my $cores      = "";
+#      my $log_proc   = "";
+#      my $cores      = "";
       my $status     = "";
       my $cs_caption = get_hyp_val( 'Win32_OperatingSystem', 'Caption', $hyp_data_comp_act );
       my $cs_version = get_hyp_val( 'Win32_OperatingSystem', 'Version', $hyp_data_comp_act );
@@ -2272,8 +2491,8 @@ sub hostsystem_perf {
       # Win32_ComputerSystem sometimes is not presented (Win version < 2012 ?
       if ( exists $$hyp_data_comp_act->{'Win32_ComputerSystem'} ) {
         $InstanceID = get_hyp_val( 'Win32_ComputerSystem', 'Name',                      $hyp_data_comp_act );
-        $log_proc   = get_hyp_val( 'Win32_ComputerSystem', 'NumberOfLogicalProcessors', $hyp_data_comp_act );
-        $cores      = get_hyp_val( 'Win32_ComputerSystem', 'NumberOfProcessors',        $hyp_data_comp_act );
+#        $log_proc   = get_hyp_val( 'Win32_ComputerSystem', 'NumberOfLogicalProcessors', $hyp_data_comp_act );
+#        $cores      = get_hyp_val( 'Win32_ComputerSystem', 'NumberOfProcessors',        $hyp_data_comp_act );
         $status     = get_hyp_val( 'Win32_ComputerSystem', 'Status',                    $hyp_data_comp_act );
       }
       else {
@@ -2283,20 +2502,20 @@ sub hostsystem_perf {
         # "DESKTOP-O79DK45","Microsoft Windows 10 Home|C:\WINDOWS|\Device\Harddisk0\Partition5","20180917082509.846000+120","Microsoft Windows 10 Home",,,"10.0.16299","20210317120455.825023+060"
         $InstanceID = get_hyp_val( 'Win32_OperatingSystem', 'CSName', $hyp_data_comp_act );
 
-        $cores = get_hyp_val( 'Win32_Processor', 'NumberOfCores', $hyp_data_comp_act );
-        my @num_cpu = split( ",", $cores );
-        my $suma    = 0;
-        foreach my $num_proc (@num_cpu) {
-          $suma += $num_proc;
-        }
-        $cores    = $suma;
-        $log_proc = get_hyp_val( 'Win32_Processor', 'NumberOfLogicalProcessors', $hyp_data_comp_act );
-        @num_cpu  = split( ",", $log_proc );
-        $suma     = 0;
-        foreach my $num_proc (@num_cpu) {
-          $suma += $num_proc;
-        }
-        $log_proc = $suma;
+#        $cores = get_hyp_val( 'Win32_Processor', 'NumberOfCores', $hyp_data_comp_act );
+#        my @num_cpu = split( ",", $cores );
+#        my $suma    = 0;
+#        foreach my $num_proc (@num_cpu) {
+#          $suma += $num_proc;
+#        }
+#        $cores    = $suma;
+#        $log_proc = get_hyp_val( 'Win32_Processor', 'NumberOfLogicalProcessors', $hyp_data_comp_act );
+#        @num_cpu  = split( ",", $log_proc );
+#        $suma     = 0;
+#        foreach my $num_proc (@num_cpu) {
+#          $suma += $num_proc;
+#        }
+#        $log_proc = $suma;
         $status   = get_hyp_val( 'Win32_Processor', 'CpuStatus', $hyp_data_comp_act );
         $status =~ s/,/ /g;
         if ( isdigit($status) && exists $cpu_status{$status} ) {
@@ -2312,19 +2531,22 @@ sub hostsystem_perf {
             'OS_version'  => $cs_version,
             'LastBoot'    => "$LastBootUpTime\n$uptime",
             'License'     => $licensestatus,
-            'Cores'       => $cores,
+            'Cores'       => $c_cores,
             'Log_processors' => $log_proc,
 			'Proc_status' => $status,
 			'IdentifyingNumber' => $IdentifyingNumber
       };
 	  my %conf = ();
       if (%licence) {
-        $conf{"$win_domain_uuid"."_$managedname"}{LICENCE} = encode_json(\%licence);
+ #       $conf{"$win_domain_uuid"."_$managedname"}{LICENCE_MAX} = encode_json(\%licence);
+        $conf{"$win_domain_uuid"."_$managedname"}{Licence} = $licensestatus;
         $conf{"$win_domain_uuid"."_$managedname"}{InstanceID} = $InstanceID;
         $conf{"$win_domain_uuid"."_$managedname"}{OS}         = $cs_caption;
         $conf{"$win_domain_uuid"."_$managedname"}{OS_version} = $cs_version;
-        $conf{"$win_domain_uuid"."_$managedname"}{LastBoot  } = "$LastBootUpTime\n$uptime";
+        $conf{"$win_domain_uuid"."_$managedname"}{Last_Boot  } = "$LastBootUpTime\n$uptime";
         $conf{"$win_domain_uuid"."_$managedname"}{Cores}      = $c_cores;
+        $conf{"$win_domain_uuid"."_$managedname"}{Log_processors} = $log_proc;
+        $conf{"$win_domain_uuid"."_$managedname"}{Processor_status} = $status;
         $conf{"$win_domain_uuid"."_$managedname"}{IdentifyingNumber} = $IdentifyingNumber;
         $conf{"$win_domain_uuid"."_$managedname"}{TotalVisibleMemory} = $host_memorySize;
         # print Dumper ("2006",\%conf);
@@ -2347,7 +2569,7 @@ sub hostsystem_perf {
         }
       }
 
-      my $line_server = $InstanceID . "," . $cs_caption . "," . $cs_version . "," . $LastBootUpTime . "<BR>" . $uptime . "," . $licensestatus . "," . $cores . "," . $log_proc . "," . $status . "," . $IdentifyingNumber . "\n";
+      my $line_server = $InstanceID . "," . $cs_caption . "," . $cs_version . "," . $LastBootUpTime . "<BR>" . $uptime . "," . $licensestatus . "," . $c_cores . "," . $log_proc . "," . $status . "," . $IdentifyingNumber . "\n";
       @cpu_cfg = ();
       push @cpu_cfg, $line_server;
       $res_ret = FormatResults(@cpu_cfg);
@@ -2945,7 +3167,7 @@ sub load_data_and_graph {
 
     get_entity_perf( $hyp_data_comp_act, $hyp_data_comp_last, $entity, $entity_type, $st_date, $end_date, $pef_time_sec );
   }
-  # configuration VMs save
+  # architecture VMs save
   if (@vm_arch_arr) {
     # print Dumper ("2860",@vm_arch_arr);
     my $rc = $xormon->saveArchitectureAgent(\@vm_arch_arr);
@@ -3039,6 +3261,7 @@ sub get_entity_perf {
         "label"   => $entity,
         "hw_type" => "windows",
         "subsystem" => "vm",
+		"wwns" => $vm_topo_and_capacity{$vm_uuid_active}{disk_unique_id},
 		"parents" => [$win_domain_uuid,"$win_domain_uuid"."_$managedname"]
     );
     $server_has_vm{"$win_domain_uuid"."_$managedname"}{"vm_$vm_uuid_active"} = \%vm_arch; # used if server is in cluster
@@ -3397,9 +3620,10 @@ sub get_entity_perf {
     #
 
     # in case of standalone windows
-    if ( $vm_vCPU[0] eq "U" ) {
+#    if ( $vm_vCPU[0] eq "U" ) {
       if ( exists $$hyp_data_comp_act->{'Win32_ComputerSystem'} ) {
-        $vm_vCPU[0] = get_hyp_val( 'Win32_ComputerSystem', 'NumberOfProcessors', $hyp_data_comp_act );
+#        $vm_vCPU[0] = get_hyp_val( 'Win32_ComputerSystem', 'NumberOfProcessors', $hyp_data_comp_act );
+        $vm_vCPU[0] = get_hyp_val( 'Win32_ComputerSystem', 'NumberOfLogicalProcessors', $hyp_data_comp_act );
       }
       if ( $vm_vCPU[0] eq $UnDeF || $vm_vCPU[0] eq "U" ) {
         $vm_vCPU[0] = get_hyp_val( 'Win32_Processor', 'NumberOfCores', $hyp_data_comp_act );
@@ -3422,15 +3646,18 @@ sub get_entity_perf {
       # print "3362 \$vm_vCPU[0] $vm_vCPU[0]\n";
       # print Dumper($$hyp_data_comp_act->{'Win32_Processor'});
       print_hyperv_debug("2766 \$vm_vCPU[0] $vm_vCPU[0] standalone windows ?\n") if $DEBUG == 2;
-    }
+#    }
 
     $vm_PercentTotalRunTime[0] = "";
 
     my $standalone = 0;
+    system("touch $wrkdir/$managedname/standalone");
+#    $standalone = 1;
+    # print "standalone     : touch file $wrkdir/$managedname/standalone\n";
 
     # comment following 'if clause' for using PerfOS counter - i.e. without hyperv counter
     if ( exists $$hyp_data_comp_act->{'Win32_PerfRawData_HvStats_HyperVHypervisorLogicalProcessor'} ) {
-      $vm_PercentTotalRunTime[0] = delta_get_hyp_val( 'Win32_PerfRawData_HvStats_HyperVHypervisorLogicalProcessor', 'PercentTotalRunTime', $hyp_data_comp_act, $hyp_data_comp_last, '_Total' );
+#      $vm_PercentTotalRunTime[0] = delta_get_hyp_val( 'Win32_PerfRawData_HvStats_HyperVHypervisorLogicalProcessor', 'PercentTotalRunTime', $hyp_data_comp_act, $hyp_data_comp_last, '_Total' );
       unlink "$wrkdir/$managedname/standalone";
 	  print "NOT standalone : unlink file $wrkdir/$managedname/standalone\n";
     }
@@ -3438,6 +3665,16 @@ sub get_entity_perf {
     # print "3528 \$vm_PercentTotalRunTime[0] $vm_PercentTotalRunTime[0]\n";
     my $source_vm_PercentTotalRunTime = "source_vm_PercentTotalRunTime";
     my $source_vm_Timestamp_PerfTime  = "source_vm_Timestamp_PerfTime";
+
+    # CLASS: Win32_PerfRawData_PerfOS_Processor
+    # "Name","PercentUserTime","Timestamp_PerfTime","Frequency_PerfTime","Timestamp_Sys100NS","PercentProcessorTime"
+    # "0","8263013125000","46105455298518","2243482","134371416343178504","189738397500000"
+    # "1","9311644375000","46105455298518","2243482","134371416343178504","190899835625000"
+    # "_Total","8787328750000","46105455298518","2243482","134371416343178504","190319116562500"
+
+    # use only CLASS: Win32_PerfRawData_PerfOS_Processor for all types of windows 10/26
+	
+
     if ( $vm_PercentTotalRunTime[0] eq "" ) {
 
       # probably standalone windows !!! use PercentProcessorTime
@@ -3471,9 +3708,9 @@ sub get_entity_perf {
     $vm_Timestamp_PerfTime[0] = "";
 
     # comment following 'if clause' for using PerfOS counter - i.e. without hyperv counter (debug purpose)
-    if ( exists $$hyp_data_comp_act->{'Win32_PerfRawData_HvStats_HyperVHypervisorLogicalProcessor'} ) {
-      $vm_Timestamp_PerfTime[0] = delta_get_hyp_val( 'Win32_PerfRawData_HvStats_HyperVHypervisorLogicalProcessor', 'Timestamp_PerfTime', $hyp_data_comp_act, $hyp_data_comp_last, '_Total' );
-    }
+#    if ( exists $$hyp_data_comp_act->{'Win32_PerfRawData_HvStats_HyperVHypervisorLogicalProcessor'} ) {
+#      $vm_Timestamp_PerfTime[0] = delta_get_hyp_val( 'Win32_PerfRawData_HvStats_HyperVHypervisorLogicalProcessor', 'Timestamp_PerfTime', $hyp_data_comp_act, $hyp_data_comp_last, '_Total' );
+#    }
 
     # print "3547 \$vm_Timestamp_PerfTime[0] $vm_Timestamp_PerfTime[0]\n";
     if ( $vm_Timestamp_PerfTime[0] eq "" ) {    # !!! use Timestamp_Sys100NS
@@ -3498,7 +3735,7 @@ sub get_entity_perf {
     # special case ERR DATA from Win32_PerfRawData_PerfOS_Processor','PercentProcessorTime' delta is < 0, delta_get_hyp_val returns 0 # no, it is not err
     # print "3758 \$vm_PercentTotalRunTime[0] ,$vm_PercentTotalRunTime[0],\n";
     if ( $standalone && ( $vm_PercentTotalRunTime[0] > $vm_Timestamp_PerfTime[0] ) ) {
-      error( "Win32_PerfRawData_PerfOS_Processor',$source_vm_PercentTotalRunTime ($vm_PercentTotalRunTime[0]) > $source_vm_Timestamp_PerfTime ($vm_Timestamp_PerfTime[0]), BAD DATA (corrected)" . __FILE__ . ":" . __LINE__ );
+      error( "Win32_PerfRawData_PerfOS_Processor',$source_vm_PercentTotalRunTime ($vm_PercentTotalRunTime[0]) > $source_vm_Timestamp_PerfTime ($vm_Timestamp_PerfTime[0]), BAD DATA (corrected) for $managedname " . __FILE__ . ":" . __LINE__ );
       $vm_PercentTotalRunTime[0] = $vm_Timestamp_PerfTime[0];
     }
 
@@ -4347,12 +4584,12 @@ sub get_entity_perf {
   }
 
   if ( $entity_type ne $et_Datastore ) {
-    my $res_update = load_data( $managedname_save, $host_save, $wrkdir, \$update_string, $c_cores, $win_domain_uuid, $HMC, $IVM, $SDMC, $step, $DEBUG, \@lpar_trans, $last_file, $no_time, $SSH, $hmc_user, $input_vm_uuid, $entity_type, "(F$server_count)" );
+    my $res_update = load_data( $managedname_save, $host_save, $wrkdir, \$update_string, $log_proc, $win_domain_uuid, $HMC, $IVM, $SDMC, $step, $DEBUG, \@lpar_trans, $last_file, $no_time, $SSH, $hmc_user, $input_vm_uuid, $entity_type, "(F$server_count)" );
 
     #          return
   }
 
-  print_hyperv_debug("2885 load_data ($managedname_save,$host_save,$wrkdir,\$update_string,$type_sam,$act_time,$HMC,$IVM,$SDMC,$step,$DEBUG,\@lpar_trans,$last_file,$no_time,$SSH,$hmc_user,$input_vm_uuid,$entity_type,(F$server_count));\n") if $DEBUG == 2;
+  print_hyperv_debug("2885 load_data ($managedname_save,$host_save,$wrkdir,\$update_string,$log_proc,$act_time,$HMC,$IVM,$SDMC,$step,$DEBUG,\@lpar_trans,$last_file,$no_time,$SSH,$hmc_user,$input_vm_uuid,$entity_type,(F$server_count));\n") if $DEBUG == 2;
 
   if ( $entity_type eq 'HostSystem' ) {    # go for fixed disks
                                            # CLASS: Win32_LogicalDisk
@@ -4386,7 +4623,209 @@ sub get_entity_perf {
                                            # "C:\","3","42423283712","26691719168",
                                            # "D:\","5",,,
 
-    # my $ref_data = \%hyp_data;
+    # CLASS: Win32_LogicalDiskToPartition
+    # "Antecedent","Dependent"
+    # "Win32_DiskPartition (DeviceID = "Disk #0, Partition #1")","Win32_LogicalDisk (DeviceID = "C:")"
+    # "Win32_DiskPartition (DeviceID = "Disk #1, Partition #0")","Win32_LogicalDisk (DeviceID = "T:")"
+	#
+	# according DeviceID = "C:" we need to get 0 from Disk #0 to be able to get proper line (DeviceId) from
+
+	# from HVNODE01
+
+	# CLASS: MSFT_PhysicalDisk
+    # "DeviceId","FriendlyName","UniqueId"
+    # "2","COMPELNT Compellent Vol","6000D3100377CE000000000000000013"
+    # "1","COMPELNT Compellent Vol","6000D3100377CE000000000000000012"
+    # "0","VMware Virtual disk","6000C291E05E523CB8B6D3DDC97A0AEE"
+
+    # CLASS: MSFT_Disk
+    # "UniqueId","Number"
+    # "6000C291E05E523CB8B6D3DDC97A0AEE","0"
+    # "6000D3100377CE000000000000000013","2"
+    # "6000D3100377CE000000000000000012","1"
+
+    # CLASS: MSFT_Partition
+    # "DiskNumber","AccessPaths","PartitionNumber","DriveLetter"
+    # "0","\\?\Volume{bca2817d-0000-0000-0000-100000000000}\","1","^@"
+    # "0","C:\ \\?\Volume{bca2817d-0000-0000-0000-501f00000000}\","2","C"
+    # "2",,"3","^@"
+    # "2",,"1","^@"
+    # "2","C:\ClusterStorage\Volume1\ \\?\Volume{f1ea9933-8bdb-492d-b2f7-b06c91560aa6}\ \\?\Volume{f1ea9933-8bdb-492d-b2f7-b06c91560aa6}\","2","^@"
+    # "1",,"3","^@"
+    # "1",,"1","^@"
+    # "1","C:\ClusterStorage\Volume2\ \\?\Volume{da3e0265-30e4-416a-8abe-37fbfb02c165}\ \\?\Volume{da3e0265-30e4-416a-8abe-37fbfb02c165}\","2","^@"
+
+    # CLASS: Win32_Volume
+    # "Name","DriveType","Capacity","FreeSpace","Label","DeviceID","DriveLetter"
+    # "\\?\Volume{bca2817d-0000-0000-0000-100000000000}\","3","524283904","162033664","System Reserved","\\?\Volume{bca2817d-0000-0000-0000-100000000000}\",
+    # "C:\","3","42423283712","28331532288",,"\\?\Volume{bca2817d-0000-0000-0000-501f00000000}\","C:"
+    # "C:\ClusterStorage\Volume1\","3","53550772224","53428838400","Volume4","\\?\Volume{f1ea9933-8bdb-492d-b2f7-b06c91560aa6}\",
+    # "C:\ClusterStorage\Volume2\","3","53550772224","46700638208","Volume3","\\?\Volume{da3e0265-30e4-416a-8abe-37fbfb02c165}\",
+    # "D:\","5",,,,"\\?\Volume{5a967bac-6904-11e8-9d58-806e6f6e6963}\","D:"
+
+    # CLASS: Win32_PerfRawData_PerfDisk_PhysicalDisk
+    # "Name","Timestamp_PerfTime","Frequency_PerfTime","DiskReadBytesPersec","DiskWriteBytesPersec","DiskReadsPersec","DiskWritesPersec","AvgDisksecPerRead","AvgDisksecPerRead_Base","AvgDisksecPerWrite","AvgDisksecPerWrite_Base"
+    # "0 C:","48022338671400","2243482","100493869056","545536974848","1916080","24967391","2276497873","1916080","443684017","24967391"
+    # "1","48022338671400","2243482","77974016","1964492288","26542","338689","206701234","26542","678389843","338689"
+    # "2","48022338671400","2243482","2061824","0","2116","0","30775398","2116","0","0"
+    # "_Total","48022338671400","2243482","100573904896","547501467136","1944738","25306080","2513974505","1944738","1122073860","25306080"
+
+
+# TRY to get new AI solution
+  sub print_if {
+	my ($text) = @_;
+    print $text if -f "${tmpdir}/print_hyperv_cluster_storage"; 	
+  } 
+    my $index = 1;
+	my %disk_config = ();
+    my @disk_wwns_ai = ();
+
+    my %uuid_disk_wwns = ();
+
+    while ( defined $$hyp_data_comp_act->{'MSFT_PhysicalDisk'}[$index] ) {
+	  my $hyp_line = $$hyp_data_comp_act->{'MSFT_PhysicalDisk'}[$index];
+      $index++;
+      print_if ("4651 \$hyp_line $hyp_line\n");
+      (my $DeviceId, my $FriendlyName, my $UniqueId) = split( ",", $hyp_line );
+	  my $ind = 1;
+	  my $dNumber = "";
+      while ( defined $$hyp_data_comp_act->{'MSFT_Disk'}[$ind] ) {
+        my $hypd_line = $$hyp_data_comp_act->{'MSFT_Disk'}[$ind];
+        $ind++;
+        print_if ("4658 \$hypd_line $hypd_line\n");
+        (my $UniqueIdd, $dNumber) = split( ",", $hypd_line );
+		print_if ("4660 \$UniqueIdd $UniqueIdd \$UniqueId $UniqueId\n");
+		if ($UniqueId eq $UniqueIdd) {
+          last; 
+		}
+		else {
+          $dNumber = "";
+		}
+	  }
+      next if ! $dNumber;
+	  $dNumber =~ s/\"//g;
+	  $ind = 1;
+      while ( defined $$hyp_data_comp_act->{'MSFT_Partition'}[$ind] ) {
+        my $hypd_line = $$hyp_data_comp_act->{'MSFT_Partition'}[$ind];
+        $ind++;
+        print_if ("4670 \$hypd_line $hypd_line\n");
+		$hypd_line =~ s/\"//g;
+        (my $DiskNumber, my $AccessPaths, my $PartitionNumber, my $DriveLetter) = split( ",", $hypd_line );
+		next if length ($AccessPaths) == 0;
+		print_if ("4673 \$DiskNumber $DiskNumber \$dNumber $dNumber\n");
+		if ($DiskNumber eq $dNumber) {
+          my $indv = 1;
+          while ( defined $$hyp_data_comp_act->{'Win32_Volume'}[$indv] ) {
+            my $hypd_line = $$hyp_data_comp_act->{'Win32_Volume'}[$indv];
+            $indv++;
+			print_if ("4678 \$hypd_line $hypd_line\n");
+			$hypd_line =~ s/\"//g;
+            (my $volName,my $volDriveType,my $volCapacity,my $volFreeSpace,my $volLabel,my $volDeviceID,my $volDriveLetter) = split( ",", $hypd_line );
+			my $volName_x = $volName;
+			$volName_x =~ s/\\+$//;
+			next if ((index($AccessPaths,"ClusterStorage") != -1) and (index($volName_x,"ClusterStorage") == -1));
+#                $_.DeviceID -in $partition.AccessPaths -or 
+#                $_.Name -in $partition.AccessPaths -or
+#                $_.Name.TrimEnd('\') -in $partition.AccessPaths
+            print_if ("4687 \$AccessPaths $AccessPaths \$volDeviceID $volDeviceID \$volName $volName \$volName_x $volName_x\n");
+            if ((index($AccessPaths, $volDeviceID) != -1) or (index($AccessPaths, $volName) != -1) or (index($AccessPaths, $volName_x) != -1)) {
+		      print "###############: $FriendlyName $UniqueId $dNumber $PartitionNumber $volName $volLabel $volDeviceID\n";		
+   
+              my $input_vm_uuid = "Local_Fixed_Disk_"."$volName_x";
+              my $uuid_disk = "$win_domain_uuid"."_$managedname"."_Local_Fixed_Disk_"."$volName_x";
+			  if (index($volName_x,"ClusterStorage") != -1) {
+                $input_vm_uuid = "Cluster_Storage_".(split("\\\\", $volName_x))[-1];
+				$volName_x =~ s/\\//g;
+				$uuid_disk = "$win_domain_uuid"."_$managedname"."_ClusterStorage_"."$volName_x";
+			  }
+
+              $UniqueId =~ s/\"//g;
+			  $FriendlyName =~ s/\"//g;
+    		  # architecture
+	  		  my %disk_arch = (
+				"item_id" => $uuid_disk,
+				"label" => $input_vm_uuid,
+				"hw_type" => "windows",
+				"subsystem" => "fixed_disk",
+				"wwns" => [$UniqueId],
+				"parents" => [$win_domain_uuid,"$win_domain_uuid"."_$managedname"]
+      		  );
+		      # print Dumper ("4725", \%disk_arch);
+			  $uuid_disk_wwns{$uuid_disk}{UniqueId} = $UniqueId;
+			  $uuid_disk_wwns{$uuid_disk}{FriendlyName} = $FriendlyName;
+			}
+		  } 
+        }
+	  }
+    }
+
+    my $ix = 0;
+	my %disk_letter_to_ID = ();
+	my %disk_conf = ();
+    my @disk_wwns = ();
+
+    while ( defined $$hyp_data_comp_act->{'Win32_LogicalDiskToPartition'}[$ix] ) {
+	  my $hyp_line = $$hyp_data_comp_act->{'Win32_LogicalDiskToPartition'}[$ix];
+      $ix++;
+      next if $hyp_line !~ "DeviceID";
+	   # print "4442 \$hyp_line $hyp_line\n";
+       #4442 $hyp_line "Win32_DiskPartition (DeviceID = "Disk #0, Partition #1")","Win32_LogicalDisk (DeviceID = "C:")",1789554349
+       #4442 $hyp_line "Win32_DiskPartition (DeviceID = "Disk #1, Partition #0")","Win32_LogicalDisk (DeviceID = "T:")",1789554349
+	   #4442 $hyp_line "\\DESKTOP-O79DK45\root\cimv2:Win32_DiskPartition.DeviceID="Disk #0, Partition #1"","\\DESKTOP-O79DK45\root\cimv2:Win32_LogicalDisk.DeviceID="C:"",1789557065
+      my @d_arr = split( ",", $hyp_line );
+	  # print Dumper \@d_arr;
+	  my $disk_letter = $d_arr[2];
+	  (undef,$disk_letter) = split( /=/, $disk_letter);
+	  $disk_letter =~ s/\"\)\"//;
+	  $disk_letter =~ s/\"//g;
+	  $disk_letter =~ s/\)//g;
+	  $disk_letter =~ s/ //g;
+	  # print "4450 \$disk_letter $disk_letter\n";
+	  my $disk_id = $d_arr[0];
+	  (undef,$disk_id) = split( /#/, $disk_id);
+	  # print "4453 \$disk_id $disk_id\n";
+	  $disk_letter_to_ID{$disk_letter} = $disk_id;
+	  my $ixx = -1;
+	  while ( defined $$hyp_data_comp_act->{'MSFT_PhysicalDisk'}[$ixx + 1] ) {
+        $ixx++;
+		next if $ixx == 0;
+		my $hyp_line = $$hyp_data_comp_act->{'MSFT_PhysicalDisk'}[$ixx];
+		$hyp_line =~ s/\"//g;
+		# print "4465 \$hyp_line $hyp_line\n";
+        # 4465 $hyp_line 1,TrueNAS iSCSI Disk,6589CFC000000C0C75CE7E5FB4E8370F,1789644067
+        # 4465 $hyp_line 0,MB1000GCWCV,5000C50066B54387,1789644067
+        my @d_arr = split( ",", $hyp_line );
+		if ($disk_id == $d_arr[0]) {
+          $disk_conf{$disk_letter}{FriendlyName} = $d_arr[1];
+          $disk_conf{$disk_letter}{UniqueId} = $d_arr[2];
+		  push @disk_wwns, $d_arr[2];
+		  # last;
+		}
+		else {
+          $disk_conf{$d_arr[0]}{FriendlyName} = $d_arr[1];
+          $disk_conf{$d_arr[0]}{UniqueId} = $d_arr[2];
+		  push @disk_wwns, $d_arr[2];
+		}
+	  }
+	}
+	# print Dumper ("4474", \%disk_conf);
+        # $VAR1 = '4474';
+        # $VAR2 = {
+        #   'C:' => {
+        #              'UniqueId' => '5000C50066B54387',
+        #              'FriendlyName' => 'MB1000GCWCV'
+        #            },
+        #   'T:' => {
+        #              'UniqueId' => '6589CFC000000C0C75CE7E5FB4E8370F',
+        #              'FriendlyName' => 'TrueNAS iSCSI Disk'
+        #            }
+        # };
+    # print Dumper ("4475", \%disk_letter_to_ID);
+    # $VAR2 = {
+    #       'T:' => '1',
+    #       'C:' => '0'
+    #     };
+
     my $class = 'Win32_LogicalDisk';
     my $i     = 0;
     print_hyperv_debug("3296 go for fixed disks\n") if $DEBUG == 2;
@@ -4394,6 +4833,7 @@ sub get_entity_perf {
 	%perf = ();
     my @win_disk_architecture = ();
     my %conf_disk = ();
+#    my @disk_wwns = ();
 
     while ( defined $$hyp_data_comp_act->{$class}[$i] ) {
       my $hyp_line = $$hyp_data_comp_act->{$class}[$i];
@@ -4401,6 +4841,7 @@ sub get_entity_perf {
 	  next if $hyp_line !~ "\"Local Fixed Disk\"" && $hyp_line !~ "\"Místní pevný disk\"" && $hyp_line !~ "\"Локальный несъемный диск\"" && $hyp_line !~ "\"Lokale Festplatte\"" && $hyp_line !~ "\"Disque monté local\"";
       print_hyperv_debug("3301 hyp2rrd.pl $hyp_line\n") if $DEBUG == 2;
       $hyp_line =~ s/\"//g;
+	  # "Local Fixed Disk","C:","26691719168","42423283712",1789554349
       my @disk_arr = split( /,/, $hyp_line );
       next if scalar @disk_arr < 5;    # sometimes can happen
       $update_string = "$first_update_time,$disk_arr[-3],$disk_arr[-2]";
@@ -4446,8 +4887,8 @@ sub get_entity_perf {
       }
       print_hyperv_debug("3331 $Timestamp_PerfTime,$Frequency_PerfTime,$DiskReadBytesPersec $DiskWriteBytesPerse $DiskReadsPersec $DiskWritesPersec $AvgDisksecPerRead $AvgDisksecPerReadB $AvgDisksecPerWrite $AvgDisksecPerWriteB\n") if $DEBUG == 2;
       $update_string .= ",$Timestamp_PerfTime,$Frequency_PerfTime,$DiskReadBytesPersec,$DiskWriteBytesPerse,$DiskReadsPersec,$DiskWritesPersec,$AvgDisksecPerRead,$AvgDisksecPerReadB,$AvgDisksecPerWrite,$AvgDisksecPerWriteB";
-      print_hyperv_debug("3332 load_data ($managedname_save,$host_save,$wrkdir,\$update_string,$type_sam,$act_time,$HMC,$IVM,$SDMC,$step,$DEBUG,\@lpar_trans,$last_file,$no_time,$SSH,$hmc_user,$input_vm_uuid,$entity_type,(F$server_count)); \$update_string $update_string\n") if $DEBUG == 2;
-      my $res_update = load_data( $managedname_save, $host_save, $wrkdir, \$update_string, $type_sam, $act_time, $HMC, $IVM, $SDMC, $step, $DEBUG, \@lpar_trans, $last_file, $no_time, $SSH, $hmc_user, $input_vm_uuid, $entity_type, "(F$server_count)" );
+      print_hyperv_debug("3332 load_data ($managedname_save,$host_save,$wrkdir,\$update_string,$log_proc,$act_time,$HMC,$IVM,$SDMC,$step,$DEBUG,\@lpar_trans,$last_file,$no_time,$SSH,$hmc_user,$input_vm_uuid,$entity_type,(F$server_count)); \$update_string $update_string\n") if $DEBUG == 2;
+      my $res_update = load_data( $managedname_save, $host_save, $wrkdir, \$update_string, $log_proc, $act_time, $HMC, $IVM, $SDMC, $step, $DEBUG, \@lpar_trans, $last_file, $no_time, $SSH, $hmc_user, $input_vm_uuid, $entity_type, "(F$server_count)" );
 
       # architecture
 	  my %disk_arch = (
@@ -4457,6 +4898,13 @@ sub get_entity_perf {
 				"subsystem" => "fixed_disk",
 				"parents" => [$win_domain_uuid,"$win_domain_uuid"."_$managedname"]
       );
+	  if (exists $disk_conf{$disk_arr[-4]}) {
+        $disk_arch{wwns} = [$disk_conf{$disk_arr[-4]}{UniqueId}];
+#		push @disk_wwns, $disk_conf{$disk_arr[-4]}{UniqueId};
+	  }
+	  # print Dumper ("4760", @disk_arr);
+	  # print Dumper ("4761", \%disk_arch);
+
 	  push(@win_disk_architecture, \%disk_arch);
       my %disk_perf = ();
       if ($Timestamp_PerfTime && ($Timestamp_PerfTime ne "U") && $Frequency_PerfTime && ($Frequency_PerfTime ne "U")) {
@@ -4486,12 +4934,41 @@ sub get_entity_perf {
             'UsedSpace'   => $disk_arr[-2] - $disk_arr[-3],
             'FreeSpace'   => $disk_arr[-3],
         };
+	    if (exists $disk_conf{$disk_arr[-4]}) {
+		  my $UniqueId_clean = $disk_conf{$disk_arr[-4]}{'UniqueId'};
+		  $UniqueId_clean =~ s/\"//g;
+          $conf_disk{$uuid_disk}{'wwns'} = $UniqueId_clean;
+          $conf_disk{$uuid_disk}{'FriendlyName'} = $disk_conf{$disk_arr[-4]}{'FriendlyName'};
+	    }
 	  }
 	  $perf{'windows'}{'fixed_disk'}{$uuid_disk}{$first_update_time} = (\%disk_perf) if %disk_perf;
     }
 
     # print Dumper ("4039",\@win_disk_architecture);
     # print Dumper \%perf;
+    # print Dumper ("4628", @win_arch_arr);
+    # print Dumper ("4629", @all_server_arch);
+    # print Dumper ("4632 disk wwns", @disk_wwns);
+    if (@disk_wwns) {
+      foreach (@all_server_arch) {
+        #print "4637 item_id look for $win_domain_uuid _ $managedname\n";
+		if ($_->{item_id} eq "$win_domain_uuid"."_$managedname") {
+          #print "4639 add @disk_wwns to ".$_->{item_id}."\n";
+		  $_->{wwns} = [@disk_wwns];
+	      last;
+	    }
+	  }
+      foreach (@win_arch_arr) {
+        # print "4643 item_id look for $win_domain_uuid _ $managedname\n";
+		if ($_->{item_id} eq "$win_domain_uuid"."_$managedname") {
+          # print "4645 add @disk_wwns to ".$_->{item_id}."\n";
+		  $_->{wwns} = [@disk_wwns];
+	      last;
+	    }
+	  }
+	}
+    # print Dumper ("4651", @all_server_arch);
+    # print Dumper ("4652", @win_arch_arr);
 
     #save architecture
     if (@win_disk_architecture) {
@@ -4808,8 +5285,8 @@ sub get_entity_perf {
       print "4310 $DiskReadBytesPersec $DiskWriteBytesPerse $DiskReadsPersec $DiskWritesPersec $AvgDisksecPerRead $AvgDisksecPerReadB $AvgDisksecPerWrite $AvgDisksecPerWriteB\n"               if $csv_number eq "18";
       print_hyperv_debug("4311 $DiskReadBytesPersec $DiskWriteBytesPerse $DiskReadsPersec $DiskWritesPersec $AvgDisksecPerRead $AvgDisksecPerReadB $AvgDisksecPerWrite $AvgDisksecPerWriteB\n") if $DEBUG == 2;
       $update_string .= ",$Timestamp_PerfTime,$Frequency_PerfTime,$DiskReadBytesPersec,$DiskWriteBytesPerse,$DiskReadsPersec,$DiskWritesPersec,$AvgDisksecPerRead,$AvgDisksecPerReadB,$AvgDisksecPerWrite,$AvgDisksecPerWriteB";
-      print_hyperv_debug("4313 load_data ($managedname_save,$host_save,$wrkdir,\$update_string,$type_sam,$act_time,$HMC,$IVM,$SDMC,$step,$DEBUG,\@lpar_trans,$last_file,$no_time,$SSH,$hmc_user,$input_vm_uuid,$entity_type,(F$server_count));$update_string\n") if $DEBUG == 2;
-      my $res_update = load_data( $managedname_save, $host_save, $wrkdir, \$update_string, $type_sam, $act_time, $HMC, $IVM, $SDMC, $step, $DEBUG, \@lpar_trans, $last_file, $no_time, $SSH, $hmc_user, $input_vm_uuid, $entity_type, "(F$server_count)" );
+      print_hyperv_debug("4313 load_data ($managedname_save,$host_save,$wrkdir,\$update_string,$log_proc,$act_time,$HMC,$IVM,$SDMC,$step,$DEBUG,\@lpar_trans,$last_file,$no_time,$SSH,$hmc_user,$input_vm_uuid,$entity_type,(F$server_count));$update_string\n") if $DEBUG == 2;
+      my $res_update = load_data( $managedname_save, $host_save, $wrkdir, \$update_string, $log_proc, $act_time, $HMC, $IVM, $SDMC, $step, $DEBUG, \@lpar_trans, $last_file, $no_time, $SSH, $hmc_user, $input_vm_uuid, $entity_type, "(F$server_count)" );
 
       # architecture
 	  my %disk_arch = (
@@ -4819,6 +5296,12 @@ sub get_entity_perf {
 				"subsystem" => "fixed_disk",
 				"parents" => [$win_domain_uuid,"$win_domain_uuid"."_$managedname"]
       );
+# 'item_id' => 'domain_ad.xorux.com_HVNODE01_ClusterStorage_C:ClusterStorageVolume2',
+# 'label' => 'Cluster_Storage_Volume2',
+      if (exists $uuid_disk_wwns{$uuid_disk}) {
+        $disk_arch{wwns} = [$uuid_disk_wwns{$uuid_disk}{UniqueId}];
+	  }
+	  # print Dumper ("5268", \%disk_arch);
 	  push(@win_disk_architecture, \%disk_arch);
       my %disk_perf = ();
 	  # print "4417 \$Timestamp_PerfTime ,$Timestamp_PerfTime,\n";
@@ -4847,6 +5330,10 @@ sub get_entity_perf {
             'UsedSpace'   => $disk_arr[$name_hash{$capacity}] - $disk_arr[$name_hash{$freespace}],
             'FreeSpace'   => $disk_arr[$name_hash{$freespace}],
         };
+        if (exists $uuid_disk_wwns{$uuid_disk}) {
+		  $conf_disk{$uuid_disk}{'wwns'} = ($uuid_disk_wwns{$uuid_disk}{UniqueId});
+		  $conf_disk{$uuid_disk}{'FriendlyName'} = $uuid_disk_wwns{$uuid_disk}{FriendlyName};
+	    }
 	  }
 	  $perf{'windows'}{'fixed_disk'}{$uuid_disk}{$first_update_time} = (\%disk_perf) if %disk_perf;
     }
@@ -5608,16 +6095,17 @@ sub load_data {    # from HyperV
   my ( $managedname, $host, $wrkdir, $input, $type_sam, $act_time, $job_name_pointer, $IVM, $SDMC, $step, $DEBUG, $trans_tmp, $last_file, $no_time, $SSH, $hmc_user, $lpar_uuid, $entity_type, $frk ) = @_;
   # print "4721 $managedname, $host, $wrkdir, $input, $type_sam, $act_time, $job_name_pointer, $IVM, $SDMC, $step, $DEBUG, $trans_tmp, $last_file, $no_time, $SSH, $hmc_user, $lpar_uuid, $entity_type, $frk, ,$$input,\n";
   if (-f "$wrkdir/$managedname/standalone") {
-    # print "4722 $managedname is standalone\n";
     # $cmd .= " CDEF:cpuutiltot=1,cpu_perc,cpu_time,/,-,$max_cpu_cores,*";    # to be in cores
 	# 4680 DESKTOP-O79DK45, , /home/xormon/nextgen/server-nest/microservices/linux/data/windows/domain_WORKGROUP, SCALAR(0x5595acb5ff08), 4, domain_WORKGROUP, 1, 0, 0, , 1, ARRAY(0x5595ac967ca0), , 0, , , pool, HostSystem, (F0), ,1702623922,257968750,3050186339,10000000,8284901376,2428,U,226009088,9728,87421952,5358,908,585383424,2819,3157188,344689,3501877,19727.9605263158,23700.9868421053,1,
 	if ($entity_type eq "HostSystem" and $lpar_uuid eq "pool") {
+	  print "6093 $managedname is standalone\n";
 	  $$input =~ s/U//g;
 	  my ($line_time,$cpu_perc,$cpu_time,$host_hz,$memory_total,$avail_m_bytes,$memory_available,$cache_bytes,$used_bytes,$disk_bytes_persec,$disk_read_bytes_persec,$disk_reads_persec,$disk_tranfers_persec,$disk_write_bytes_persec,$disk_writes_persec,$bytes_received_persec,$bytes_sent_persec,$bytes_total_persec,$pages_input_persec,$pages_output_persec,$vmCPU,$ProcessorQueueLength,$processes,$threads,$SystemCallsPersec) = split ",",$$input;
 	  my $cpu_util = 0;
 	  my $cpu_util_perc = 0;
 	  my $cpu_util = (1 - ($cpu_perc / $cpu_time)) * $type_sam if (defined $cpu_time && $cpu_time != 0);
 	  my $cpu_util_perc = (1 - ($cpu_perc / $cpu_time)) * 100 if (defined $cpu_time && $cpu_time != 0); # $cmd .= " CDEF:CPU_usage_Proc=1,PercentTotalRunTime,Timestamp_PerfTime,/,-,100,*";
+	  print "6099 \$cpu_perc $cpu_perc \$cpu_time $cpu_time \$type_sam $type_sam \$cpu_util $cpu_util \$cpu_util_perc $cpu_util_perc\n";
 	  #if ($line_rest =~ /,1$/) {
       #  $line_rest =~ s/,1$/,$type_sam/;
 	  #}
@@ -5655,6 +6143,13 @@ sub load_data {    # from HyperV
       %perf = ();
       $perf{'windows'}{'server'}{$uuid}{$line_time} = (\%windows_data);
 	  # print Dumper ("5377",\%perf);
+	  #
+      $perf_of_nodes {$uuid}{cpu_usage} = $cpu_util;
+      $perf_of_nodes {$uuid}{used_bytes} = $used_bytes;
+      $perf_of_nodes {$uuid}{cache_bytes} = $cache_bytes;
+      $perf_of_nodes {$uuid}{avail_m_bytes} = $avail_m_bytes;
+      $perf_of_nodes {$uuid}{vCPU} = $type_sam;
+      $perf_of_nodes {$uuid}{memory_total} = $memory_total; 
 
 	  #save architecture
       if (@win_arch_arr) {
@@ -5704,8 +6199,8 @@ sub load_data {    # from HyperV
   else {
     # 4721 DC, , /home/xormon/nextgen/server-nest/microservices/linux/data/windows/domain_ad.xorux.com, SCALAR(0x55f58f98c810), 2, domain_ad.xorux.com, 1, 0, 0, , 1, ARRAY(0x55f58f6e4db8), , 0, , , pool, HostSystem, (F0), ,1704443149,1507896205,517427827,2243468,8589398016,5276090368,U,139804672,3173502976,1342177280,9909.7852922858,0.221126236413257,1.95,75519.9341080355,5.6365511242595,11356.8359375,5116.7099609375,16868911,7680,0,2,0,103,1321,4867601,
     # 4721 DC, , /home/xormon/nextgen/server-nest/microservices/linux/data/windows/domain_ad.xorux.com, SCALAR(0x55f58f98c810), m, Fri Jan  5 10:45:35 2024, 1, 0, 0, , 1, ARRAY(0x55f58f6e4db8), , 0, , , Local_Fixed_Disk_C:, HostSystem, (F0), ,1704443149,19366289408,42423283712,517646027,2243468,2285568,17622528,51,1303,212149,51,7953693,1303,
-    # print "4970 $managedname is NOT standalone\n";
 	if ($entity_type eq "HostSystem" and $lpar_uuid eq "pool") {
+	  print "6194 $managedname is NOT standalone\n";
 	  $$input =~ s/U//g;
 	  my ($line_time,$cpu_perc,$cpu_time,$host_hz,$memory_total,$avail_m_bytes,$memory_available,$cache_bytes,$used_bytes,$disk_bytes_persec,$disk_read_bytes_persec,$disk_reads_persec,$disk_tranfers_persec,$disk_write_bytes_persec,$disk_writes_persec,$bytes_received_persec,$bytes_sent_persec,$bytes_total_persec,$pages_input_persec,$pages_output_persec,$vmCPU,$ProcessorQueueLength,$processes,$threads,$SystemCallsPersec) = split ",",$$input;
 
@@ -5750,7 +6245,7 @@ sub load_data {    # from HyperV
 	  my %windows_data = (%cpu);
 	  %perf = ();
 	  $perf{'windows'}{'server'}{$uuid}{$line_time} = (\%windows_data);
-	  # print Dumper ("5012",\%perf);
+	   print Dumper ("5012",\%perf);
       $perf_of_nodes {$uuid}{cpu_usage} = $cpu_util;
       $perf_of_nodes {$uuid}{used_bytes} = $used_bytes;
       $perf_of_nodes {$uuid}{cache_bytes} = $cache_bytes;
@@ -6109,5 +6604,228 @@ sub uuid_big_endian_format {
   }
   return join( '-', @uuid_parts );
 }
+
+sub prepare_vm_topo_and_capacity {
+
+ binmode(STDOUT, ":utf8");
+
+# Name of your input data text file
+#my $input_file = "hyperv_data.txt";
+my $input_file = $first_sorted_file;
+
+my $current_class = "";
+my @headers = ();
+
+my @volumes = ();
+my @partitions = ();
+my @disks = ();
+my @vm_disks = ();
+my %vm_map = ();
+my %all_vm_names = ();
+
+# 1. Read and parse the input file line by line
+open(my $fh, '<:encoding(utf-8)', $input_file) or die "Cannot open file $input_file: $!";
+while (my $line = <$fh>) {
+    chomp($line);
+    $line =~ s/\r//g; # Remove Windows carriage returns
+    next if $line =~ /^\s*$/; # Skip empty lines
+
+    # Detect a new CIM class section (e.g., CLASS: Win32_Volume)
+    if ($line =~ /^CLASS:\s*(\w+)/) {
+        $current_class = $1;
+        @headers = (); # Reset headers for the new class section
+        next;
+    }
+
+    # Simple and robust splitting by commas
+    # Keeps empty fields even at the end of the line (thanks to the -1 parameter)
+    my @fields = split(/,/, $line, -1);
+    
+    # Clean up each field from quotes and leading/trailing whitespace
+    foreach my $val (@fields) {
+        $val =~ s/^"|"$//g;     # Remove wrapping quotes
+        $val =~ s/^\s+|\s+$//g; # Trim whitespace
+        $val =~ s/\\\\/\\/g;    # Fix escaped Windows backslashes (convert \\ to \)
+    }
+
+    # If headers for the current class are not populated yet, this line contains the column headers
+    if (!@headers) {
+        @headers = map { lc($_) } @fields; # Store headers in lowercase for consistency
+        next;
+    }
+
+    # Map the parsed fields into a hash based on column headers
+    my %row_data;
+    for (my $i = 0; $i < scalar(@headers); $i++) {
+        my $h = $headers[$i];
+        $row_data{$h} = $fields[$i] // "";
+    }
+
+    # Store row data into the appropriate data structure based on the current class
+    if ($current_class eq 'Win32_Volume') {
+        push @volumes, \%row_data;
+    }
+    elsif ($current_class eq 'MSFT_Partition') {
+        my $paths_str = $row_data{accesspaths} // "";
+        my @paths = split(/\s+/, $paths_str);
+        $row_data{AccessPathsList} = \@paths;
+        push @partitions, \%row_data;
+    }
+    elsif ($current_class eq 'MSFT_Disk') {
+        push @disks, \%row_data;
+    }
+    elsif ($current_class eq 'Msvm_StorageAllocationSettingData') {
+        my $sub_type = $row_data{resourcesubtype} // "";
+        if ($sub_type =~ /Virtual Hard Disk|Physical Disk Drive/) {
+            push @vm_disks, \%row_data;
+        }
+    }
+    elsif ($current_class eq 'Msvm_ComputerSystem') {
+        my $caption = $row_data{caption} // "";
+        if ($caption eq "Virtual Machine" && $row_data{name} && $row_data{elementname}) {
+            $vm_map{$row_data{name}} = $row_data{elementname};
+        }
+    }
+}
+close($fh);
+
+# print Dumper (@volumes, @partitions, @disks, @vm_disks, %vm_map);
+
+# 2. Generate a clean and readable text output table
+print   "-------------------------------------------------------------------------------------------------------------------------------------------------------\n";
+printf  "%-15s | %-9s | %-32s | %-12s | %-10s | %-10s | %-32s | %-50s\n", 
+        "VM Name", "Disk Type", "Volume Path", "Volume Label", "Total [GB]", "Free [GB]", "Physical Disk UniqueId", "VM_GUID";
+print   "-------------------------------------------------------------------------------------------------------------------------------------------------------\n";
+
+my $guid = "";
+
+foreach my $vm_disk (@vm_disks) {
+    # Extract the VM Name using the GUID from the InstanceId
+    my $vm_name = "Unknown VM";
+    my $instance_id = $vm_disk->{instanceid} // "";
+    
+    if ($instance_id =~ /Microsoft:([^\\\s]+)/) {
+        $guid = $1;
+        $guid =~ s/\\.*$//; # Remove definition paths if present in the ID
+        $vm_name = $vm_map{$guid} // "Unknown VM";
+    }
+    if (exists $all_vm_names{$vm_name} ) {
+      next; # probably from cluster control node
+    }
+    else {
+      $all_vm_names{$vm_name} = 1;
+    }
+
+    my $host_resource = $vm_disk->{hostresource} // "";
+    next if !$host_resource;
+
+    my $sub_type      = $vm_disk->{resourcesubtype} // "";
+    my $typ_disku     = ($sub_type =~ /Virtual Hard Disk/) ? "VHDX" : "Pass-Through";
+    my $volume_cesta  = "N/A";
+    my $volume_label  = "N/A";
+    my $volume_total  = "N/A";
+    my $volume_free   = "N/A";
+    my $disk_unique_id = "N/A";
+
+    # SCENARIO A: Classic VHD / VHDX file
+    if ($typ_disku eq "VHDX") {
+        my @matched_volumes;
+        foreach my $vol (@volumes) {
+            next if !$vol->{name};
+            
+            # Case-insensitive comparison without trailing backslashes to ensure a 100% match
+            my $norm_host_res = lc($host_resource);
+            my $norm_vol_name = lc($vol->{name});
+            $norm_vol_name =~ s/\\+$//; 
+            
+            if (index($norm_host_res, $norm_vol_name) == 0) {
+                push @matched_volumes, $vol;
+            }
+        }
+
+        # Sort the matched volumes by name length descending (prioritizes Volume2 over C:\)
+        @matched_volumes = sort { length($b->{name}) <=> length($a->{name}) } @matched_volumes;
+        
+        # FIX: Correctly access the first element of the array using scalar syntax
+        my $matching_volume = $matched_volumes[0]; 
+
+        if ($matching_volume) {
+            $volume_cesta = $matching_volume->{name}  // "N/A";
+            $volume_label = $matching_volume->{label} // "N/A";
+            if ($volume_label eq "") { $volume_label = "-"; }
+
+            # Capacity calculations (convert bytes to gigabytes)
+            if (($matching_volume->{capacity} // "") =~ /^\d+$/) {
+                $volume_total = sprintf("%.1f", $matching_volume->{capacity} / 1024 / 1024 / 1024);
+            }
+            if (($matching_volume->{freespace} // "") =~ /^\d+$/) {
+                $volume_free  = sprintf("%.1f", $matching_volume->{freespace} / 1024 / 1024 / 1024);
+            }
+
+            # Step 2 & 3: Find the disk number via MSFT_Partition and map it to UniqueId from MSFT_Disk
+            my $drive_letter = "";
+            if (($matching_volume->{driveletter} // '') =~ /^([A-Z]):?$/) {
+                $drive_letter = $1;
+            }
+
+            my $matching_partition;
+            foreach my $part (@partitions) {
+                if ($drive_letter && ($part->{driveletter} // '') eq $drive_letter) {
+                    $matching_partition = $part;
+                    last;
+                }
+                # For CSV (Cluster Shared Volumes), look up inside the AccessPathsList array
+                if ($part->{AccessPathsList}) {
+                    foreach my $p (@{$part->{AccessPathsList}}) {
+                        my $norm_p = lc($p); $norm_p =~ s/\\+$//;
+                        my $norm_vc = lc($volume_cesta); $norm_vc =~ s/\\+$//;
+                        if ($norm_p eq $norm_vc && $norm_p ne "") {
+                            $matching_partition = $part;
+                            last;
+                        }
+                    }
+                }
+            }
+
+            if ($matching_partition && defined $matching_partition->{disknumber}) {
+                foreach my $disk (@disks) {
+                    if (defined $disk->{number} && $disk->{number} == $matching_partition->{disknumber}) {
+                        $disk_unique_id = $disk->{uniqueid} // "N/A";
+                        last;
+                    }
+                }
+            }
+        }
+    }
+    # SCENARIO B: Pass-Through physical disk drive
+    elsif ($typ_disku eq "Pass-Through") {
+        if ($host_resource =~ /PhysicalDrive(\d+)/) {
+            my $disk_number = $1;
+            $volume_cesta = "Direct Access (No Volume)";
+            foreach my $disk (@disks) {
+                if (defined $disk->{number} && $disk->{number} == $disk_number) {
+                    $disk_unique_id = $disk->{uniqueid} // "N/A";
+                    last;
+                }
+            }
+        }
+    }
+
+    # Print out the formatted line item for the current disk
+    printf  "%-15s | %-9s | %-32s | %-12s | %-11s | %-10s | %-32s | %-50s\n", 
+            $vm_name, $typ_disku, $volume_cesta, $volume_label, $volume_total, $volume_free, $disk_unique_id, $guid;
+
+    $vm_topo_and_capacity{$guid}{disk_unique_id} = $disk_unique_id;
+    $vm_topo_and_capacity{$guid}{volume_total} = $volume_total * 1024 * 1024 * 1024;
+    $vm_topo_and_capacity{$guid}{volume_free} = $volume_free * 1024 * 1024 * 1024;
+    $vm_topo_and_capacity{$guid}{volume_used} = $vm_topo_and_capacity{$guid}{volume_total} - $vm_topo_and_capacity{$guid}{volume_free};
+    $vm_topo_and_capacity{$guid}{volume_percent} = ($vm_topo_and_capacity{$guid}{volume_total} - $vm_topo_and_capacity{$guid}{volume_free}) / $vm_topo_and_capacity{$guid}{volume_total} * 100;
+
+}
+print "-------------------------------------------------------------------------------------------------------------------------------------------------------\n";
+
+return;
+
+} ## end sub prepare_vm_topo_and_capacity
 
 1;

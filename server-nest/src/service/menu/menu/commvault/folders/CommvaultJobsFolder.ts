@@ -1,6 +1,6 @@
 import { CommvaultFolder } from '../base/CommvaultFolder';
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
-import { MenuFolder, MenuLink, MenuItem } from '@xormon/common/menuResponse.dto';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
+import { MenuFolder, MenuLink, MenuItem } from '@dto/menuResponse.dto';
 import { jobsCategories } from '../config/menu.config.v2';
 
 const HWTYPE = HwTypeKey.COMMVAULT || 'commvault';
@@ -16,7 +16,7 @@ export class CommvaultJobsFolder extends CommvaultFolder {
 
     if (!this.itemId) {
       return menuItems;
-    } 
+    }
 
     // 1. Add "Totals" page (aggregated for all job types)
     menuItems.push(

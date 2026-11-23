@@ -1,0 +1,5256 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:xormon:pyxbot:agent:schema:tools",
+  "title": "The agent tool signatures - inputs the model may send, outputs the loop receives",
+  "description": "Every tool takes refs for identity (o_, s_, r_, m_/p_), never raw ids or metric keys. Every tool returns the ToolAnswer envelope (urn:...:tool-envelope) with its own extras. Paging, the 24 000 byte bound, the meaning of an empty answer, the calendar period and the check of the query (valid platform x kind, kinds a relation can have, explicit period, order and count mode, platform families) are laws of the tool layer, not of a description. The loop hands every tool the user's sentence internally (not a model argument) so a tool can check a calendar word against the period sent and a narrowing word against the candidates. x-claims lists the claim kinds whose R-SOURCE check accepts this tool's results (absence wherever a result of the tool can carry an empty statement, since a count of zero and an absence are the same checks); x-stage says when the tool is built (P1, S1, S2, after-S2). x-area and x-summary are for a person: the area a tool is listed under and one sentence of what it does (the list of tools an MCP client is offered carries them as area and summary); the model never reads them. Every model call uses tool_choice = required. The turn ends through compose_answer or programmatically after a complete aggregate_objects batch.",
+  "$defs": {
+    "ScopeArg": {
+      "type": "object",
+      "description": "A whole kind, optionally narrowed by platform or platforms (not both), class or container; no platform = every platform that records the kind, in ONE call.",
+      "properties": {
+        "class": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ClassKey"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The platform decides the class: with a platform it may be left out, and another class is read as the platform's."
+        },
+        "platform": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PlatformKey"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "platforms": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PlatformKey"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/KindKey"
+        },
+        "container_ref": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Only objects under this object (cluster, host, switch)."
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "SubjectArg": {
+      "description": "Exactly one way to name the set.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "object_ref": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+            }
+          },
+          "required": [
+            "object_ref"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "object_refs": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 50,
+              "items": {
+                "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+              }
+            }
+          },
+          "required": [
+            "object_refs"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "selection_ref": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/SelectionRefId"
+            }
+          },
+          "required": [
+            "selection_ref"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "scope": {
+              "$ref": "#/$defs/ScopeArg"
+            }
+          },
+          "required": [
+            "scope"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "AreaScopeArg": {
+      "type": "object",
+      "description": "A scope whose kind may be left out: a class or platform alone = every device of that area.",
+      "properties": {
+        "class": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ClassKey"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The platform decides the class: with a platform it may be left out, and another class is read as the platform's."
+        },
+        "platform": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PlatformKey"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "platforms": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PlatformKey"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/KindKey"
+        },
+        "container_ref": {
+          "anyOf": [
+            {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Only objects under this object (cluster, host, switch)."
+        }
+      },
+      "minProperties": 1,
+      "additionalProperties": false
+    },
+    "AreaSubjectArg": {
+      "description": "Exactly one way to name the set.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "object_ref": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+            }
+          },
+          "required": [
+            "object_ref"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "object_refs": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 50,
+              "items": {
+                "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+              }
+            }
+          },
+          "required": [
+            "object_refs"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "selection_ref": {
+              "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/SelectionRefId"
+            }
+          },
+          "required": [
+            "selection_ref"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "scope": {
+              "$ref": "#/$defs/AreaScopeArg"
+            }
+          },
+          "required": [
+            "scope"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Condition": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "op": {
+          "enum": [
+            "eq",
+            "neq",
+            "contains",
+            "gt",
+            "ge",
+            "lt",
+            "le",
+            "in",
+            "older_than",
+            "newer_than"
+          ]
+        },
+        "value": {},
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "axis": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "key",
+        "op",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "MetricFilter": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "enum": [
+            "gt",
+            "ge",
+            "lt",
+            "le",
+            "eq"
+          ]
+        },
+        "value": {
+          "type": "number"
+        },
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sample": {
+          "enum": [
+            "any",
+            "every"
+          ],
+          "description": "Only when the person speaks of single points in time: 'ever', 'at any time' = any; 'always', 'throughout' = every. Left out, the threshold tests the window's statistic (values)."
+        },
+        "any_sample": {
+          "type": "boolean",
+          "description": "Deprecated: send sample (true = any, false = every)."
+        }
+      },
+      "required": [
+        "op",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "Ordering": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "enum": [
+            "value",
+            "change",
+            "change_percent",
+            "change_per_day"
+          ],
+          "description": "change*: between the two periods"
+        },
+        "direction": {
+          "enum": [
+            "asc",
+            "desc"
+          ],
+          "description": "With no direction said ('sort by X'): desc, highest first."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "direction",
+        "limit"
+      ],
+      "additionalProperties": false
+    },
+    "ForecastOrdering": {
+      "type": "object",
+      "properties": {
+        "direction": {
+          "enum": [
+            "asc",
+            "desc"
+          ]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "direction",
+        "limit"
+      ],
+      "additionalProperties": false
+    },
+    "Paging": {
+      "type": "object",
+      "properties": {
+        "offset": {
+          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+        },
+        "page_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "additionalProperties": false
+    },
+    "Carried": {
+      "type": "boolean",
+      "description": "true when this read keeps the last answer's measure for a sentence that returns to it ('and last week?', 'as a table', 'for host X'); the answer says it was assumed."
+    },
+    "OutputUnit": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 32,
+      "description": "The unit the person asks the numbers in, sent only when the sentence names one: as written (MB, MiB, Mbps, kW) or XorMon's abbreviation of a word (petabytes -> PB). Checked against the sentence; tables and sentences are converted, graphs and distributions keep XorMon's scale, a unit of another family (% in MB) is refused."
+    },
+    "TableKey": {
+      "description": "column_N or derived_N"
+    },
+    "TableDerived": {
+      "type": "array",
+      "description": "Kept as derived_N in order; a, b: column_N or derived_N, b also a number",
+      "items": {
+        "properties": {
+          "op": {
+            "enum": [
+              "ratio",
+              "difference",
+              "percent_of",
+              "sum"
+            ]
+          },
+          "a": {},
+          "b": {}
+        }
+      }
+    },
+    "TableFilter": {
+      "type": "array",
+      "items": {
+        "properties": {
+          "column": {
+            "$ref": "#/$defs/TableKey"
+          },
+          "op": {
+            "enum": [
+              "gt",
+              "ge",
+              "lt",
+              "le",
+              "eq",
+              "ne",
+              "neq"
+            ]
+          },
+          "value": {}
+        }
+      }
+    },
+    "TableOrder": {
+      "type": "object",
+      "properties": {
+        "column": {
+          "$ref": "#/$defs/TableKey"
+        },
+        "direction": {
+          "enum": [
+            "asc",
+            "desc"
+          ]
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "column",
+        "direction",
+        "limit"
+      ]
+    },
+    "Asked": {
+      "anyOf": [
+        {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "properties": {
+              "form": {
+                "enum": [
+                  "contents",
+                  "which",
+                  "compare",
+                  "yes_no",
+                  "forecast",
+                  "course",
+                  "state",
+                  "priority",
+                  "total",
+                  "count",
+                  "value",
+                  "other"
+                ]
+              },
+              "about": {
+                "type": "array",
+                "maxItems": 10,
+                "items": {
+                  "type": "string"
+                },
+                "description": "The o_/s_ refs of the named objects or held set the part is about; [] for a whole kind or platform (those live in scope), never a kind or platform name."
+              },
+              "quantity": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "evidence": {
+                "enum": [
+                  "inventory",
+                  "metric",
+                  "property",
+                  "health",
+                  "rule_events",
+                  "rule_config",
+                  "logs",
+                  "device_events",
+                  "config_changes",
+                  "events",
+                  null
+                ],
+                "description": "The source required by this request: inventory for counts of actual objects; metric for measured samples; property for current stored configuration values; health for NG status; rule_events for current or historical NG alert activity; rule_config for configured NG alert groups/rules and their coverage limits; logs for OS-agent log lines; device_events for a device's own events and alerts; events for rule_events, device_events or logs when whose is not said; config_changes for recorded changes. Choose from the person's request, never from a substitute source already read. Null for a quantity that could be stored either as a metric or a property, or when the request does not specify a source."
+              },
+              "in_state": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The requested operational state in English, such as running or powered off. Null when not asked."
+              }
+            },
+            "required": [
+              "form",
+              "about"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What this message asks, restated, never a fact and never what an earlier message asked: one item per thing asked. form: contents (what X holds), which (which ones), compare (every side), yes_no, forecast (when it fills), course (over time, a chart), state (what is wrong with X, what X is doing), priority (what needs attention first; top N or most by a measure is which), total (how many cores in all), count (how many objects), value (of one measure), other; quantity: of what, in English ('CPU cores'). The composer checks the drafts give each one."
+    },
+    "QuestionCard": {
+      "type": "object",
+      "description": "The question card of one turn: the person's question restated before anything is read, in their own words (only obvious typos fixed), never what a tool said; NG's names are not needed. The answer is checked against it.",
+      "properties": {
+        "form": {
+          "enum": [
+            "list",
+            "count",
+            "value",
+            "ranking",
+            "compare",
+            "trend",
+            "forecast",
+            "filter",
+            "group",
+            "state",
+            "history",
+            "explain",
+            "outside"
+          ],
+          "description": "list: which objects; count: how many; value: a number or state of named objects; ranking: top/bottom N, most/least, sorted (with order); compare: two objects or two periods side by side; trend: how a value developed; forecast: when it fills or runs out; filter: which pass a condition (with filter); group: per X (with group_by); state: health, status or alerts now; history: what happened over time; explain: how to or what is, from the manual; outside: not about monitored data."
+        },
+        "subject": {
+          "type": "object",
+          "properties": {
+            "kind_words": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 120,
+              "description": "The person's words for the objects ('ESXi hosts')."
+            },
+            "platform_words": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 120,
+              "description": "Product or vendor words ('NetApp')."
+            },
+            "class_words": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 120,
+              "description": "Area words ('storage', 'backup')."
+            },
+            "names": {
+              "type": "array",
+              "maxItems": 20,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "description": "Object names said literally."
+            },
+            "relation": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "anchor": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "as": {
+                  "enum": [
+                    "under",
+                    "on",
+                    "uses",
+                    "connected",
+                    "member_of"
+                  ]
+                }
+              },
+              "required": [
+                "anchor",
+                "as"
+              ],
+              "additionalProperties": false,
+              "description": "What the objects are related to: 'VMs on datastore X' is anchor X, as on."
+            },
+            "previous": {
+              "type": "boolean",
+              "description": "The turn points at the objects of an earlier answer ('them', 'those')."
+            }
+          },
+          "additionalProperties": false
+        },
+        "measures": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z]$"
+              },
+              "words": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              }
+            },
+            "required": [
+              "id",
+              "words"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Each quantity or property the person names, in their words, with the id a, b, c ...; a percent or ratio of two quantities has both as measures."
+        },
+        "statistic": {
+          "enum": [
+            "avg",
+            "max",
+            "min",
+            "last",
+            "sum",
+            "count",
+            null
+          ],
+          "description": "average, peak, lowest, current, total or count over the window."
+        },
+        "window": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "words": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 120
+            },
+            "hours": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 60
+            },
+            "days": {
+              "enum": [
+                "weekdays",
+                "weekend",
+                null
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "description": "The period words ('last week', 'since monday'; null for now or the current value), the hours of each day, the days."
+        },
+        "compare_window": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "words": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          "required": [
+            "words"
+          ],
+          "additionalProperties": false,
+          "description": "The second period of a comparison."
+        },
+        "derived": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "op": {
+              "enum": [
+                "percent_of",
+                "ratio",
+                "difference",
+                "sum",
+                "growth",
+                "per_day"
+              ]
+            },
+            "a": {
+              "type": "string"
+            },
+            "b": {
+              "type": [
+                "string",
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "op",
+            "a"
+          ],
+          "additionalProperties": false,
+          "description": "A value computed from measures ('free as a percent of total', 'growth since monday'): a and b are measure ids, b also a number."
+        },
+        "filter": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "properties": {
+              "on": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "description": "A measure id, derived, or a state or property word."
+              },
+              "op": {
+                "enum": [
+                  "gt",
+                  "ge",
+                  "lt",
+                  "le",
+                  "eq",
+                  "ne",
+                  "older_than",
+                  "newer_than"
+                ]
+              },
+              "value": {
+                "type": [
+                  "number",
+                  "string",
+                  "boolean"
+                ]
+              },
+              "unit": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 30
+              }
+            },
+            "required": [
+              "on",
+              "op",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The conditions the objects must pass."
+        },
+        "group_by": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 120,
+          "description": "What to group by, in the person's words."
+        },
+        "order": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "by": {
+              "type": "string",
+              "description": "A measure id, or derived."
+            },
+            "direction": {
+              "enum": [
+                "desc",
+                "asc"
+              ]
+            },
+            "limit": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          "required": [
+            "by",
+            "direction"
+          ],
+          "additionalProperties": false,
+          "description": "The order of a ranking: by what, which way, and how many (top N)."
+        },
+        "unclear": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "properties": {
+              "item": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 20,
+                "description": "The item left open: form, subject, statistic, window, compare_window, derived, filter, group_by, order, or a measure id."
+              },
+              "words": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "What is open ('which period')."
+              }
+            },
+            "required": [
+              "item",
+              "words"
+            ],
+            "additionalProperties": false
+          },
+          "description": "What the sentence leaves open that changes the answer; the answer is not held to these items."
+        },
+        "outside": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 300,
+          "description": "Why NG cannot answer it, when the question is not about monitored data."
+        }
+      },
+      "required": [
+        "form",
+        "subject",
+        "measures"
+      ],
+      "additionalProperties": false
+    },
+    "Covers": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 20
+      },
+      "description": "With a question card: the card's measure ids this claim answers; an unavailable claim also names the items it says cannot be given (order, window, compare_window, filter, derived, group_by, form)."
+    },
+    "ToolDef": {
+      "type": "object",
+      "description": "Shape of one entry of $defs/tools/properties.",
+      "properties": {
+        "input": {
+          "type": "object"
+        },
+        "output_extras": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "input",
+        "output_extras"
+      ]
+    },
+    "tools": {
+      "type": "object",
+      "description": "One entry per tool: properties.input is the argument schema published to the model, properties.output_extras the schema of ToolAnswer.extras. The annotations x-ng (public API routes the tool calls) and x-code (what the agent computes itself) are documentation, not validation keywords.",
+      "properties": {
+        "search_objects": {
+          "type": "object",
+          "description": "Signature of the tool 'search_objects': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "description": "A name or part of one. Not an address (use find_by_address)."
+                },
+                "name_op": {
+                  "enum": [
+                    "eq",
+                    "prefix",
+                    "suffix",
+                    "contains"
+                  ],
+                  "default": "eq",
+                  "description": "How the query matches names. eq (the default) finds the objects wearing this whole name (several of them are a question which one when the next step needs one). prefix ('starts with'), suffix ('ends with') and contains ('has ... in its name') match a set of names and answer the set they found: a selection s_ of the listed objects to show or count, never a question. The answer says in summary.name_filter which operation NG confirmed it applied."
+                },
+                "scope": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/ScopeArg"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "With a set operation (name_op prefix, suffix or contains): the set is read over this scope only. Left out, the tool reads the words of the person's sentence said before the name: a class, platform or kind word narrows the set to the objects it names among those found, and a word that names a class and a kind at once is refused with both readings (detail.readings, each with the arguments that read it)."
+                },
+                "class": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ClassKey"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "A set operation on names read within one class of NG, when no kind is meant: the class reading of a word that also names a kind ('containers' as the class Container). Not with scope."
+                },
+                "platform": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PlatformKey"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "A set operation on names read within one platform, when no kind is meant. Not with scope."
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 50,
+                  "default": 10
+                },
+                "include_capabilities": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Return the grain's measures (m_/p_ refs) beside the candidates. Off by default; when on, measures are attached only when at most 3 candidates came back."
+                }
+              },
+              "required": [
+                "query"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "candidates": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "urn:xormon:pyxbot:agent:schema:object-ref#/$defs/ObjectRefSummary"
+                  }
+                },
+                "same_name_groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "refs": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+                        }
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "refs"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "name_op_used": {
+                  "enum": [
+                    "eq",
+                    "prefix",
+                    "suffix",
+                    "contains"
+                  ],
+                  "description": "A set operation on names: the operation NG confirmed it applied (contains when NG did not say)."
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "A set operation on names: how many objects NG counted."
+                },
+                "count_only": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "candidates",
+                "same_name_groups"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "GET api/public/v1/architecture/search",
+            "GET api/public/v1/architecture/class/:class/hw_type/:hw_type/subsystem/:subsystem/metrics (cached)",
+            "GET .../properties (cached)",
+            "GET api/public/v1/connections (a whole name no object wears: the configured connections of that name)",
+            "GET api/public/v1/architecture/os_agents (cached per user; only when the sentence says the name of NG's OS Agent list, from an NG that names its definitions revision)"
+          ],
+          "x-code": [
+            "object refs with status candidate/determined; candidates_found from the UNFILTERED search for the words - a scope the model adds narrows the listing, never the status",
+            "determined only on an unfiltered single match, origin.how = page, or a narrowing word literally in the user's sentence (matched_words)",
+            "same-name grouping across platforms",
+            "platform family expansion (also_platforms)",
+            "a set operation (prefix/suffix/contains) is one law with the address operators (set_scope, read_set): the scope, class or platform sent, else the person's words before the name narrow what was found; a word naming a class and a kind is refused with both readings",
+            "a whole name no object wears but a configured connection does is said as that connection, from NG's facts"
+          ],
+          "x-claims": [
+            "question",
+            "count",
+            "existence",
+            "absence"
+          ],
+          "x-stage": "P1",
+          "x-area": "objects",
+          "x-summary": "Finds a monitored object by its name."
+        },
+        "find_by_address": {
+          "type": "object",
+          "description": "Signature of the tool 'find_by_address': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "operator": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "eq",
+                        "prefix",
+                        "suffix",
+                        "contains",
+                        "range",
+                        "subnet"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "For ip: null chooses from its IP shape; eq lists every object that carries one address, all of them the answer to who has it; set operators prefix/suffix/contains/range/subnet list matching objects. For IP set operations, each object is listed with the address it matched. For wwn/mac/volid: only contains is supported (and is the default), as NG performs substring searches. Exact eq, IP ranges and subnets are refused for those fields. Multiple substring matches remain a set, never an exact-identity choice."
+                },
+                "ip_from": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ip_to": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "cidr": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "scope": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/ScopeArg"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "A set operator (prefix, suffix, contains, range, subnet) read over this scope only; not with eq. Left out, the words of the person's sentence said before the address narrow the set the same way a name search's do."
+                },
+                "class": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ClassKey"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "A set operator read within one class of NG (no kind meant). Not with scope or eq."
+                },
+                "platform": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PlatformKey"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "A set operator read within one platform (no kind meant). Not with scope or eq."
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 50,
+                  "default": 10
+                },
+                "field": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "ip",
+                        "wwn",
+                        "mac",
+                        "volid"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Address family, explicitly chosen from what was requested. Default ip preserves IP searches; a hardware identifier shape without a field is refused. wwn searches NG storage mappings, mac searches non-storage interfaces, volid searches volume lun_id properties. These three support contains only, with hexadecimal separators normalized; they do not search every configuration property."
+                }
+              },
+              "required": [
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "candidates": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "urn:xormon:pyxbot:agent:schema:object-ref#/$defs/ObjectRefSummary"
+                  },
+                  "description": "eq: every object that carries the one address; each of them answers who has it."
+                },
+                "operator_used": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "A set operator: how many objects NG counted."
+                },
+                "count_only": {
+                  "type": "boolean"
+                },
+                "field_used": {
+                  "enum": [
+                    "ip",
+                    "wwn",
+                    "mac",
+                    "volid"
+                  ]
+                },
+                "value_normalized": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "operator_used"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "GET api/public/v1/architecture/search (ip, ip_op, ip_from, ip_to, ip_cidr, wwn, mac, volid)"
+          ],
+          "x-code": [
+            "operator from the shape of the value",
+            "eq: object refs of every object that carries the address, all of them the answer to who has it; candidates when several carry it, so a later read of one of them asks which is meant",
+            "prefix / suffix / contains / range / subnet: a listing - selection s_ and result r_ of the objects found, determined refs of the listing",
+            "range: both bounds whole addresses, else refused; never filled in",
+            "set operators read by the same law as a name search's set: scope, class or platform sent, else the person's words before the address narrow what was found",
+            "wwn/mac/volid: explicit field and hexadecimal canonicalization; contains only; empty results describe that field’s recorded source, never global identifier absence"
+          ],
+          "x-claims": [
+            "question",
+            "count",
+            "existence",
+            "absence"
+          ],
+          "x-stage": "S1",
+          "x-area": "objects",
+          "x-summary": "Finds objects by IP, or by a WWN, MAC or volume-ID substring in NG’s recorded address sources."
+        },
+        "list_objects": {
+          "type": "object",
+          "description": "Signature of the tool 'list_objects': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "scope": {
+                  "$ref": "#/$defs/ScopeArg"
+                },
+                "names": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "maxItems": 50
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "conditions": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Condition"
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "count_only": {
+                  "type": "boolean",
+                  "default": false
+                }
+              },
+              "required": [
+                "scope"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "count": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/NonNegativeInt"
+                },
+                "count_only": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "count",
+                "count_only"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "POST api/public/v1/architecture/items",
+            "GET api/public/v1/architecture/os_agents (cached per user; only when the sentence says the name of NG's OS Agent list, from an NG that names its definitions revision)"
+          ],
+          "x-code": [
+            "grain guard (platform x kind)",
+            "selection with ordered ids",
+            "page facts",
+            "empty meaning",
+            "a selection s_n is made (subject was a scope)"
+          ],
+          "x-claims": [
+            "count",
+            "existence",
+            "absence",
+            "none_passed"
+          ],
+          "x-stage": "P1",
+          "x-area": "objects",
+          "x-summary": "Lists the monitored objects of one kind, on every platform or on the ones chosen."
+        },
+        "capabilities": {
+          "type": "object",
+          "description": "Signature of the tool 'capabilities': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "object_ref": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "One object. Send this or scope, not both."
+                },
+                "scope": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/ScopeArg"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "A whole kind, when no object is named: one ref per measure for the whole scope, read with the same scope."
+                },
+                "kind_of": {
+                  "enum": [
+                    "metrics",
+                    "properties",
+                    "both"
+                  ],
+                  "default": "both"
+                },
+                "query": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 100,
+                  "description": "A word to narrow the offer (cpu, memory, latency); aliases from the catalog apply."
+                }
+              },
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "measures": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "ref": {
+                        "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/MeasureRefId"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "unit": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "NG's unit key (\"percent\"), as NG's metadata gives it."
+                      },
+                      "measure_kind": {
+                        "enum": [
+                          "metric",
+                          "property"
+                        ]
+                      },
+                      "family": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "The metric family NG puts the measure in on this kind; null when NG names none."
+                      },
+                      "unit_shortcut": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "The unit a person reads (\"%\"), NG's own short form of the key; null when NG prints none."
+                      },
+                      "usual": {
+                        "const": true,
+                        "description": "Present on the kind's usual measure only, when NG's metadata marks exactly one of the offered measures as it (summary.usual_measure names the same ref)."
+                      },
+                      "platforms": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PlatformKey"
+                        },
+                        "description": "A scope's offer only: the platforms of the scope that record this measure."
+                      }
+                    },
+                    "required": [
+                      "ref",
+                      "label",
+                      "unit",
+                      "measure_kind",
+                      "family"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "grain": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Grain",
+                  "description": "The grain of the object asked for."
+                },
+                "grains": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Grain"
+                  },
+                  "description": "The grains a scope covers."
+                }
+              },
+              "required": [
+                "measures"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "GET api/public/v1/architecture/class/:class/hw_type/:hw_type/subsystem/:subsystem/metrics",
+            "GET .../properties",
+            "GET api/public/v1/architecture/os_agents (cached per user; only when the sentence says the name of NG's OS Agent list, from an NG that names its definitions revision)"
+          ],
+          "x-code": [
+            "measure refs",
+            "alias match from the catalog",
+            "cache by NG version"
+          ],
+          "x-claims": [
+            "absence"
+          ],
+          "x-stage": "P1",
+          "x-area": "metrics",
+          "x-summary": "Says which metrics and configuration properties XorMon records for an object or a whole kind."
+        },
+        "relations": {
+          "type": "object",
+          "description": "Signature of the tool 'relations': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "object_ref": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+                },
+                "direction": {
+                  "enum": [
+                    "parents",
+                    "children",
+                    "ancestry"
+                  ]
+                },
+                "kind": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/KindKey"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Only related objects of this kind; a kind the object does not have is refused with the kinds it has. A kind NG links only on its maps is read from the maps holding both kinds."
+                },
+                "depth": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "maximum": 10
+                }
+              },
+              "required": [
+                "object_ref",
+                "direction"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "available_kinds": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string"
+                      },
+                      "count": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "count"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "available_kinds"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "GET api/public/v1/architecture/relations/:item_ref",
+            "GET api/public/v1/exporter/topology/types and POST api/public/v1/exporter/topology (a kind the relations do not link)"
+          ],
+          "x-code": [
+            "kinds the object has (one extra read only when the asked kind is absent)",
+            "selection of related objects"
+          ],
+          "x-claims": [
+            "relation",
+            "count",
+            "absence",
+            "existence"
+          ],
+          "x-stage": "S2",
+          "x-area": "relations",
+          "x-summary": "Lists the parents, children or ancestors of one object."
+        },
+        "topology": {
+          "type": "object",
+          "description": "Signature of the tool 'topology': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "subject": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/SubjectArg"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": {
+                  "type": "string",
+                  "description": "A topology type from list_topology_types."
+                },
+                "require_connection": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "select_column": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "description": "Exact column label from this map's summary.columns. Creates a deduplicated selection of verified objects from that column for further reads, across every stored path, not just the shown page. Omit to select far ends."
+                },
+                "class": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ClassKey"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Without a subject: the class whose maps the type is chosen from, so a map NG draws several of (one per fabric) is told apart by its label."
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "chains": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "chains"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "POST api/public/v1/exporter/topology",
+            "GET api/public/v1/exporter/topology/types (the class's or the subject's map types)"
+          ],
+          "x-code": [
+            "relation claims from chains",
+            "selection of end objects",
+            "summary.pages: the page where NG itself draws the object's maps, from NG's menu (an existence draft with entity_kind page shows it)"
+          ],
+          "x-claims": [
+            "count",
+            "absence",
+            "existence"
+          ],
+          "x-stage": "S2",
+          "x-area": "relations",
+          "x-summary": "Draws a map of how objects are connected, as XorMon records it now."
+        },
+        "list_topology_types": {
+          "type": "object",
+          "description": "Signature of the tool 'list_topology_types': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "class": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ClassKey"
+                },
+                "platform": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PlatformKey"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "object_ref": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The object whose own topology page is asked for: its page, when NG's menu links one, is named with the map types."
+                }
+              },
+              "required": [
+                "class"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "types": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              },
+              "required": [
+                "types"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "GET api/public/v1/exporter/topology/types"
+          ],
+          "x-code": [
+            "summary.pages: the object's own topology page (with object_ref) and the platform's, from NG's menu (an existence draft with entity_kind page shows it)"
+          ],
+          "x-claims": [
+            "existence",
+            "absence"
+          ],
+          "x-stage": "S2",
+          "x-area": "relations",
+          "x-summary": "Lists the topology maps XorMon draws for an area or an object."
+        },
+        "aggregate_objects": {
+          "type": "object",
+          "description": "Count objects or sum one configuration quantity now, applying all conditions in code. Pass the whole task; the code binds the quantity to an unambiguous NG property. No historic metrics. An aggregate-only batch can finish the chat without compose_answer.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "output_unit": {
+                  "$ref": "#/$defs/OutputUnit"
+                },
+                "operation": {
+                  "enum": [
+                    "count",
+                    "sum"
+                  ]
+                },
+                "scope": {
+                  "$ref": "#/$defs/ScopeArg"
+                },
+                "selection_ref": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/SelectionRefId"
+                },
+                "quantity": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "conditions": {
+                  "type": "array",
+                  "maxItems": 8,
+                  "items": {
+                    "$ref": "#/$defs/Condition"
+                  }
+                },
+                "group_by": {
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "language": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 35
+                },
+                "asked": {
+                  "$ref": "#/$defs/Asked"
+                }
+              },
+              "required": [
+                "operation",
+                "language"
+              ],
+              "allOf": [
+                {
+                  "oneOf": [
+                    {
+                      "required": [
+                        "scope"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "selection_ref"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "operation": {
+                        "const": "sum"
+                      }
+                    }
+                  },
+                  "then": {
+                    "required": [
+                      "quantity"
+                    ]
+                  },
+                  "else": {
+                    "not": {
+                      "required": [
+                        "quantity"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "group_by": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "required": [
+                        "key"
+                      ],
+                      "properties": {
+                        "key": {
+                          "minLength": 1
+                        },
+                        "limit": {
+                          "minimum": 1,
+                          "maximum": 100
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "POST api/public/v1/architecture/items",
+            "POST api/public/v1/exporter/configuration"
+          ],
+          "x-code": [
+            "bind one quantity before reading values",
+            "preserve exact selection membership, ACL and unknowns",
+            "reuse the property aggregate and verified composer"
+          ],
+          "x-claims": [
+            "count",
+            "absence",
+            "none_passed"
+          ],
+          "x-stage": "S2",
+          "x-area": "metrics",
+          "x-summary": "Counts objects or sums one configuration quantity, with filters and explicit coverage."
+        },
+        "aggregate_related": {
+          "type": "object",
+          "description": "Signature of the tool 'aggregate_related': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "output_unit": {
+                  "$ref": "#/$defs/OutputUnit"
+                },
+                "parent": {
+                  "$ref": "#/$defs/SubjectArg"
+                },
+                "child_kind": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/KindKey"
+                },
+                "child_platform": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PlatformKey"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "statistic": {
+                  "enum": [
+                    "count",
+                    "count_where",
+                    "sum",
+                    "avg",
+                    "max",
+                    "min"
+                  ]
+                },
+                "measure_ref": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/MeasureRefId"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Of the child kind; for sum, avg, max and min."
+                },
+                "carried": {
+                  "$ref": "#/$defs/Carried"
+                },
+                "conditions": {
+                  "type": "array",
+                  "maxItems": 8,
+                  "items": {
+                    "$ref": "#/$defs/Condition"
+                  },
+                  "description": "On the children; count_where counts the ones passing. A state asked (running, powered off, down) is {key: the state property, op: eq, value: the word}."
+                },
+                "period": {
+                  "description": "With an m_ measure: a period as read_table takes it."
+                },
+                "values": {
+                  "enum": [
+                    "avg",
+                    "max",
+                    "last"
+                  ]
+                },
+                "ratio_to": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/MeasureRefId"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "A measure of the parent kind, or a number, the figure is divided by."
+                },
+                "preset": {
+                  "enum": [
+                    "minus_largest_child",
+                    null
+                  ]
+                },
+                "ordering": {
+                  "$ref": "#/$defs/Ordering"
+                }
+              },
+              "required": [
+                "parent",
+                "child_kind",
+                "statistic"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "GET api/public/v1/architecture/relations/:item_ref (the children of each parent)",
+            "GET api/public/v1/exporter/topology/types and POST api/public/v1/exporter/topology (a link NG keeps only as a map)",
+            "POST api/public/v1/exporter/timeseries/aggregate",
+            "POST api/public/v1/exporter/configuration"
+          ],
+          "x-code": [
+            "children per parent, deduplicated by id; a child under several parents counted under each",
+            "the statistic, the ratio and the sum without the largest child computed per parent",
+            "parents without children listed with 0, children without a value counted apart"
+          ],
+          "x-claims": [
+            "count",
+            "ranking"
+          ],
+          "x-stage": "S2",
+          "x-area": "relations",
+          "x-summary": "Computes one figure per parent over its related children, such as VMs per cluster or vCPU per host."
+        },
+        "read_capacity_table": {
+          "type": "object",
+          "description": "Read Total/Used/Free capacity of pools or datastores as one table. NG declares the metric for each column; no metric selection or joining by the model. Unavailable columns stay explicit, never replaced with configuration or arithmetic.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "output_unit": {
+                  "$ref": "#/$defs/OutputUnit"
+                },
+                "scope": {
+                  "$ref": "#/$defs/ScopeArg"
+                },
+                "selection_ref": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/SelectionRefId",
+                  "description": "Exactly this held set, including its filters and limits. Never expands to its original scope. Use instead of scope."
+                },
+                "period": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:period#/$defs/TablePeriod"
+                },
+                "values": {
+                  "enum": [
+                    "last",
+                    "avg",
+                    "max"
+                  ]
+                },
+                "columns": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 3,
+                  "uniqueItems": true,
+                  "items": {
+                    "enum": [
+                      "total",
+                      "used",
+                      "free"
+                    ]
+                  },
+                  "description": "derived, filter and order_by work as in read_table, naming total, used, free (or column_N): 'free as a percent of total, lowest first' is derived percent_of with order_by asc, 'more than 80 percent full' a filter on it here. A column NG declares none for stays empty and the note names the platform; still answer with count over the table, not absence."
+                },
+                "derived": {
+                  "$ref": "#/$defs/TableDerived"
+                },
+                "filter": {
+                  "$ref": "#/$defs/TableFilter"
+                },
+                "order_by": {
+                  "$ref": "#/$defs/TableOrder"
+                }
+              },
+              "required": [
+                "period",
+                "values",
+                "columns"
+              ],
+              "oneOf": [
+                {
+                  "required": [
+                    "scope"
+                  ]
+                },
+                {
+                  "required": [
+                    "selection_ref"
+                  ]
+                }
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "POST api/public/v1/architecture/items",
+            "GET api/public/v1/architecture/class/:class/hw_type/:platform/subsystem/:kind/metrics",
+            "POST api/public/v1/exporter/timeseries/aggregate"
+          ],
+          "x-code": [
+            "freeze object membership and NG role bindings before reading values",
+            "join by platform and item_id; preserve missing cells and per-column coverage",
+            "same executor and stored table for chat and MCP"
+          ],
+          "x-claims": [
+            "value",
+            "count",
+            "absence",
+            "ranking",
+            "none_passed"
+          ],
+          "x-stage": "S2",
+          "x-area": "metrics",
+          "x-summary": "Reads pool or datastore capacity as one table, with coverage and sample times for every column."
+        },
+        "read_table": {
+          "type": "object",
+          "description": "Read every requested metric or configuration column as one table over an exact held selection (selection_ref) or over named objects (object_refs). Bind all columns first; code joins by identity and preserves missing values. Configuration is always current, even beside historical metrics.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "output_unit": {
+                  "$ref": "#/$defs/OutputUnit"
+                },
+                "selection_ref": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/SelectionRefId",
+                  "description": "A set of any size: the table pages its rows. The 50-object limit is read_series' and a chart's, never this table's."
+                },
+                "object_refs": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "items": {
+                    "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+                  },
+                  "description": "The objects themselves in place of selection_ref, e.g. one object whose two quantities are computed against each other."
+                },
+                "columns": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 8,
+                  "items": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 64,
+                    "uniqueItems": true,
+                    "items": {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/MeasureRefId"
+                    }
+                  }
+                },
+                "carried": {
+                  "$ref": "#/$defs/Carried"
+                },
+                "period": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:period#/$defs/TablePeriod"
+                },
+                "values": {
+                  "enum": [
+                    "last",
+                    "avg",
+                    "max"
+                  ]
+                },
+                "derived": {
+                  "$ref": "#/$defs/TableDerived"
+                },
+                "order_by": {
+                  "$ref": "#/$defs/TableOrder"
+                },
+                "filter": {
+                  "$ref": "#/$defs/TableFilter"
+                },
+                "series": {
+                  "type": "object",
+                  "description": "Reads the samples of one metric column over the period and adds columns code computes from them. same_hour_baseline ('is it normal for this time', 'deviates from usual'): series_deviation_percent, series_now, series_usual, series_usual_range, series_verdict, series_deviation, series_deviation_size. hour_of_day ('busiest/quietest hour', 'same hour every day'): series_busiest, series_busiest_hour, series_quietest, series_quietest_hour, series_daily_peak. trend ('how fast does it grow', 'when does it reach X', 'which fills first'): series_per_period (per day, week or month), series_direction, series_latest, series_days_to and series_reaches_on with a threshold. The period is days: the last 7 days for an hour, the last 30 days for a trend unless the person names one.",
+                  "properties": {
+                    "column": {
+                      "$ref": "#/$defs/TableKey"
+                    },
+                    "analysis": {
+                      "enum": [
+                        "same_hour_baseline",
+                        "hour_of_day",
+                        "trend"
+                      ]
+                    },
+                    "per": {
+                      "enum": [
+                        "day",
+                        "week",
+                        "month"
+                      ]
+                    },
+                    "threshold": {
+                      "type": "object",
+                      "description": "trend only: {value, unit} or {percent, of: column_N} (80 % of the object's total), and crossing",
+                      "properties": {
+                        "value": {
+                          "type": "number"
+                        },
+                        "unit": {
+                          "type": "string"
+                        },
+                        "percent": {
+                          "type": "number"
+                        },
+                        "of": {
+                          "$ref": "#/$defs/TableKey"
+                        },
+                        "crossing": {
+                          "enum": [
+                            "up",
+                            "down"
+                          ],
+                          "description": "up: when it reaches or exceeds the level (fills up, the default); down: when it drops to it (free space runs out)"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "column",
+                    "analysis"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "columns",
+                "period",
+                "values"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "POST api/public/v1/exporter/timeseries/aggregate",
+            "POST api/public/v1/exporter/configuration"
+          ],
+          "x-code": [
+            "bind requested columns before reading",
+            "preserve exact membership, missing cells, units and time",
+            "compute, filter and order over the whole selection before the cut"
+          ],
+          "x-claims": [
+            "value",
+            "count",
+            "absence",
+            "ranking",
+            "none_passed"
+          ],
+          "x-stage": "S2",
+          "x-area": "metrics",
+          "x-summary": "Reads metrics and current configuration together as one table over an exact selection."
+        },
+        "read_metrics": {
+          "type": "object",
+          "description": "Signature of the tool 'read_metrics': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "output_unit": {
+                  "$ref": "#/$defs/OutputUnit"
+                },
+                "subject": {
+                  "$ref": "#/$defs/SubjectArg"
+                },
+                "measure_ref": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/MeasureRefId"
+                },
+                "carried": {
+                  "$ref": "#/$defs/Carried"
+                },
+                "period": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:period#/$defs/Period"
+                },
+                "values": {
+                  "enum": [
+                    "avg",
+                    "max",
+                    "last",
+                    "sum"
+                  ],
+                  "default": "avg",
+                  "description": "The window's statistic, sent only when the person names one: avg for average or mean, max for peak or maximum, in a ranking too and whatever the measure's label; left out for the lowest (read from the person's words); last with period latest. With none named, named objects or a held set of up to 50 are refused (course_asked: read their course with read_series); a filter tests each object's peak (its low for lt/le); more objects, a whole kind, a ranking, a set total (a filter with it still tests the peak) or compare_period read the average; the answer says which."
+                },
+                "set_aggregate": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "sum",
+                        "avg",
+                        "min",
+                        "max"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "One number over the whole set, beside the per-object rows."
+                },
+                "ordering": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Ordering"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "A ranking: the direction follows the words (top = worst for a higher-is-worse measure); the answer says the order."
+                },
+                "filter": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/MetricFilter"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "compare_period": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:period#/$defs/Period"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "A second window for a change or comparison, both returned with their bounds: a window of its own, or taken from period by code ({kind: previous} or {kind: start_to_end}, the two readings of 'a decrease over the week'). Overlapping windows are refused with the comparisons that do not overlap (detail.offer), for the person to choose."
+                }
+              },
+              "required": [
+                "subject",
+                "measure_ref",
+                "period"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "windows": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "urn:xormon:pyxbot:agent:schema:period#/$defs/Window"
+                  }
+                },
+                "set_value": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ValueText"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "unit": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "windows",
+                "set_value",
+                "unit"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "POST api/public/v1/exporter/timeseries/aggregate (uuids | scope, metric | metric_family + unit, values, period bounds, ordering, metricFilter, set_aggregate, windows)",
+            "GET api/public/v1/architecture/os_agents (cached per user; only when the sentence says the name of NG's OS Agent list, from an NG that names its definitions revision)"
+          ],
+          "x-code": [
+            "calendar bounds in the caller's zone",
+            "measure ref -> key or family+unit",
+            "selection ids -> uuids",
+            "narrowed for ranking/filter",
+            "coverage per platform",
+            "result with summary",
+            "calendar word in the user's sentence with a rolling period sent -> refusal period_mismatch offering the calendar words",
+            "items_dropped of the door: no_data ids -> missing_ids, acl count -> coverage.items_dropped and complete = false",
+            "a selection s_n when the subject was a scope, when a selection_ref was ranked or filtered, and for every read with compare_period (its rows are the set's own); for object_ref(s) without compare_period the objects stay in Result.subject",
+            "compare_period previous / start_to_end -> the second window computed from the first (core.period.compared_windows); summary.reading says which reading it is, in words",
+            "two windows that overlap -> refusal period_mismatch (detail.why overlap) with detail.offer: the comparisons that do not overlap, each with its words (said), to ask the person",
+            "every row of a two-window read: change = the later window's value minus the earlier one's, direction down / up / same",
+            "a short window whose named objects came back empty -> newest_before_window: the newest sample before its end, with its own time, offered and never the window's value"
+          ],
+          "x-claims": [
+            "value",
+            "ranking",
+            "comparison",
+            "none_passed",
+            "count",
+            "absence"
+          ],
+          "x-stage": "P1",
+          "x-area": "metrics",
+          "x-summary": "Reads one value of a metric per object over a period, for values, rankings and comparisons."
+        },
+        "read_series": {
+          "type": "object",
+          "description": "Signature of the tool 'read_series': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "output_unit": {
+                  "$ref": "#/$defs/OutputUnit"
+                },
+                "subject": {
+                  "$ref": "#/$defs/SubjectArg"
+                },
+                "measure_ref": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/MeasureRefId"
+                },
+                "carried": {
+                  "$ref": "#/$defs/Carried"
+                },
+                "period": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:period#/$defs/Period"
+                },
+                "bucket": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "hour",
+                        "day"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resolution of the chart, when the person named one. Left out, it is the resolution NG itself has for the window: 5 minutes up to a day and a half (today, yesterday, the last hours), so the highest point is a real peak, and hourly averages for a longer window - never longer than the window. A step the question asks for ('per day', 'the peak of each day') goes in period.step, not here."
+                },
+                "interval_minutes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1
+                },
+                "detect": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "threshold_cross",
+                        "jump",
+                        "zero",
+                        "gap",
+                        "flatline",
+                        "count_above",
+                        "longest_above"
+                      ]
+                    },
+                    "op": {
+                      "enum": [
+                        "gt",
+                        "ge",
+                        "lt",
+                        "le"
+                      ]
+                    },
+                    "value": {
+                      "type": "number"
+                    },
+                    "unit": {
+                      "type": "string"
+                    },
+                    "jump": {
+                      "enum": [
+                        "absolute",
+                        "percent"
+                      ]
+                    },
+                    "min_duration_minutes": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": false,
+                  "description": "When samples pass op value, jump by value, or sit at 0, flat or missing."
+                }
+              },
+              "required": [
+                "subject",
+                "measure_ref",
+                "period"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "series": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "object_ref": {
+                        "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+                      },
+                      "points": {
+                        "type": "integer"
+                      },
+                      "peak": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "additionalProperties": true
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "min": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "additionalProperties": true
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "avg": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "last": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "additionalProperties": true
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "ng_chart": {
+                        "type": "object",
+                        "description": "The other lines of the chart NG's page draws the measure on, by chart title then line label, read over the same window: said with the course, never read again.",
+                        "additionalProperties": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "events": {
+                        "type": "object",
+                        "description": "With detect: the events found in this series, the first ones listed.",
+                        "additionalProperties": true
+                      }
+                    },
+                    "required": [
+                      "object_ref",
+                      "points",
+                      "peak",
+                      "min",
+                      "avg",
+                      "last"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "series"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "POST api/public/v1/exporter/timeseries (uuids, metric, start, end in seconds, overrideInterval)"
+          ],
+          "x-code": [
+            "summary per series (peak with time, min, avg, last)",
+            "points stored for the chart, never sent to the model",
+            "calendar word in the user's sentence with a rolling period sent -> refusal period_mismatch",
+            "period.step {every, values} -> read finer than the step and folded by code in the caller's calendar: each step its average, highest or lowest sample (with the time of that sample); summary.step says so; the model reads one row per object and step",
+            "a step longer than the window, or a bucket longer than the window -> refused; nothing is read as one value instead",
+            "a short window with no sample -> newest_before_window offered with its own time, never the window's value"
+          ],
+          "x-claims": [
+            "value",
+            "comparison",
+            "absence"
+          ],
+          "x-stage": "S1",
+          "x-area": "metrics",
+          "x-summary": "Reads how a metric of objects went over a period, for charts and trends."
+        },
+        "distribution": {
+          "type": "object",
+          "description": "Signature of the tool 'distribution': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "output_unit": {
+                  "$ref": "#/$defs/OutputUnit"
+                },
+                "subject": {
+                  "$ref": "#/$defs/SubjectArg"
+                },
+                "measure_ref": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/MeasureRefId"
+                },
+                "carried": {
+                  "$ref": "#/$defs/Carried"
+                },
+                "period": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:period#/$defs/Period"
+                },
+                "values": {
+                  "enum": [
+                    "avg",
+                    "max",
+                    "last"
+                  ],
+                  "default": "avg"
+                },
+                "bins": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "maximum": 100
+                }
+              },
+              "required": [
+                "subject",
+                "measure_ref",
+                "period"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "histograms": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              },
+              "required": [
+                "histograms"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "POST api/public/v1/exporter/timeseries/distribution"
+          ],
+          "x-code": [
+            "bins as [lower, upper, count]",
+            "per-object values kept as result data",
+            "calendar word in the user's sentence with a rolling period sent -> refusal period_mismatch"
+          ],
+          "x-claims": [
+            "distribution",
+            "count",
+            "absence"
+          ],
+          "x-stage": "S1",
+          "x-area": "metrics",
+          "x-summary": "Shows how the values of a metric spread across a set of objects."
+        },
+        "read_properties": {
+          "type": "object",
+          "description": "Signature of the tool 'read_properties': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "output_unit": {
+                  "$ref": "#/$defs/OutputUnit"
+                },
+                "subject": {
+                  "$ref": "#/$defs/SubjectArg"
+                },
+                "property_refs": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/MeasureRefId"
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "carried": {
+                  "$ref": "#/$defs/Carried"
+                },
+                "properties": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 20,
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Property names; unknown ones are refused with the known list."
+                },
+                "set_aggregate": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "sum",
+                        "avg",
+                        "min",
+                        "max"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "One number over the whole set, beside the rows: sum for how many or how much in all."
+                },
+                "rows": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "property": {
+                          "type": "string"
+                        },
+                        "where": {},
+                        "order_by": {},
+                        "limit": {
+                          "type": "integer"
+                        },
+                        "sum": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Records a property stores as a list (tablespaces, files, zones, snapshots), as rows"
+                }
+              },
+              "required": [
+                "subject"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "read_at": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+                },
+                "set_value": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ValueText"
+                }
+              },
+              "required": [
+                "read_at"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "POST api/public/v1/exporter/configuration",
+            "GET .../properties (cached)"
+          ],
+          "x-code": [
+            "property guard",
+            "empty value is not 'not set' (empty meaning)",
+            "set_aggregate: one numeric property totalled by code, each object once; an object without a number is left out and counted, never read as zero; words, yes/no and mixed units are refused"
+          ],
+          "x-claims": [
+            "property",
+            "existence",
+            "absence"
+          ],
+          "x-stage": "S1",
+          "x-area": "metrics",
+          "x-summary": "Reads the configuration properties of objects as they are now."
+        },
+        "alerts_active": {
+          "type": "object",
+          "description": "Signature of the tool 'alerts_active': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "subject": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/AreaSubjectArg"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Null = the whole estate."
+                },
+                "level": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "info",
+                        "warning",
+                        "minor",
+                        "major",
+                        "critical",
+                        "undefined"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "period": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "latest"
+                        },
+                        "words": {
+                          "$ref": "urn:xormon:pyxbot:agent:schema:period#/$defs/PeriodWords",
+                          "description": "The person's own words for 'right now', as written; left out if none."
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Only 'right now' ({kind: latest}) or nothing, which means the same: what is firing is a fact of this moment. What fired over a period is alert_events."
+                }
+              },
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "read_at": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+                },
+                "levels": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "required": [
+                "read_at",
+                "levels"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "GET api/public/v1/alerting/active"
+          ],
+          "x-code": [
+            "no period on the active state (refused)",
+            "order newest first said",
+            "empty meaning: not 'healthy'"
+          ],
+          "x-claims": [
+            "state",
+            "count",
+            "absence"
+          ],
+          "x-stage": "S2",
+          "x-area": "alerts",
+          "x-summary": "Lists the alerts firing now."
+        },
+        "alert_events": {
+          "type": "object",
+          "description": "Signature of the tool 'alert_events': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "subject": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/AreaSubjectArg"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "period": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:period#/$defs/Period"
+                },
+                "level": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "info",
+                        "warning",
+                        "minor",
+                        "major",
+                        "critical",
+                        "undefined"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "order": {
+                  "enum": [
+                    "newest_first",
+                    "oldest_first"
+                  ],
+                  "default": "newest_first"
+                },
+                "count_only": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "group_by": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "object"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Events counted per object over the whole window, most first; per day or week: period.step instead."
+                }
+              },
+              "required": [
+                "period"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "count": {
+                  "type": "integer"
+                },
+                "count_only": {
+                  "type": "boolean"
+                },
+                "levels": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "required": [
+                "count",
+                "count_only",
+                "levels"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "GET api/public/v1/alerting/events"
+          ],
+          "x-code": [
+            "calendar bounds",
+            "order said; oldest_first reaches the oldest only when complete",
+            "count-only mode said",
+            "calendar word in the user's sentence with a rolling period sent -> refusal period_mismatch"
+          ],
+          "x-claims": [
+            "count",
+            "ranking",
+            "absence"
+          ],
+          "x-stage": "S2",
+          "x-area": "alerts",
+          "x-summary": "Lists or counts the alert events of a period."
+        },
+        "alert_rules": {
+          "type": "object",
+          "description": "Signature of the tool 'alert_rules': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "group": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "class": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Only the alert groups for this class (a class key as platforms names it)."
+                },
+                "platform": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Only the alert groups for this platform (a platform key)."
+                },
+                "kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Only the alert groups for this kind of object (a kind key)."
+                }
+              },
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "groups": {
+                  "type": "integer"
+                },
+                "rules": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "groups",
+                "rules"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "GET api/public/v1/alerting/groups",
+            "GET api/public/v1/alerting/alerts/:alertingGroupId"
+          ],
+          "x-code": [
+            "rules are configuration, not firings (existence claims only)"
+          ],
+          "x-claims": [
+            "existence",
+            "count",
+            "absence",
+            "none_passed"
+          ],
+          "x-stage": "S2",
+          "x-area": "alerts",
+          "x-summary": "Lists the alert rules and the groups they belong to."
+        },
+        "platform_events": {
+          "type": "object",
+          "description": "Signature of the tool 'platform_events': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "subject": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/AreaSubjectArg"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Whose events; none: the event tables of every object you see."
+                },
+                "record_kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1,
+                  "maxLength": 80,
+                  "description": "An event or alert kind of the platform whose objects are the events, when the vendor keeps each event as an object."
+                },
+                "period": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:period#/$defs/Period"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "None: every event NG keeps."
+                },
+                "severity": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "minItems": 1,
+                  "maxItems": 5,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "description": "Only these severities, as NG writes them or the person's word."
+                },
+                "text": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "description": "Words the event must contain."
+                },
+                "order": {
+                  "enum": [
+                    "newest_first",
+                    "oldest_first"
+                  ],
+                  "default": "newest_first"
+                },
+                "limit": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "maximum": 500,
+                  "description": "Keep only the first N events in the order."
+                },
+                "count_only": {
+                  "type": "boolean",
+                  "default": false
+                }
+              },
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "count": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "count_only": {
+                  "type": "boolean"
+                },
+                "read_at": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+                }
+              },
+              "required": [
+                "count",
+                "count_only",
+                "read_at"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "POST api/public/v1/platform_events",
+            "POST api/public/v1/exporter/configuration (record_kind)",
+            "GET api/public/v1/architecture/relations/{item_ref} (record_kind, a named object that is no root of them)"
+          ],
+          "x-code": [
+            "an event table NG declares for the kind, or objects of record_kind; never NG's alert rules",
+            "a named object reads only the event objects that are it or that NG relates to it, never its parent's",
+            "severity matched to the values NG holds in words, case and one-letter prefix aside; a value no object carries is refused with what NG holds",
+            "no period: every event NG keeps; the source, what NG keeps and since when are said",
+            "what could not be read is named as not read, never as keeping none"
+          ],
+          "x-claims": [
+            "count",
+            "absence"
+          ],
+          "x-stage": "S2",
+          "x-area": "alerts",
+          "x-summary": "Lists or counts the events and alerts devices report themselves, as XorMon keeps them."
+        },
+        "health": {
+          "type": "object",
+          "description": "Signature of the tool 'health': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "subject": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/AreaSubjectArg"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Omit for every device."
+                },
+                "severity": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "In English: ok (healthy), warning (degraded), error (critical: health error alone; down lists a connection or data error), unknown, ignored (disabled), test; groups: trouble (problem, unhealthy), not_ok, down."
+                },
+                "view": {
+                  "type": "string",
+                  "enum": [
+                    "verdict",
+                    "all_states"
+                  ],
+                  "description": "verdict (default) assesses problems; all_states lists every health row including ok and unknown, without a severity filter."
+                }
+              },
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "read_at": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+                },
+                "by_status": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer"
+                  }
+                },
+                "needs_attention": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Devices of the verdict of a read of a set: in the condition asked, or in trouble when none was."
+                },
+                "by_class": {
+                  "type": "object",
+                  "description": "Each row of the page counted once by NG's class label: objects and each health state; connection_error and data_error apart.",
+                  "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "not_watched": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Rows NG leaves out of watching (ignored or test)."
+                }
+              },
+              "required": [
+                "read_at",
+                "by_status"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "GET api/public/v1/global_status"
+          ],
+          "x-code": [
+            "state claims only from a row for the exact object",
+            "empty meaning: cannot be determined, not healthy"
+          ],
+          "x-claims": [
+            "state",
+            "count",
+            "absence"
+          ],
+          "x-stage": "S2",
+          "x-area": "alerts",
+          "x-summary": "Reads the health status XorMon keeps for objects, with its reason."
+        },
+        "data_status": {
+          "type": "object",
+          "description": "Signature of the tool 'data_status': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "object_refs": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "maxItems": 50,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^o_[1-9][0-9]*$"
+                  },
+                  "description": "The objects asked about; none: only the connections with a problem."
+                },
+                "op": {
+                  "enum": [
+                    "state",
+                    "outages"
+                  ],
+                  "default": "state",
+                  "description": "state: collected now or not, since when and why; outages: the lost connections and failed collections NG recorded."
+                },
+                "days": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "maximum": 92,
+                  "description": "outages: how many days back; 30 when the question names none."
+                }
+              },
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "read_at": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+                }
+              },
+              "required": [
+                "read_at"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "POST api/public/v1/data_status"
+          ],
+          "x-code": [
+            "NG's own connection and data state and outages, never guessed",
+            "no object asked: only connections with a problem",
+            "no days: the last 30 days, said"
+          ],
+          "x-claims": [
+            "state",
+            "count",
+            "absence"
+          ],
+          "x-stage": "S2",
+          "x-area": "alerts",
+          "x-summary": "Says whether XorMon collects an object's data, since when a problem lasts and why."
+        },
+        "health_history": {
+          "type": "object",
+          "description": "Signature of the tool 'health_history': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "subject": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/AreaSubjectArg"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Omit for every object with a recorded problem."
+                },
+                "period": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:period#/$defs/Period"
+                },
+                "statuses": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "enum": [
+                      "error",
+                      "warning",
+                      "unknown"
+                    ]
+                  },
+                  "description": "The states read; all three when the question names none."
+                },
+                "ordering": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "by": {
+                      "enum": [
+                        "changes",
+                        "hours_in_problem"
+                      ]
+                    },
+                    "direction": {
+                      "enum": [
+                        "asc",
+                        "desc"
+                      ]
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 200
+                    }
+                  },
+                  "required": [
+                    "by",
+                    "direction"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "read_at": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+                }
+              },
+              "required": [
+                "read_at"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "POST api/public/v1/health_history"
+          ],
+          "x-code": [
+            "NG's own recorded health problem periods, never inferred from the state now",
+            "no period: the last 30 days, said",
+            "ordering ranks by code over every object read"
+          ],
+          "x-claims": [
+            "count",
+            "ranking",
+            "absence"
+          ],
+          "x-stage": "S2",
+          "x-area": "alerts",
+          "x-summary": "Reads the health problems XorMon recorded for objects over a period."
+        },
+        "advisor": {
+          "type": "object",
+          "description": "Signature of the tool 'advisor': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "subject": {
+                  "$ref": "#/$defs/SubjectArg"
+                },
+                "window": {
+                  "enum": [
+                    "day",
+                    "week",
+                    "month"
+                  ],
+                  "default": "week"
+                },
+                "direction": {
+                  "enum": [
+                    "undersized",
+                    "oversized"
+                  ],
+                  "description": "Keep only the objects the advice tells to add resources (undersized) or to remove resources (oversized). Leave it out for all advice."
+                },
+                "resource": {
+                  "enum": [
+                    "cpu",
+                    "memory"
+                  ],
+                  "description": "Only advice on this resource counts. Without it, advice on CPU or on memory counts."
+                }
+              },
+              "required": [
+                "subject"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "advised": {
+                  "type": "integer"
+                },
+                "of_total": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "read": {
+                  "type": "integer",
+                  "description": "Objects NG's advisor listed before the direction or resource was applied."
+                },
+                "direction": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "resource": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "advised",
+                "of_total"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "POST api/public/v1/advisor"
+          ],
+          "x-code": [
+            "recommendation claims marked as advice, never as a change made"
+          ],
+          "x-claims": [
+            "recommendation",
+            "count",
+            "absence",
+            "none_passed"
+          ],
+          "x-stage": "S2",
+          "x-area": "metrics",
+          "x-summary": "Reads XorMon's right-sizing advice for objects."
+        },
+        "capacity_forecast": {
+          "type": "object",
+          "description": "Signature of the tool 'capacity_forecast': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "subject": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/SubjectArg"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "'Which fills first', 'full within N days': the whole set (scope or held s_), with ordering or within_days."
+                },
+                "ordering": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/ForecastOrdering"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "level": {
+                  "enum": [
+                    90,
+                    100
+                  ]
+                },
+                "within_days": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 365
+                }
+              },
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "computed_at": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "computed_at"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "POST api/public/v1/exporter/capacity"
+          ],
+          "x-code": [
+            "forecast claims marked as prediction with horizon"
+          ],
+          "x-claims": [
+            "forecast",
+            "ranking",
+            "absence"
+          ],
+          "x-stage": "S2",
+          "x-area": "metrics",
+          "x-summary": "Reads XorMon's capacity forecast for objects."
+        },
+        "logs": {
+          "type": "object",
+          "description": "Signature of the tool 'logs': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "subject": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/SubjectArg"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "period": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:period#/$defs/Period"
+                },
+                "severity": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "period"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "count": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "count"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "POST api/public/v1/logs"
+          ],
+          "x-code": [
+            "calendar bounds",
+            "empty meaning: not 'no errors'",
+            "calendar word in the user's sentence with a rolling period sent -> refusal period_mismatch"
+          ],
+          "x-claims": [
+            "count",
+            "absence"
+          ],
+          "x-stage": "S2",
+          "x-area": "alerts",
+          "x-summary": "Reads the log lines XorMon keeps for a period."
+        },
+        "configuration_changes": {
+          "type": "object",
+          "description": "Signature of the tool 'configuration_changes': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "subject": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/AreaSubjectArg"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Omit for everything the caller sees."
+                },
+                "period": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:period#/$defs/TablePeriod",
+                  "description": "When NG recorded the changes: a window, never a step; calendar and date bounds use the caller's zone, rolling bounds end now."
+                },
+                "properties": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 20,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "p_ refs or NG property keys: only their changes are read."
+                },
+                "event_kinds": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "enum": [
+                          "property_changed",
+                          "item_created",
+                          "item_deleted"
+                        ]
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "view": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "objects",
+                        "events"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "objects (default): a row per changed object with how many changes; events: a row per change with its old and new value."
+                }
+              },
+              "required": [
+                "period"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "view": {
+                  "enum": [
+                    "objects",
+                    "events"
+                  ]
+                },
+                "objects": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "events": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "rows_read": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "view",
+                "objects",
+                "events",
+                "rows_read"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "POST api/public/v1/configuration/changes"
+          ],
+          "x-code": [
+            "previous calendar month in the user's zone for last month",
+            "objects and events counted apart, after the caller's rights",
+            "empty meaning: no change recorded, not 'nothing changed'; NG's record coverage said beside it",
+            "an NG without the door -> refusal unsupported"
+          ],
+          "x-claims": [
+            "count",
+            "absence"
+          ],
+          "x-stage": "S2",
+          "x-area": "metrics",
+          "x-summary": "Reads the configuration changes XorMon's Change Tracker recorded for a period."
+        },
+        "custom_groups": {
+          "type": "object",
+          "description": "Signature of the tool 'custom_groups': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "op": {
+                  "enum": [
+                    "list",
+                    "members",
+                    "detail"
+                  ]
+                },
+                "group": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Group name or id for members/detail."
+                },
+                "class": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "op list: only the groups for this class key."
+                },
+                "platform": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "op list: only the groups for this platform key."
+                },
+                "kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "op list: only the groups for this kind key."
+                }
+              },
+              "required": [
+                "op"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "group": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "group"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "GET api/public/v1/custom_groups",
+            "GET api/public/v1/custom_groups/:custom_group_ref/items",
+            "GET api/public/v1/custom_groups/:custom_group_ref"
+          ],
+          "x-code": [
+            "members as a selection with object refs",
+            "member_of relation claims"
+          ],
+          "x-claims": [
+            "existence",
+            "relation",
+            "count",
+            "none_passed",
+            "absence"
+          ],
+          "x-stage": "S2",
+          "x-area": "relations",
+          "x-summary": "Lists the custom groups and the objects in each of them."
+        },
+        "tags": {
+          "type": "object",
+          "description": "Signature of the tool 'tags': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "op": {
+                  "enum": [
+                    "list",
+                    "categories",
+                    "items",
+                    "of_object"
+                  ]
+                },
+                "tag": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "category": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "object_ref": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "op"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "tag": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "tag"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "GET api/public/v1/tags",
+            "GET api/public/v1/tags/categories",
+            "GET api/public/v1/tags/:tag_id/items",
+            "GET api/public/v1/tags/items/:item_id"
+          ],
+          "x-code": [
+            "items of a tag as a selection",
+            "empty meaning: not 'nothing carries the tag' unless complete"
+          ],
+          "x-claims": [
+            "existence",
+            "relation",
+            "count",
+            "absence"
+          ],
+          "x-stage": "S2",
+          "x-area": "relations",
+          "x-summary": "Lists the tags and the objects that carry them."
+        },
+        "reports": {
+          "type": "object",
+          "description": "Signature of the tool 'reports': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "op": {
+                  "enum": [
+                    "list",
+                    "detail",
+                    "mail_groups"
+                  ]
+                },
+                "report": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Report name or id for detail."
+                },
+                "schedule": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "For op list, only the reports that run on this schedule, as NG says it: none, once, minutely, hourly, daily, weekly, monthly, yearly, or every <N> minutes|hours|days|weeks|months|years."
+                }
+              },
+              "required": [
+                "op"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "report": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "report"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "GET api/public/v1/reports",
+            "GET api/public/v1/reports/:report_ref",
+            "GET api/public/v1/reports/mail-groups"
+          ],
+          "x-code": [
+            "existence and property claims (schedule, recipients, last run); the agent never creates a report"
+          ],
+          "x-claims": [
+            "existence",
+            "property",
+            "count",
+            "absence",
+            "none_passed"
+          ],
+          "x-stage": "S2",
+          "x-area": "objects",
+          "x-summary": "Lists the scheduled reports with their schedule, recipients and last run."
+        },
+        "devices": {
+          "type": "object",
+          "description": "Signature of the tool 'devices': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "class": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ClassKey"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "platform": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PlatformKey"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "count": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "count"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "POST api/public/v1/architecture/items (subject.devices, narrowed by NG to the class or platform)"
+          ],
+          "x-code": [
+            "selection of the devices NG's screens list, also those under a group or a manager"
+          ],
+          "x-claims": [
+            "count",
+            "existence",
+            "absence"
+          ],
+          "x-stage": "S1",
+          "x-area": "objects",
+          "x-summary": "Lists the devices XorMon monitors, such as storage arrays, switches and tape libraries."
+        },
+        "platforms": {
+          "type": "object",
+          "description": "Signature of the tool 'platforms': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 100
+                }
+              },
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "platforms": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "platform": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "class": {
+                        "type": "string"
+                      },
+                      "kinds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "family": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "platform",
+                      "name",
+                      "class",
+                      "kinds",
+                      "family"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "families": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "platforms",
+                "families"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "GET api/public/v1/architecture/classes",
+            "GET .../class/:class/hw_types",
+            "GET .../hw_type/:hw_type/subsystems"
+          ],
+          "x-code": [
+            "cache by NG version",
+            "platform families from the catalog",
+            "suggestions for an unknown word from the catalog only"
+          ],
+          "x-claims": [],
+          "x-stage": "S1",
+          "x-area": "objects",
+          "x-summary": "Lists the platforms and the kinds of objects XorMon knows in this installation."
+        },
+        "combine_selections": {
+          "type": "object",
+          "description": "Signature of the tool 'combine_selections': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "op": {
+                  "enum": [
+                    "intersect",
+                    "subtract",
+                    "union"
+                  ]
+                },
+                "a": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/SelectionRefId"
+                },
+                "b": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/SelectionRefId"
+                }
+              },
+              "required": [
+                "op",
+                "a",
+                "b"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "size_a": {
+                  "type": "integer"
+                },
+                "size_b": {
+                  "type": "integer"
+                },
+                "size": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "size_a",
+                "size_b",
+                "size"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [],
+          "x-code": [
+            "set algebra over whole stored selections, never over pages",
+            "incomplete input selections make an incomplete result and say so"
+          ],
+          "x-claims": [
+            "count",
+            "none_passed",
+            "existence"
+          ],
+          "x-stage": "S1",
+          "x-area": "results",
+          "x-summary": "Combines two sets of objects already found: both, either, or one without the other."
+        },
+        "narrow_selection": {
+          "type": "object",
+          "description": "Signature of the tool 'narrow_selection': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "selection_ref": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/SelectionRefId"
+                },
+                "name_contains": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 100
+                },
+                "platforms": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PlatformKey"
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "object_refs": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "conditions": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Condition"
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Property conditions: the agent reads the properties for the whole selection and filters in code."
+                },
+                "container_ref": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ObjectRefId"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Keep only members under this object (the agent reads relations for the container and intersects)."
+                }
+              },
+              "required": [
+                "selection_ref"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "kept": {
+                  "type": "integer"
+                },
+                "dropped": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "kept",
+                "dropped"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "POST api/public/v1/exporter/configuration (for conditions)",
+            "GET api/public/v1/architecture/relations/:item_ref (for container_ref)"
+          ],
+          "x-code": [
+            "narrowing of the exact previous set, never a new top N",
+            "none_passed when nothing is kept"
+          ],
+          "x-claims": [
+            "count",
+            "none_passed",
+            "existence"
+          ],
+          "x-stage": "S1",
+          "x-area": "results",
+          "x-summary": "Keeps the part of a set already found that passes a condition, a name or a platform."
+        },
+        "pick_from_result": {
+          "type": "object",
+          "description": "Signature of the tool 'pick_from_result': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "result_ref": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ResultRefId"
+                },
+                "rule": {
+                  "enum": [
+                    "max",
+                    "min",
+                    "first",
+                    "last",
+                    "newest",
+                    "oldest",
+                    "at_time",
+                    "position",
+                    "bin_with_most",
+                    "avg"
+                  ]
+                },
+                "position": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "at": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/EpochMs"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "series_index": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "column": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "result_ref",
+                "rule"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "picked": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              },
+              "required": [
+                "picked"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [],
+          "x-code": [
+            "the peak hour of a stored series, the first row in the stored order, the fullest bin - computed over stored data with the derivation recorded"
+          ],
+          "x-claims": [
+            "value",
+            "ranking",
+            "count",
+            "absence"
+          ],
+          "x-stage": "S1",
+          "x-area": "results",
+          "x-summary": "Picks one row or sample of an answer already read, such as its peak."
+        },
+        "reload_result": {
+          "type": "object",
+          "description": "Signature of the tool 'reload_result': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "result_ref": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ResultRefId"
+                }
+              },
+              "required": [
+                "result_ref"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "reloaded_from": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ResultRefId"
+                },
+                "same_window": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "reloaded_from",
+                "same_window"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "the recipe's own route"
+          ],
+          "x-code": [
+            "same objects and measure; calendar/explicit window with the same bounds, rolling with new bounds and said; refused when the selection identity is gone"
+          ],
+          "x-claims": [
+            "inherits from the reloaded result's tool"
+          ],
+          "x-stage": "S1",
+          "x-area": "results",
+          "x-summary": "Reads an earlier answer again when its data has expired."
+        },
+        "read_selection": {
+          "type": "object",
+          "description": "Signature of the tool 'read_selection': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "selection_ref": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/SelectionRefId"
+                },
+                "paging": {
+                  "$ref": "#/$defs/Paging"
+                }
+              },
+              "required": [
+                "selection_ref"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [],
+          "x-code": [
+            "a page of the stored rows; no door is asked"
+          ],
+          "x-claims": [],
+          "x-stage": "S1",
+          "x-area": "results",
+          "x-summary": "Pages through a set of objects already found."
+        },
+        "read_result": {
+          "type": "object",
+          "description": "Signature of the tool 'read_result': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "result_ref": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ResultRefId"
+                },
+                "paging": {
+                  "$ref": "#/$defs/Paging"
+                },
+                "series_index": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "points_offset": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "result_ref"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [],
+          "x-code": [
+            "a page of rows or points from the stored result; the three recovery outcomes when the data is gone"
+          ],
+          "x-claims": [],
+          "x-stage": "P1",
+          "x-area": "results",
+          "x-summary": "Pages through the rows or samples of an answer already read."
+        },
+        "search_docs": {
+          "type": "object",
+          "description": "Signature of the tool 'search_docs': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "k": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5,
+                  "default": 3
+                },
+                "page": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 300,
+                  "description": "A page file from the feature choices a clarify offered, after the person chose that feature. The choice resolves ambiguity only; the page must still support the query and pass relevance and confidence checks. Leave out on a first look-up."
+                }
+              },
+              "required": [
+                "query"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "band": {
+                  "enum": [
+                    "accept",
+                    "clarify",
+                    "nothing"
+                  ]
+                },
+                "hits": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "urn:xormon:pyxbot:agent:schema:docs-index#/$defs/SearchHit"
+                  }
+                },
+                "pages": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "file",
+                      "title"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "index_version": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "band",
+                "hits",
+                "pages",
+                "index_version"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [],
+          "x-code": [
+            "two-stage ranking over the product manual index",
+            "bands accept / clarify / nothing; only accept may be answered from",
+            "a picked feature page resolves page ties only; unknown topics and insufficient relevance remain unsupported"
+          ],
+          "x-claims": [
+            "doc_answer",
+            "question"
+          ],
+          "x-stage": "after-S2",
+          "x-area": "help",
+          "x-summary": "Searches the XorMon product manual."
+        },
+        "about": {
+          "type": "object",
+          "description": "Signature of the tool 'about': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "class": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/ClassKey"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "platform": {
+                  "anyOf": [
+                    {
+                      "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/PlatformKey"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "view": {
+                  "enum": [
+                    "installation",
+                    "class",
+                    "platform"
+                  ]
+                },
+                "seen_by": {
+                  "enum": [
+                    "your account",
+                    "the shared key I read NG with"
+                  ]
+                },
+                "class": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "class_label": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "platform": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "platform_label": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "devices_seen": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "areas": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "class": {
+                        "type": "string"
+                      },
+                      "class_label": {
+                        "type": "string"
+                      },
+                      "devices": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "platforms": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "platform": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            },
+                            "devices": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          },
+                          "required": [
+                            "platform",
+                            "label",
+                            "devices"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "class",
+                      "class_label",
+                      "devices",
+                      "platforms"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "kinds": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "label"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "kinds_total": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "connections_without_objects": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "platform_label": {
+                        "type": "string"
+                      },
+                      "class_label": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "platform_label",
+                      "class_label"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "capabilities": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "section": {
+                        "enum": [
+                          "ask",
+                          "also"
+                        ]
+                      },
+                      "says": {
+                        "type": "string"
+                      },
+                      "example": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "key",
+                      "section",
+                      "says",
+                      "example"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "limits": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "examples": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "view",
+                "seen_by",
+                "class",
+                "class_label",
+                "platform",
+                "platform_label",
+                "devices_seen",
+                "areas",
+                "kinds",
+                "kinds_total",
+                "connections_without_objects",
+                "capabilities",
+                "limits",
+                "examples"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "POST api/public/v1/architecture/items (subject.devices, narrowed by NG to the class or platform: the devices the key sees)",
+            "GET api/public/v1/connections (the configured connections of the same scope; none from an NG without the door)",
+            "GET api/public/v1/architecture/classes (cached)",
+            "GET api/public/v1/architecture/class/:class/hw_types (cached)",
+            "GET api/public/v1/architecture/class/:class/hw_type/:hw_type/subsystems (cached)",
+            "GET api/public/v1/architecture/class/:class/hw_type/:hw_type/subsystem/:subsystem/metrics (cached, the example's kind only)"
+          ],
+          "x-code": [
+            "question kinds from the registered tools",
+            "example questions name only an object the conversation holds; the inventory is never searched"
+          ],
+          "x-claims": [
+            "about"
+          ],
+          "x-stage": "S1",
+          "x-area": "help",
+          "x-summary": "Says what you can ask here and what this assistant does not do."
+        },
+        "compose_answer": {
+          "type": "object",
+          "description": "Signature of the tool 'compose_answer': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "description": "End the turn with claim drafts naming a result, row and kind. The composer reads their subject, measure and window, verifies each draft and writes the answer. Failed drafts become unavailable; valid parts stand. A complete aggregate_objects batch can supply drafts programmatically; other turns must call this tool (tool_choice is required).",
+              "properties": {
+                "claims": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "items": {
+                    "$ref": "urn:xormon:pyxbot:agent:schema:claim#/$defs/ClaimDraft"
+                  }
+                },
+                "asked": {
+                  "$ref": "#/$defs/Asked"
+                },
+                "blocks_hint": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "enum": [
+                          "value",
+                          "table",
+                          "comparison",
+                          "timeseries",
+                          "distribution",
+                          "relations",
+                          "text",
+                          "question"
+                        ]
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Which blocks the model thinks fit; the composer decides from the claims and may ignore it."
+                },
+                "language": {
+                  "type": "string",
+                  "description": "The ISO 639-1 code of the language of the person's sentence (en for English, cs, de); the answer is said in it."
+                }
+              },
+              "required": [
+                "claims",
+                "language"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "message_id": {
+                  "$ref": "urn:xormon:pyxbot:agent:schema:common#/$defs/Uuid"
+                },
+                "verified": {
+                  "type": "integer"
+                },
+                "failed": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "message_id",
+                "verified",
+                "failed"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [],
+          "x-code": [
+            "verification rules per claim kind",
+            "sentence templates",
+            "block assembly",
+            "end of turn"
+          ],
+          "x-claims": [],
+          "x-stage": "P1",
+          "x-area": "results",
+          "x-summary": "Writes the chat's answer from what was read; the chat alone uses it."
+        },
+        "find_concepts": {
+          "type": "object",
+          "description": "Signature of the tool 'find_concepts': input is what the model sends, output_extras what the ToolAnswer.extras carries.",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "words": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 8,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "description": "The person's words and your own names for them, one phrase each, in English: what NG may call it (a product, a kind of object, a metric or a property)."
+                },
+                "class": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 60,
+                  "description": "Only this NG class (storage, virtualization, ...)."
+                },
+                "platform": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 60,
+                  "description": "Only this platform key; then every kind of it is searched."
+                }
+              },
+              "required": [
+                "words"
+              ],
+              "additionalProperties": false
+            },
+            "output_extras": {
+              "type": "object",
+              "properties": {
+                "candidates": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              },
+              "required": [
+                "candidates"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output_extras"
+          ],
+          "additionalProperties": false,
+          "x-ng": [
+            "GET api/public/v1/architecture/classes, hw_types, subsystems, metrics, properties (cached)",
+            "POST api/public/v1/architecture/items (object counts, a sample of objects)",
+            "POST api/public/v1/exporter/configuration (the keys a sample of objects stores)"
+          ],
+          "x-code": [
+            "the model's words matched with NG's own labels and keys, never with the person's sentence",
+            "object count per kind; a kind without objects listed last",
+            "metric and property refs as capabilities hands them out",
+            "keys a few objects store without NG declaring them, with the fields of their records"
+          ],
+          "x-claims": [],
+          "x-stage": "S1",
+          "x-area": "objects",
+          "x-summary": "Finds what NG calls the person's words: platforms, kinds of objects, metrics and properties across the whole catalogue."
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

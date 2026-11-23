@@ -706,6 +706,131 @@ sub get_volume_group_created_time {
     return undef;
 }
 
+# Sorted, comma-joined {value} list out of an IPAddress array; undef when empty.
+sub _join_address_values {
+    my ($self, $list) = @_;
+
+    my @values = ();
+    for my $entry (@{$list // []}) {
+        push(@values, $entry->{value}) if defined $entry->{value};
+    }
+
+    return undef unless scalar(@values) > 0;
+
+    return join(',', sort(@values));
+}
+
+# === VM NIC methods (vmm.v4.ahv.config.Nic) ===
+#
+# Already embedded in the VM payload, so these need no extra API call.
+
+sub get_vm_nics {
+    my ($self, $vm) = @_;
+    return $vm->{nics} // [];
+}
+
+sub get_vm_nic_uuid {
+    my ($self, $nic) = @_;
+    return $nic->{extId};
+}
+
+sub get_vm_nic_mac_address {
+    my ($self, $nic) = @_;
+    return $nic->{backingInfo}{macAddress};
+}
+
+sub get_vm_nic_is_connected {
+    my ($self, $nic) = @_;
+
+    my $connected = $nic->{backingInfo}{isConnected};
+    return undef unless defined $connected;
+
+    return $connected ? 'Yes' : 'No';
+}
+
+# Guest addresses as learned by AHV (IPAM/ARP), not statically configured ones
+sub get_vm_nic_ip_addresses {
+    my ($self, $nic) = @_;
+    return $self->_join_address_values($nic->{networkInfo}{ipv4Info}{learnedIpAddresses});
+}
+
+sub get_vm_nic_type {
+    my ($self, $nic) = @_;
+    return $nic->{networkInfo}{nicType};
+}
+
+sub get_vm_nic_vlan_mode {
+    my ($self, $nic) = @_;
+    return $nic->{networkInfo}{vlanMode};
+}
+
+# === Host NIC methods (clustermgmt.v4.config.HostNic) ===
+
+sub get_host_nic_uuid {
+    my ($self, $nic) = @_;
+    return $nic->{extId};
+}
+
+sub get_host_nic_name {
+    my ($self, $nic) = @_;
+    return $nic->{name};
+}
+
+# Owning host — HostNic carries the host UUID, so the flat cluster-wide list
+# can be grouped back onto hosts without a per-host API call.
+sub get_host_nic_node_uuid {
+    my ($self, $nic) = @_;
+    return $nic->{nodeUuid};
+}
+
+sub get_host_nic_mac_address {
+    my ($self, $nic) = @_;
+    return $nic->{macAddress};
+}
+
+# Operational link state. Observed as "1" (up) / "0" (down) on AOS 7.0; anything
+# else is passed through unchanged rather than guessed at.
+sub get_host_nic_interface_status {
+    my ($self, $nic) = @_;
+
+    my $status = $nic->{interfaceStatus};
+    return undef unless defined $status;
+
+    return 'Up'   if $status eq '1';
+    return 'Down' if $status eq '0';
+    return $status;
+}
+
+# Negotiated link speed. Reported in Kbps, stored in bits/s (base units).
+sub get_host_nic_link_speed {
+    my ($self, $nic) = @_;
+
+    my $kbps = $nic->{linkSpeedInKbps};
+    return undef unless defined $kbps;
+
+    return $kbps * 1000;
+}
+
+# Maximum speed the port supports. Reported in Mbps, stored in bits/s.
+sub get_host_nic_link_capacity {
+    my ($self, $nic) = @_;
+
+    my $mbps = $nic->{linkCapacityInMbps};
+    return undef unless defined $mbps;
+
+    return $mbps * 1000 * 1000;
+}
+
+sub get_host_nic_mtu {
+    my ($self, $nic) = @_;
+    return $nic->{mtuInBytes};
+}
+
+sub get_host_nic_ip_addresses {
+    my ($self, $nic) = @_;
+    return $self->_join_address_values($nic->{ipv4Addresses});
+}
+
 # === Metadata methods ===
 
 sub get_total_entities {

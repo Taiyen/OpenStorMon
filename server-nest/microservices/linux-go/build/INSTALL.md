@@ -2,8 +2,8 @@
 
 ## Requirements
 
-- Linux, systemd
-- Architecture: `amd64`, `arm64`, or `ppc64le`
+- Linux with systemd — architecture `amd64`, `arm64`, or `ppc64le`
+  (see **Option A–D**), **or** AIX 7.2+ on `ppc64` (see **Option E**)
 - Root privileges for installation
 
 ---
@@ -306,6 +306,129 @@ tail -f /var/log/xormon-agent.log
 Upgrades work exactly like the package installers (Option A/B): re-run
 `install.sh` from a newer bundle — your `agent.yaml` is preserved and merged,
 the service user is kept, and the service is restarted.
+
+---
+
+## Option E – AIX (ppc64) install via rpm + SRC service
+
+AIX ships as an **rpm** (`xormon-agent-<version>-aix-ppc64.rpm`, for the AIX
+`rpm` command). It registers the agent as a **System Resource Controller (SRC)
+subsystem** — the native AIX equivalent of a systemd service:
+
+| systemd | AIX / SRC equivalent |
+|---------|----------------------|
+| `Restart=always` | `mkssys -R` (respawn on abnormal exit) |
+| `systemctl start xormon-agent` | `startsrc -s xormon-agent` |
+| `systemctl stop xormon-agent` | `stopsrc -s xormon-agent` |
+| `systemctl status xormon-agent` | `lssrc -s xormon-agent` |
+| boot start (`WantedBy=multi-user.target`) | `/etc/inittab` entry running `startsrc` |
+| `StandardOutput`/`StandardError` | `mkssys -o`/`-e` log files |
+
+> **No UUID step on AIX.** Unlike x86 (`getsysuuid.sh`), the AIX agent derives
+> its identity from the system serial/partition and is mapped to its HMC LPAR by
+> the XorMon server — there is no local UUID to detect.
+
+### Requirements
+
+- AIX 7.2+ on POWER (`ppc64`), root privileges
+- POWER8 or newer processor mode (the Go runtime needs POWER8 instructions);
+  the rpm refuses to install on older AIX or POWER7 mode
+- Standard SRC tooling (`mkssys`, `startsrc`, `lssrc`) — present on every AIX
+
+### Install from rpm
+
+```sh
+TARGET_IP=192.168.1.100 rpm -ivh xormon-agent-<version>-aix-ppc64.rpm   # install
+rpm -Uvh xormon-agent-<new-version>-aix-ppc64.rpm                        # upgrade
+rpm -e xormon-agent                                                      # uninstall
+```
+
+The rpm copies the agent to `/opt/xormon-agent`, creates the `xormon` system
+user (unless `RUN_AS_USER` is given), defines the `xormon-agent` SRC subsystem
+(respawn enabled), adds an `/etc/inittab` entry so it starts on boot, and starts
+it immediately. On upgrade `agent.yaml` and the service user are kept and the
+`version` in `agent.yaml` is updated. An agent installed from the tarball of an
+earlier release is taken over by installing the rpm; its `agent.yaml` and user
+are kept.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `TARGET_IP` | `localhost` | XorMon server(s): one host or a comma-separated list, each with an optional `:port` (default `8162`). Fresh install only. |
+| `RUN_AS_USER` | `xormon` | User the agent runs as |
+
+### Service management
+
+```sh
+lssrc  -s xormon-agent     # status
+startsrc -s xormon-agent   # start
+stopsrc  -s xormon-agent   # stop
+```
+
+Logs are written to `/var/log/xormon-agent.log` and `/var/log/xormon-agent.err`.
+
+### Uninstall
+
+`rpm -e xormon-agent` (above) stops the agent and removes the SRC subsystem and
+the inittab entry. For a tarball installation from an earlier release that was
+never migrated to the rpm:
+
+```sh
+stopsrc -s xormon-agent
+rmssys  -s xormon-agent
+rmitab  xmagt
+rm -rf /opt/xormon-agent
+rm -f /var/log/xormon-agent.log /var/log/xormon-agent.err
+# optional: rmuser xormon
+```
+
+---
+
+## Agent user
+
+The packages and installers create the system user `xormon` with the next free
+UID and the distribution's default group. If that doesn't match your
+conventions for application accounts (reserved UID ranges, naming, the same UID
+on all hosts), either:
+
+- **create the user yourself before the installation** and pass it in
+  `RUN_AS_USER`; nothing is created then:
+
+  ```bash
+  useradd --system -u 1234 -g mygroup --no-create-home --shell /sbin/nologin myuser
+  TARGET_IP=192.168.1.100 RUN_AS_USER=myuser rpm -i xormon-agent-<version>-x86_64.rpm
+  ```
+
+- **or change the created user afterwards.**
+
+  Change UID / GID — the service refers to the user by name, so only the file
+  ownership needs fixing. Run `groupmod` only if `id -gn xormon` shows a
+  `xormon` group created for the agent, not a shared one like `users`:
+
+  ```bash
+  systemctl stop xormon-agent
+  usermod -u 1234 xormon
+  groupmod -g 1234 xormon
+  chown -R xormon:xormon /opt/xormon-agent
+  systemctl start xormon-agent
+  ```
+
+  Rename the user / group — the name is stored as `User=` / `Group=` in the
+  service unit, so update it there too (edit the unit file itself, not a
+  `systemctl edit` drop-in: upgrades read the user from the unit file):
+
+  ```bash
+  systemctl stop xormon-agent
+  usermod -l myuser xormon
+  groupmod -n mygroup xormon
+  for f in /usr/lib/systemd/system/xormon-agent.service /etc/systemd/system/xormon-agent.service; do
+    [ -f "$f" ] && [ ! -L "$f" ] && sed -i 's/^User=.*/User=myuser/; s/^Group=.*/Group=mygroup/' "$f"
+  done
+  systemctl daemon-reload
+  systemctl start xormon-agent
+  ```
+
+Upgrades keep whichever user the service runs as. For AIX see
+[INSTALL-AIX.md](INSTALL-AIX.md#agent-user).
 
 ---
 

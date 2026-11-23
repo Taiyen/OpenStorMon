@@ -1,6 +1,6 @@
 import { BasicResponseDTO } from "@dto/basicResponse.dto";
 import { Body, Controller, HttpStatus, Post } from "@nestjs/common"
-import { AixLog, OsagentLog } from '@xormon/common/log.dto';
+import { AixLog, OsagentLog } from '@dto/log.dto';
 import { LogService } from "./log.service";
 import { XormonException } from "@xormon/exception/xormon.exception";
 

@@ -1,20 +1,19 @@
-import { Alerting } from '@xormon/entity/alerting.entity';
-import { AlertingGroup } from '@xormon/entity/alertingGroup.entity';
-import { ItemProperty } from '@xormon/entity/itemProperty.entity';
-import { ObjectItem } from '@xormon/entity/objectItem.entity';
+import { Alerting } from '@entity/alerting.entity';
+import { AlertingGroup } from '@entity/alertingGroup.entity';
+import { ItemProperty } from '@entity/itemProperty.entity';
+import { ObjectItem } from '@entity/objectItem.entity';
 import { MailService } from '@xormon/mail/mail.service';
-import { Alert } from '@xormon/common/alerting.dto';
-import { IMetric, Item as ItemInterface } from '@xormon/common/architecture.dto';
-import { AlertType, IValuePerId } from '@xormon/common/constants/alerting.constants';
-import { AnomalyResponse, pingMetric } from '@xormon/common/elements/alert.elements';
-import { SettingsItem } from '@xormon/common/settings.dto';
+import { Alert } from '@dto/alerting.dto';
+import { IMetric, Item as ItemInterface } from '@dto/architecture.dto';
+import { AlertType, IValuePerId } from '@const/alerting.constants';
+import { AnomalyResponse, pingMetric } from '@common/elements/alert.elements';
+import { SettingsItem } from '@dto/settings.dto';
 import { Color } from '@const/color.constants';
 import { LoggerFactory } from '@xormon/service/log/WinstonLogger';
 import { URL } from '@xormon/service/menu/menu/URL';
 import { addRootParent, getParentPerItem, ObjectItemToArchItem } from '@xormon/service/metrics/Definitions';
 import { IMetricItem, MetricsWrapper } from '@xormon/service/metrics/MetricsWrapper';
-import { GraphData } from '@xormon/service/reporter/GraphData';
-import { GraphDataFactory } from '@xormon/service/reporter/GraphData.factory';
+import { collectGraphSeries, deriveGraphModel, getRootParentLabel, GraphModel, GraphRenderOptions, makeGraphRequest, makeVegaSpec, RootParents } from '@xormon/service/reporter/GraphData';
 import { MetricTools } from '@xormon/service/reporter/MetricTools';
 import { Vega } from '@xormon/service/reporter/Vega';
 import { mkdir, rm, writeFile } from 'fs/promises';
@@ -87,20 +86,20 @@ export class EmailAlert implements OnApplicationShutdown {
         this.winstonLogger.close();
     }
 
-    private async makeGraphFile(graphData: GraphData, alertingId: string, singleItem: { uuid: string, label: string, metric: string; } = undefined): Promise<string | undefined> {
-        if (!graphData.haveData()) {
+    private async makeGraphFile(model: GraphModel, alertingId: string, renderOptions: GraphRenderOptions = {}): Promise<string | undefined> {
+        if (!model.timeDataPoints.length) {
             this.winstonLogger.error("[Graph] error: No data for graph");
 
             return undefined;
         }
         try {
-            const vegaData = GraphDataFactory.makeVegaData(graphData, singleItem);
+            const vegaData = makeVegaSpec(model, renderOptions);
             const imageBuffer: any = await Vega.createImageBuffer(vegaData);
             const tmpPath = await asyncGetTemporaryFilesPath();
 
-            const itemId = singleItem && singleItem.uuid ? singleItem.uuid : '';
+            const itemId = renderOptions.singleItem?.uuid ?? '';
 
-            const imagePath = `${tmpPath}/alerting-graph-${alertingId}-${graphData.end}-${itemId}.png`;
+            const imagePath = `${tmpPath}/alerting-graph-${alertingId}-${model.request.end}-${itemId}.png`;
 
             await writeFile(imagePath, imageBuffer);
 
@@ -112,10 +111,10 @@ export class EmailAlert implements OnApplicationShutdown {
         }
     }
 
-    private async makeItemsList(graphData: GraphData, singleItem: ObjectItem, valuePerId: IValuePerId, subsysParts, include_tags: boolean = false, debugInfo: any = null) {
-        const ms = graphData.getMetricSpecification();
-        const items = graphData.getTimeserieItems();
-        const objectitems = graphData.getObjectItems();
+    private async makeItemsList(model: GraphModel, singleItem: ObjectItem, valuePerId: IValuePerId, subsysParts, include_tags: boolean = false, debugInfo: any = null) {
+        const ms = model.metricSpecification;
+        const items = model.timeserieItems;
+        const objectitems = model.objectItems;
         const property_keys = Object.keys(this.additionalItemInfo);
         const itemTags = await TagWrapper.getTagsWithCategoryForItemIds(objectitems.map(item => item.item_id));
         let unitString = ms && ms.unit ? MetricTools.makeUnitString(ms.unit, ms.defaultPrefix) : '';
@@ -131,11 +130,15 @@ export class EmailAlert implements OnApplicationShutdown {
         itemsListHTML += `<th style="text-align:right">${overunder}&nbsp;</th>`;
         itemsListHTML += `<th></th>`;
 
+        let firstOI = objectitems[0];
+        let _class = firstOI?.hw_type_entity?.class;
+        let hwType = firstOI?.hw_type_entity?.hw_type;
+        let subsystem = firstOI?.subsystem;
         let properties;
         if (this.additionalItemInfo && property_keys.length) {
             const firtOI = objectitems[0];
             properties = MetricsWrapper.getConfigurations(firtOI?.hw_type_entity?.class as ClassKey, objectitems.map(item => item.hw_type), firtOI?.subsystem);
-            itemsListHTML += graphData.propertyKeys.map(prop => `<th>&nbsp;${properties[prop]?.label ?? prop}</th>`)?.join('');
+            itemsListHTML += this.alert.property_keys.map(prop => `<th>&nbsp;${properties[prop]?.label ?? prop}</th>`)?.join('');
         }
 
         itemsListHTML += `</tr>`;
@@ -163,8 +166,7 @@ export class EmailAlert implements OnApplicationShutdown {
             const itemId = timeserieItem.metadata.uuid;
             const overlimit = MetricTools.formatNumber(valuePerId[itemId], ms, false) + "";
             const currentOI = objectitems.find(oi => oi.item_id === itemId);
-            let itemParentLabel = graphData.getRootParentLabel(itemId);
-            itemParentLabel = itemParentLabel ? itemParentLabel : "";
+            const itemParentLabel = getRootParentLabel(model.rootParents, itemId);
             const label = timeserieItem.metadata.name;
             const avg = MetricTools.formatNumber(timeserieItem.metadata.avg, ms, false) + "";
             const max = MetricTools.formatNumber(timeserieItem.metadata.max, ms, false) + "";
@@ -182,7 +184,7 @@ export class EmailAlert implements OnApplicationShutdown {
             itemsListHTML += `<td style="text-align:right">&nbsp;&nbsp;${max}&nbsp;&nbsp;&nbsp;&nbsp;</td>`;
             itemsListHTML += `<td style="text-align:right">&nbsp;&nbsp;&nbsp;${overlimit}&nbsp;</td>`;
             itemsListHTML += `<td>${itemColumn}</td>`;
-            itemsListHTML += this.additionalItemInfo && this.additionalItemInfo[itemId] ? graphData.propertyKeys.map(prop => `<td>&nbsp;${MetricTools.formatNumber(this.additionalItemInfo[itemId][prop].property_value, properties[prop])}</td>`).join('') : "";
+            itemsListHTML += this.additionalItemInfo && this.additionalItemInfo[itemId] ? this.alert.property_keys.map(prop => `<td>&nbsp;${MetricTools.formatNumber(this.additionalItemInfo[itemId][prop].property_value, properties[prop])}</td>`).join('') : "";
             itemsListHTML += `</tr>`;
             itemsListPlainText += `${label.padEnd(longestLabelLength + 5)}${itemParentLabel.padEnd(longestLabelLength + 5)}${avg.padEnd(15)}${max.padEnd(15)}${overlimit}   ${url}\n`;
 
@@ -197,6 +199,7 @@ export class EmailAlert implements OnApplicationShutdown {
             i++;
         }
         itemsListHTML += `</table><br />${!this.settings.ALERTING_XORMON_URL ? "<br>* To make the links work, you need to set the URL in Alerting options." : ""}`;
+        itemsListHTML += `${this.settings.ALERTING_XORMON_URL ? `<br> <a href="${this.createSettingsUrl("alerts", _class)}">See the Alert configuration here</a>` : ""}`;
         itemsListHTML += include_tags ? tagTable : '';
 
         itemsListPlainText = `\n${('Item').padEnd(longestLabelLength + 5)}${('Parent').padEnd(longestParentLength + 5)}${('AVG').padEnd(15)}${('MAX').padEnd(15)}Overlimit\n` + itemsListPlainText;
@@ -208,9 +211,10 @@ export class EmailAlert implements OnApplicationShutdown {
     }
 
     private makeSimpleItemsList(
-        graphData: GraphData, valuePerId: IValuePerId, singleItem: ObjectItem, subsysParts, ms: Partial<IMetric>,
+        items: ObjectItem[], rootParents: RootParents, valuePerId: IValuePerId, singleItem: ObjectItem, subsysParts, ms: Partial<IMetric>,
         columns: { header: string; field?: 'item' | 'label' | 'itemParentLabel' | 'url' | 'value'; format?: 'raw' | 'datetime'; align?: 'left' | 'center' | 'right'; }[],
         options: { isColorColumn?: boolean; } = {},
+        alertType: AlertType
     ) {
         // mail body, refactor maybe to hbs
         const listHeader = `${subsysParts.first}:${subsysParts.second}:${ms.longLabel ? ms.longLabel : ms.label}`;
@@ -224,11 +228,16 @@ export class EmailAlert implements OnApplicationShutdown {
         let longestLabelLength = 4;  //I T E M
         let longestParentLength = 6;  //P A R E N T
 
-        for (const item of graphData.getObjectItems()) {
+        let firstOI = items[0];
+        let _class = firstOI?.hw_type_entity?.class;
+        let hwType = firstOI?.hw_type_entity?.hw_type;
+        let subsystem = firstOI?.subsystem;
+
+        for (const item of items) {
             if (singleItem && item.item_id !== singleItem.item_id) {
                 continue;
             }
-            const itemParentLabel = graphData.getRootParentLabel(item.item_id) || "";
+            const itemParentLabel = getRootParentLabel(rootParents, item.item_id);
             const label = item.label;
             const url = this.createURL(item);
             const itemUrl = url ? `<a href="${url}">link</a>` : (url === null ? '' : `<span style="text-decoration: underline;">link*</span>`);
@@ -256,12 +265,15 @@ export class EmailAlert implements OnApplicationShutdown {
                     : raw;
                 return `<td style="text-align:${c.align ?? 'right'}">&nbsp;&nbsp;&nbsp;${content}&nbsp;&nbsp;</td>`;
             }).join('');
-            itemsListHTML += `<td>${itemUrl}</td>`;
+            if (alertType !== AlertType.PING) {
+                itemsListHTML += `<td>${itemUrl}</td>`;
+            }
             itemsListHTML += `</tr>`;
             itemsListPlainText += `${label.padEnd(longestLabelLength + 5)}${itemParentLabel.padEnd(longestLabelLength + 5)}${row.value}  ${url}\n`;
         }
 
         itemsListHTML += `</table>${!this.settings.ALERTING_XORMON_URL ? "<br>* To make the links work, you need to set the URL in Alerting options." : ""}`;
+        itemsListHTML += `${this.settings.ALERTING_XORMON_URL ? `<br> <a href="${this.createSettingsUrl(alertType, _class)}">See the Alert configuration here</a>` : ""}`;
         itemsListPlainText = `\n${('Item').padEnd(longestLabelLength + 5)}${('Parent').padEnd(longestParentLength + 5)}\n` + itemsListPlainText;
 
         return {
@@ -270,28 +282,29 @@ export class EmailAlert implements OnApplicationShutdown {
         };
     }
 
-    private makeAnomalyItemsList(graphData: GraphData, valuePerId: IValuePerId, singleItem: ObjectItem, subsysParts, ms: Partial<IMetric>) {
-        return this.makeSimpleItemsList(graphData, valuePerId, singleItem, subsysParts, ms, [{
+    private makeAnomalyItemsList(model: GraphModel, valuePerId: IValuePerId, singleItem: ObjectItem, subsysParts, ms: Partial<IMetric>) {
+        return this.makeSimpleItemsList(model.objectItems, model.rootParents, valuePerId, singleItem, subsysParts, ms, [{
             header: `<th style="text-align:left">&nbsp;&nbsp;&nbsp; Last alert&nbsp;&nbsp;&nbsp;</th>`,
             format: 'datetime',
-        }]);
+        }], {}, AlertType.ANOMALY);
     }
 
-    private makePredictiveItemsList(graphData: GraphData, valuePerId: IValuePerId, singleItem: ObjectItem, subsysParts, ms: Partial<IMetric>) {
-        return this.makeSimpleItemsList(graphData, valuePerId, singleItem, subsysParts, ms, []);
+    private makePredictiveItemsList(model: GraphModel, valuePerId: IValuePerId, singleItem: ObjectItem, subsysParts, ms: Partial<IMetric>) {
+        return this.makeSimpleItemsList(model.objectItems, model.rootParents, valuePerId, singleItem, subsysParts, ms, [], {}, AlertType.PREDICTIVE);
     }
 
-    private makePingItemsList(graphData: GraphData, valuePerId: IValuePerId, singleItem: ObjectItem, subsysParts, ms: Partial<IMetric>) {
-        return this.makeSimpleItemsList(graphData, valuePerId, singleItem, subsysParts, ms, [{
+    //Ping alerts never fetch timeseries, so they list the triggering items directly.
+    private makePingItemsList(items: ObjectItem[], rootParents: RootParents, valuePerId: IValuePerId, singleItem: ObjectItem, subsysParts, ms: Partial<IMetric>) {
+        return this.makeSimpleItemsList(items, rootParents, valuePerId, singleItem, subsysParts, ms, [{
             header: `<th style="text-align:right">&nbsp;&nbsp;&nbsp; IP address&nbsp;&nbsp;&nbsp;</th>`,
-        }], { isColorColumn: true });
+        }], { isColorColumn: true }, AlertType.PING);
     }
 
     private createURL(objectItem) {
         if (URL.withoutUrl[objectItem.hw_type]?.[objectItem.subsystem]) {
             return null;
         }
-        const _class = objectItem?.agent_host?._item && objectItem.agent_host._item?.hw_type_entity ? objectItem.agent._agent?.hw_type_entity?.class : objectItem.hw_type_entity.class;
+        const _class = objectItem?.agent_host?._item && objectItem.agent_host._item?.hw_type_entity ? objectItem.agent?._agent?.hw_type_entity?.class : objectItem.hw_type_entity.class;
         const hw_type = objectItem?.agent_host?._item ? objectItem.agent_host._item.hw_type : objectItem.hw_type;
         const subsystem = objectItem?.agent_host?._item ? objectItem.agent_host._item.subsystem : objectItem.subsystem;
         const item_id = objectItem?.agent_host?._item ? objectItem.agent_host._item.item_id : objectItem.item_id;
@@ -317,7 +330,32 @@ export class EmailAlert implements OnApplicationShutdown {
         return undefined;
     }
 
-    private async makeEmailBody(graphData: GraphData, date: Date, source: string, metricSpecification, singleItem: ObjectItem, valuePerId: IValuePerId, include_tags: boolean = false, debugInfo: any = null) {
+    private createSettingsUrl(alertType: string, _class: string) {
+        let fullURL = "";
+        if (this.settings.ALERTING_XORMON_URL) {
+            fullURL = this.settings.ALERTING_XORMON_URL;
+            if (!this.settings.ALERTING_XORMON_URL.includes("http")) {
+                fullURL = `https://${this.settings.ALERTING_XORMON_URL}`;
+            }
+            if (!this.settings.ALERTING_XORMON_URL.includes(":")) {
+                fullURL += `:${this.APP_PORT}`;
+            }
+            if (this.settings.ALERTING_XORMON_URL.slice(-1) !== "/") {
+                fullURL += `/`;
+            }
+            fullURL += `alerting/alerts#tab=${alertType}`;
+            if (_class) {
+                fullURL += `&subTab=at-${_class}`;
+            }
+
+            return fullURL;
+        }
+
+        return undefined;
+    }
+
+
+    private async makeEmailBody(model: GraphModel, date: Date, source: string, metricSpecification, singleItem: ObjectItem, valuePerId: IValuePerId, include_tags: boolean = false, debugInfo: any = null) {
         const debugString = debugInfo ?
             `<table>
                 <tr><th>Debug info:</th><th></th></tr>
@@ -346,12 +384,12 @@ export class EmailAlert implements OnApplicationShutdown {
             timeZone: this.alertingGroup.created_by.timezone
         }).format(date.getTime());
         let userEmail = this.alertingGroup.created_by.email ? `(${this.alertingGroup.created_by.email})` : "";
-        const subsysParts = EmailAlert.createSubsystemsInfo(graphData.getFirstObjectItem());
+        const subsysParts = EmailAlert.createSubsystemsInfo(model.objectItems[0]);
         const subsystemsInfo = `Subsystems: ${subsysParts.first} / ${subsysParts.second}<br>`;
         const alertLevel = this.alert.level && this.alert.level !== 'undefined' ? `Severity: ${this.alert.level}<br>` : "";
         const deviceLabel = source === this.alertingGroup.label ? "" : `Device: ${source}<br>`;
-        const limit = MetricTools.formatNumber(graphData.alertLimit, metricSpecification, true, false);
-        const itemLists = await this.makeItemsList(graphData, singleItem, valuePerId, subsysParts, include_tags, debugInfo);
+        const limit = MetricTools.formatNumber(model.request.alertLimit, metricSpecification, true, false);
+        const itemLists = await this.makeItemsList(model, singleItem, valuePerId, subsysParts, include_tags, debugInfo);
         const msLabel = metricSpecification.longLabel ? metricSpecification.longLabel : metricSpecification.label;
 
         const html = `
@@ -378,7 +416,7 @@ export class EmailAlert implements OnApplicationShutdown {
         };
     }
 
-    private makeAnomalyEmailBody(graphData: GraphData, date: Date, source: string, metricSpecification, singleItem: ObjectItem, valuePerId: IValuePerId, debugInfo: any = null) {
+    private makeAnomalyEmailBody(model: GraphModel, date: Date, source: string, metricSpecification, singleItem: ObjectItem, valuePerId: IValuePerId, debugInfo: any = null) {
         let formattedDate = new Intl.DateTimeFormat('sv-SE', {
             year: 'numeric',
             month: 'numeric',
@@ -389,12 +427,12 @@ export class EmailAlert implements OnApplicationShutdown {
         }).format(date.getTime());
 
         let userEmail = this.alertingGroup.created_by.email ? `(${this.alertingGroup.created_by.email})` : "";
-        const subsysParts = EmailAlert.createSubsystemsInfo(graphData.getFirstObjectItem());
+        const subsysParts = EmailAlert.createSubsystemsInfo(model.objectItems[0]);
         const subsystemsInfo = `Subsystems: ${subsysParts.first} / ${subsysParts.second}<br>`;
         const alertLevel = this.alert.level && this.alert.level !== 'undefined' ? `Severity: ${this.alert.level}<br>` : "";
         const deviceLabel = source === this.alertingGroup.label ? "" : `Device: ${source}<br>`;
         const msLabel = metricSpecification.longLabel ? metricSpecification.longLabel : metricSpecification.label;
-        const itemLists = this.makeAnomalyItemsList(graphData, valuePerId, singleItem, subsysParts, metricSpecification);
+        const itemLists = this.makeAnomalyItemsList(model, valuePerId, singleItem, subsysParts, metricSpecification);
 
         const html = `
                 <b>OpenStorMon Anomaly Alert: ${this.alertingGroup.label}</b><br>
@@ -420,7 +458,7 @@ export class EmailAlert implements OnApplicationShutdown {
     }
 
 
-    private makePredictiveEmailBody(graphData: GraphData, date: Date, source: string, metricSpecification, singleItem: ObjectItem, valuePerId: IValuePerId, debugInfo: any = null) {
+    private makePredictiveEmailBody(model: GraphModel, date: Date, source: string, metricSpecification, singleItem: ObjectItem, valuePerId: IValuePerId, debugInfo: any = null) {
         let formattedDate = new Intl.DateTimeFormat('sv-SE', {
             year: 'numeric',
             month: 'numeric',
@@ -431,12 +469,12 @@ export class EmailAlert implements OnApplicationShutdown {
         }).format(date.getTime());
 
         let userEmail = this.alertingGroup.created_by.email ? `(${this.alertingGroup.created_by.email})` : "";
-        const subsysParts = EmailAlert.createSubsystemsInfo(graphData.getFirstObjectItem());
+        const subsysParts = EmailAlert.createSubsystemsInfo(model.objectItems[0]);
         const subsystemsInfo = `Subsystems: ${subsysParts.first} / ${subsysParts.second}<br>`;
         const alertLevel = this.alert.level && this.alert.level !== 'undefined' ? `Severity: ${this.alert.level}<br>` : "";
         const deviceLabel = source === this.alertingGroup.label ? "" : `Device: ${source}<br>`;
         const msLabel = metricSpecification.longLabel ? metricSpecification.longLabel : metricSpecification.label;
-        const itemLists = this.makePredictiveItemsList(graphData, valuePerId, singleItem, subsysParts, metricSpecification);
+        const itemLists = this.makePredictiveItemsList(model, valuePerId, singleItem, subsysParts, metricSpecification);
 
         const html = `
                 <b>OpenStorMon Predictive Alert: ${this.alertingGroup.label}</b><br>
@@ -462,7 +500,7 @@ export class EmailAlert implements OnApplicationShutdown {
         };
     }
 
-    private makePingEmailBody(graphData: GraphData, valuePerId: IValuePerId, date: Date, source: string, metricSpecification, singleItem: ObjectItem) {
+    private makePingEmailBody(items: ObjectItem[], rootParents: RootParents, valuePerId: IValuePerId, date: Date, source: string, metricSpecification, singleItem: ObjectItem) {
         let formattedDate = new Intl.DateTimeFormat('sv-SE', {
             year: 'numeric',
             month: 'numeric',
@@ -472,12 +510,12 @@ export class EmailAlert implements OnApplicationShutdown {
             timeZone: this.alertingGroup.created_by.timezone
         }).format(date.getTime());
         let userEmail = this.alertingGroup.created_by.email ? `(${this.alertingGroup.created_by.email})` : "";
-        const subsysParts = EmailAlert.createSubsystemsInfo(graphData.getFirstObjectItem());
+        const subsysParts = EmailAlert.createSubsystemsInfo(items[0]);
         const subsystemsInfo = `Subsystems: ${subsysParts.first} / ${subsysParts.second}<br>`;
         const alertLevel = this.alert.level && this.alert.level !== 'undefined' ? `Severity: ${this.alert.level}<br>` : "";
         const deviceLabel = source === this.alertingGroup.label ? "" : `Device: ${source}<br>`;
 
-        const itemLists = this.makePingItemsList(graphData, valuePerId, singleItem, subsysParts, metricSpecification);
+        const itemLists = this.makePingItemsList(items, rootParents, valuePerId, singleItem, subsysParts, metricSpecification);
         const msLabel = metricSpecification.longLabel ? metricSpecification.longLabel : metricSpecification.label;
 
         const html = `
@@ -511,72 +549,69 @@ export class EmailAlert implements OnApplicationShutdown {
         const graphEnd = Math.round(checkUntil.getTime());
         const hoursInGraph = this.alertingGroup.alertType === AlertType.ANOMALY ? 7 * 30 : +this.settings.ALERTING_INCLUDE_GRAPHS;
         const graphStart = +this.settings.ALERTING_INCLUDE_GRAPHS ? (graphEnd - (hoursInGraph * 60 * 60 * 1000)) : (graphEnd - (12 * 60 * 60 * 1000));
-        const itemsWithParents = getParentPerItem(items);
+        const rootParents = getParentPerItem(items);
         const metrics = this.alertingGroup.alertType === AlertType.PREDICTIVE ? [this.alert.metric, this.alert.metric + "_alert_predicted"] : [this.alert.metric];
-        const graphData = new GraphData(metrics, triggeringItemIds, graphStart, graphEnd, this.alertingGroup.created_by.timezone);
-
-        graphData.setObjectItems(items);
-        graphData.setRootParents(itemsWithParents);
-        graphData.width = 640;
-        graphData.alertLimit = this.alert.limit;
-        graphData.includeLegend = true;
-        graphData.setMetricSpecification(metricSpecifications);
-        graphData.propertyKeys = this.alert.property_keys;
+        const graphrequest = makeGraphRequest(metrics, triggeringItemIds, graphStart, graphEnd, this.alertingGroup.created_by.timezone);
+        graphrequest.width = 640;
+        graphrequest.alertLimit = this.alert.limit;
+        graphrequest.includeLegend = true;
         if (dataOverride) {
-            graphData.dataOverride = dataOverride;
+            graphrequest.dataOverride = dataOverride;
         }
 
         if (this.alertingGroup.alertType == AlertType.PING) {
-            await this.makePingEmail(graphData, valuePerId, source, checkUntil);
+            await this.makePingEmail(items, rootParents, valuePerId, source, checkUntil);
             return;
         }
 
+        let alertingOptions: GraphRenderOptions['alertingOptions'];
         if (this.alertingGroup.alertType == AlertType.ANOMALY) {
-            graphData.width = 1280;
-            graphData.alertLimit = undefined;
-            graphData.overrideInterval = 5;
-            graphData.findAnomalies(this.anomalies);
+            graphrequest.width = 1280;
+            graphrequest.alertLimit = undefined;
+            graphrequest.overrideInterval = 5;
         }
         if (this.alertingGroup.alertType == AlertType.PREDICTIVE) {
-            graphData['alertingOptions'] = {
-                ...graphData['alertingOptions'],
-                'daysToThreshold': new Date(new Date().getTime() + this.alert.daysToThreshold * 24 * 60 * 60 * 1000).toISOString()
+            alertingOptions = {
+                daysToThreshold: new Date(new Date().getTime() + this.alert.daysToThreshold * 24 * 60 * 60 * 1000).toISOString()
             };
-            graphData.width = 1280;
-            graphData.overrideInterval = 5;
+            graphrequest.width = 1280;
+            graphrequest.overrideInterval = 5;
         }
 
-        await GraphDataFactory.fillGraphData(graphData);
+        const deriveOptions = {
+            metricSpecification: metricSpecifications,
+            rootParents,
+            anomalies: this.alertingGroup.alertType == AlertType.ANOMALY ? this.anomalies : undefined,
+        };
+        let model = deriveGraphModel(graphrequest, await collectGraphSeries(graphrequest, items), deriveOptions);
 
-        if (!graphData.haveNonEmptyObjectItems() && this.alertingGroup.alertType == AlertType.PERFORMANCE) {
-            graphData.itemIds = triggeringItemIds;
-            graphData.setObjectItems(items);
-            graphData.setRootParents(itemsWithParents);
-            graphData.start = Math.floor((graphEnd - (3 * 60 * 60 * 1000)) / 1000);
-            await GraphDataFactory.fillGraphData(graphData);
+        if (model.objectItems.length === 0 && this.alertingGroup.alertType == AlertType.PERFORMANCE) {
+            // No data in the configured window: retry with the last 3 hours.
+            const retryRequest = { ...graphrequest, start: Math.floor((graphEnd - (3 * 60 * 60 * 1000)) / 1000) };
+            model = deriveGraphModel(retryRequest, await collectGraphSeries(retryRequest, items), deriveOptions);
         }
 
-        if (!graphData.haveNonEmptyObjectItems()) {
+        if (model.objectItems.length === 0) {
             this.winstonLogger.warn(`[AG ${this.alertingGroup.label}] [Metric ${this.alert.metric}] no graph data for triggering items, skipping email`);
             return;
         }
 
         if (this.alertingGroup.alertType == AlertType.ANOMALY) {
-            await this.makeAnomalyMail(graphData, valuePerId, checkUntil, source);
+            await this.makeAnomalyMail(model, valuePerId, checkUntil, source);
             return;
         }
 
         if (this.alertingGroup.alertType == AlertType.PREDICTIVE) {
-            await this.makePredictiveMail(graphData, valuePerId, checkUntil, source);
+            await this.makePredictiveMail(model, valuePerId, checkUntil, source, alertingOptions);
             return;
         }
 
         const mailsByType = getEmailAddressesByType(this.alert);
         if (mailsByType.perItem.exists) {
-            await this.makePerItemMail(graphData, valuePerId, checkUntil, source, mailsByType.perItem.data);
+            await this.makePerItemMail(model, valuePerId, checkUntil, source, mailsByType.perItem.data);
         }
         if (mailsByType.normal.exists) {
-            await this.makeNormalEmailBody(graphData, valuePerId, checkUntil, source, mailsByType.normal.data);
+            await this.makeNormalEmailBody(model, valuePerId, checkUntil, source, mailsByType.normal.data);
         }
         return;
     }
@@ -604,133 +639,149 @@ export class EmailAlert implements OnApplicationShutdown {
 
     private async cleanupAttachments(paths: (string | undefined)[]) {
         for (const path of paths) {
-            if (path) {
-                await rm(path);
+            if (!path) {
+                continue;
+            }
+            try {
+                await rm(path, { force: true });
+            } catch (e) {
+                this.winstonLogger.warn(`[Graph] failed to remove temporary attachment ${path}: ${e}`);
             }
         }
     }
 
-    async makeAnomalyMail(graphData: GraphData, valuePerId: IValuePerId, checkUntil: Date, source: string) {
-        return this.makeForecastMail('Anomaly', graphData, valuePerId, checkUntil, source);
+    async makeAnomalyMail(model: GraphModel, valuePerId: IValuePerId, checkUntil: Date, source: string) {
+        return this.makeForecastMail('Anomaly', model, valuePerId, checkUntil, source);
     }
 
-    async makePredictiveMail(graphData: GraphData, valuePerId: IValuePerId, checkUntil: Date, source: string) {
-        return this.makeForecastMail('Predictive', graphData, valuePerId, checkUntil, source);
+    async makePredictiveMail(model: GraphModel, valuePerId: IValuePerId, checkUntil: Date, source: string, alertingOptions?: GraphRenderOptions['alertingOptions']) {
+        return this.makeForecastMail('Predictive', model, valuePerId, checkUntil, source, alertingOptions);
     }
 
     /** Anomaly and predictive mails share the same shape: one body builder, one attachment per item. */
-    private async makeForecastMail(alertType: 'Anomaly' | 'Predictive', graphData: GraphData, valuePerId: IValuePerId, checkUntil: Date, source: string) {
-        const metricSpecification = graphData.getMetricSpecification();
+    private async makeForecastMail(alertType: 'Anomaly' | 'Predictive', model: GraphModel, valuePerId: IValuePerId, checkUntil: Date, source: string, alertingOptions?: GraphRenderOptions['alertingOptions']) {
+        const metricSpecification = model.metricSpecification;
         const mails = getEmailAddresses(this.alert);
-        const items = graphData.getObjectItems();
+        const items = model.objectItems;
         const mailInfo = this.mailInfo(metricSpecification, source);
 
         const emailSubject = this.alertSubject(alertType, mailInfo, items);
         const emailBody = alertType === 'Anomaly'
-            ? this.makeAnomalyEmailBody(graphData, checkUntil, source, metricSpecification, undefined, valuePerId)
-            : this.makePredictiveEmailBody(graphData, checkUntil, source, metricSpecification, undefined, valuePerId);
+            ? this.makeAnomalyEmailBody(model, checkUntil, source, metricSpecification, undefined, valuePerId)
+            : this.makePredictiveEmailBody(model, checkUntil, source, metricSpecification, undefined, valuePerId);
 
         const emailAttachments = [];
         for (const itemToSend of items) {
-            const imagePath: string | undefined = this.includeGraph ? await this.makeGraphFile(graphData, this.alert.alerting_id, { uuid: itemToSend.item_id, label: itemToSend.label, metric: graphData.metrics[0] }) : undefined;
+            const imagePath: string | undefined = this.includeGraph ? await this.makeGraphFile(model, this.alert.alerting_id, {
+                singleItem: { uuid: itemToSend.item_id, label: itemToSend.label, metric: model.request.metrics[0] },
+                alertingOptions,
+            }) : undefined;
             if (imagePath) {
                 emailAttachments.push(imagePath);
             }
         }
 
-        await this.mailService.send(mails, emailSubject, emailBody.html, emailAttachments, false, emailBody.plainText);
-        this.logSent(mails, mailInfo, alertType === 'Anomaly' ? 'Detected an anomaly' : 'Predicted threshold breach');
-
-        await this.cleanupAttachments(emailAttachments);
+        try {
+            await this.mailService.send(mails, emailSubject, emailBody.html, emailAttachments, false, emailBody.plainText);
+            this.logSent(mails, mailInfo, alertType === 'Anomaly' ? 'Detected an anomaly' : 'Predicted threshold breach');
+        } finally {
+            await this.cleanupAttachments(emailAttachments);
+        }
     }
 
-    async makeNormalEmailBody(graphData: GraphData, valuePerId: IValuePerId, checkUntil: Date, source: string, mailsByType: { simple: string[], tags: string[]; }) {
-        const metricSpecification = graphData.getMetricSpecification();
-        const items = graphData.getObjectItems();
+    async makeNormalEmailBody(model: GraphModel, valuePerId: IValuePerId, checkUntil: Date, source: string, mailsByType: { simple: string[], tags: string[]; }) {
+        const metricSpecification = model.metricSpecification;
+        const items = model.objectItems;
         const mailInfo = this.mailInfo(metricSpecification, source);
 
         const emailSubject = this.alertSubject('Performance', mailInfo, items);
-        const subsysParts = EmailAlert.createSubsystemsInfo(graphData.getFirstObjectItem());
+        const subsysParts = EmailAlert.createSubsystemsInfo(model.objectItems[0]);
         const subsystemsInfo = `${subsysParts.first}:${subsysParts.second}`;
         const msLabel = metricSpecification.longLabel ? metricSpecification.longLabel : metricSpecification.label;
 
-        graphData.graphTitle = `${this.alertingGroup.label}:${subsystemsInfo}:${msLabel}`;
-        const imagePath: string | undefined = this.includeGraph ? await this.makeGraphFile(graphData, this.alert.alerting_id) : undefined;
+        const graphTitle = `${this.alertingGroup.label}:${subsystemsInfo}:${msLabel}`;
+        const imagePath: string | undefined = this.includeGraph ? await this.makeGraphFile(model, this.alert.alerting_id, { graphTitle }) : undefined;
         const emailAttachments = imagePath ? [imagePath] : undefined;
         const reason = `${mailInfo.metricLabel}= ${this.alert.limit}`;
 
-        if (mailsByType.simple.length > 0) {
-            const emailBody = await this.makeEmailBody(graphData, checkUntil, source, metricSpecification, undefined, valuePerId);
+        try {
+            if (mailsByType.simple.length > 0) {
+                const emailBody = await this.makeEmailBody(model, checkUntil, source, metricSpecification, undefined, valuePerId);
 
-            await this.mailService.send(mailsByType.simple, emailSubject, emailBody.html, emailAttachments, false, emailBody.plainText);
+                await this.mailService.send(mailsByType.simple, emailSubject, emailBody.html, emailAttachments, false, emailBody.plainText);
 
-            this.logSent(mailsByType.simple, mailInfo, reason);
+                this.logSent(mailsByType.simple, mailInfo, reason);
+            }
+            if (mailsByType.tags.length > 0) {
+                const emailBody = await this.makeEmailBody(model, checkUntil, source, metricSpecification, undefined, valuePerId, true);
+                await this.mailService.send(mailsByType.tags, emailSubject, emailBody.html, emailAttachments, false, emailBody.plainText);
+
+                this.logSent(mailsByType.tags, mailInfo, reason);
+            }
+        } finally {
+            await this.cleanupAttachments([imagePath]);
         }
-        if (mailsByType.tags.length > 0) {
-            const emailBody = await this.makeEmailBody(graphData, checkUntil, source, metricSpecification, undefined, valuePerId, true);
-            await this.mailService.send(mailsByType.tags, emailSubject, emailBody.html, emailAttachments, false, emailBody.plainText);
 
-            this.logSent(mailsByType.tags, mailInfo, reason);
-        }
-
-        await this.cleanupAttachments([imagePath]);
     }
 
-    async makePingEmail(graphData: GraphData, valuePerId: IValuePerId, source: string, checkUntil: Date) {
+    async makePingEmail(items: ObjectItem[], rootParents: RootParents, valuePerId: IValuePerId, source: string, checkUntil: Date) {
         const metricSpecification = pingMetric;
         const mails = getEmailAddresses(this.alert);
         const mailInfo = this.mailInfo(metricSpecification, source);
 
-        const emailSubject = this.alertSubject('Ping', mailInfo, graphData.getObjectItems());
-        const emailBody = this.makePingEmailBody(graphData, valuePerId, checkUntil, source, metricSpecification, undefined);
+        const emailSubject = this.alertSubject('Ping', mailInfo, items);
+        const emailBody = this.makePingEmailBody(items, rootParents, valuePerId, checkUntil, source, metricSpecification, undefined);
 
         this.logSent(mails, mailInfo, `${mailInfo.metricLabel}= ${this.alert.limit}`);
         await this.mailService.send(mails, emailSubject, emailBody.html, [], false, emailBody.plainText);
 
     }
 
-    async makePerItemMail(graphData: GraphData, valuePerId: IValuePerId, checkUntil: Date, source: string, mailsByType: { simple: string[], tags: string[]; }) {
-        const metricSpecification = graphData.getMetricSpecification();
-        const items = graphData.getObjectItems();
+    async makePerItemMail(model: GraphModel, valuePerId: IValuePerId, checkUntil: Date, source: string, mailsByType: { simple: string[], tags: string[]; }) {
+        const metricSpecification = model.metricSpecification;
+        const items = model.objectItems;
         const mailInfo = this.mailInfo(metricSpecification, source);
 
         for (const itemToSend of items) {
-            let itemParentLabel = graphData.getRootParentLabel(itemToSend.item_id);
-            itemParentLabel = itemParentLabel ? itemParentLabel : "";
+            const itemParentLabel = getRootParentLabel(model.rootParents, itemToSend.item_id);
             const parent = itemParentLabel ? `${itemParentLabel}:` : ``;
-            const tsItem = graphData.getSpecificTimeserieItem(itemToSend.item_id);
+            const tsItem = model.timeserieItems.find(item => item.metadata.uuid === itemToSend.item_id);
             const avg = MetricTools.formatNumber(tsItem.metadata.avg, metricSpecification, false) + "";
             const max = MetricTools.formatNumber(tsItem.metadata.max, metricSpecification, false) + "";
             const overlimit = MetricTools.formatNumber(valuePerId[itemToSend.item_id], metricSpecification, false) + "";
             const limit = MetricTools.formatNumber(this.alert.limit, metricSpecification, false) + "";
             const minLength = metricSpecification.label.length > 7 ? metricSpecification.label.length + 2 : 9;
-            let metricInfo = `${(metricSpecification.label).padEnd(minLength)}${avg.padEnd(8)} ${max}`;
-            graphData.graphTitle = `${parent}${itemToSend.label}:${EmailAlert.makePresentable(this.alertingGroup.subsystem)}:${metricSpecification.label}`;
-            let alertingOptions = {
-                legendTitle: `Metric (avg/max)`,
-                limitText: `${('Limit ').padEnd(minLength)}${limit}`,
+            const metricInfo = `${(metricSpecification.label).padEnd(minLength)}${avg.padEnd(8)} ${max}`;
+            const renderOptions: GraphRenderOptions = {
+                singleItem: { uuid: itemToSend.item_id, label: metricInfo, metric: model.request.metrics[0] },
+                graphTitle: `${parent}${itemToSend.label}:${EmailAlert.makePresentable(this.alertingGroup.subsystem)}:${metricSpecification.label}`,
+                alertingOptions: {
+                    legendTitle: `Metric (avg/max)`,
+                    limitText: `${('Limit ').padEnd(minLength)}${limit}`,
+                },
             };
 
-            graphData.alertingOptions = { ...graphData.alertingOptions, legendTitle: alertingOptions.legendTitle, limitText: alertingOptions.limitText };
             const emailSubject = `${mailInfo.alertLevel}OpenStorMon Performance Alert: ${this.alertingGroup.label}, ${EmailAlert.makePresentable(this.alertingGroup.subsystem)}:${metricSpecification.label}, ${parent}${itemToSend.label}, value: ${overlimit} (limit: ${limit})`;
-            const imagePath: string | undefined = this.includeGraph ? await this.makeGraphFile(graphData, this.alert.alerting_id, { uuid: itemToSend.item_id, label: metricInfo, metric: graphData.metrics[0] }) : undefined;
+            const imagePath: string | undefined = this.includeGraph ? await this.makeGraphFile(model, this.alert.alerting_id, renderOptions) : undefined;
             const emailAttachments = imagePath ? [imagePath] : undefined;
             const reason = `${metricSpecification.label}= ${limit}, Item: ${itemToSend.label}`;
 
-            if (mailsByType.simple.length > 0) {
-                const emailBody = await this.makeEmailBody(graphData, checkUntil, source, metricSpecification, itemToSend, valuePerId);
-                await this.mailService.send(mailsByType.simple, emailSubject, emailBody.html, emailAttachments, false, emailBody.plainText);
+            try {
+                if (mailsByType.simple.length > 0) {
+                    const emailBody = await this.makeEmailBody(model, checkUntil, source, metricSpecification, itemToSend, valuePerId);
+                    await this.mailService.send(mailsByType.simple, emailSubject, emailBody.html, emailAttachments, false, emailBody.plainText);
 
-                this.logSent(mailsByType.simple, mailInfo, reason);
+                    this.logSent(mailsByType.simple, mailInfo, reason);
+                }
+                if (mailsByType.tags.length > 0) {
+                    const emailBody = await this.makeEmailBody(model, checkUntil, source, metricSpecification, itemToSend, valuePerId, true);
+                    await this.mailService.send(mailsByType.tags, emailSubject, emailBody.html, emailAttachments, false, emailBody.plainText);
+
+                    this.logSent(mailsByType.tags, mailInfo, reason);
+                }
+            } finally {
+                await this.cleanupAttachments([imagePath]);
             }
-            if (mailsByType.tags.length > 0) {
-                const emailBody = await this.makeEmailBody(graphData, checkUntil, source, metricSpecification, itemToSend, valuePerId, true);
-                await this.mailService.send(mailsByType.tags, emailSubject, emailBody.html, emailAttachments, false, emailBody.plainText);
-
-                this.logSent(mailsByType.tags, mailInfo, reason);
-            }
-
-            await this.cleanupAttachments([imagePath]);
         }
     }
 

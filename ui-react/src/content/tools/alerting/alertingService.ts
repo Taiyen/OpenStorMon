@@ -1,9 +1,10 @@
-import { AlertingIntegrationsDTO, AnomalyCheckBody, CreateAlertGroupDTO, CreateAnomalyAlertGroupDTO, CreatePingAlertGroupDTO, CreatePredictiveAlertGroupDTO, FullAlertsResponseDTO } from '@dto/alerting.dto';
+import { AlertingIntegrationsDTO, AlertLevel, AnomalyCheckBody, CreateAlertGroupDTO, CreateAnomalyAlertGroupDTO, CreatePingAlertGroupDTO, CreatePredictiveAlertGroupDTO, FullAlertsResponseDTO } from '@dto/alerting.dto';
 import { ClassesResponseDTO, HwTypesResponseDTO, SubsystemsResponseDTO } from '@dto/architecture.dto';
 import { BasicResponseDTO, TextResponseDTO } from '@dto/basicResponse.dto';
 import { CustomGroupsResponseDTO } from '@dto/customGroup.dto';
-import { AlertingDetectionCapabilityDTO } from '@dto/pageResponse.dto';
-import { SaveZabbixIntegration,  ZabbixIntegrationsDTO } from '@dto/zabbix.dto';
+import { FindDashboardItemDTO, FindItemsDTO } from "@dto/dashboard.dto";
+import { AlertingDetectionCapabilityDTO, SingleTimeRangeGraphResponseDTO, StateTimelineResponseDTO } from '@dto/pageResponse.dto';
+import { SaveZabbixIntegration, ZabbixIntegrationsDTO } from '@dto/zabbix.dto';
 import axios, { AxiosError, AxiosRequestConfig, AxiosResponse } from 'axios';
 import { deleteApi, getApi, postApi, putApi } from 'src/util/apiCalls';
 import { API_URL } from '../../../data/Api';
@@ -27,7 +28,7 @@ export async function getCustomGroups() {
 }
 
 export async function getClasses(config?: AxiosRequestConfig) {
-  const promise = axios.get<ClassesResponseDTO>(API_URL.ARCHITECTURE + '/classes?active=true&skip_acl=true', config);
+  const promise = axios.get<ClassesResponseDTO>(API_URL.ARCHITECTURE + '/classes?active=true', config);
   promise.catch((reason: AxiosError) => Log.error('Failed to get classes!', reason));
   return promise;
 }
@@ -92,6 +93,26 @@ export async function putPredictionAlertGroup(cag: CreatePredictiveAlertGroupDTO
   return promise;
 }
 
+export async function getAlertGroupTimeline(alertingGroupId: string) {
+  const promise = postApi<StateTimelineResponseDTO, { start?: number; end?: number; }>(API_URL.ALERTING + `/alertGroups/${alertingGroupId}/timeline`, {});
+  promise.catch((reason: AxiosError) => Log.error('Failed to get alert group timeline!', reason));
+  return promise;
+}
+
+export async function getAlertGroupItemsTimeline(alertingGroupId: string, metric: string, level?: AlertLevel) {
+  const promise = postApi<StateTimelineResponseDTO, { metric: string; level?: AlertLevel; start?: number; end?: number; }>(API_URL.ALERTING + `/alertGroups/${alertingGroupId}/timeline/items`, { metric, level });
+  promise.catch((reason: AxiosError) => Log.error('Failed to get alert item timeline!', reason));
+  return promise;
+}
+
+export async function getAlertGroupItemGraph(alertingGroupId: string, itemId: string, metric: string, level: AlertLevel | undefined, start: number, end: number) {
+  const promise = postApi<SingleTimeRangeGraphResponseDTO, { itemId: string; metric: string; level?: AlertLevel; start: number; end: number; }>(
+    API_URL.ALERTING + `/alertGroups/${alertingGroupId}/timeline/items/graph`, { itemId, metric, level, start, end }
+  );
+  promise.catch((reason: AxiosError) => Log.error('Failed to get item graph!', reason));
+  return promise;
+}
+
 export function getAlertGroups() {
   const promise = getApi<FullAlertsResponseDTO>(API_URL.ALERTING + '/alertGroups', alertingAbortCtrl.current.signal);
   promise.catch((reason: AxiosError) => Log.error('Failed to get alert groups!', reason));
@@ -113,6 +134,12 @@ export function getPingGroups() {
 export function getPredictionGroups() {
   const promise = getApi<FullAlertsResponseDTO>(API_URL.ALERTING + '/predictiveAlertGroups', alertingAbortCtrl.current.signal);
   promise.catch((reason: AxiosError) => Log.error('Failed to get prediction alert groups!', reason));
+  return promise;
+}
+
+export function getAlertsInDashboard() {
+  const promise = postApi<FindItemsDTO, FindDashboardItemDTO>(API_URL.DASHBOARD_FIND_ITEM, { type: "alerting_table" });
+  promise.catch(reason => Log.error('Failed to get alerts in dashboard!', reason));
   return promise;
 }
 

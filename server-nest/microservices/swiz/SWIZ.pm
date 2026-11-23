@@ -84,11 +84,12 @@ sub process_collected_data {
     $data_ret = $xormon->hasData(1);
   }
   elsif ( exists $service_data->{last_perf_timestamp} ) {
-    if ( ( time() - $service_data->{last_perf_timestamp} ) < 900 ) { # test if perf is not older than 15 minutes
+    #if ( ( time() - $service_data->{last_perf_timestamp} ) < 900 ) { # test if perf is not older than 15 minutes
+    if ( ( time() - $service_data->{last_perf_timestamp} ) < 3600 ) { # test if perf is not older than an hour
       $data_ret = $xormon->hasData(1);
     }
     else {
-      $data_ret = $xormon->hasData(0, "no current stats, last available stats: $service_data->{last_perf_timestamp} : ".localtime($service_data->{last_perf_timestamp}));
+      $data_ret = $xormon->hasData(0, "no current stats, last available stats: $service_data->{last_perf_timestamp} : ".localtime($service_data->{last_perf_timestamp})." : current time: ".localtime());
     }
   }
   else {
@@ -412,12 +413,21 @@ sub prepare_capacity {
 
   if ( exists $capacity_tmp{volume_capacity} ) {
     foreach ( sort keys %{ $capacity_tmp{volume_capacity} } ) {
-      if ( exists $capacity_tmp{volume_capacity}{$_}{'volume id'} ) {
-        my $id = $capacity_tmp{volume_capacity}{$_}{'volume id'};
-        $capacity{volume_capacity}{$id} = delete $capacity_tmp{volume_capacity}{$_};
+      my $var = $capacity_tmp{volume_capacity}{$_};
+
+      next unless ( exists $var->{'volume id'} );
+      next unless ( exists $var->{'volume copy id'} );
+      next unless ( exists $var->{'volume name'} );
+      next unless ( exists $var->{'pool id'} );
+
+      if ( $var->{'volume copy id'} eq "-" ) { # volume
+        $capacity{volume_capacity}{$var->{'volume id'}} = delete $capacity_tmp{volume_capacity}{$_};
+      }
+      elsif ( Xormon::isdigit($var->{'volume copy id'}) ) { # copy of the volume
+        $capacity{volume_copy}{$var->{'volume id'}}{$var->{'volume copy id'}}          = delete $capacity_tmp{volume_capacity}{$_};
       }
       #'logical provisioned capacity (GB)' => '1.000',
-      #'overallocation (GB)' => '463.000',
+      #'overallocation (perc)' => '463.000',
       #'volume id' => '3',
       #'thin savings (GB)' => '0.784',
       #'sw compression savings (GB)' => '0.000',
@@ -981,6 +991,24 @@ sub prepare_perf {
                   $data_out{swiz}{volume}{$id}{$timestamp}{logical_capacity_used_percent} = $data_out{swiz}{volume}{$id}{$timestamp}{logical_capacity_used} / ( $data_out{swiz}{volume}{$id}{$timestamp}{logical_capacity_total} / 100 );
                 }
               }
+              if ( exists $cap_var->{'logical provisioned capacity (GB)'} ) {
+                $data_out{swiz}{volume}{$id}{$timestamp}{logical_capacity_provisioned} = Xormon::formatNumberByType("int",Xormon::returnBytes($cap_var->{'logical provisioned capacity (GB)'},"GiB"));
+                $data_out{swiz}{volume}{$id}{$timestamp}{capacity_total}               = $data_out{swiz}{volume}{$id}{$timestamp}{logical_capacity_provisioned};
+              }
+              if ( exists $cap_var->{'logical real capacity (GB)'} ) {
+                $data_out{swiz}{volume}{$id}{$timestamp}{logical_capacity_real} = Xormon::formatNumberByType("int",Xormon::returnBytes($cap_var->{'logical real capacity (GB)'},"GiB"));
+                $data_out{swiz}{volume}{$id}{$timestamp}{capacity_used}         = $data_out{swiz}{volume}{$id}{$timestamp}{logical_capacity_real};
+              }
+              if ( exists $cap_var->{'thin savings (GB)'} ) {
+                $data_out{swiz}{volume}{$id}{$timestamp}{thin_saving_bytes} = Xormon::formatNumberByType("int",Xormon::returnBytes($cap_var->{'thin savings (GB)'},"GiB"));
+                $data_out{swiz}{volume}{$id}{$timestamp}{capacity_free}     = $data_out{swiz}{volume}{$id}{$timestamp}{thin_saving_bytes};
+              }
+              if ( exists $data_out{swiz}{volume}{$id}{$timestamp}{capacity_total} && $data_out{swiz}{volume}{$id}{$timestamp}{capacity_total} ne '0' && exists $data_out{swiz}{volume}{$id}{$timestamp}{capacity_used} ) {
+                $data_out{swiz}{volume}{$id}{$timestamp}{capacity_used_percent} = $data_out{swiz}{volume}{$id}{$timestamp}{capacity_used} / ( $data_out{swiz}{volume}{$id}{$timestamp}{capacity_total} / 100 );
+              }
+              if ( exists $cap_var->{'used_capacity_before_reduction (GB)'} ) {
+                $data_out{swiz}{volume}{$id}{$timestamp}{logical_capacity_used_before_reduction} = Xormon::formatNumberByType("int",Xormon::returnBytes($cap_var->{'used_capacity_before_reduction (GB)'},"GiB"));
+              }
 
               #'volume id' => '3',
               #'volume name' => 'PB_test_thin_volcopy',
@@ -999,7 +1027,7 @@ sub prepare_perf {
               #'TIER-1-Flash used capacity (GB)' => '0.216',
               #'TIER-0-Flash used capacity (GB)' => '0.000',
 
-              #'overallocation (GB)' => '463.000',
+              #'overallocation (perc)' => '463.000',
               #'thin savings (GB)' => '0.784',
               #'sw compression savings (GB)' => '0.000',
 
@@ -1028,6 +1056,47 @@ sub prepare_perf {
             }
             elsif ( $pool_var->{'type'} eq "child_thick" || $pool_var->{'type'} eq "child_quotaless" ) {
               $data_in->{$timestamp}{pool}{$pool_var->{id}}{type} = "child_pool";
+            }
+          }
+        }
+      }
+    }
+
+    #
+    # VOLUME_COPY
+    #
+    if ( exists $capacity{volume_copy} ) {
+      foreach my $volume_id ( sort keys %{ $capacity{volume_copy} } ) {
+        foreach my $volume_copy_id ( sort keys %{ $capacity{volume_copy}{$volume_id} } ) {
+          my $var = $capacity{volume_copy}{$volume_id}{$volume_copy_id};
+
+          if ( exists $var->{item_id} ) {
+            if ( exists $var->{'logical used capacity (GB)'} && exists $var->{'logical free capacity (GB)'} ) {
+              $data_out{swiz}{volume_copy}{$var->{item_id}}{$timestamp}{logical_capacity_used}  = Xormon::formatNumberByType("int",Xormon::returnBytes($var->{'logical used capacity (GB)'},"GiB"));
+              $data_out{swiz}{volume_copy}{$var->{item_id}}{$timestamp}{logical_capacity_free}  = Xormon::formatNumberByType("int",Xormon::returnBytes($var->{'logical free capacity (GB)'},"GiB"));
+              $data_out{swiz}{volume_copy}{$var->{item_id}}{$timestamp}{logical_capacity_total} = $data_out{swiz}{volume_copy}{$var->{item_id}}{$timestamp}{logical_capacity_used} + $data_out{swiz}{volume_copy}{$var->{item_id}}{$timestamp}{logical_capacity_free};
+
+              if ( $data_out{swiz}{volume_copy}{$var->{item_id}}{$timestamp}{logical_capacity_total} > 0 ) {
+                $data_out{swiz}{volume_copy}{$var->{item_id}}{$timestamp}{logical_capacity_used_percent} = $data_out{swiz}{volume_copy}{$var->{item_id}}{$timestamp}{logical_capacity_used} / ( $data_out{swiz}{volume_copy}{$var->{item_id}}{$timestamp}{logical_capacity_total} / 100 );
+              }
+            }
+            if ( exists $var->{'logical provisioned capacity (GB)'} ) {
+              $data_out{swiz}{volume_copy}{$var->{item_id}}{$timestamp}{logical_capacity_provisioned} = Xormon::formatNumberByType("int",Xormon::returnBytes($var->{'logical provisioned capacity (GB)'},"GiB"));
+              $data_out{swiz}{volume_copy}{$var->{item_id}}{$timestamp}{capacity_total}               = $data_out{swiz}{volume_copy}{$var->{item_id}}{$timestamp}{logical_capacity_provisioned};
+            }
+            if ( exists $var->{'logical real capacity (GB)'} ) {
+              $data_out{swiz}{volume_copy}{$var->{item_id}}{$timestamp}{logical_capacity_real} = Xormon::formatNumberByType("int",Xormon::returnBytes($var->{'logical real capacity (GB)'},"GiB"));
+              $data_out{swiz}{volume_copy}{$var->{item_id}}{$timestamp}{capacity_used}         = $data_out{swiz}{volume_copy}{$var->{item_id}}{$timestamp}{logical_capacity_real};
+            }
+            if ( exists $var->{'thin savings (GB)'} ) {
+              $data_out{swiz}{volume_copy}{$var->{item_id}}{$timestamp}{thin_saving_bytes} = Xormon::formatNumberByType("int",Xormon::returnBytes($var->{'thin savings (GB)'},"GiB"));
+              $data_out{swiz}{volume_copy}{$var->{item_id}}{$timestamp}{capacity_free}     = $data_out{swiz}{volume_copy}{$var->{item_id}}{$timestamp}{thin_saving_bytes};
+            }
+            if ( exists $data_out{swiz}{volume_copy}{$var->{item_id}}{$timestamp}{capacity_total} && $data_out{swiz}{volume_copy}{$var->{item_id}}{$timestamp}{capacity_total} ne '0' && exists $data_out{swiz}{volume_copy}{$var->{item_id}}{$timestamp}{capacity_used} ) {
+              $data_out{swiz}{volume_copy}{$var->{item_id}}{$timestamp}{capacity_used_percent} = $data_out{swiz}{volume_copy}{$var->{item_id}}{$timestamp}{capacity_used} / ( $data_out{swiz}{volume_copy}{$var->{item_id}}{$timestamp}{capacity_total} / 100 );
+            }
+            if ( exists $var->{'used_capacity_before_reduction (GB)'} ) {
+              $data_out{swiz}{volume_copy}{$var->{item_id}}{$timestamp}{logical_capacity_used_before_reduction} = Xormon::formatNumberByType("int",Xormon::returnBytes($var->{'used_capacity_before_reduction (GB)'},"GiB"));
             }
           }
         }
@@ -1220,7 +1289,6 @@ sub prepare_perf {
             if ( exists $cap_var->{'logical used capacity (TB)'} )  { $data_out{swiz}{pool}{$id}{$timestamp}{logical_capacity_used}  = Xormon::formatNumberByType("int",Xormon::returnBytes($cap_var->{'logical used capacity (TB)'},"TiB")); }
             if ( exists $cap_var->{'logical capacity (TB)'} ) {
               $data_out{swiz}{pool}{$id}{$timestamp}{logical_capacity_total} = Xormon::formatNumberByType("int",Xormon::returnBytes($cap_var->{'logical capacity (TB)'},"TiB"));
-              $data_out{swiz}{pool}{$id}{$timestamp}{virtual_capacity_total} = $data_out{swiz}{pool}{$id}{$timestamp}{logical_capacity_total};
             }
             # child pool capacity (TB)
             if ( exists $cap_var->{'child pool capacity (TB)'} )  { $data_out{swiz}{pool}{$id}{$timestamp}{child_pool_capacity_total} = Xormon::formatNumberByType("int",Xormon::returnBytes($cap_var->{'child pool capacity (TB)'},"TiB")); }
@@ -1258,7 +1326,11 @@ sub prepare_perf {
             if ( exists $cap_var->{'overallocation'} )                     { $data_out{swiz}{pool}{$id}{$timestamp}{"capacity_overallocation_percent"} = $cap_var->{'overallocation'}; }
             if ( exists $cap_var->{'data deduplication capacity saving'} ) { $data_out{swiz}{pool}{$id}{$timestamp}{"dedupe_saving_percent"}           = $cap_var->{'data deduplication capacity saving'}; }
             if ( exists $cap_var->{'total savings'} )                      { $data_out{swiz}{pool}{$id}{$timestamp}{"total_saving"}            = $cap_var->{'total savings'}; }
-            if ( exists $cap_var->{'logical provisioned capacity (TB)'} ) { $data_out{swiz}{pool}{$id}{$timestamp}{logical_capacity_provisioned} = Xormon::formatNumberByType("int",Xormon::returnBytes($cap_var->{'logical provisioned capacity (TB)'},"TiB")); }
+            if ( exists $cap_var->{'logical provisioned capacity (TB)'} ) {
+              $data_out{swiz}{pool}{$id}{$timestamp}{logical_capacity_provisioned} = Xormon::formatNumberByType("int",Xormon::returnBytes($cap_var->{'logical provisioned capacity (TB)'},"TiB"));
+              # virtual capacity = provisioned capacity (IBM: lsmdiskgrp virtual_capacity)
+              $data_out{swiz}{pool}{$id}{$timestamp}{virtual_capacity_total} = $data_out{swiz}{pool}{$id}{$timestamp}{logical_capacity_provisioned};
+            }
             if ( exists $cap_var->{'logical overprovisioned capacity (TB)'} ) { $data_out{swiz}{pool}{$id}{$timestamp}{logical_capacity_overprovisioned} = Xormon::formatNumberByType("int",Xormon::returnBytes($cap_var->{'logical overprovisioned capacity (TB)'},"TiB")); }
 
             #
@@ -1542,7 +1614,6 @@ sub prepare_perf {
         if ( exists $cap_var->{'logical used capacity (TB)'} )  { $data_out{swiz}{device}{$id}{$timestamp}{logical_capacity_used}  = Xormon::formatNumberByType("int",Xormon::returnBytes($cap_var->{'logical used capacity (TB)'},"TiB")); }
         if ( exists $cap_var->{'logical capacity (TB)'} ) {
           $data_out{swiz}{device}{$id}{$timestamp}{logical_capacity_total} = Xormon::formatNumberByType("int",Xormon::returnBytes($cap_var->{'logical capacity (TB)'},"TiB"));
-          $data_out{swiz}{device}{$id}{$timestamp}{virtual_capacity_total} = $data_out{swiz}{device}{$id}{$timestamp}{logical_capacity_total};
         }
         # child pool capacity (TB)
         if ( exists $cap_var->{'child pool capacity (TB)'} )  { $data_out{swiz}{device}{$id}{$timestamp}{child_pool_capacity_total} = Xormon::formatNumberByType("int",Xormon::returnBytes($cap_var->{'child pool capacity (TB)'},"TiB")); }
@@ -1576,7 +1647,11 @@ sub prepare_perf {
             $data_out{swiz}{device}{$id}{$timestamp}{capacity_oversubscr_percent} = 0;
           }
         }
-        if ( exists $cap_var->{'logical provisioned capacity (TB)'} ) { $data_out{swiz}{device}{$id}{$timestamp}{logical_capacity_provisioned} = Xormon::formatNumberByType("int",Xormon::returnBytes($cap_var->{'logical provisioned capacity (TB)'},"TiB")); }
+        if ( exists $cap_var->{'logical provisioned capacity (TB)'} ) {
+          $data_out{swiz}{device}{$id}{$timestamp}{logical_capacity_provisioned} = Xormon::formatNumberByType("int",Xormon::returnBytes($cap_var->{'logical provisioned capacity (TB)'},"TiB"));
+          # virtual capacity = provisioned capacity (IBM: lsmdiskgrp virtual_capacity)
+          $data_out{swiz}{device}{$id}{$timestamp}{virtual_capacity_total} = $data_out{swiz}{device}{$id}{$timestamp}{logical_capacity_provisioned};
+        }
         if ( exists $cap_var->{'logical overprovisioned capacity (TB)'} ) { $data_out{swiz}{device}{$id}{$timestamp}{logical_capacity_overprovisioned} = Xormon::formatNumberByType("int",Xormon::returnBytes($cap_var->{'logical overprovisioned capacity (TB)'},"TiB")); }
         if ( exists $cap_var->{'overallocation'} )                     { $data_out{swiz}{device}{$id}{$timestamp}{"capacity_overallocation_percent"} = $cap_var->{'overallocation'}; }
         if ( exists $cap_var->{'data deduplication capacity saving'} ) { $data_out{swiz}{device}{$id}{$timestamp}{"dedupe_saving_percent"}           = $cap_var->{'data deduplication capacity saving'}; }
@@ -1700,6 +1775,21 @@ sub prepare_perf {
           if ( exists $data_out{swiz}{mdisk}{$id}{$timestamp}{resp_t_r} && exists $data_out{swiz}{mdisk}{$id}{$timestamp}{resp_t_w} && exists $data_out{swiz}{mdisk}{$id}{$timestamp}{read_io} && exists $data_out{swiz}{mdisk}{$id}{$timestamp}{write_io} ) {
             my $resp_t = Xormon::calculate_weighted_avg( [ { count => $data_out{swiz}{mdisk}{$id}{$timestamp}{read_io}, value => $data_out{swiz}{mdisk}{$id}{$timestamp}{resp_t_r} }, { count => $data_out{swiz}{mdisk}{$id}{$timestamp}{write_io}, value => $data_out{swiz}{mdisk}{$id}{$timestamp}{resp_t_w} } ] );
             if ( defined $resp_t ) { $data_out{swiz}{mdisk}{$id}{$timestamp}{resp_t} = Xormon::formatNumberByType("float4",$resp_t); }
+          }
+
+          # physical capacity from the conf file (lsmdisk -bytes), same naming as pool: capacity_* = physical
+          if ( exists $capacity{mdisk}{ $var->{'Managed Disk ID'} } ) {
+            my $cap_var = $capacity{mdisk}{ $var->{'Managed Disk ID'} };
+            my $out     = $data_out{swiz}{mdisk}{$id}{$timestamp} //= {};
+
+            if ( Xormon::isdigit($cap_var->{'physical_capacity'} ) )      { $out->{capacity_total} = Xormon::formatNumberByType("int",$cap_var->{'physical_capacity'}); }
+            if ( Xormon::isdigit($cap_var->{'physical_free_capacity'} ) ) { $out->{capacity_free}  = Xormon::formatNumberByType("int",$cap_var->{'physical_free_capacity'}); }
+            if ( exists $out->{capacity_total} && exists $out->{capacity_free} ) {
+              $out->{capacity_used} = $out->{capacity_total} - $out->{capacity_free};
+              if ( $out->{capacity_total} > 0 ) {
+                $out->{capacity_used_percent} = $out->{capacity_used} / ( $out->{capacity_total} / 100 );
+              }
+            }
           }
         }
       }
@@ -2063,6 +2153,7 @@ sub send_conf {
   my @arch_hosts               = ();
   my @arch_host_cluster        = ();
   my @arch_volume_groups       = ();
+  my @arch_volume_copy         = ();
   my @arch_volumesnapshot      = ();
   my @arch_volumegroupsnapshot = ();
   my @arch_pool_tier           = ();
@@ -2070,6 +2161,7 @@ sub send_conf {
   my %conf;
   my %pools;
   my %child_pools;
+  my %mdisk_translator; # numeric mdisk 'id' (as referenced by drive's 'mdisk_id') -> mdisk item_id
   my $io_group;
   my $cluster;
   my $host;
@@ -2314,6 +2406,9 @@ sub send_conf {
         if (defined $var->{'RC_change'} && $var->{'RC_change'} eq "yes"){
           $conf{$id}{'rc_change'} = $var->{'RC_change'};
         }
+        if ( exists $var->{'copy_count'} ) {
+          $conf{$id}{'copy_count'} = $var->{'copy_count'};
+        }
         #if ( exists $var->{'id'} )                    { $conf{$id}{'id'}                    = $var->{'id'}; }
         #if ( exists $var->{'fc_map_count'} )          { $conf{$id}{'fc_map_count'}          = $var->{'fc_map_count'}; }
         #if ( exists $var->{'RC_change'} )             { $conf{$id}{'rc_change'}             = $var->{'RC_change'}; }
@@ -2402,47 +2497,36 @@ sub send_conf {
 
         push(@arch_volumes, \%arch); # arch for volumes must be after io_group, bcs parents must be stored firts
 
-        #if ( exists $var->{'volume_id'} ) {
-        #  my $vol_id = $var->{'volume_id'};
-        #
-        #  if ( $vol_id eq "0000" ) {
-        #    $vol_id = 0;
-        #  }
-        #  else {
-        #    $vol_id =~ s/^[0]*//;
-        #  }
-        #
-        #  if ( exists $capacity{volume_capacity}{$vol_id} ) {
-        #    my $cap_var = $capacity{volume_capacity}{$vol_id};
-        #
-        #    if ( exists $cap_var->{'sw compression active'} )        { $conf{$id}{'sw_compression_active'}        = $cap_var->{'sw compression active'}; }
-        #  }
-        #}
+        if ( exists $var->{'volume_id'} ) {
+          my $vol_id = $var->{'volume_id'};
+
+          if ( $vol_id eq "0000" ) {
+            $vol_id = 0;
+          }
+          else {
+            $vol_id =~ s/^[0]*//;
+          }
+
+          if ( exists $capacity{volume_capacity}{$vol_id} ) {
+            my $cap_var = $capacity{volume_capacity}{$vol_id};
+
+            if ( exists $cap_var->{'logical provisioned capacity (GB)'} ) {
+              $conf{$id}{capacity_total} = Xormon::formatNumberByType("int",Xormon::returnBytes($cap_var->{'logical provisioned capacity (GB)'},"GiB"));
+            }
+            if ( exists $cap_var->{'logical real capacity (GB)'} ) {
+              $conf{$id}{capacity_used} = Xormon::formatNumberByType("int",Xormon::returnBytes($cap_var->{'logical real capacity (GB)'},"GiB"));
+            }
+            if ( exists $cap_var->{'thin savings (GB)'} ) {
+              $conf{$id}{capacity_free} = Xormon::formatNumberByType("int",Xormon::returnBytes($cap_var->{'thin savings (GB)'},"GiB"));
+            }
+            if ( exists $conf{$id}{capacity_total} && $conf{$id}{capacity_total} ne '0' && exists $conf{$id}{capacity_used} ) {
+              $conf{$id}{capacity_used_percent} = $conf{$id}{capacity_used} / ( $conf{$id}{capacity_total} / 100 );
+            }
+          }
+        }
 
       }
     }
-  }
-
-  #
-  # IO_GROUP
-  #
-  foreach my $io_group_id ( keys %{ $io_group } ) {
-    # Architecture
-    my %arch = (
-      "item_id"    => $io_group_id,
-      "label"      => $io_group->{$io_group_id}{label},
-      "hw_type"    => "swiz",
-      "subsystem"  => "io_group",
-      "hostcfg_id" => $cfg->{'hostcfg_id'},
-      "parents"    => [$cfg->{'hostcfg_id'}]
-    );
-    # conf
-    #$conf{$io_group_id}{'io_group_id'} = $io_group->{$io_group_id}{id};
-
-    push(@arch_io_groups, \%arch);
-  }
-  if ( scalar(@arch_io_groups) > 0 ) {
-    push(@architecture, { 'io_groups' => \@arch_io_groups } );
   }
 
   #
@@ -2478,6 +2562,94 @@ sub send_conf {
   }
 
   #
+  # VOLUME_COPY
+  #
+  if ( exists $capacity{volume_copy} ) {
+    foreach my $volume_id ( sort keys %{ $capacity{volume_copy} } ) {
+      foreach my $volume_copy_id ( sort keys %{ $capacity{volume_copy}{$volume_id} } ) {
+        my $var    = $capacity{volume_copy}{$volume_id}{$volume_copy_id};
+        my $id_tmp = sprintf('%04s', $volume_id); # 1 --> 0001, 22 --> 0022
+
+        if ( exists $translator->{volume}{$id_tmp} ) {
+          my $volume_item_id = $translator->{volume}{$id_tmp}; # parent volume
+          $var->{item_id} = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}.$volume_item_id."volume_copy".$volume_copy_id) );
+
+          # Architecture
+          my %arch = (
+            "item_id"    => $var->{item_id},
+            "label"      => $var->{'volume name'}." (copy ".$volume_copy_id.")",
+            "hw_type"    => "swiz",
+            "subsystem"  => "volume_copy",
+            "hostcfg_id" => $cfg->{'hostcfg_id'},
+            "parents"    => [$cfg->{'hostcfg_id'},$volume_item_id]
+          );
+
+          if ( exists $var->{'pool id'} ) {
+            my $pool_id = $var->{'pool id'};
+
+            # check if there is only one pool, copy of the volume should be contained only in one pool
+            if ( $pool_id =~ m/\s+/ ) {
+              $logger->error("volume_copy: $volume_id : $volume_copy_id : volume copy has multiple pool IDs");
+              $logger->error(Dumper $var);
+            }
+            elsif ( Xormon::isdigit($pool_id) ) {
+              # add parent pool and parent child pools
+              if ( exists $child_pools{$pool_id} ) {
+                push(@{ $arch{parents} }, lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."child_pool".$pool_id) ));
+                # add also parent pool
+                if ( exists $child_pools{$pool_id}{parent_pool_id} ) {
+                  push(@{ $arch{parents} }, lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."pool".$child_pools{$pool_id}{parent_pool_id}) ));
+                }
+              }
+              else {
+                push(@{ $arch{parents} }, lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."pool".$pool_id) ));
+              }
+            }
+            else {
+              $logger->error("volume_copy: $volume_id : $volume_copy_id : The pool ID was not found");
+              $logger->error(Dumper $var);
+            }
+          }
+          # add conf
+          $conf{$var->{item_id}}{lun_id} = uc($volume_item_id);
+          if ( exists $var->{'logical used capacity (GB)'} && exists $var->{'logical free capacity (GB)'} ) {
+            $conf{$var->{item_id}}{logical_capacity_used}  = Xormon::formatNumberByType("int",Xormon::returnBytes($var->{'logical used capacity (GB)'},"GiB"));
+            $conf{$var->{item_id}}{logical_capacity_free}  = Xormon::formatNumberByType("int",Xormon::returnBytes($var->{'logical free capacity (GB)'},"GiB"));
+            $conf{$var->{item_id}}{logical_capacity_total} = $conf{$var->{item_id}}{logical_capacity_used} + $conf{$var->{item_id}}{logical_capacity_free};
+
+            if ( $conf{$var->{item_id}}{logical_capacity_total} > 0 ) {
+              $conf{$var->{item_id}}{logical_capacity_used_percent} = $conf{$var->{item_id}}{logical_capacity_used} / ( $conf{$var->{item_id}}{logical_capacity_total} / 100 );
+            }
+          }
+          if ( exists $var->{'logical provisioned capacity (GB)'} ) {
+            $conf{$var->{item_id}}{logical_capacity_provisioned} = Xormon::formatNumberByType("int",Xormon::returnBytes($var->{'logical provisioned capacity (GB)'},"GiB"));
+            $conf{$var->{item_id}}{capacity_total}               = $conf{$var->{item_id}}{logical_capacity_provisioned};
+          }
+          if ( exists $var->{'logical real capacity (GB)'} ) {
+            $conf{$var->{item_id}}{logical_capacity_real} = Xormon::formatNumberByType("int",Xormon::returnBytes($var->{'logical real capacity (GB)'},"GiB"));
+            $conf{$var->{item_id}}{capacity_used}         = $conf{$var->{item_id}}{logical_capacity_real};
+          }
+          if ( exists $var->{'thin savings (GB)'} ) {
+            $conf{$var->{item_id}}{thin_saving_bytes} = Xormon::formatNumberByType("int",Xormon::returnBytes($var->{'thin savings (GB)'},"GiB"));
+            $conf{$var->{item_id}}{capacity_free}     = $conf{$var->{item_id}}{thin_saving_bytes};
+          }
+          if ( exists $var->{'used_capacity_before_reduction (GB)'} ) {
+            $conf{$var->{item_id}}{logical_capacity_used_before_reduction} = Xormon::formatNumberByType("int",Xormon::returnBytes($var->{'used_capacity_before_reduction (GB)'},"GiB"));
+          }
+          if ( exists $conf{$var->{item_id}}{capacity_total} && $conf{$var->{item_id}}{capacity_total} ne '0' && exists $conf{$var->{item_id}}{capacity_used} ) {
+            $conf{$var->{item_id}}{capacity_used_percent} = $conf{$var->{item_id}}{capacity_used} / ( $conf{$var->{item_id}}{capacity_total} / 100 );
+          }
+
+          push(@arch_volume_copy, \%arch);
+        }
+      }
+    }
+  }
+  if ( scalar(@arch_volume_copy) > 0 ) {
+    push(@architecture, { 'volume_copy' => \@arch_volume_copy } );
+  }
+
+  #
   # NODE (CPU-NODE)
   #
   if ( exists $data->{'cpu-node'} ) {
@@ -2497,8 +2669,14 @@ sub send_conf {
         );
         # translator
         $translator->{'cpu-node'}{ $var->{'name'} } = $id; # find this id in the perf processing
+        # assign node to its IO group
+        if ( exists $var->{'IO_group_id'} && exists $var->{'IO_group_name'} ) {
+          my $io_id = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."io_group".$var->{'IO_group_id'}) );
+          $io_group->{$io_id}{label} = $var->{'IO_group_name'};
+          $io_group->{$io_id}{id}    = $var->{'IO_group_id'};
+          push(@{ $arch{parents} }, $io_id);
+        }
         # conf
-        #if ( exists $var->{'IO_group_name'} )           { $conf{$id}{'io_group_name'} = $var->{'IO_group_name'}; }
         #if ( exists $var->{'enclosure_serial_number'} ) { $conf{$id}{'serial'}        = $var->{'enclosure_serial_number'}; }
         #if ( exists $var->{'status'} )                  { $conf{$id}{'status'}        = $var->{'status'}; }
         if ( exists $var->{'WWNN'} ) {
@@ -2522,6 +2700,28 @@ sub send_conf {
   }
   if ( scalar(@arch_nodes) > 0 ) {
     push(@architecture, { 'nodes' => \@arch_nodes } );
+  }
+
+  #
+  # IO_GROUP (built after volumes and nodes, both of which can discover new IO groups)
+  #
+  foreach my $io_group_id ( keys %{ $io_group } ) {
+    # Architecture
+    my %arch = (
+      "item_id"    => $io_group_id,
+      "label"      => $io_group->{$io_group_id}{label},
+      "hw_type"    => "swiz",
+      "subsystem"  => "io_group",
+      "hostcfg_id" => $cfg->{'hostcfg_id'},
+      "parents"    => [$cfg->{'hostcfg_id'}]
+    );
+    # conf
+    #$conf{$io_group_id}{'io_group_id'} = $io_group->{$io_group_id}{id};
+
+    push(@arch_io_groups, \%arch);
+  }
+  if ( scalar(@arch_io_groups) > 0 ) {
+    push(@architecture, { 'io_groups' => \@arch_io_groups } );
   }
 
   #
@@ -2606,6 +2806,65 @@ sub send_conf {
   }
 
   #
+  # MDISK (RANK) -- built before DRIVE, since drives link to mdisks via %mdisk_translator
+  #
+  if ( exists $data->{'rank'} ) {
+    foreach ( sort keys %{ $data->{'rank'} } ) {
+      my $var = $data->{'rank'}{$_};
+      #print Dumper $var; next;
+      if ( exists $var->{mdisk_id} && exists $var->{name} ) {
+        my $id = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."mdisk".$var->{mdisk_id}) );
+        # translator: drives reference their owning mdisk by its numeric 'id', not by
+        # this section's 'mdisk_id' (which is actually the formatted drive-style label,
+        # e.g. "0000", used above to compute this mdisk's own item_id)
+        if ( exists $var->{'id'} ) {
+          $mdisk_translator{ $var->{'id'} } = $id;
+        }
+        # Architecture
+        my %arch = (
+          "item_id"    => $id,
+          "label"      => $var->{name},
+          "hw_type"    => "swiz",
+          "subsystem"  => "mdisk",
+          "hostcfg_id" => $cfg->{'hostcfg_id'},
+          "parents"    => [$cfg->{'hostcfg_id'}]
+        );
+        # assign mdisk to its pool (child pool if applicable, plus its parent pool)
+        if ( exists $var->{'mdisk_grp_id'} && $var->{'mdisk_grp_id'} ne '' ) {
+          if ( exists $child_pools{$var->{'mdisk_grp_id'}} ) {
+            push(@{ $arch{parents} }, lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."child_pool".$var->{'mdisk_grp_id'}) ));
+            # add also parent pool
+            if ( exists $child_pools{ $var->{'mdisk_grp_id'} }{parent_pool_id} ) {
+              push(@{ $arch{parents} }, lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."pool".$child_pools{ $var->{'mdisk_grp_id'} }{parent_pool_id}) ));
+            }
+          }
+          else {
+            push(@{ $arch{parents} }, lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."pool".$var->{'mdisk_grp_id'}) ));
+          }
+        }
+        # conf
+        if ( exists $var->{'status'} )   { $conf{$id}{'status'}         = $var->{'status'}; }
+        if ( exists $var->{'id'} )       { $conf{$id}{'id'}             = $var->{'id'}; }
+        if ( exists $var->{'tier'} )     { $conf{$id}{'tier'}           = $var->{'tier'}; }
+        if ( exists $var->{'mode'} )     { $conf{$id}{'mode'}           = $var->{'mode'}; }
+        if ( exists $var->{'capacity'} ) { $conf{$id}{'capacity_total'} = $var->{'capacity'}; }
+
+        #'dedupe' => 'no',
+        #'hw_compressed' => 'no',
+
+        if ( exists $var->{'UID'} && $var->{'UID'} ne '' ) {
+          $conf{$id}{'remote_lun_id'} = uc( substr($var->{'UID'}, 0, 32) );
+        }
+
+        push(@arch_mdisks, \%arch);
+      }
+    }
+  }
+  if ( scalar(@arch_mdisks) > 0 ) {
+    push(@architecture, { 'mdisks' => \@arch_mdisks } );
+  }
+
+  #
   # DRIVE
   #
   if ( exists $data->{'drive'} ) {
@@ -2623,14 +2882,17 @@ sub send_conf {
           "hostcfg_id" => $cfg->{'hostcfg_id'},
           "parents"    => [$cfg->{'hostcfg_id'}]
         );
+        # assign drive to its owning mdisk (drive's 'mdisk_id' is the mdisk's numeric
+        # 'id', looked up via %mdisk_translator built above)
+        if ( exists $var->{'mdisk_id'} && exists $mdisk_translator{$var->{'mdisk_id'}} ) {
+          push(@{ $arch{parents} }, $mdisk_translator{$var->{'mdisk_id'}});
+        }
         # conf
-        #if ( exists $var->{'mdisk_name'} ) { $conf{$id}{'mdisk_name'}     = $var->{'mdisk_name'}; }
-        #if ( exists $var->{'mdisk_id'} )   { $conf{$id}{'mdisk_id'}       = $var->{'mdisk_id'}; }
-        #if ( exists $var->{'status'} )     { $conf{$id}{'status'}         = $var->{'status'}; }
-        #if ( exists $var->{'member_id'} )  { $conf{$id}{'member_id'}      = $var->{'member_id'}; }
-        #if ( exists $var->{'id'} )         { $conf{$id}{'id'}             = $var->{'id'}; }
-        #if ( exists $var->{'slot_id'} )    { $conf{$id}{'slot_id'}        = $var->{'slot_id'}; }
-        #if ( exists $var->{'capacity'} )   { $conf{$id}{'capacity_total'} = $var->{'capacity'}; }
+        if ( exists $var->{'status'} )   { $conf{$id}{'status'}         = $var->{'status'}; }
+        if ( exists $var->{'member_id'} ) { $conf{$id}{'member_id'}      = $var->{'member_id'}; }
+        if ( exists $var->{'id'} )       { $conf{$id}{'id'}             = $var->{'id'}; }
+        if ( exists $var->{'slot_id'} )  { $conf{$id}{'slot_id'}        = $var->{'slot_id'}; }
+        if ( exists $var->{'capacity'} ) { $conf{$id}{'capacity_total'} = $var->{'capacity'}; }
 
         #'tech_type' => 'tier_enterprise',
         #'use' => 'member',
@@ -2642,44 +2904,6 @@ sub send_conf {
   }
   if ( scalar(@arch_drives) > 0 ) {
     push(@architecture, { 'drives' => \@arch_drives } );
-  }
-
-  #
-  # MDISK (RANK)
-  #
-  if ( exists $data->{'rank'} ) {
-    foreach ( sort keys %{ $data->{'rank'} } ) {
-      my $var = $data->{'rank'}{$_};
-      #print Dumper $var; next;
-      if ( exists $var->{mdisk_id} && exists $var->{name} ) {
-        my $id = lc( Xormon::create_hash_key($cfg->{'hostcfg_id'}."mdisk".$var->{mdisk_id}) );
-        # Architecture
-        my %arch = (
-          "item_id"    => $id,
-          "label"      => $var->{name},
-          "hw_type"    => "swiz",
-          "subsystem"  => "mdisk",
-          "hostcfg_id" => $cfg->{'hostcfg_id'},
-          "parents"    => [$cfg->{'hostcfg_id'}]
-        );
-        # conf
-        #if ( exists $var->{'mdisk_grp_name'} ) { $conf{$id}{'mdisk_grp_name'} = $var->{'mdisk_grp_name'}; }
-        #if ( exists $var->{'mdisk_grp_id'} )   { $conf{$id}{'mdisk_grp_id'}   = $var->{'mdisk_grp_id'}; }
-        #if ( exists $var->{'status'} )         { $conf{$id}{'status'}         = $var->{'status'}; }
-        #if ( exists $var->{'id'} )             { $conf{$id}{'id'}             = $var->{'id'}; }
-        #if ( exists $var->{'tier'} )           { $conf{$id}{'tier'}           = $var->{'tier'}; }
-        #if ( exists $var->{'capacity'} )       { $conf{$id}{'capacity_total'} = $var->{'capacity'}; }
-
-        #'dedupe' => 'no',
-        #'mode' => 'array',
-        #'hw_compressed' => 'no',
-
-        push(@arch_mdisks, \%arch);
-      }
-    }
-  }
-  if ( scalar(@arch_mdisks) > 0 ) {
-    push(@architecture, { 'mdisks' => \@arch_mdisks } );
   }
 
   #
@@ -3560,6 +3784,10 @@ sub parse_conf {
       }
       # parse data lines
       $data_in{$section}{$line_idx} = Xormon::parse_CSV_line_by_header(",",$act_header,$line);
+      # mdisk capacity is sent with the perf data (prepare_perf), keyed like the perf 'Managed Disk ID'
+      if ( exists $data_in{$section}{$line_idx}{mdisk_id} ) {
+        $capacity{mdisk}{ $data_in{$section}{$line_idx}{mdisk_id} } = $data_in{$section}{$line_idx};
+      }
     }
 
     # Volume Level Configuration

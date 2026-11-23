@@ -1,4 +1,4 @@
-import { HwTypeKey } from '@xormon/common/constants/hwTypeKey.constants';
+import { HwTypeKey } from '@const/hwTypeKey.constants';
 import { TapeLibraryConfigurationBasePage } from '../../../../tapelibrary/base/TapeLibraryConfigurationBasePage';
 import { TapeLibraryMenuType } from '../../../../tapelibrary/constants/types';
 import { Table } from '@xormon/service/menu/menu/Table';
