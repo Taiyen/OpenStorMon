@@ -2,6 +2,17 @@
 
 The candidate targets Linux amd64, Docker Compose, PostgreSQL 16 and TimescaleDB 2.29.2. Match the checkout to the Actions run and `release-metadata.json`. Keep the previous 2.3.21 artifacts. Store live data, backups and secrets inside the managed environment.
 
+## Trial, approved media and later rebuilds
+
+| Scenario | Media and procedure |
+| --- | --- |
+| Trial now | Download the `release-candidate` Actions artifact. The ZIP contains a deployment tarball, `SHA256SUMS` and an SBOM. The deployment tarball supplies Compose, templates, scripts and guides. Build or export the two images separately as shown below. |
+| Production approval | Retain the commit or tag that passed site acceptance in the approved artifact store, together with the deployment tarball, offline archives for both images, checksums, image identities, `release-metadata.json`, SBOM and acceptance record. Candidate Actions artifacts are retained for 30 days. |
+| Later fresh host | Retrieve and verify the same approved media, load both images and use First installation with a new host-specific `.env`. |
+| Later rebuild of the original service | Retrieve the approved media and matching backup. Use Restore and rollback for a fresh directory and recover the original `.env` and `APP_SECRET` from that backup. Restore SSH keys, TLS and reverse-proxy configuration separately. |
+
+If media is lost, rebuild from the recorded commit or tag and fixed image digests, then record the resulting hashes and revalidate. Use the retained image archives to redeploy the exact images that passed acceptance.
+
 ## Prepare installation media
 
 1. On a networked Linux amd64 host check out the candidate commit and prepare Docker BuildKit, Compose v2, Python 3 and the pinned metadata parser.
@@ -13,7 +24,7 @@ The candidate targets Linux amd64, Docker Compose, PostgreSQL 16 and TimescaleDB
    docker tag timescale/timescaledb@sha256:343e54b05d0b039b5867cf054a6422d595f598af93b94507d61f9addd4815fef timescale/timescaledb:2.29.2-pg16
    bash scripts/export-offline-image.sh release/openstormon-2.4.30-osm.1-linux-amd64.tar.gz
    docker save timescale/timescaledb:2.29.2-pg16 | gzip -n > release/timescaledb-2.29.2-pg16-linux-amd64.tar.gz
-   (cd release && sha256sum openstormon-deployment-*.tar.gz openstormon-*-linux-amd64.tar.gz timescaledb-*-linux-amd64.tar.gz > SHA256SUMS)
+   (cd release && sha256sum openstormon-deployment-2.4.30-osm.1.tar.gz openstormon-2.4.30-osm.1-linux-amd64.tar.gz timescaledb-2.29.2-pg16-linux-amd64.tar.gz > SHA256SUMS)
    ```
 
 4. Run `sha256sum -c --strict SHA256SUMS` at the source and destination. Verify the candidate commit and image identities, use approved transfer and load both images with `docker load -i`.
@@ -27,11 +38,30 @@ Verify login, ACLs, a representative collection and existing Grafana checks. Con
 
 ## Upgrade from 2.3.21
 
+### Transfer existing settings
+
+| 2.3.21 data or settings | Upgrade on the same host | Move to a replacement host |
+| --- | --- | --- |
+| `.env`, `APP_SECRET`, database configuration | Keep the original `.env` with mode `0600`. Preserve `APP_SECRET` and the original `DB_*` values for database access and existing encrypted credentials. | `restore.sh` restores `environment.env` as `.env`. Before the first start, change only host-specific settings such as `APP_BIND_IP`, ports or time zone as needed. Check custom UID/GID values and ownership. |
+| Devices, collector settings, users, permissions, alerts and history | Keep the original database and `data/` mount. The new app runs migrations when it starts. | Restore the logical backup into an empty directory with the same PostgreSQL and TimescaleDB versions as the source. Verify it, then start the 2.4 app to migrate the restored database. |
+| `files/` | Keep the original directory and mount. | `restore.sh` restores `openstormon-files.tar.gz` from the same backup. |
+| `ssh-keys/`, custom mounts, TLS certificates, reverse proxy and firewall | Compare the old Compose with the new template and carry forward custom mounts and site settings. Verify external services and routing. | Transfer or reconfigure these separately. `backup.sh` contains only the database, `files/` and the environment file. |
+
+Use `.env.example` for a fresh installation. For an existing service, use the original or restored `.env`. For a host move, follow Restore and rollback with the Compose and database versions matching the source. Validate the restore and start the 2.4 app using the same Compose project.
+
+### Upgrade on the same host
+
 1. Rehearse on a copy. Record the old image ID, DB major and extension, data paths, network, active service accounts and collection baseline. Prepare a separate restore location.
 2. In the maintenance window stop the app and leave the database running. Use the candidate `backup.sh` in the old deployment directory or an equivalent corporate backup. Check DB, files and environment, protect and preserve external SSH keys and any Direct Hitachi tooling separately, and verify a second copy of the backup.
 3. Preserve `.env`, the original `APP_SECRET` and the existing database versions. Update only the deployment files and app image. Confirm the original data paths and project. Start the app, let its migration run, then execute `verify.sh`.
 4. Verify login, permissions, decryption of device credentials, historical data, alerts, Grafana and API, and watch for two collection cycles. Stop the upgrade on migration, data or access errors.
 5. For a first Hitachi VSP integration that meets the Ops Center prerequisites, follow the deployment guide and validate Ops Center on one representative device. Confirm that fresh performance and configuration data continue to arrive.
+
+On a replacement host, confirm Compose specifies `openstormon:2.4.30-osm.1`, both images are loaded and the logical restore has been verified. Start the app from the same directory and project:
+
+```bash
+docker compose -p openstormon-restore-change123 --env-file .env -f compose.yml up -d --no-build openstormon
+```
 
 ## Restore and rollback
 

@@ -47,6 +47,8 @@ Timescale community feature set。本部署固定同一 PostgreSQL 16 系列中�
 
 ## 候選版部署檔與離線映像
 
+試用、保存正式成品及日後重建主機的流程，見[升級、還原及回退手冊](../docs/upgrade/2.4/UPGRADE-ROLLBACK.md#試用正式成品與日後重建)。
+
 CI 產出部署包、來源 metadata、SHA256SUMS 與映像 SBOM。
 部署包內含 Compose、環境範本、安裝、驗證、備份及還原腳本。
 映像請依升級與回退文件從對應候選 commit 建置、匯出並校驗。

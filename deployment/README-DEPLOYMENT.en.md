@@ -12,6 +12,8 @@ The database name `xormon`, default UID/GID `1001:1001` and `/home/xormon/.ssh` 
 
 ## Offline images and installation
 
+For trial media, production retention and later host rebuilds, see the [deployment lifecycle guide](../docs/upgrade/2.4/UPGRADE-ROLLBACK.en.md#trial-approved-media-and-later-rebuilds).
+
 The candidate CI provides deployment files, metadata, SHA256SUMS and an image SBOM. The guide above explains how to build and export the two images. The older installer archives are available in the `v2.3.21-osm.1` prerelease.
 
 ```bash
