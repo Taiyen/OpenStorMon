@@ -29,8 +29,8 @@ Applies to OpenStorMon `2.4.30-osm.1`. Choose an access method per device.
    In **Settings → Device → Storage**, choose **Hitachi VSP-G** and set **Access method** to **Ops Center**. Enter the Ops Center host, credentials and the `storageDeviceId` from Configuration Manager. Specify its host separately if applicable.
 2. 先做設備連線測試。接著核對設備識別、連接埠／磁碟區／儲存池組態，以及至少兩個採集週期的最新效能資料。有 HBAS 或主機效能需求時，也確認主機層指標。  
    Run the device connection test. Verify identity, port/volume/pool configuration, and fresh performance samples over two collection cycles. Check host-level metrics where HBAS or host performance matters.
-3. 從 Direct 切換時，保留原設備設定與外掛工具，先備份，使用原設備項目試切並核對歷史圖表及新資料。現場驗收通過後，再評估移除該部署中沒有其他設備使用的掛載。  
-   Before switching from Direct, retain the original settings and tool directories and take a backup. Change the access method on the existing device entry and check historical charts and new samples. Remove unused mounts only after site acceptance and after checking other devices.
+3. 首次導入時，若現場具備 Ops Center 前置條件，直接用一台代表設備驗證 Ops Center。Direct 留作不具備 Ops Center 條件時的選項。  
+   For a first deployment that meets the Ops Center prerequisites, validate Ops Center with one representative device. Direct remains available when those prerequisites cannot be met.
 
 驗證範圍為上游文件與 2.4.30 原始碼。PR #3 的 CI 未連接真實 Hitachi 設備或 Ops Center。  
 Verification covers the upstream documentation and 2.4.30 source. PR #3 CI used no live Hitachi device or Ops Center.

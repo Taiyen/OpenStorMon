@@ -3,6 +3,9 @@
 以下為 OpenStorMon 自行維護的文件。保留原有路徑，新增中文或英文對應版；部分歷史報告的對應版整理重複段落。  
 This index covers OpenStorMon-maintained documentation. The original paths are retained alongside the other-language version. Some historical reports consolidate repeated sections.
 
+每次 PR 同步更新受影響的兩種語言。新增或移動文件時，更新下表。  
+Update both affected language versions in the same PR. Update the table when adding or moving documentation. [AGENTS.md](../AGENTS.md)
+
 | 文件 / Document | 繁體中文（台灣） | English |
 | --- | --- | --- |
 | 專案首頁 / Project overview | [繁中](../README.zh-TW.md) | [English](../README.md) |

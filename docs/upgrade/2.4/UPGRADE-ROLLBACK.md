@@ -49,8 +49,8 @@
    啟動新版讓應用執行原生 migration，再執行 `verify.sh`。
 4. 驗證使用者登入／權限、設備認證解密、既有資料與告警、Grafana／API 整合。
    持續觀察兩個採集週期。migration、資料檢查或權限有異常即停止本次升級。
-5. 使用 Hitachi VSP 時，先用原採集方式驗證升級，再依部署說明的 Hitachi 指引，
-   用同一設備試切 Ops Center。Ops Center 必須有新效能及組態資料，原 Direct 掛載仍保留作回退。
+5. 首次接入 Hitachi VSP 且現場具備 Ops Center 前置條件時，依部署說明的 Hitachi 指引，
+   用一台代表設備驗證 Ops Center，確認能持續收到新的效能及組態資料。
 
 ## 還原及回退
 

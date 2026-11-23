@@ -31,7 +31,7 @@ Verify login, ACLs, a representative collection and existing Grafana checks. Con
 2. In the maintenance window stop the app and leave the database running. Use the candidate `backup.sh` in the old deployment directory or an equivalent corporate backup. Check DB, files and environment, protect and preserve external SSH keys and any Direct Hitachi tooling separately, and verify a second copy of the backup.
 3. Preserve `.env`, the original `APP_SECRET` and the existing database versions. Update only the deployment files and app image. Confirm the original data paths and project. Start the app, let its migration run, then execute `verify.sh`.
 4. Verify login, permissions, decryption of device credentials, historical data, alerts, Grafana and API, and watch for two collection cycles. Stop the upgrade on migration, data or access errors.
-5. For Hitachi VSP, verify the original collection method after upgrading. Use the deployment guide to trial Ops Center on the same device. Compare recent performance and configuration results and retain the Direct mounts for rollback.
+5. For a first Hitachi VSP integration that meets the Ops Center prerequisites, follow the deployment guide and validate Ops Center on one representative device. Confirm that fresh performance and configuration data continue to arrive.
 
 ## Restore and rollback
 
