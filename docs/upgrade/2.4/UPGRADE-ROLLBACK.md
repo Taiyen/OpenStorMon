@@ -4,6 +4,17 @@
 查閱同一份候選 commit 的 GitHub Actions 結果及 `release-metadata.json`。保留既有
 2.3.21 套件與舊映像。工作資料、備份、密碼都留在作業環境。
 
+## 試用、正式成品與日後重建
+
+| 情境 | 使用的材料與做法 |
+| --- | --- |
+| 現在試用 | 從 GitHub Actions 的 `release-candidate` 下載候選版。ZIP 內有部署 `.tar.gz`、`SHA256SUMS` 和 SBOM。部署包提供 Compose、範本、腳本與文件，兩個容器映像依下節另行建置或匯出。 |
+| 正式核准時 | 以現場通過驗收的同一 commit 為基準。在公司核准的成品庫保存 Git commit／tag、部署包、OpenStorMon 與 TimescaleDB 的離線映像、SHA-256、映像識別、`release-metadata.json`、SBOM 與驗收紀錄。GitHub Actions 候選附件保留 30 天。 |
+| 日後新增一台空白主機 | 下載同一套已核准的成品，核對校驗值，載入兩個映像，依「首次安裝」建立這台主機專用的 `.env`。 |
+| 日後重建原服務 | 使用原服務對應的已核准成品，搭配同版本備份，依「還原及回退」在空目錄還原。以備份中的 `.env` 和 `APP_SECRET` 恢復原服務，另行還原 SSH keys、TLS／反向代理等外部設定。 |
+
+成品遺失時，可從記錄的 commit／tag 與固定映像 digest 重建，重新記錄雜湊與驗證結果。要部署同一份已驗收映像時，優先使用已保存的映像封存檔。
+
 ## 取得部署材料
 
 1. 在可連網的 Linux amd64 建置機 checkout 候選 commit，安裝 Docker BuildKit、
@@ -18,7 +29,7 @@
    docker tag timescale/timescaledb@sha256:343e54b05d0b039b5867cf054a6422d595f598af93b94507d61f9addd4815fef timescale/timescaledb:2.29.2-pg16
    bash scripts/export-offline-image.sh release/openstormon-2.4.30-osm.1-linux-amd64.tar.gz
    docker save timescale/timescaledb:2.29.2-pg16 | gzip -n > release/timescaledb-2.29.2-pg16-linux-amd64.tar.gz
-   (cd release && sha256sum openstormon-deployment-*.tar.gz openstormon-*-linux-amd64.tar.gz timescaledb-*-linux-amd64.tar.gz > SHA256SUMS)
+   (cd release && sha256sum openstormon-deployment-2.4.30-osm.1.tar.gz openstormon-2.4.30-osm.1-linux-amd64.tar.gz timescaledb-2.29.2-pg16-linux-amd64.tar.gz > SHA256SUMS)
    ```
 
 4. 在來源端與目標端分別執行 `sha256sum -c --strict SHA256SUMS`，核對對應候選
@@ -38,6 +49,19 @@
 
 ## 從 2.3.21 升級
 
+### 舊設定怎麼搬
+
+| 2.3.21 的資料或設定 | 同主機升級 | 換主機或重建 |
+| --- | --- | --- |
+| `.env`／`APP_SECRET`／資料庫設定 | 保留整份 `.env` 及權限 `0600`。確認 `APP_SECRET` 和 `DB_*` 沿用原值，才能存取原資料庫並使用既有加密認證。 | `restore.sh` 會把備份中的 `environment.env` 還原成 `.env`。第一次啟動前，只調整新主機必要的 `APP_BIND_IP`、連接埠或時區，並核對自訂 UID/GID 與目錄權限。 |
+| 設備、採集設定、使用者、權限、告警與歷史資料 | 沿用原 PostgreSQL／TimescaleDB 與 `data/`。新應用啟動後在原資料庫執行 migration。 | 用資料庫的邏輯備份與 `restore.sh` 還原到空目錄，使用和來源相同的 PostgreSQL／TimescaleDB 版本。確認後啟動 2.4，讓它在還原的資料庫執行 migration。 |
+| `files/` | 保留原目錄與掛載。 | 用同一批備份的 `openstormon-files.tar.gz`，由 `restore.sh` 一併還原。 |
+| `ssh-keys/`、額外挂載、TLS 憑證、反向代理及防火牆 | 比對舊 Compose 與新範本，將自訂掛載與部署設定帶入新版。核對外部服務和路由。 | 另行搬移或設定。`backup.sh` 包含資料庫、`files/` 與環境檔，這些外部項目須另外保存。 |
+
+全新安裝使用 `.env.example` 建立新設定。遷移既有服務時，採用原 `.env` 或備份還原出的 `.env`。在新主機上，先依「還原及回退」使用符合來源資料庫版本的 Compose 和 `restore.sh` 還原，驗證資料後再用同一個 Compose project 啟動 2.4 OpenStorMon。
+
+### 同主機升級步驟
+
 1. 先在複製的測試環境演練。記錄舊映像 ID、DB major 與 extension、容器路徑、
    網路、有效的服務帳號和設備取樣基線。準備獨立還原資料目錄。
 2. 排定維護窗，停止 OpenStorMon 並保持 TimescaleDB 運作。用本版本的 `backup.sh`
@@ -49,8 +73,14 @@
    啟動新版讓應用執行原生 migration，再執行 `verify.sh`。
 4. 驗證使用者登入／權限、設備認證解密、既有資料與告警、Grafana／API 整合。
    持續觀察兩個採集週期。migration、資料檢查或權限有異常即停止本次升級。
-5. 使用 Hitachi VSP 時，先用原採集方式驗證升級，再依部署說明的 Hitachi 指引，
-   用同一設備試切 Ops Center。Ops Center 必須有新效能及組態資料，原 Direct 掛載仍保留作回退。
+5. 首次接入 Hitachi VSP 且現場具備 Ops Center 前置條件時，依部署說明的 Hitachi 指引，
+   用一台代表設備驗證 Ops Center，確認能持續收到新的效能及組態資料。
+
+新主機確認 Compose 的應用映像是 `openstormon:2.4.30-osm.1`，兩個映像皆已載入，且邏輯還原已通過核對後，在同一目錄及相同 project 啟動應用：
+
+```bash
+docker compose -p openstormon-restore-change123 --env-file .env -f compose.yml up -d --no-build openstormon
+```
 
 ## 還原及回退
 

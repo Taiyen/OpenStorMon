@@ -16,7 +16,7 @@
 | T07 建置 G2 | CI PASS | 前後端、OTLP Exporter、Linux amd64 映像與非 root 執行均通過驗證 |
 | T08 升級與回退 G3 | CI PASS | 已演練乾淨啟動、從舊版升級與從升級前備份回退。仍需現場驗證 |
 | T09 文件／封裝 G4 | CANDIDATE | 已備妥部署與回退指引。核對 Actions 候選包及目標端離線載入 |
-| T10 審查 | DRAFT | PR #3；不合併、不推 tag、不發布、不部署 |
+| T10 審查 | MERGED | PR #3 已合併至 main。正式發行與部署待現場驗收及核准。 |
 
 ## 後續關卡
 

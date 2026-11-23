@@ -14,7 +14,7 @@ Updated 2026-11-23 Asia/Taipei. Target `2.4.30-osm.1`. The previous private prer
 | T07 Build G2 | CI pass | Backend, frontend, OTLP compilation, Linux amd64 image and non-root runtime. |
 | T08 Upgrade and rollback G3 | CI pass | Clean deployment, upgrade and pre-upgrade restore rehearsed. Site acceptance remains. |
 | T09 Documentation/package G4 | Candidate | Deployment and rollback guides and Actions bundle. Validate installation on disconnected target. |
-| T10 Review | Draft | PR #3 under review. Merge, tagging, release and production require separate authorization. |
+| T10 Review | Merged | PR #3 is on main. Formal release and deployment remain subject to site acceptance and approval. |
 
 See [upstream delta](UPSTREAM-DELTA.md), [test results](TEST-RESULTS.md) and [upgrade/rollback](UPGRADE-ROLLBACK.en.md). Plan site checks for realistic equipment, LDAP/OIDC, enterprise TLS, OTLP and offline loading. Track third-party distribution in Issue #1.
 
