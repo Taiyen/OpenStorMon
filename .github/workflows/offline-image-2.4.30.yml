@@ -1,0 +1,53 @@
+name: OpenStorMon 2.4.30 offline trial image
+on:
+  push:
+    branches: [build-2.4.30-offline-image]
+    paths:
+      - .github/workflows/offline-image-2.4.30.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 424a1ace70a6852c8ac5fc1aebd2a9ad615c7569
+          persist-credentials: false
+      - name: Install pinned metadata parser
+        run: python3 -m pip install -r scripts/requirements-release.txt
+      - name: Build OpenStorMon application image
+        run: bash scripts/build-image.sh
+      - name: Export and verify the Linux amd64 image
+        shell: bash
+        run: |
+          version=$(cat VERSION)
+          image="openstormon:$version"
+          archive="openstormon-$version-linux-amd64.tar.gz"
+          mkdir -p image-artifact
+          bash scripts/export-offline-image.sh "image-artifact/$archive"
+          python3 scripts/release-metadata.py --format json > image-artifact/release-metadata.json
+          cd image-artifact
+          rm -- "$archive.sha256"
+          sha256sum "$archive" release-metadata.json > SHA256SUMS
+          sha256sum -c --strict SHA256SUMS
+          docker image inspect "$image" | jq -er '.[0] | [.Id, .Os, .Architecture, .Config.Labels["org.opencontainers.image.version"]] | @tsv' > image-inspect.tsv
+          expected=$(cut -f1 image-inspect.tsv)
+          test "$(cut -f2,3 image-inspect.tsv)" = $'linux\tamd64'
+          test "$(cut -f4 image-inspect.tsv)" = "$version"
+          docker image rm "$image"
+          docker load -i "$archive"
+          test "$(docker image inspect --format '{{.Id}}' "$image")" = "$expected"
+          cat image-inspect.tsv
+      - name: Upload private offline image and checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: openstormon-2.4.30-osm.1-linux-amd64-offline-image
+          path: image-artifact/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
