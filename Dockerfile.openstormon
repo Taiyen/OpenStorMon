@@ -4,12 +4,19 @@ FROM ${XORMON_BASE_IMAGE} AS builder
 USER 0
 ARG OPENSTORMON_BUILD_VERSION
 ARG SOURCE_DATE_EPOCH
+ARG OPENSTORMON_NPM_REGISTRY=https://registry.npmjs.org/
+ARG OPENSTORMON_CANVAS_BINARY_HOST
 WORKDIR /src
 COPY common ./common
 COPY server-nest ./server-nest
 COPY ui-react ./ui-react
-RUN --mount=type=cache,target=/root/.npm cd server-nest && npm ci --include=dev --no-audit --no-fund && npm run build
-RUN --mount=type=cache,target=/root/.npm cd ui-react && npm ci --include=dev --no-audit --no-fund && npm run build
+RUN cd server-nest \
+    && npm_config_canvas_binary_host="$OPENSTORMON_CANVAS_BINARY_HOST" SCARF_ANALYTICS=false \
+       npm ci --include=dev --no-audit --no-fund --registry="$OPENSTORMON_NPM_REGISTRY" --cache=/tmp/openstormon-backend-npm \
+    && npm run build
+RUN cd ui-react \
+    && SCARF_ANALYTICS=false npm ci --include=dev --no-audit --no-fund --registry="$OPENSTORMON_NPM_REGISTRY" --cache=/tmp/openstormon-frontend-npm \
+    && npm run build
 
 FROM ${XORMON_BASE_IMAGE}
 ARG XORMON_BASE_IMAGE

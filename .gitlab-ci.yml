@@ -1,0 +1,23 @@
+# Phase 1: start from GitLab's Run pipeline page on an approved protected branch.
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
+    - when: never
+
+stages:
+  - package
+
+package_offline_candidate:
+  stage: package
+  tags:
+    - openstormon-linux-amd64
+  timeout: 90m
+  variables:
+    GIT_STRATEGY: clone
+  resource_group: openstormon-offline-package
+  script:
+    - bash scripts/package-offline-candidate.sh
+  artifacts:
+    expire_in: 30 days
+    paths:
+      - release/gitlab/
