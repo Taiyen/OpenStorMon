@@ -56,6 +56,13 @@ jobs:
           docker load -i "$asset"
       - name: Run previous-version migration and restore rollback
         run: bash scripts/tests/test-upgrade-candidate.sh
+      - name: Reclaim disk space before SBOM generation
+        run: |
+          docker image rm openstormon:2.3.21-osm.1
+          rm -f -- "$RUNNER_TEMP/openstormon-old/openstormon-2.3.21-osm.1-linux-amd64.tar.gz"
+          docker builder prune --all --force
+          docker image inspect "$OPENSTORMON_IMAGE" >/dev/null
+          df -h "$RUNNER_TEMP"
       - name: Create candidate output directory
         run: mkdir -p release
       - name: Generate application image SBOM
