@@ -39,6 +39,34 @@ bash scripts/package-deployment.sh release
 
 候選工作流程在隔離 Runner 建置與驗證。映像搬移、TLS、升級及還原詳見[部署說明](deployment/README-DEPLOYMENT.md)。目前私有預發行版是 `v2.3.21-osm.1`。
 
+### 地端 GitLab 打包
+
+在目標 GitLab 執行 **CI Lint** 後，從核准的受保護分支選擇 **Run pipeline**。
+使用標籤 `openstormon-linux-amd64` 選派專用 Linux amd64 Shell Runner。主機需具備
+Bash、Git、Node.js 24、支援 `venv` 的 Python、含 Buildx 與 Compose 的
+Docker BuildKit，以及 GNU 基本工具。這個專案使用獨立的 Docker 執行環境，因為
+工作會移除兩個部署映像標籤，再從匯出檔重新載入。Runner 與建置容器只允許連到
+核准的內部端點，並在 Runner、Docker 及 Node 設定對應的 TLS 信任與依賴讀取權限。
+
+| GitLab 專案變數 | 內部設定 |
+| --- | --- |
+| `OPENSTORMON_NAS_ROOT` | 已掛載的 NAS 根目錄，提供唯讀的 `dependencies/python/` 及可寫的 `releases/`。交付團隊需能讀取已完成目錄。 |
+| `OPENSTORMON_OCI_MIRROR` | 內部 Registry 前綴，省略協定及尾端斜線。以原始 Repository 路徑匯入 `xorux/xormon-ng` 及 `timescale/timescaledb`，保留 [UPSTREAM.yml](UPSTREAM.yml) 指定的 digest。 |
+| `OPENSTORMON_BUILDKIT_FRONTEND` | 內部 OCI Registry 中核准的 amd64 Dockerfile frontend，固定到 digest。 |
+| `OPENSTORMON_NPM_REGISTRY` | 內部 HTTPS npm Registry，提供兩份 lockfile 對應 Linux amd64 的套件，保留原有 integrity 值。 |
+| `OPENSTORMON_CANVAS_BINARY_HOST` | Canvas 原生預編譯檔的內部 HTTPS 根網址，沿用上游 `v<版本>/<檔名>` 路徑。選用符合建置映像 libc 的 Linux amd64 檔案。 |
+
+依 [`scripts/requirements-release.txt`](scripts/requirements-release.txt) 將固定版本的
+PyYAML wheel 放到 NAS。匯入時逐項記錄核准來源、版本及 SHA-256 或 OCI digest。
+真實端點和認證資訊留在內部環境，並讓 Runner 能讀取鏡像而無需在建置網址中帶入憑證。
+首次驗證使用空白 Docker 建置快取並封鎖對外連線。
+
+工作從指定 commit 建置、製作部署包，重新載入兩個匯出映像後核對其 ID 與平台。
+NAS 會以版本、完整 commit 及 Job ID 建立目錄，保存部署包、兩個映像、SHA-256
+清單、來源資訊與驗證報告。GitLab 保存 NAS 路徑和小型紀錄。從 NAS 取回成品後，
+在該目錄執行 `sha256sum --check --strict SHA256SUMS`。第一階段涵蓋手動打包與
+映像重新載入。Compose 實際部署驗收及版本 tag 自動發布再另行接續。
+
 ## 部署與文件
 
 本專案透過 Docker Compose 部署。[文件索引](docs/README.md)涵蓋離線部署、企業驗收、使用說明、維運及版本記錄，[中英索引](docs/DOCUMENTATION-LANGUAGES.md)可按語言與用途查找文件。既有 `v2.3.21-osm.1` 標籤維持原發行內容。

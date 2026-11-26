@@ -67,6 +67,42 @@ See [the deployment guide](deployment/README-DEPLOYMENT.md) for image transfer,
 TLS, upgrade and recovery. The candidate workflow builds and validates in an
 isolated runner. The current private prerelease is still `v2.3.21-osm.1`.
 
+### Internal GitLab packaging
+
+Start **Run pipeline** on an approved protected branch after running **CI Lint**
+on the target GitLab. The `openstormon-linux-amd64` tag selects a dedicated Linux
+amd64 Shell Runner with Bash, Git, Node.js 24, Python with `venv`, Docker BuildKit
+with Buildx and Compose, and standard GNU tools. Use its isolated Docker engine
+for this project. The job removes and reloads the two deployment image tags
+during verification. Restrict the Runner and build containers to approved
+internal endpoints. Configure the Runner, Docker and Node to trust their TLS
+certificates, and give the build read access to the dependency mirrors.
+
+| GitLab project variable | Internal binding |
+| --- | --- |
+| `OPENSTORMON_NAS_ROOT` | Mounted NAS root with read-only `dependencies/python/` and writable `releases/`. Grant the delivery team read access to completed directories. |
+| `OPENSTORMON_OCI_MIRROR` | Registry prefix without scheme or trailing slash. Import `xorux/xormon-ng` and `timescale/timescaledb` under their original repository paths, preserving the digests in [UPSTREAM.yml](UPSTREAM.yml). |
+| `OPENSTORMON_BUILDKIT_FRONTEND` | Approved amd64 Dockerfile frontend from the internal OCI mirror, pinned by digest. |
+| `OPENSTORMON_NPM_REGISTRY` | Internal HTTPS npm registry serving the packages in both lockfiles for Linux amd64, with their original integrity values. |
+| `OPENSTORMON_CANVAS_BINARY_HOST` | Internal HTTPS base URL for the Canvas binary release assets, preserving the upstream `v<version>/<archive>` path. Use the Linux amd64 prebuild that matches the build image's libc. |
+
+Prepare the pinned PyYAML wheel from
+[`scripts/requirements-release.txt`](scripts/requirements-release.txt) in the NAS
+wheelhouse. Record the approved source, version and SHA-256 or OCI digest for
+each imported dependency. Keep actual endpoints and credentials in the internal
+environment. Configure the mirrors for trusted reads without putting credentials
+in the build URLs. Validate the first run with public egress blocked and a fresh
+Docker build cache.
+
+The job builds from the selected commit, creates the deployment bundle, and
+reloads both exported images to verify their IDs and platform. It publishes the
+bundle, archives, SHA-256 manifest, source metadata and verification report to a
+NAS directory named for the version, full commit and job ID. GitLab retains the
+NAS path and small metadata files. From that NAS directory, run
+`sha256sum --check --strict SHA256SUMS` after retrieval. This phase covers manual
+packaging and image reload. Compose deployment acceptance and tag-triggered
+publication are separate steps.
+
 ## Deployment
 
 The supported packaging in this repository is Docker Compose. Start with
